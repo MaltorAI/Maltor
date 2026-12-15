@@ -1,0 +1,70 @@
+# Tech Stack Baseline
+
+> **Living Reference Baseline**: This document records the current recommended tech stack for Maltor. It is **not** a frozen contract. As requirements change, any dependency or tool may be added, removed, or replaced after user confirmation. Agents should propose changes when concrete constraints warrant them rather than treating this list as immutable.
+
+---
+
+## 1. Runtime, Monorepo, and Quality Gates
+
+| Area | Choice & Target Version | Why | Notes |
+| --- | --- | --- | --- |
+| **Runtime** | Node.js `>= 24.14 LTS` | Aligned with Electron 41–45 bundled Node (`24.18–24.23`); enables built-in `node:sqlite` | Required for both dev daemon and prod `utilityProcess` parity |
+| **Package Manager** | `pnpm` `v10+` | Strict workspace linking and `pnpm-workspace.yaml` `catalog:` pinning | No Turborepo/Nx; no Makefile; unified `pnpm ci` script in root `package.json` |
+| **Language** | TypeScript `5.8+` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | `skipLibCheck: true` required while on Drizzle RC |
+| **Lint & Format** | `oxlint` + `oxlint-tsgolint` (`typeAware: true, typeCheck: true`) + `oxfmt` | Fast single-pass type-aware linting and formatting | Extend modular `ultracite/oxlint/*` (`core`, `react`, `vitest`, `playwright`, `drizzle`) and `ultracite/oxfmt` presets, layered with Maltor `overrides`. Do **not** run `ultracite init` over repo `AGENTS.md`/`CLAUDE.md` |
+| **Git Hooks** | `lefthook` | Runs `oxfmt`/`oxlint` on `pre-commit` and tests on `pre-push` | Enforces local hygiene before CI |
+| **Bundling** | `tsx`, `tsdown`, `electron-vite` `6.x` + `vite` `8.x`, `electron-builder` `26.x` | Fast watch/dev and clean workspace bundling | `tsdown` bundles workspace code only; keep `node-pty`, `pino`/`pino-roll`, and runtime deps `external`. Stage desktop prod via `pnpm --filter @maltor/desktop --prod deploy` |
+| **Testing** | Static gate + `vitest` `5.x` + `@playwright/test` | 3-layer Testing Trophy | Static (`oxfmt` + `oxlint --type-aware --type-check`) -> Node (`contract` + `daemon` real SQLite/HTTP/WS/git/`fake-acp-agent` + `web` pure logic) -> E2E (Web desktop/mobile viewports + real Electron `_electron.launch()`). Vitest Browser Mode is an optional candidate |
+
+---
+
+## 2. Shared Contract & Daemon (`packages/contract`, `apps/daemon`)
+
+| Area | Choice & Target Version | Why | Notes |
+| --- | --- | --- | --- |
+| **Validation** | `zod` `4.x` (`4.6+`) | Standard Schema v1; single source for RPC, DB JSON, MCP, and WS schemas | Zero runtime deps in `packages/contract` |
+| **RPC** | `@orpc/contract`, `@orpc/server`, `@orpc/client`, `@orpc/tanstack-query` (`1.17.x`) | Contract-first typed RPC decoupling `apps/web` from `apps/daemon` | Pin to stable `1.17.x`; do **not** install `@orpc/msw` (requires `2.0.0-beta.*`) |
+| **HTTP & WS** | `hono` `5.x`, `ws` | Lightweight HTTP/OpenAPI/MCP router and per-host multiplexed WS | Monotonic `seq` scoped to `(daemonInstanceId, stream)`, ring buffer, 32ms coalescing |
+| **Database** | `node:sqlite` (`DatabaseSync`) + `drizzle-orm@1.0.0-rc.6` + `drizzle-kit@1.0.0-rc.6` | Built-in SQLite without a second C++ native module | Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`. Run `backup()` before migrations. Exact `1.0.0-rc.6` pin (`0.45.4` lacks `node-sqlite`) |
+| **ACP & MCP** | `@agentclientprotocol/sdk@2.15.x`, `@modelcontextprotocol/server` (`2.4+`) | Standard ACP v1 stdio NDJSON + in-process MCP v2 Streamable HTTP (`/mcp`) | Import root `.` of ACP SDK (v1 stable); isolate behind `infrastructure/acp/` for future v2 |
+| **Terminal** | `node-pty@1.1.0` | Sole permitted C++ native addon (N-API) | Prebuilds on macOS/Windows only; Linux requires compiler until `1.2.0` GA (see [node-pty-and-packaging.md](../notes/node-pty-and-packaging.md)) |
+| **Git & Process** | `execa`, `chokidar` (`6.x`), `shell-env` | Worktrees, file watching, GUI `PATH` hydration | `shell: false` for ACP spawns; detached process groups + tree reaping |
+| **Logging** | `pino` `10.x` + `pino-roll` | Structured `daemon.log` + bounded `acp-trace/*.ndjson` | Keep `external` in `tsdown` |
+| **Workflow definitions** | `yaml` | Workflow DAG definitions | On-demand |
+| **Background notifications** | `web-push` | Background notifications | On-demand; see [multi-host VAPID caveat](../notes/dependencies-and-caveats.md#4-multi-host-web-push-vapid) |
+| **MCP Apps bridge** | `@modelcontextprotocol/ext-apps` (`2.x`) | Sandboxed HTML artifact bridge | On-demand |
+
+---
+
+## 3. Web Shell (`apps/web`)
+
+| Area | Choice & Target Version | Why | Notes |
+| --- | --- | --- | --- |
+| **Core UI** | React `19`, Vite `8`, Tailwind CSS `v4`, `shadcn/ui` (Base UI + `base-rhea` preset) | Compact, accessible primitives without Radix dependency | Init via `pnpm dlx shadcn@latest init --base base --preset rhea`; set `"rsc": false`; use `render` prop instead of `asChild` |
+| **Routing & State** | `@tanstack/react-router`, `@tanstack/react-query` `v5`, `zustand` | URL state + server cache + high-frequency stream stores | All Query keys (`["host", hostId, ...]`) and Zustand stores (`storesByHost.get(hostId)`) **must** be scoped by `hostId` |
+| **i18n** | `i18next` (`27.x`) + `react-i18next` (`18.x`) | Typed EN + `zh-CN` UI resources | Keep keys typed in source |
+| **Terminal** | `@xterm/xterm` (`6.x`) + `@xterm/addon-fit` + `@xterm/addon-web-links` + `@xterm/addon-unicode11` | High-throughput terminal rendering | Canvas renderer on mobile; direct ref piping only (never store PTY chunks in React state) |
+| **Primitives & Feedback** | `lucide-react`, `sonner`, `react-error-boundary`, Base UI Command/Combobox/Dialog & Drawer | Consistent icons, toasts, boundaries, command palette, and mobile bottom sheets | Use native Base UI Command/Dialog; avoid `cmdk` focus/portal conflicts |
+| **Layout, Lists & Drag-and-Drop** | `react-resizable-panels`, `@tanstack/react-virtual`, `use-stick-to-bottom`, `@xyflow/react` + `@dagrejs/dagre`, `@dnd-kit` | Desktop multi-pane layout (`>= 768px` only), completed-message virtualization, scroll anchoring, workflow DAG editor/viewer, and Kanban | On-demand; verify `@dnd-kit/react` API when adopted |
+| **Streaming Markdown, Diagrams, Diffs & Light Editing** | `streamdown`, `@streamdown/mermaid`, `@git-diff-view/react`, `@codemirror/*` (CM6), `@pierre/trees` | Streaming markdown and lazy Mermaid rendering (render after fence close), split/unified diffs, light code edits, and file tree | On-demand |
+| **Forms, GenUI & Data Visualization** | `@tanstack/react-form`, `@json-render/react` + `@json-render/shadcn` + `partial-json`, Recharts (`shadcn Charts`), `@number-flow/react` | Config center forms + raw JSON/YAML toggle, schema-bound inline GenUI, analytics charts, and counters | On-demand |
+| **Visual Polish & Icons** | `motion`, `@lobehub/icons`, `lucide-animated` | Motion polish and provider icons | On-demand |
+| **PWA** | `vite-plugin-pwa` | Installable PWA shell (never cache authenticated API responses) | On-demand |
+| **Dev Mocking** | `msw` (`3.x`) | Parallel frontend development (`dev:mock`) | Plain HTTP + `ws.link` typed with `@maltor/contract` Zod schemas; gated on `VITE_MSW === 'true'`; disabled in Playwright E2E |
+
+### Core UI Engineering Foundations
+
+1. **Multi-host connection pool & status banner**: `HostConnectionPool` with explicit per-host banner states (`connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`).
+2. **Semantic CSS variable design tokens**: Light/dark tokens for surfaces, borders, status indicators, terminal palette, and diff colors.
+3. **Layered keyboard focus scoping**: Explicit focus layers (`global`, `route`, `dialog-drawer`, `editor`, `terminal`) so shortcuts never leak into active terminals or editors.
+4. **Mobile viewport handling**: Use `dvh`, `window.visualViewport`, and `env(safe-area-inset-*)` so virtual keyboards and notches do not clip controls.
+5. **Streaming markdown boundary**: Virtualize completed messages only; keep the active streaming turn outside the virtualizer.
+
+---
+
+## 4. Desktop Shell (`apps/desktop`)
+
+| Area | Choice & Target Version | Role |
+| --- | --- | --- |
+| **Shell** | `electron` (`45.x`, bundles Node `24.23`) | Window, tray, native dialogs, `powerSaveBlocker`, `safeStorage`, `utilityProcess.fork()` |
+| **Build & Package** | `electron-vite` (`6.x`), `electron-builder` (`26.x`), `electron-log` | Main/Preload/Renderer build + `.dmg`/`.exe`/`.AppImage` staged via `pnpm --filter @maltor/desktop --prod deploy` |
