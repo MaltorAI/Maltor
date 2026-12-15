@@ -62,10 +62,49 @@ export interface RuntimeMetadata {
 
 const DEFAULT_DEV_PORT = 14_310;
 const DEFAULT_PROD_PORT = 4310;
+const DEFAULT_DEV_ALLOWED_ORIGINS = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+] as const;
 const DEFAULT_WS_AUTH_TIMEOUT_MS = 5000;
 const DEFAULT_WS_RING_CAPACITY = 512;
 const DEFAULT_WS_PTY_COALESCE_MS = 32;
 const DEFAULT_HOST_STATUS_INTERVAL_MS = 5000;
+
+const parseEnvOriginList = (raw: string | undefined): string[] => {
+  if (raw === undefined || raw.trim().length === 0) {
+    return [];
+  }
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+};
+
+const resolveExtraAllowedOrigins = (
+  mode: DaemonEnvMode,
+  explicit?: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): readonly string[] => {
+  const merged = new Set<string>();
+  if (mode === "development") {
+    for (const origin of DEFAULT_DEV_ALLOWED_ORIGINS) {
+      merged.add(origin);
+    }
+  }
+  for (const origin of parseEnvOriginList(env.MALTOR_ALLOWED_ORIGINS)) {
+    merged.add(origin);
+  }
+  if (explicit !== undefined) {
+    for (const origin of explicit) {
+      const trimmed = origin.trim();
+      if (trimmed.length > 0) {
+        merged.add(trimmed);
+      }
+    }
+  }
+  return [...merged];
+};
 
 export const resolveProdAppDataDir = (
   platform: NodeJS.Platform = process.platform,
@@ -143,7 +182,10 @@ export const resolveDaemonConfig = (
     version: input.version ?? "0.0.0",
     web: input.web,
     extraAllowedHosts: input.extraAllowedHosts ?? [],
-    extraAllowedOrigins: input.extraAllowedOrigins ?? [],
+    extraAllowedOrigins: resolveExtraAllowedOrigins(
+      mode,
+      input.extraAllowedOrigins
+    ),
     wsAuthTimeoutMs: input.wsAuthTimeoutMs ?? DEFAULT_WS_AUTH_TIMEOUT_MS,
     wsRingCapacity: input.wsRingCapacity ?? DEFAULT_WS_RING_CAPACITY,
     wsPtyCoalesceMs: input.wsPtyCoalesceMs ?? DEFAULT_WS_PTY_COALESCE_MS,

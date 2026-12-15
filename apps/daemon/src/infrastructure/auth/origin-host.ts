@@ -8,7 +8,7 @@ export interface OriginHostPolicyOptions {
 }
 
 export type OriginHostValidationResult =
-  | { ok: true }
+  | { ok: true; normalizedOrigin?: string }
   | { ok: false; error: DomainErrorEnvelope };
 
 export interface OriginHostPolicy {
@@ -151,7 +151,7 @@ export const createOriginHostPolicy = (
         origin: normalizedOrigin,
       });
     }
-    return { ok: true };
+    return { ok: true, normalizedOrigin };
   };
 
   return {

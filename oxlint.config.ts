@@ -134,6 +134,15 @@ export default defineConfig({
     typeAware: true,
     typeCheck: true,
   },
+  settings: {
+    outtrue: {
+      primitives: "src/components/ui",
+      alias: {
+        "@/": "src/",
+      },
+      theme: ["src/index.css"],
+    },
+  },
   rules: {
     "typescript/no-floating-promises": "error",
     "typescript/no-explicit-any": "error",
@@ -233,6 +242,12 @@ export default defineConfig({
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
+        "outtrue/one-way-imports": [
+          "error",
+          {
+            layers: ["src/components/ui", "src/components", "src/routes"],
+          },
+        ],
         "no-restricted-imports": [
           "error",
           {
@@ -247,6 +262,28 @@ export default defineConfig({
               ...BAN_CROSS_APPS_PATTERNS,
               ...BAN_RAW_ACP_SDK_PATTERNS,
               ...BAN_NODE_BUILTINS_PATTERNS,
+              ...BAN_ELECTRON_AND_DRIZZLE_PATTERNS,
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ["apps/web/*.config.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...BAN_CROSS_APPS_PATHS,
+              ...BAN_NODE_PTY_PATHS,
+              ...BAN_PROCESS_APIS_PATHS,
+              ...BAN_RAW_ACP_SDK_PATHS,
+              ...BAN_ELECTRON_AND_DRIZZLE_PATHS,
+            ],
+            patterns: [
+              ...BAN_CROSS_APPS_PATTERNS,
+              ...BAN_RAW_ACP_SDK_PATTERNS,
               ...BAN_ELECTRON_AND_DRIZZLE_PATTERNS,
             ],
           },

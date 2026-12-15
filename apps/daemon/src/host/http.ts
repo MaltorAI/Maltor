@@ -95,6 +95,54 @@ const contentTypeForPath = (filePath: string): string => {
   return MIME_TYPES[ext] ?? "application/octet-stream";
 };
 
+const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
+const CORS_ALLOW_HEADERS = "Authorization, Content-Type, X-Request-Id";
+const CORS_MAX_AGE = "600";
+
+const appendVaryOrigin = (headers: Headers): void => {
+  const existing = headers.get("vary");
+  if (existing === null || existing.trim().length === 0) {
+    headers.set("vary", "Origin");
+    return;
+  }
+  const tokens = existing
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+  if (!tokens.includes("origin")) {
+    headers.set("vary", `${existing}, Origin`);
+  }
+};
+
+const applyCorsAndRequestIdHeaders = (
+  headers: Headers,
+  requestId: string,
+  allowedOrigin: string | undefined
+): void => {
+  headers.set("x-request-id", requestId);
+  if (allowedOrigin !== undefined) {
+    headers.set("access-control-allow-origin", allowedOrigin);
+    appendVaryOrigin(headers);
+    headers.set("access-control-allow-methods", CORS_ALLOW_METHODS);
+    headers.set("access-control-allow-headers", CORS_ALLOW_HEADERS);
+    headers.set("access-control-max-age", CORS_MAX_AGE);
+  }
+};
+
+const withAppliedHeaders = (
+  response: Response,
+  requestId: string,
+  allowedOrigin: string | undefined
+): Response => {
+  const headers = new Headers(response.headers);
+  applyCorsAndRequestIdHeaders(headers, requestId, allowedOrigin);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+};
+
 export interface CreateHttpHostOptions {
   daemonInstanceId: DaemonInstanceId;
   version: string;
@@ -246,7 +294,7 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
 
   const app = new Hono();
 
-  // Request-ID AsyncLocalStorage context + strict Host/Origin enforcement on every route.
+  // Request-ID AsyncLocalStorage context + strict Host/Origin + exact CORS enforcement on every route.
   app.use("*", async (c, proceed) => {
     const requestId = c.req.header("x-request-id") ?? crypto.randomUUID();
     c.header("x-request-id", requestId);
@@ -262,10 +310,34 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
           c.req.header("origin")
         );
         if (!validation.ok) {
-          c.res = c.json(validation.error, 403);
+          c.res = withAppliedHeaders(
+            c.json(validation.error, 403),
+            requestId,
+            undefined
+          );
           return;
         }
+
+        if (c.req.method === "OPTIONS") {
+          const preflightHeaders = new Headers();
+          applyCorsAndRequestIdHeaders(
+            preflightHeaders,
+            requestId,
+            validation.normalizedOrigin
+          );
+          c.res = new Response(null, {
+            status: 204,
+            headers: preflightHeaders,
+          });
+          return;
+        }
+
         await proceed();
+        c.res = withAppliedHeaders(
+          c.res,
+          requestId,
+          validation.normalizedOrigin
+        );
       }
     );
   });

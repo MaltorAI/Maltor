@@ -16,6 +16,7 @@ import { createHttpHost, resolveLazyWebBundle } from "#host/http";
 import { createOriginHostPolicy } from "#infrastructure/auth/origin-host";
 import { createTokenStore } from "#infrastructure/auth/token";
 import { createLogger } from "#infrastructure/telemetry/logger";
+import { resolveDaemonConfig } from "#runtime/env";
 
 const HOST_HEADER = "127.0.0.1:14310";
 const VALID_ORIGIN = "http://127.0.0.1:14310";
@@ -49,7 +50,10 @@ const makeTempDir = (): string => {
   return dir;
 };
 
-const createTestHost = (options?: { web?: string | true }) => {
+const createTestHost = (options?: {
+  web?: string | true;
+  extraAllowedOrigins?: readonly string[];
+}) => {
   const dataDir = makeTempDir();
   const managedLogger = createLogger({
     mode: "test",
@@ -59,6 +63,7 @@ const createTestHost = (options?: { web?: string | true }) => {
   const originHostPolicy = createOriginHostPolicy({
     host: "127.0.0.1",
     port: 14_310,
+    extraAllowedOrigins: options?.extraAllowedOrigins ?? [],
   });
   const tokenStore = createTokenStore([TEST_TOKEN]);
 
@@ -389,5 +394,175 @@ describe("http host, auth, oRPC, MCP, and optional --web", () => {
     expect(symlinkRes.status).toBe(403);
 
     expect(() => resolveLazyWebBundle("0.1.0", dataDir)).toThrow(/not cached/u);
+  });
+
+  it("answers allowed cross-origin OPTIONS preflight with 204 and exact CORS headers without auth", async () => {
+    const viteOrigin = "http://localhost:5173";
+    const { host } = createTestHost({
+      extraAllowedOrigins: [viteOrigin],
+    });
+
+    const preflightRes = await host.app.request(
+      "http://127.0.0.1:14310/rpc/system/info",
+      {
+        method: "OPTIONS",
+        headers: {
+          host: HOST_HEADER,
+          origin: viteOrigin,
+          "access-control-request-method": "POST",
+          "access-control-request-headers": "authorization, content-type",
+        },
+      }
+    );
+
+    expect(preflightRes.status).toBe(204);
+    expect({
+      allowOrigin: preflightRes.headers.get("access-control-allow-origin"),
+      vary: preflightRes.headers.get("vary"),
+      allowMethods: preflightRes.headers.get("access-control-allow-methods"),
+      allowHeaders: preflightRes.headers.get("access-control-allow-headers"),
+      maxAge: preflightRes.headers.get("access-control-max-age"),
+    }).toStrictEqual({
+      allowOrigin: viteOrigin,
+      vary: "Origin",
+      allowMethods: "GET, POST, OPTIONS",
+      allowHeaders: "Authorization, Content-Type, X-Request-Id",
+      maxAge: "600",
+    });
+    expect(preflightRes.headers.get("x-request-id")).toBeTruthy();
+
+    const disallowedPreflight = await host.app.request(
+      "http://127.0.0.1:14310/rpc/system/info",
+      {
+        method: "OPTIONS",
+        headers: {
+          host: HOST_HEADER,
+          origin: "https://evil.example",
+        },
+      }
+    );
+    expect(disallowedPreflight.status).toBe(403);
+    expect(
+      disallowedPreflight.headers.get("access-control-allow-origin")
+    ).toBeNull();
+  });
+
+  it("preserves exact CORS and x-request-id headers on raw /rpc/* and /mcp responses", async () => {
+    const viteOrigin = "http://localhost:5173";
+    const { host } = createTestHost({
+      extraAllowedOrigins: [viteOrigin],
+    });
+
+    const rpcRes = await host.app.request(
+      "http://127.0.0.1:14310/rpc/system/info",
+      {
+        method: "POST",
+        headers: {
+          host: HOST_HEADER,
+          origin: viteOrigin,
+          authorization: `Bearer ${TEST_TOKEN}`,
+          "content-type": "application/json",
+          "x-request-id": "req-cors-rpc",
+        },
+        body: JSON.stringify({ json: {} }),
+      }
+    );
+    expect(rpcRes.status).toBe(200);
+    expect({
+      allowOrigin: rpcRes.headers.get("access-control-allow-origin"),
+      vary: rpcRes.headers.get("vary"),
+      requestId: rpcRes.headers.get("x-request-id"),
+    }).toStrictEqual({
+      allowOrigin: viteOrigin,
+      vary: "Origin",
+      requestId: "req-cors-rpc",
+    });
+
+    const mcpRes = await host.app.request("http://127.0.0.1:14310/mcp", {
+      method: "POST",
+      headers: {
+        host: HOST_HEADER,
+        origin: viteOrigin,
+        authorization: `Bearer ${TEST_TOKEN}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "x-request-id": "req-cors-mcp",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "ping", arguments: { message: "cors" } },
+      }),
+    });
+    expect(mcpRes.status).toBe(200);
+    expect({
+      allowOrigin: mcpRes.headers.get("access-control-allow-origin"),
+      vary: mcpRes.headers.get("vary"),
+      requestId: mcpRes.headers.get("x-request-id"),
+    }).toStrictEqual({
+      allowOrigin: viteOrigin,
+      vary: "Origin",
+      requestId: "req-cors-mcp",
+    });
+  });
+
+  it("includes Vite dev origins by default only in development mode and merges MALTOR_ALLOWED_ORIGINS", () => {
+    const devConfig = resolveDaemonConfig({
+      mode: "development",
+      dataDir: makeTempDir(),
+    });
+    const devPolicy = createOriginHostPolicy({
+      host: devConfig.host,
+      port: devConfig.port,
+      extraAllowedOrigins: devConfig.extraAllowedOrigins,
+    });
+    expect(devConfig.extraAllowedOrigins).toStrictEqual([
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+    ]);
+    expect({
+      localhost: devPolicy.validateRequest(
+        HOST_HEADER,
+        "http://localhost:5173"
+      ),
+      loopback: devPolicy.validateRequest(HOST_HEADER, "http://127.0.0.1:5173"),
+    }).toStrictEqual({
+      localhost: { ok: true, normalizedOrigin: "http://localhost:5173" },
+      loopback: { ok: true, normalizedOrigin: "http://127.0.0.1:5173" },
+    });
+
+    const prodConfig = resolveDaemonConfig({
+      mode: "production",
+      dataDir: makeTempDir(),
+    });
+    const testConfig = resolveDaemonConfig({
+      mode: "test",
+      dataDir: makeTempDir(),
+    });
+    expect(prodConfig.extraAllowedOrigins).toStrictEqual([]);
+    expect(testConfig.extraAllowedOrigins).toStrictEqual([]);
+
+    const previousAllowedOrigins = process.env.MALTOR_ALLOWED_ORIGINS;
+    try {
+      process.env.MALTOR_ALLOWED_ORIGINS =
+        "http://localhost:4173, http://127.0.0.1:4173";
+      const envMergedConfig = resolveDaemonConfig({
+        mode: "production",
+        dataDir: makeTempDir(),
+        extraAllowedOrigins: ["https://maltor.local:8443"],
+      });
+      expect(envMergedConfig.extraAllowedOrigins).toStrictEqual([
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+        "https://maltor.local:8443",
+      ]);
+    } finally {
+      if (previousAllowedOrigins === undefined) {
+        delete process.env.MALTOR_ALLOWED_ORIGINS;
+      } else {
+        process.env.MALTOR_ALLOWED_ORIGINS = previousAllowedOrigins;
+      }
+    }
   });
 });

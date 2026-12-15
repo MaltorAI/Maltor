@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./styles/tokens.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-status-connected: var(--status-connected);
+  --color-status-connecting: var(--status-connecting);
+  --color-status-degraded: var(--status-degraded);
+  --color-status-error: var(--status-error);
+  --color-terminal-background: var(--terminal-background);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-cursor: var(--terminal-cursor);
+  --radius-sm: calc(var(--radius) - 0.125rem);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 0.125rem);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    font-size: calc(16px * var(--font-size-scale));
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    min-height: var(--app-viewport-height);
+    margin: 0;
+  }
+}
+
+.shell-viewport {
+  min-height: var(--app-viewport-height);
+}
+
+.shell-safe-pad {
+  padding-top: max(var(--shell-pad), env(safe-area-inset-top));
+  padding-right: max(var(--shell-pad), env(safe-area-inset-right));
+  padding-bottom: max(var(--shell-pad), env(safe-area-inset-bottom));
+  padding-left: max(var(--shell-pad), env(safe-area-inset-left));
+}
+
+.shell-density-gap {
+  gap: var(--shell-gap);
+}
