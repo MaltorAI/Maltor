@@ -1,6 +1,99 @@
 #!/usr/bin/env node
+import type { DaemonHandle } from "#compose/daemon";
 import { startDaemon } from "#compose/daemon";
 import type { DaemonConfigInput, DaemonEnvMode } from "#runtime/env";
+
+export interface UtilityParentPortMessageEvent {
+  data: unknown;
+}
+
+export interface UtilityParentPort {
+  postMessage: (message: unknown) => void;
+  on: (
+    event: "message",
+    listener: (event: UtilityParentPortMessageEvent) => void
+  ) => void;
+  off?: (
+    event: "message",
+    listener: (event: UtilityParentPortMessageEvent) => void
+  ) => void;
+  start?: () => void;
+  close?: () => void;
+}
+
+export interface MaltordReadyMessage {
+  type: "maltord:ready";
+  baseUrl: string;
+  host: string;
+  port: number;
+  daemonInstanceId: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isUtilityParentPort = (value: unknown): value is UtilityParentPort =>
+  isRecord(value) &&
+  typeof value.postMessage === "function" &&
+  typeof value.on === "function";
+
+const readUtilityParentPort = (): UtilityParentPort | null => {
+  const proc: unknown = process;
+  if (!isRecord(proc) || !("parentPort" in proc)) {
+    return null;
+  }
+  return isUtilityParentPort(proc.parentPort) ? proc.parentPort : null;
+};
+
+const isShutdownMessage = (value: unknown): boolean =>
+  isRecord(value) && value.type === "maltord:shutdown";
+
+export const attachParentPortBridge = (
+  daemon: Pick<
+    DaemonHandle,
+    "baseUrl" | "host" | "port" | "daemonInstanceId" | "stop"
+  >,
+  parentPort: UtilityParentPort,
+  onShutdownComplete: () => void = () => {
+    process.exit(0);
+  }
+): (() => void) => {
+  let shuttingDown = false;
+
+  const handleMessage = (event: UtilityParentPortMessageEvent): void => {
+    if (!isShutdownMessage(event.data) || shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    parentPort.off?.("message", handleMessage);
+    void daemon
+      .stop("parent_port_shutdown")
+      .catch(() => {
+        // Best-effort cleanup before exiting utility process.
+      })
+      .finally(() => {
+        parentPort.close?.();
+        onShutdownComplete();
+      });
+  };
+
+  parentPort.on("message", handleMessage);
+  parentPort.start?.();
+
+  const readyMessage: MaltordReadyMessage = {
+    type: "maltord:ready",
+    baseUrl: daemon.baseUrl,
+    host: daemon.host,
+    port: daemon.port,
+    daemonInstanceId: daemon.daemonInstanceId,
+  };
+  const sendToParent = parentPort.postMessage.bind(parentPort);
+  sendToParent(readyMessage);
+
+  return () => {
+    parentPort.off?.("message", handleMessage);
+  };
+};
 
 const isValidEnvMode = (value: string): value is DaemonEnvMode =>
   value === "development" || value === "production" || value === "test";
@@ -100,6 +193,11 @@ const runCli = async (): Promise<void> => {
   try {
     const configInput = parseCliArgs(process.argv.slice(2));
     const daemon = await startDaemon(configInput);
+
+    const parentPort = readUtilityParentPort();
+    if (parentPort !== null) {
+      attachParentPortBridge(daemon, parentPort);
+    }
 
     const handleSignal = (signal: NodeJS.Signals) => {
       void daemon.stop(signal).finally(() => {

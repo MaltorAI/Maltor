@@ -7,6 +7,7 @@ export default defineConfig({
       "packages/*",
       "apps/daemon/vitest.config.ts",
       "apps/web/vitest.config.ts",
+      "apps/desktop/vitest.config.ts",
     ],
   },
 });

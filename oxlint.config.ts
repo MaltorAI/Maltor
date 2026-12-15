@@ -356,6 +356,31 @@ export default defineConfig({
       },
     },
     {
+      files: ["apps/desktop/scripts/**"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...BAN_CROSS_APPS_PATHS,
+              ...BAN_NODE_PTY_PATHS,
+              ...BAN_RAW_ACP_SDK_PATHS,
+              {
+                name: "child_process",
+                message: "Use node:child_process in desktop staging scripts.",
+              },
+              {
+                name: "execa",
+                message:
+                  "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+              },
+            ],
+            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
+          },
+        ],
+      },
+    },
+    {
       files: ["**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
       rules: {
         "vitest/prefer-describe-function-title": "off",

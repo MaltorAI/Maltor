@@ -44,7 +44,11 @@ const normalizeAllowedOrigin = (origin: string): string => {
     throw new Error("Wildcard origins are forbidden in OriginHostPolicy");
   }
   const parsed = new URL(trimmed);
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+  const isAllowedProtocol =
+    parsed.protocol === "http:" ||
+    parsed.protocol === "https:" ||
+    (parsed.protocol === "app:" && parsed.host.toLowerCase() === "maltor");
+  if (!isAllowedProtocol || parsed.host.length === 0) {
     throw new Error(`Unsupported origin protocol: ${parsed.protocol}`);
   }
   return `${parsed.protocol}//${parsed.host}`.toLowerCase();
