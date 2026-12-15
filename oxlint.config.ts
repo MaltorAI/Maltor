@@ -129,6 +129,7 @@ const BAN_CROSS_FEATURE_PRIVATE_PATTERNS = [
 
 export default defineConfig({
   extends: [core, vitest],
+  ignorePatterns: [...(core.ignorePatterns ?? []), ".agents/**", ".claude/**"],
   options: {
     typeAware: true,
     typeCheck: true,
