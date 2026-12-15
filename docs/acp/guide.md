@@ -141,14 +141,14 @@ The table below reflects `@agentclientprotocol/sdk@2.15.0` v1 and v2 schemas:
 
 ## 6. Designing Maltor's ACP v1 → v2 Migration Seam
 
-Structure `apps/daemon/src/infra/acp/` so ACP v2 adoption stays isolated behind one internal boundary:
+Structure `apps/daemon/src/infrastructure/acp/` so ACP v2 adoption stays isolated behind one internal boundary:
 
-1. **Do not leak raw `@agentclientprotocol/sdk` types outside `infra/acp/`**: Upper layers (`features/planning`, `features/orchestration`, `packages/contract`, `apps/web`) consume Maltor's canonical `AgentDriver` interface and normalized internal events (`text_delta`, `thought_delta`, `tool_update`, `terminal_output`, `usage_patch`, `permission_request`, `turn_finished`, `replay_complete`).
+1. **Do not leak raw `@agentclientprotocol/sdk` types outside `infrastructure/acp/`**: Upper layers (`features/planning`, `features/orchestration`, `packages/contract`, `apps/web`) consume Maltor's canonical `AgentDriver` interface and normalized internal events (`text_delta`, `thought_delta`, `tool_update`, `terminal_output`, `usage_patch`, `permission_request`, `turn_finished`, `replay_complete`).
 2. **Do not build on deprecated v1 client `fs/*` or `terminal/*` hooks**: Isolate workspaces via Git worktrees (`cwd`) and OS process groups, expose Maltor tools via MCP, and use Maltor's `node-pty` pool for user and verification terminals instead of intercepting agent CLI shells through v1 `terminal/*`.
 3. **Model turns asynchronously from Day 1**: `sendPrompt()` returns a turn/message handle and emits `turn_started` / `turn_finished` events. In the v1 driver, the blocking `session/prompt` promise resolves and emits `turn_finished`; in the v2 driver, `state_update` emits `turn_finished`. Upper layers and database rows never assume `session/prompt` is synchronous.
 4. **Normalize session config and usage**: Store model, reasoning effort, and mode as generic `{ configId, value }` pairs (bridging v1 `modes`, `configOptions.id`, and `set_model` to v2 `configOptions.configId`), and apply `usage_update` events as partial patches rather than full overwrites.
 5. **Store replay cursors and idempotency keys as nullable columns now**: Keep optional `remote_cursor` and `idempotency_key` columns on session/message tables so v2 `replayFrom` and prompt retries require no schema rewrite.
-6. **Dual-driver handshake layout**: Organize `infra/acp/` into `driver.ts` (canonical interface), `v1/` (v1 driver), and later `v2/` (v2 driver selected per agent when v2 stabilizes and an agent negotiates `protocolVersion: 2`).
+6. **Dual-driver handshake layout**: Organize `infrastructure/acp/` into `driver.ts` (canonical interface), `v1/` (v1 driver), and later `v2/` (v2 driver selected per agent when v2 stabilizes and an agent negotiates `protocolVersion: 2`).
 7. **Protocol-neutral persistence**: Persist protocol-neutral tables (`agent_sessions`, `agent_runs`, `agent_events` with `UNIQUE(run_id, seq)`); keep raw ACP wire frames strictly in bounded diagnostic logs/tables (`acp-trace/*.ndjson`), never as application state.
 8. **Maltor-owned event identities**: Assign Maltor's own `(daemonInstanceId, runId, seq, eventId)` rather than relying on provider event IDs, which vary or repeat across CLIs.
 9. **Boolean capability data and shared conformance**: Model `AgentCapabilities` as pure boolean data and run one shared conformance test suite against both fake v1 and fake v2 drivers so upper layers never branch on provider names.

@@ -6,9 +6,10 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
-    "test": "vitest run",
+    "test:unit": "vitest run",
+    "test": "pnpm build && vitest run",
     "build": "pnpm -r --if-present build",
-    "check": "pnpm fmt:check && pnpm lint && pnpm test && pnpm build"
+    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm test:unit"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",

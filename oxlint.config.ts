@@ -175,9 +175,44 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/contract/src/index.ts"],
+      files: ["packages/contract/src/index.ts", "apps/daemon/src/index.ts"],
       rules: {
         "oxc/no-barrel-file": "off",
+      },
+    },
+    {
+      files: ["apps/daemon/test/fixtures/**"],
+      rules: {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/restrict-template-expressions": "off",
+        "typescript/strict-boolean-expressions": "off",
+        "promise/avoid-new": "off",
+        "promise/prefer-await-to-then": "off",
+        "unicorn/text-encoding-identifier-case": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...BAN_CROSS_APPS_PATHS,
+              ...BAN_NODE_PTY_PATHS,
+              ...BAN_RAW_ACP_SDK_PATHS,
+              {
+                name: "child_process",
+                message: "Use node:child_process in test fixtures.",
+              },
+              {
+                name: "execa",
+                message:
+                  "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+              },
+            ],
+            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
+          },
+        ],
       },
     },
     {

@@ -141,14 +141,14 @@ sequenceDiagram
 
 ## 6. 设计 Maltor 的 ACP v1 → v2 迁移隔离层
 
-组织 `apps/daemon/src/infra/acp/`，使 ACP v2 的引入始终隔离在一个内部边界之后：
+组织 `apps/daemon/src/infrastructure/acp/`，使 ACP v2 的引入始终隔离在一个内部边界之后：
 
-1. **不要在 `infra/acp/` 之外泄露原始 `@agentclientprotocol/sdk` 类型**：上层（`features/planning`、`features/orchestration`、`packages/contract`、`apps/web`）只使用 Maltor 的规范 `AgentDriver` 接口和归一化内部事件（`text_delta`、`thought_delta`、`tool_update`、`terminal_output`、`usage_patch`、`permission_request`、`turn_finished`、`replay_complete`）。
+1. **不要在 `infrastructure/acp/` 之外泄露原始 `@agentclientprotocol/sdk` 类型**：上层（`features/planning`、`features/orchestration`、`packages/contract`、`apps/web`）只使用 Maltor 的规范 `AgentDriver` 接口和归一化内部事件（`text_delta`、`thought_delta`、`tool_update`、`terminal_output`、`usage_patch`、`permission_request`、`turn_finished`、`replay_complete`）。
 2. **不要基于已弃用的 v1 客户端 `fs/*` 或 `terminal/*` 钩子构建**：通过 Git worktree（`cwd`）和操作系统进程组隔离工作区，通过 MCP 暴露 Maltor 工具，并用 Maltor 的 `node-pty` 池运行用户与验证终端，而不是通过 v1 `terminal/*` 拦截 agent CLI 的 shell。
 3. **从第一天起就按异步轮次建模**：`sendPrompt()` 返回轮次/消息句柄，并发出 `turn_started` / `turn_finished` 事件。在 v1 driver 中，阻塞的 `session/prompt` promise 结束后发出 `turn_finished`；在 v2 driver 中，`state_update` 发出 `turn_finished`。上层和数据库行绝不假设 `session/prompt` 是同步的。
 4. **归一化会话配置与用量**：将模型、推理强度（reasoning effort）和模式存为通用的 `{ configId, value }` 键值对（把 v1 的 `modes`、`configOptions.id` 和 `set_model` 桥接到 v2 的 `configOptions.configId`），并将 `usage_update` 事件作为部分补丁应用，而非整体覆盖。
 5. **现在就以可空列存储重放游标和幂等键**：在会话/消息表上保留可选的 `remote_cursor` 和 `idempotency_key` 列，这样 v2 的 `replayFrom` 和提示词重试无需重写 schema。
-6. **双 driver 握手布局**：将 `infra/acp/` 组织为 `driver.ts`（规范接口）、`v1/`（v1 driver），以后再加 `v2/`（当 v2 稳定且某个 agent 协商 `protocolVersion: 2` 时，按 agent 选择 v2 driver）。
+6. **双 driver 握手布局**：将 `infrastructure/acp/` 组织为 `driver.ts`（规范接口）、`v1/`（v1 driver），以后再加 `v2/`（当 v2 稳定且某个 agent 协商 `protocolVersion: 2` 时，按 agent 选择 v2 driver）。
 7. **协议中立的持久化**：持久化协议中立的数据表（`agent_sessions`、`agent_runs`、`agent_events`，带 `UNIQUE(run_id, seq)`）；原始 ACP 线协议帧严格限制在有界的诊断日志/表中（`acp-trace/*.ndjson`），绝不作为应用状态。
 8. **Maltor 自有的事件身份**：分配 Maltor 自己的 `(daemonInstanceId, runId, seq, eventId)`，而不是依赖供应商事件 ID——后者在不同 CLI 之间会变化或重复。
 9. **布尔能力数据与共享一致性测试**：将 `AgentCapabilities` 建模为纯布尔数据，并针对 fake v1 和 fake v2 driver 运行同一套共享一致性测试，使上层永远不需要按供应商名称分支。
