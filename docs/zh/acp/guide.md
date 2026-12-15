@@ -78,15 +78,19 @@ sequenceDiagram
 ```
 
 ### 步骤 1：`initialize`
+
 协商 `protocolVersion`，交换 `clientInfo` / `agentInfo`，交换 `clientCapabilities` / `agentCapabilities`，并获取 `authMethods`。
 
 **能力驱动规则**：除非 agent 在 `initialize` 中声明了相应能力，否则绝不调用可选方法（`session/list`、`session/fork`、`session/resume`、`systemPrompt` 或 HTTP MCP）。
 
 ### 步骤 2：`authenticate`
+
 如果 `session/new` 返回 `auth_required`，使用已声明的某个 `authMethods` 进行认证：`agent` 认证、`terminal` 认证或 `env_var`。
 
 ### 步骤 3：`session/new`
+
 传入：
+
 - `cwd`：目标工作区或 Git worktree 路径。
 - `mcpServers`：v1 中必需数组（没有则传 `[]`）。
 - `systemPrompt`（可选）：`{ mode: "append" | "override", content }`，仅在能力中声明时发送。
@@ -94,19 +98,24 @@ sequenceDiagram
 返回 `{ sessionId, modes, configOptions }`。
 
 ### 步骤 4：`session/prompt`
+
 发送提示词 `ContentBlock[]`（文本、图像——若声明了 `promptCapabilities.image`，或嵌入式上下文）。
 
 在 ACP v1 中，`session/prompt` 会**阻塞**直到该轮结束，并返回 `{ stopReason }`（`end_turn | max_tokens | max_turn_requests | refusal | cancelled`）。
 
 ### 步骤 5：异步通知与客户端回调
+
 在 `session/prompt` 进行期间：
+
 - **`session/update`**（Agent → Client 通知）：流式发送 `agent_message_chunk`、`agent_thought_chunk`、`tool_call`、`tool_call_update`、`plan` / `plan_update`、`config_option_update`、`usage_update`（`used`、`size`，可选 `cost`）、`available_commands_update`、`subagent_update` 及相关事件。
 - **`session/request_permission`**（Agent → Client 请求）：阻塞式审批请求 `{ sessionId, toolCall, options }`；客户端回复 `{ outcome }`。权限提示在 agent 侧是建议性的；实际的文件系统隔离来自 Git worktree 和操作系统进程边界。
 - **`elicitation/create`**（Agent → Client 请求）：在双方都声明支持时，用于结构化用户提问。
 - **`session/cancel`**（Client → Agent 通知）：中止当前轮。
 
 ### 步骤 6：恢复与清理
+
 视已声明的能力而定：
+
 - `session/load`：加载之前的会话并重放历史。
 - `session/resume`、`session/list`、`session/fork`、`session/close`、`session/delete`：会话管理方法（仅在声明时调用）。
 

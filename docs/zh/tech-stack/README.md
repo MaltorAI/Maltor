@@ -8,11 +8,11 @@
 
 | 领域 | 选型与目标版本 | 原因 | 说明 |
 | --- | --- | --- | --- |
-| **运行时** | Node.js `>= 24.14 LTS` | 与 Electron 41–45 内置 Node 对齐（`24.18–24.23`）；支持内置 `node:sqlite` | 开发 daemon 与生产 `utilityProcess` 行为一致所必需 |
-| **包管理器** | `pnpm` `v10+` | 严格的工作区依赖链接，以及 `pnpm-workspace.yaml` 的 `catalog:` 版本锁定 | 不用 Turborepo/Nx；不用 Makefile；根 `package.json` 统一 `pnpm ci` 脚本 |
+| **运行时** | Node.js `>= 24.15 LTS` | 与 Electron 41–45 内置 Node 对齐（`24.18–24.23`），且满足 `ultracite` 最低要求 `>= 24.15.0`；支持内置 `node:sqlite` | 开发 daemon 与生产 `utilityProcess` 行为一致所必需 |
+| **包管理器** | `pnpm` `v12+` | 严格的工作区依赖链接、`pnpm-workspace.yaml` 的 `catalog:` 版本锁定，以及显式的 `allowBuilds` 构建审批 | 不用 Turborepo/Nx；不用 Makefile；根 `package.json` 统一 `pnpm check` 脚本 |
 | **语言** | TypeScript `5.8+` | `strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes`、`verbatimModuleSyntax` | 在 Drizzle RC 期间需要 `skipLibCheck: true` |
-| **Lint 与格式化** | `oxlint` + `oxlint-tsgolint`（`typeAware: true, typeCheck: true`）+ `oxfmt` | 快速单遍的类型感知 lint 与格式化 | 扩展模块化的 `ultracite/oxlint/*`（`core`、`react`、`vitest`、`playwright`、`drizzle`）与 `ultracite/oxfmt` 预设，并叠加 Maltor 的 `overrides`。**不要**在仓库的 `AGENTS.md`/`CLAUDE.md` 上运行 `ultracite init` |
-| **Git Hooks** | `lefthook` | 在 `pre-commit` 运行 `oxfmt`/`oxlint`，在 `pre-push` 运行测试 | 在 CI 之前守住本地卫生 |
+| **Lint 与格式化** | `oxlint` + `oxlint-tsgolint`（`typeAware: true, typeCheck: true`）+ `oxfmt` | 快速单遍的类型感知 lint 与格式化 | 扩展模块化的 `ultracite/oxlint/*`（`core`、`react`、`vitest`、`playwright`、`drizzle`）与 `ultracite/oxfmt` 预设，并在 `apps/web/**` 的 `overrides` 中接入 `outtrue`（`recommended` 预设，用于 React/Tailwind/无障碍/动效门禁），再叠加 Maltor 的 `overrides`。**不要**在仓库的 `AGENTS.md`/`CLAUDE.md` 上运行 `ultracite init` |
+| **Git Hooks** | `lefthook` + `@commitlint/cli`（`@commitlint/config-conventional`） | 在 `pre-commit` 运行 `oxfmt`/`oxlint`，在 `commit-msg` 校验 Conventional Commits，在 `pre-push` 运行测试 | 在 CI 之前守住本地卫生 |
 | **打包** | `tsx`、`tsdown`、`electron-vite` `6.x` + `vite` `8.x`、`electron-builder` `26.x` | 快速的 watch/dev 与整洁的工作区打包 | `tsdown` 只打包工作区代码；保持 `node-pty`、`pino`/`pino-roll` 及运行时依赖为 `external`。通过 `pnpm --filter @maltor/desktop --prod deploy` 暂存桌面端生产产物 |
 | **测试** | 静态门禁 + `vitest` `5.x` + `@playwright/test` | 三层 Testing Trophy | 静态（`oxfmt` + `oxlint --type-aware --type-check`）-> Node（`contract` + `daemon` 真实 SQLite/HTTP/WS/git/`fake-acp-agent` + `web` 纯逻辑）-> E2E（Web 桌面/移动视口 + 真实 Electron `_electron.launch()`）。Vitest Browser Mode 为可选候选 |
 

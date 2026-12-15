@@ -8,11 +8,11 @@
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
-| **Runtime** | Node.js `>= 24.14 LTS` | Aligned with Electron 41–45 bundled Node (`24.18–24.23`); enables built-in `node:sqlite` | Required for both dev daemon and prod `utilityProcess` parity |
-| **Package Manager** | `pnpm` `v10+` | Strict workspace linking and `pnpm-workspace.yaml` `catalog:` pinning | No Turborepo/Nx; no Makefile; unified `pnpm ci` script in root `package.json` |
+| **Runtime** | Node.js `>= 24.15 LTS` | Aligned with Electron 41–45 bundled Node (`24.18–24.23`) and `ultracite` minimum `>= 24.15.0`; enables built-in `node:sqlite` | Required for both dev daemon and prod `utilityProcess` parity |
+| **Package Manager** | `pnpm` `v12+` | Strict workspace linking, `pnpm-workspace.yaml` `catalog:` pinning, and explicit `allowBuilds` approvals | No Turborepo/Nx; no Makefile; unified `pnpm check` script in root `package.json` |
 | **Language** | TypeScript `5.8+` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | `skipLibCheck: true` required while on Drizzle RC |
-| **Lint & Format** | `oxlint` + `oxlint-tsgolint` (`typeAware: true, typeCheck: true`) + `oxfmt` | Fast single-pass type-aware linting and formatting | Extend modular `ultracite/oxlint/*` (`core`, `react`, `vitest`, `playwright`, `drizzle`) and `ultracite/oxfmt` presets, layered with Maltor `overrides`. Do **not** run `ultracite init` over repo `AGENTS.md`/`CLAUDE.md` |
-| **Git Hooks** | `lefthook` | Runs `oxfmt`/`oxlint` on `pre-commit` and tests on `pre-push` | Enforces local hygiene before CI |
+| **Lint & Format** | `oxlint` + `oxlint-tsgolint` (`typeAware: true, typeCheck: true`) + `oxfmt` | Fast single-pass type-aware linting and formatting | Extend modular `ultracite/oxlint/*` (`core`, `react`, `vitest`, `playwright`, `drizzle`) and `ultracite/oxfmt` presets, plus `outtrue` (`recommended` preset, scoped to `apps/web/**` via `overrides` for React/Tailwind/a11y/motion guardrails), layered with Maltor `overrides`. Do **not** run `ultracite init` over repo `AGENTS.md`/`CLAUDE.md` |
+| **Git Hooks** | `lefthook` + `@commitlint/cli` (`@commitlint/config-conventional`) | Runs `oxfmt`/`oxlint` on `pre-commit`, Conventional Commits validation on `commit-msg`, and tests on `pre-push` | Enforces local hygiene before CI |
 | **Bundling** | `tsx`, `tsdown`, `electron-vite` `6.x` + `vite` `8.x`, `electron-builder` `26.x` | Fast watch/dev and clean workspace bundling | `tsdown` bundles workspace code only; keep `node-pty`, `pino`/`pino-roll`, and runtime deps `external`. Stage desktop prod via `pnpm --filter @maltor/desktop --prod deploy` |
 | **Testing** | Static gate + `vitest` `5.x` + `@playwright/test` | 3-layer Testing Trophy | Static (`oxfmt` + `oxlint --type-aware --type-check`) -> Node (`contract` + `daemon` real SQLite/HTTP/WS/git/`fake-acp-agent` + `web` pure logic) -> E2E (Web desktop/mobile viewports + real Electron `_electron.launch()`). Vitest Browser Mode is an optional candidate |
 

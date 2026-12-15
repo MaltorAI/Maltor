@@ -52,8 +52,7 @@ Switching the active UI viewport from Host A to Host B does **not** stop Host A'
 - **Focused Viewport & Channel Tiers**: `activeHostId` controls which host renders in the main viewport and which WebSocket channels are active:
   - **Background connected hosts**: stay subscribed to lightweight channels (daemon health, active run counts, pending approval badges).
   - **Focused host (`activeHostId`)**: subscribes to heavy streams (PTY output chunks, large diffs, live tool logs) only while focused.
-- **Explicit Per-Host Connection States**:
-  `connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`
+- **Explicit Per-Host Connection States**: `connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`
 - **Server-Owned Identities & Replay**:
   - Every `maltord` instance generates a `daemonInstanceId` at startup and exposes a capability document.
   - Event sequence numbers (`lastSeq`) are scoped to `(daemonInstanceId, stream)`. If `maltord` restarts (new `daemonInstanceId`) or the client cursor falls behind the in-memory ring buffer (`replay-too-old`), the client resets its cursor and fetches a full snapshot.

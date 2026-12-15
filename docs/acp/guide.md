@@ -78,15 +78,19 @@ sequenceDiagram
 ```
 
 ### Step 1: `initialize`
+
 Negotiate `protocolVersion`, exchange `clientInfo` / `agentInfo`, exchange `clientCapabilities` / `agentCapabilities`, and receive `authMethods`.
 
 **Capability-driven rule**: never call optional methods (`session/list`, `session/fork`, `session/resume`, `systemPrompt`, or HTTP MCP) unless the agent advertises them in `initialize`.
 
 ### Step 2: `authenticate`
+
 If `session/new` returns `auth_required`, authenticate using one of the advertised `authMethods`: `agent` auth, `terminal` auth, or `env_var`.
 
 ### Step 3: `session/new`
+
 Pass:
+
 - `cwd`: target workspace or Git worktree path.
 - `mcpServers`: required array in v1 (pass `[]` if none).
 - `systemPrompt` (optional): `{ mode: "append" | "override", content }`, sent only if advertised in capabilities.
@@ -94,19 +98,24 @@ Pass:
 Returns `{ sessionId, modes, configOptions }`.
 
 ### Step 4: `session/prompt`
+
 Send prompt `ContentBlock[]` (text, image if `promptCapabilities.image` is advertised, or embedded context).
 
 In ACP v1, `session/prompt` **blocks** until the turn completes and returns `{ stopReason }` (`end_turn | max_tokens | max_turn_requests | refusal | cancelled`).
 
 ### Step 5: Async Notifications and Client Callbacks
+
 While `session/prompt` is in flight:
+
 - **`session/update`** (Agent → Client notification): streams `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan` / `plan_update`, `config_option_update`, `usage_update` (`used`, `size`, optional `cost`), `available_commands_update`, `subagent_update`, and related events.
 - **`session/request_permission`** (Agent → Client request): blocking approval request `{ sessionId, toolCall, options }`; client replies `{ outcome }`. Permission prompts are advisory on the agent side; actual filesystem isolation comes from Git worktrees and OS process boundaries.
 - **`elicitation/create`** (Agent → Client request): structured user questions when both sides advertise support.
 - **`session/cancel`** (Client → Agent notification): aborts the active turn.
 
 ### Step 6: Resumption and Cleanup
+
 Depending on advertised capabilities:
+
 - `session/load`: loads a previous session and replays history.
 - `session/resume`, `session/list`, `session/fork`, `session/close`, `session/delete`: session management methods (call only when advertised).
 

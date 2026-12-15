@@ -17,7 +17,7 @@ Maltor 需要在 Node daemon、React Web/Mobile UI 和 Electron 桌面壳之间�
 3. **在 `apps/daemon/src/` 内部强制边界**：
    - 按领域拆分 `compose/` 下的装配代码（不设单一巨石 `compose.ts`）。
    - `features/` 只依赖端口/接口，绝不导入具体的 `infrastructure/` 适配器或其他 feature 的内部实现。
-4. **不用 Turborepo、Nx 或 Makefile**：使用 `pnpm` workspaces（`catalog:` 版本锁定）和根目录单一的 `pnpm ci` 脚本。
+4. **不用 Turborepo、Nx 或 Makefile**：使用 `pnpm` workspaces（`catalog:` 版本锁定）和根目录单一的 `pnpm check` 脚本。
 
 ## 影响
 

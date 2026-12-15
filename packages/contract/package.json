@@ -1,0 +1,53 @@
+{
+  "name": "@maltor/contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./ids": {
+      "types": "./dist/ids.d.mts",
+      "import": "./dist/ids.mjs"
+    },
+    "./errors": {
+      "types": "./dist/errors.d.mts",
+      "import": "./dist/errors.mjs"
+    },
+    "./rpc": {
+      "types": "./dist/rpc/system.d.mts",
+      "import": "./dist/rpc/system.mjs"
+    },
+    "./rpc/system": {
+      "types": "./dist/rpc/system.d.mts",
+      "import": "./dist/rpc/system.mjs"
+    },
+    "./events": {
+      "types": "./dist/events/ws.d.mts",
+      "import": "./dist/events/ws.mjs"
+    },
+    "./events/ws": {
+      "types": "./dist/events/ws.d.mts",
+      "import": "./dist/events/ws.mjs"
+    },
+    "./desktop-bridge": {
+      "types": "./dist/desktop-bridge.d.mts",
+      "import": "./dist/desktop-bridge.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@orpc/contract": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

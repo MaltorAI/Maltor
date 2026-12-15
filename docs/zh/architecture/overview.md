@@ -52,8 +52,7 @@ flowchart LR
 - **聚焦视口与通道分级**：`activeHostId` 决定哪个宿主机渲染在主视口中，以及哪些 WebSocket 通道处于活动状态：
   - **后台已连接宿主机**：保持订阅轻量通道（daemon 健康状态、活动运行计数、待审批徽标）。
   - **聚焦宿主机（`activeHostId`）**：仅在聚焦时订阅重量级流（PTY 输出分块、大 diff、实时工具日志）。
-- **显式的每宿主机连接状态**：
-  `connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`
+- **显式的每宿主机连接状态**： `connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`
 - **服务端持有的身份与重放**：
   - 每个 `maltord` 实例在启动时生成 `daemonInstanceId`，并提供能力文档。
   - 事件序列号（`lastSeq`）的作用域为 `(daemonInstanceId, stream)`。如果 `maltord` 重启（产生新的 `daemonInstanceId`），或客户端游标落后于内存环形缓冲区（`replay-too-old`），客户端会重置游标并获取完整快照。

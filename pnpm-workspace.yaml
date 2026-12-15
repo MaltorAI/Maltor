@@ -1,0 +1,22 @@
+packages:
+  - packages/*
+  - apps/*
+
+allowBuilds:
+  lefthook: true
+
+catalog:
+  "@commitlint/cli": ^21.3.0
+  "@commitlint/config-conventional": ^21.3.0
+  "@orpc/contract": ^1.17.3
+  "@types/node": ^24.19.5
+  lefthook: ^2.3.3
+  outtrue: ^0.10.0
+  oxfmt: ^0.83.0
+  oxlint: ^1.98.0
+  oxlint-tsgolint: ^7.0.2009
+  tsdown: ^0.23.10
+  typescript: ^7.0.2
+  ultracite: ^8.3.2
+  vitest: ^5.1.2
+  zod: ^4.6.7

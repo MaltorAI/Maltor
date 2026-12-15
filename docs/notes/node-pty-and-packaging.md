@@ -3,6 +3,7 @@
 ## 1. Current Pinned Version and Prebuild Matrix (`node-pty@1.1.0`)
 
 `node-pty@1.1.0` ships `/prebuilds/` **only** for:
+
 - `darwin-arm64`
 - `darwin-x64`
 - `win32-arm64`
@@ -16,8 +17,8 @@ There are **no Linux prebuilds** in `1.1.0`. On Linux, `scripts/prebuild.js` exi
 
 ## 2. Linux Remote Installation Policy (Until `1.2.0` GA)
 
-- Document `npm install -g @maltor/daemon` as the remote install command (do not use `pnpm add -g`, because pnpm v10 blocks dependency install scripts by default).
-- Remote `install.sh` must verify `node >= 24.14`, `python3`, `make`, and `g++` / `clang` before running `npm i -g`.
+- Document `npm install -g @maltor/daemon` as the remote install command (do not use `pnpm add -g`, because pnpm v10+ blocks dependency install scripts by default).
+- Remote `install.sh` must verify `node >= 24.15`, `python3`, `make`, and `g++` / `clang` before running `npm i -g`.
 - Never silently run `apt` or `dnf` without root privileges or an explicit `--install-deps` flag. If build tools are missing, print the exact distro package command and fail fast.
 
 ---
@@ -34,6 +35,7 @@ There are **no Linux prebuilds** in `1.1.0`. On Linux, `scripts/prebuild.js` exi
 `node-pty@1.1.0` uses `node-addon-api` (N-API / `#include <napi.h>`), not legacy V8/NAN. It does not hit classic `NODE_MODULE_VERSION` V8 ABI mismatches between Node 24 and Electron 41–45.
 
 Rules for Electron packaging:
+
 - Do **not** blindly run `@electron/rebuild -f -w node-pty` against the shared dev workspace `node_modules`.
 - Keep `node-pty` external in the bundler (`external: ['node-pty', /^node:/]`).
 - Configure `asarUnpack: ["**/node_modules/node-pty/**"]` so `spawn-helper` (macOS) and `.node` binaries can execute outside the ASAR archive.

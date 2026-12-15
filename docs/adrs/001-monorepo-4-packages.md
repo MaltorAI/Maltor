@@ -17,7 +17,7 @@ Maltor needs a shared contract layer between a Node daemon, a React Web/Mobile U
 3. **Enforce internal boundaries inside `apps/daemon/src/`**:
    - Split wiring under `compose/` per domain (no monolithic `compose.ts`).
    - `features/` depend on ports/interfaces only and never import concrete `infrastructure/` adapters or another feature's internals.
-4. **No Turborepo, Nx, or Makefile**: Use `pnpm` workspaces (`catalog:` pinning) and a single root `pnpm ci` script.
+4. **No Turborepo, Nx, or Makefile**: Use `pnpm` workspaces (`catalog:` pinning) and a single root `pnpm check` script.
 
 ## Consequences
 

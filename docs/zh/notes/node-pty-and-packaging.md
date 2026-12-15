@@ -17,8 +17,8 @@
 
 ## 2. Linux 远程安装策略（在 `1.2.0` GA 之前）
 
-- 在远程安装说明中使用 `npm install -g @maltor/daemon`（不要用 `pnpm add -g`，因为 pnpm v10 默认阻止依赖的安装脚本）。
-- 远程 `install.sh` 在运行 `npm i -g` 之前必须检查 `node >= 24.14`、`python3`、`make` 以及 `g++` / `clang`。
+- 在远程安装说明中使用 `npm install -g @maltor/daemon`（不要用 `pnpm add -g`，因为 pnpm v10+ 默认阻止依赖的安装脚本）。
+- 远程 `install.sh` 在运行 `npm i -g` 之前必须检查 `node >= 24.15`、`python3`、`make` 以及 `g++` / `clang`。
 - 没有 root 权限或显式 `--install-deps` 标志时，绝不静默运行 `apt` 或 `dnf`。如果缺少构建工具，打印对应发行版的安装包命令并快速失败。
 
 ---

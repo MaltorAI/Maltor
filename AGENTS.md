@@ -16,7 +16,7 @@ Maltor is a local-first multi-agent product/engineering orchestrator (`MaltorAI/
 3. **ACP boundary**: Never expose raw `@agentclientprotocol/sdk` types outside `apps/daemon/src/infrastructure/acp/**`.
 4. **Desktop boundary**: Zero business logic and zero business IPC in `apps/desktop`. `preload.ts` exposes only `window.__MALTOR_DESKTOP__` shell primitives.
 5. **Loopback default**: Bind `127.0.0.1` by default (`dev: 14310`, `prod: 4310`, `test: 0`). Validate both `Origin` and `Host` headers on HTTP and WS.
-6. **Quality gate**: Run `pnpm ci` (`oxfmt` + `oxlint --type-aware --type-check` + tests + build) before finishing code changes. No Makefile, Turborepo, or Nx.
+6. **Quality gate**: Run `pnpm check` (`oxfmt` + `oxlint --type-aware --type-check` + tests + build) before finishing code changes. No Makefile, Turborepo, or Nx.
 
 ## Before Working on X, Read Y
 

@@ -2,7 +2,7 @@
 
 ## Role
 
-Node 24 (`>= 24.14 LTS`) host/runtime: Hono HTTP + oRPC server, multiplexed `ws` server, `node:sqlite` + Drizzle ORM (`1.0.0-rc.6`), ACP driver pool, built-in Streamable HTTP MCP v2 (`/mcp`), Git worktrees, and `node-pty@1.1.0`. Pure API/WS runtime; does not bundle `apps/web` at build or publish time (optional static serving via `--web [path]` at runtime).
+Node 24 (`>= 24.15 LTS`) host/runtime: Hono HTTP + oRPC server, multiplexed `ws` server, `node:sqlite` + Drizzle ORM (`1.0.0-rc.6`), ACP driver pool, built-in Streamable HTTP MCP v2 (`/mcp`), Git worktrees, and `node-pty@1.1.0`. Pure API/WS runtime; does not bundle `apps/web` at build or publish time (optional static serving via `--web [path]` at runtime).
 
 ## Internal Boundaries
 

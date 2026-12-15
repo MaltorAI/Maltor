@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & bundle outputs
+dist/
+out/
+release/
+*.tsbuildinfo
+
+# Test & coverage artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+*.log
