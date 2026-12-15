@@ -24,7 +24,11 @@ export const ConnectionStatusBadge = ({
 }: ConnectionStatusBadgeProps) => {
   const { t } = useTranslation();
   return (
-    <Badge variant={STATE_BADGE_VARIANT[state]}>
+    <Badge
+      data-state={state}
+      data-testid="connection-status-badge"
+      variant={STATE_BADGE_VARIANT[state]}
+    >
       {t(`connection.states.${state}`)}
     </Badge>
   );

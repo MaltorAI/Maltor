@@ -102,6 +102,8 @@ const ConnectionStatusBanner = ({
     <section
       aria-live="polite"
       className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
+      data-connection-state={live.state}
+      data-testid="connection-status-banner"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -121,7 +123,7 @@ const ConnectionStatusBanner = ({
             {t("connection.lastSeqLabel")}: {lastSeqSummary}
           </span>
           {live.lastResyncReason === null ? null : (
-            <span>
+            <span data-testid="resync-reason">
               {t("connection.resyncReasonLabel")}: {live.lastResyncReason}
             </span>
           )}
@@ -137,6 +139,45 @@ const ConnectionStatusBanner = ({
         <span>{t("app.reconnect")}</span>
       </Button>
     </section>
+  );
+};
+
+const CAPABILITY_KEYS = [
+  "acpV1",
+  "mcpStreamableHttp",
+  "pty",
+  "webStatic",
+] as const;
+
+interface CapabilityBadgesProps {
+  capabilities: SystemInfoOutput["capabilities"] | null;
+  unavailableLabel: string;
+}
+
+const CapabilityBadges = ({
+  capabilities,
+  unavailableLabel,
+}: CapabilityBadgesProps) => {
+  if (capabilities === null) {
+    return <Badge variant="outline">{unavailableLabel}</Badge>;
+  }
+
+  return (
+    <>
+      {CAPABILITY_KEYS.map((key) => {
+        const enabled = capabilities[key];
+        return (
+          <Badge
+            data-enabled={enabled ? "true" : "false"}
+            data-testid={`capability-${key}`}
+            key={key}
+            variant={enabled ? "connected" : "secondary"}
+          >
+            {key}
+          </Badge>
+        );
+      })}
+    </>
   );
 };
 
@@ -187,7 +228,10 @@ const SystemInfoCard = ({
             <dt className="text-muted-foreground">
               {t("system.daemonInstanceId")}
             </dt>
-            <dd className="text-foreground truncate font-mono">
+            <dd
+              className="text-foreground truncate font-mono"
+              data-testid="daemon-instance-id"
+            >
               {live.daemonInstanceId ?? unavailable}
             </dd>
           </div>
@@ -219,7 +263,10 @@ const SystemInfoCard = ({
           </div>
           <div className="flex flex-col gap-0.5">
             <dt className="text-muted-foreground">{t("system.heartbeats")}</dt>
-            <dd className="text-foreground font-mono tabular-nums">
+            <dd
+              className="text-foreground font-mono tabular-nums"
+              data-testid="heartbeat-count"
+            >
               {live.heartbeatCount}
             </dd>
           </div>
@@ -246,44 +293,10 @@ const SystemInfoCard = ({
               {t("system.capabilities")}
             </dt>
             <dd className="flex flex-wrap gap-1.5">
-              {systemInfo === null ? (
-                <Badge variant="outline">{unavailable}</Badge>
-              ) : (
-                <>
-                  <Badge
-                    variant={
-                      systemInfo.capabilities.acpV1 ? "connected" : "secondary"
-                    }
-                  >
-                    acpV1
-                  </Badge>
-                  <Badge
-                    variant={
-                      systemInfo.capabilities.mcpStreamableHttp
-                        ? "connected"
-                        : "secondary"
-                    }
-                  >
-                    mcpStreamableHttp
-                  </Badge>
-                  <Badge
-                    variant={
-                      systemInfo.capabilities.pty ? "connected" : "secondary"
-                    }
-                  >
-                    pty
-                  </Badge>
-                  <Badge
-                    variant={
-                      systemInfo.capabilities.webStatic
-                        ? "connected"
-                        : "secondary"
-                    }
-                  >
-                    webStatic
-                  </Badge>
-                </>
-              )}
+              <CapabilityBadges
+                capabilities={systemInfo?.capabilities ?? null}
+                unavailableLabel={unavailable}
+              />
             </dd>
           </div>
         </dl>
@@ -350,6 +363,7 @@ const EchoProbeCard = ({ hostId, live, isConnected }: EchoProbeCardProps) => {
             <Label htmlFor={echoInputId}>{t("echo.messageLabel")}</Label>
             <div className="flex items-center gap-2">
               <Input
+                data-testid="echo-input"
                 disabled={!isConnected || echoMutation.isPending}
                 id={echoInputId}
                 onChange={(event) => {
@@ -359,6 +373,7 @@ const EchoProbeCard = ({ hostId, live, isConnected }: EchoProbeCardProps) => {
                 value={echoMessage}
               />
               <Button
+                data-testid="echo-submit"
                 disabled={
                   !isConnected ||
                   echoMutation.isPending ||
@@ -379,14 +394,27 @@ const EchoProbeCard = ({ hostId, live, isConnected }: EchoProbeCardProps) => {
             </p>
           )}
           {live.lastEcho === null ? null : (
-            <div className="border-border bg-muted flex flex-col gap-1.5 rounded-md border p-3 text-xs">
+            <div
+              className="border-border bg-muted flex flex-col gap-1.5 rounded-md border p-3 text-xs"
+              data-testid="echo-result"
+            >
               <span className="text-foreground font-medium">
                 {t("echo.lastResultLabel")}
               </span>
-              <p className="text-foreground font-mono">
+              <p
+                className="text-foreground font-mono"
+                data-testid="echo-result-message"
+              >
                 {live.lastEcho.message}
               </p>
               <div className="text-muted-foreground flex flex-col gap-0.5">
+                <span
+                  className="truncate font-mono"
+                  data-testid="echo-result-daemon-instance-id"
+                >
+                  {t("system.daemonInstanceId")}:{" "}
+                  {live.lastEcho.daemonInstanceId}
+                </span>
                 <span className="truncate font-mono">
                   {t("echo.idempotencyKeyLabel")}:{" "}
                   {live.lastEcho.idempotencyKey}
@@ -505,6 +533,7 @@ const MobileHostSwitcherDialog = ({
         render={
           <Button
             className="md:hidden"
+            data-testid="mobile-host-switcher-trigger"
             size="sm"
             type="button"
             variant="outline"
@@ -691,6 +720,7 @@ export const DiagnosticWorkspace = () => {
               <span>{t(`density.${appearance.density}`)}</span>
             </Button>
             <Button
+              data-testid="language-toggle"
               onClick={handleToggleLanguage}
               size="sm"
               type="button"

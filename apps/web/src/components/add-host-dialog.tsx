@@ -121,7 +121,12 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
     <Dialog onOpenChange={handleOpenChange} open={open}>
       <DialogTrigger
         render={
-          <Button size="sm" type="button" variant="outline">
+          <Button
+            data-testid="add-host-trigger"
+            size="sm"
+            type="button"
+            variant="outline"
+          >
             <Plus className="size-3.5" />
             <span>{t("app.addHost")}</span>
           </Button>
@@ -138,6 +143,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={labelId}>{t("addHostDialog.labelField")}</Label>
             <Input
+              data-testid="add-host-label-input"
               id={labelId}
               onChange={(event) => {
                 setLabel(event.target.value);
@@ -149,6 +155,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={baseUrlId}>{t("addHostDialog.baseUrlField")}</Label>
             <Input
+              data-testid="add-host-url-input"
               id={baseUrlId}
               onChange={(event) => {
                 setBaseUrl(event.target.value);
@@ -161,6 +168,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={tokenId}>{t("addHostDialog.tokenField")}</Label>
             <Input
+              data-testid="add-host-token-input"
               id={tokenId}
               onChange={(event) => {
                 setToken(event.target.value);
@@ -183,7 +191,12 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
                 </Button>
               }
             />
-            <Button size="sm" type="submit" variant="default">
+            <Button
+              data-testid="add-host-submit"
+              size="sm"
+              type="submit"
+              variant="default"
+            >
               {t("addHostDialog.submit")}
             </Button>
           </DialogFooter>

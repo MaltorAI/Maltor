@@ -2,6 +2,7 @@ import outtrueRecommended from "outtrue/configs/recommended.json" with { type: "
 import type { AllowWarnDeny, DummyRuleMap } from "oxlint";
 import { defineConfig } from "oxlint";
 import core from "ultracite/oxlint/core";
+import playwright from "ultracite/oxlint/playwright";
 import react from "ultracite/oxlint/react";
 import vitest from "ultracite/oxlint/vitest";
 
@@ -128,7 +129,7 @@ const BAN_CROSS_FEATURE_PRIVATE_PATTERNS = [
 ];
 
 export default defineConfig({
-  extends: [core, vitest],
+  extends: [core, vitest, playwright],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".agents/**", ".claude/**"],
   options: {
     typeAware: true,
@@ -384,6 +385,44 @@ export default defineConfig({
       files: ["**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
       rules: {
         "vitest/prefer-describe-function-title": "off",
+      },
+    },
+    {
+      files: ["e2e/**"],
+      plugins: ["vitest"],
+      rules: {
+        "no-empty-pattern": [
+          "error",
+          { allowObjectPatternsAsParameters: true },
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              ...BAN_CROSS_APPS_PATHS,
+              ...BAN_NODE_PTY_PATHS,
+              ...BAN_RAW_ACP_SDK_PATHS,
+              {
+                name: "child_process",
+                message: "Use node:child_process in E2E tests.",
+              },
+              {
+                name: "execa",
+                message:
+                  "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+              },
+            ],
+            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
+          },
+        ],
+        "vitest/consistent-test-filename": "off",
+        "vitest/consistent-test-it": "off",
+        "vitest/expect-expect": "off",
+        "vitest/max-expects": "off",
+        "vitest/no-conditional-expect": "off",
+        "vitest/no-standalone-expect": "off",
+        "vitest/require-top-level-describe": "off",
+        "vitest/valid-expect": "off",
       },
     },
   ],

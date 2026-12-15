@@ -7,6 +7,9 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
     "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:web": "playwright test e2e/web-multi-host.spec.ts e2e/mobile-shell.spec.ts",
+    "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
     "test": "pnpm build && vitest run",
     "build": "pnpm -r --if-present build",
     "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm test:unit"
@@ -14,6 +17,7 @@
   "devDependencies": {
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
+    "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "lefthook": "catalog:",
     "outtrue": "catalog:",

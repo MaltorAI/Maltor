@@ -42,10 +42,15 @@ const HostListItem = ({
         "flex flex-col gap-2 rounded-md border p-3 transition-colors",
         isActive ? "border-ring bg-accent" : "border-border bg-card"
       )}
+      data-host-active={isActive ? "true" : "false"}
+      data-host-label={live.label}
+      data-host-state={live.state}
+      data-testid="host-list-item"
     >
       <div className="flex items-start justify-between gap-2">
         <Button
           className="h-auto min-w-0 flex-1 justify-start"
+          data-testid="host-select-button"
           onClick={handleSelect}
           size="sm"
           type="button"
@@ -80,7 +85,10 @@ const HostListItem = ({
               : t("connection.backgroundBadge")}
           </Badge>
         </div>
-        <span className="text-muted-foreground text-xs tabular-nums">
+        <span
+          className="text-muted-foreground text-xs tabular-nums"
+          data-testid="host-heartbeat-count"
+        >
           {t("system.heartbeats")}: {live.heartbeatCount}
         </span>
       </div>

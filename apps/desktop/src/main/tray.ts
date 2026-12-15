@@ -15,6 +15,10 @@ export interface DesktopTrayHandle {
 export const createDesktopTray = (
   options: DesktopTrayOptions
 ): DesktopTrayHandle | null => {
+  if (process.env.MALTOR_HEADLESS_TRAY === "1") {
+    return null;
+  }
+
   try {
     const icon = nativeImage.createEmpty();
     const tray = new Tray(icon);
