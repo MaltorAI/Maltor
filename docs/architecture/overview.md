@@ -1,0 +1,116 @@
+# Architecture Overview
+
+## 1. Physical Topology (Three-Tier Decoupled Model)
+
+Maltor separates thin UI clients from `maltord` host runtimes. One client can connect to a local host and one or more remote hosts at the same time.
+
+```mermaid
+flowchart LR
+    subgraph Clients["Clients (Stateless UI Shells)"]
+        Desktop["Desktop App (Electron Thin Shell<br/>Bundles apps/web)"]
+        Web["Web / Mobile Shell (Static apps/web)"]
+    end
+
+    subgraph LocalHost["Local Host (macOS / Windows / Linux)"]
+        LocalDaemon["maltord (Node 24 API + WS)"]
+        LocalStore[("node:sqlite + Local Filesystem")]
+        LocalProcs["OS Child Processes (stdio + PTY)"]
+        LocalDaemon --> LocalStore
+        LocalDaemon --> LocalProcs
+    end
+
+    subgraph RemoteHost["Remote Host(s) (macOS / Windows / Linux<br/>via Tailscale HTTPS)"]
+        RemoteDaemon["maltord (Node 24 API + WS)"]
+        RemoteStore[("node:sqlite + Local Filesystem")]
+        RemoteProcs["OS Child Processes (stdio + PTY)"]
+        RemoteDaemon --> RemoteStore
+        RemoteDaemon --> RemoteProcs
+    end
+
+    Desktop <-->|"HTTP + WS (127.0.0.1)"| LocalDaemon
+    Desktop <-->|"HTTPS + WSS (*.ts.net)"| RemoteDaemon
+    Web <-->|"HTTP + WS (127.0.0.1)"| LocalDaemon
+    Web <-->|"HTTPS + WSS (*.ts.net)"| RemoteDaemon
+```
+
+`apps/daemon` (`maltord`) is a pure API and WebSocket runtime. It does **not** bundle `apps/web` at build or publish time. By default, `maltord start` serves pure API/WS only (no static web assets). A single optional flag `--web [path]` (or `"web": true | "<path>"` in `config.json`, also usable with `maltord service install --web`) controls static serving:
+
+- `maltord start --web`: lazily downloads and caches the matching standalone `maltor-web` static archive into `~/.maltor/web/<version>/` on first run and serves it.
+- `maltord start --web <path>`: serves a local/offline custom directory directly without downloading.
+
+For users who do not want to self-host web assets, an optional zero-deploy convenience static PWA shell can be hosted on GitHub Pages or Cloudflare Pages (zero backend, zero relay): the browser connects directly to the user's `maltord` over Tailscale HTTPS. `maltord pair` QR codes carry only a short-lived one-time pairing code, never a long-lived bearer token.
+
+---
+
+## 2. Concurrent Multi-Host Connection Model
+
+Switching the active UI viewport from Host A to Host B does **not** stop Host A's daemon tasks and does **not** disconnect Host A's client connection.
+
+- **`HostConnectionPool`**: `apps/web/src/features/hosts/` maintains `Map<HostId, HostConnection>`. Each host keeps its own WebSocket, `daemonInstanceId`, `lastSeq`, auth state, and `hostId`-scoped state buckets:
+  - TanStack Query keys: `["host", hostId, ...]`
+  - Zustand live stores: `storesByHost.get(hostId)`
+- **Focused Viewport & Channel Tiers**: `activeHostId` controls which host renders in the main viewport and which WebSocket channels are active:
+  - **Background connected hosts**: stay subscribed to lightweight channels (daemon health, active run counts, pending approval badges).
+  - **Focused host (`activeHostId`)**: subscribes to heavy streams (PTY output chunks, large diffs, live tool logs) only while focused.
+- **Explicit Per-Host Connection States**: `connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`
+- **Server-Owned Identities & Replay**:
+  - Every `maltord` instance generates a `daemonInstanceId` at startup and exposes a capability document.
+  - Event sequence numbers (`lastSeq`) are scoped to `(daemonInstanceId, stream)`. If `maltord` restarts (new `daemonInstanceId`) or the client cursor falls behind the in-memory ring buffer (`replay-too-old`), the client resets its cursor and fetches a full snapshot.
+  - Mutating RPCs include a client-generated `idempotencyKey` so retries across reconnects do not duplicate side effects.
+
+---
+
+## 3. 4-Package Monorepo Dependency DAG
+
+```mermaid
+flowchart TD
+    Contract["packages/contract (@maltor/contract)<br/>Zod v4 + @orpc/contract + WS Envelopes"]
+    Daemon["apps/daemon (@maltor/daemon)"]
+    Web["apps/web (@maltor/web)"]
+    Desktop["apps/desktop (@maltor/desktop)"]
+
+    Daemon --> Contract
+    Web --> Contract
+    Desktop --> Contract
+```
+
+- `apps/daemon`, `apps/web`, and `apps/desktop` depend **only** on `packages/contract`.
+- Cross-app imports between `apps/daemon`, `apps/web`, and `apps/desktop` are forbidden.
+
+### Daemon Internal Layout (`apps/daemon/src/`)
+
+| Directory | Responsibility |
+| --- | --- |
+| `compose/` | Split composition modules per domain (no single monolithic `compose.ts`) |
+| `features/` | Business modules depending on ports/interfaces only; no cross-feature private imports |
+| `infrastructure/sqlite/` | `node:sqlite` (`DatabaseSync`) + Drizzle ORM adapters and migrations |
+| `infrastructure/acp/` | `@agentclientprotocol/sdk` v1/v2 driver boundary (raw SDK types stay inside) |
+| `infrastructure/pty/` | `node-pty@1.1.0` pool (only directory allowed to import `node-pty`) |
+| `infrastructure/git/` | Worktree lifecycle, snapshots (`git write-tree`), and diffing |
+| `infrastructure/process/` | Detached process-group spawning and tree reaping |
+| `infrastructure/auth/` | Token hashing, `Origin`/`Host` validation, pairing state |
+| `infrastructure/telemetry/` | `pino` logging (`daemon.log` + bounded `acp-trace/*.ndjson`) |
+| `transport/` | Hono HTTP/oRPC transport, multiplexed `ws` server, optional static `--web [path]` mount |
+| `runtime/` | Boot, `runtime.json` write, startup crash reconciliation, power management |
+
+---
+
+## 4. Network, Auth, Storage, and OS Boundaries
+
+- **Default Bind & Ports**:
+  - Bind `127.0.0.1` by default (`dev: 14310`, `prod: 4310`, `test: 0`).
+  - Reserve dev-preview ports outside `43xx` (for example, `15000–15999`).
+  - Never default to `--host 0.0.0.0`. Remote access uses Tailscale HTTPS (`*.ts.net`) or explicit interface binding.
+- **Origin, Host, and Auth Security**:
+  - Validate both `Origin` and `Host` headers against explicit allowlists on every HTTP and WebSocket request (prevents DNS rebinding and cross-site requests against `127.0.0.1`). Do not rely on CORS alone.
+  - **Local dev Electron**: `maltord` writes port + random session token to `~/.maltor-dev/runtime.json` (`0600`) for `apps/desktop` to read.
+  - **Local prod Desktop**: `apps/desktop` spawns `maltord` via `utilityProcess.fork()` and passes ephemeral credentials over process setup.
+  - **Remote hosts**: explicit pairing flow issuing revocable, rotatable bearer tokens (stored SHA-256 hashed on the daemon).
+  - **PWA Service Worker**: must never cache authenticated API or blob responses.
+- **Media Storage**:
+  - Store compressed images under `blobs/<sha256>.webp` and serve them over a host-scoped HTTP endpoint (`/api/blobs/<sha256>`). Never use `blob://` as a persisted URI scheme.
+- **Power & Credential Ownership**:
+  - `apps/daemon` owns cross-platform power keep-alive and secret storage for headless hosts:
+    - macOS: `caffeinate -i` (prevents idle sleep only; does not prevent clamshell lid sleep).
+    - Linux: `systemd-inhibit`.
+    - Windows: desktop tray `powerSaveBlocker` when running Electron, or a lightweight helper script for headless Windows. Never add Win32 FFI native modules.

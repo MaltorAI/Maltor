@@ -1,0 +1,60 @@
+{
+  "name": "@maltor/daemon",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "maltord": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist",
+    "drizzle"
+  ],
+  "type": "module",
+  "imports": {
+    "#compose/*": "./src/compose/*.ts",
+    "#features/*": "./src/features/*.ts",
+    "#infrastructure/*": "./src/infrastructure/*.ts",
+    "#transport/*": "./src/transport/*.ts",
+    "#runtime/*": "./src/runtime/*.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsx watch src/cli.ts",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:check": "node ./scripts/db.mjs check",
+    "db:studio": "node ./scripts/db.mjs studio"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "catalog:",
+    "@hono/node-server": "catalog:",
+    "@maltor/contract": "workspace:*",
+    "@modelcontextprotocol/server": "catalog:",
+    "@orpc/server": "catalog:",
+    "chokidar": "catalog:",
+    "drizzle-orm": "catalog:",
+    "execa": "catalog:",
+    "hono": "catalog:",
+    "node-pty": "catalog:",
+    "pino": "catalog:",
+    "pino-roll": "catalog:",
+    "shell-env": "catalog:",
+    "ws": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/ws": "catalog:",
+    "drizzle-kit": "catalog:",
+    "tsdown": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

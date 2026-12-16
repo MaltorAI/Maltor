@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & bundle outputs
+dist/
+out/
+release/
+packaged/
+*.tsbuildinfo
+
+# Environment overrides
+.env
+.env.*
+!.env.example
+
+# Test & coverage artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+*.log
