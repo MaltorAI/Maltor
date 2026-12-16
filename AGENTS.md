@@ -17,6 +17,7 @@ Maltor is a local-first multi-agent product/engineering orchestrator (`MaltorAI/
 4. **Desktop boundary**: Zero business logic and zero business IPC in `apps/desktop`. `preload.ts` exposes only `window.__MALTOR_DESKTOP__` shell primitives.
 5. **Loopback default**: Bind `127.0.0.1` by default (`dev: 14310`, `prod: 4310`, `test: 0`). Validate both `Origin` and `Host` headers on HTTP and WS.
 6. **Quality gate**: Run `pnpm check` (`oxfmt` + `oxlint --type-aware --type-check` + tests + build) before finishing code changes. No Makefile, Turborepo, or Nx.
+7. **Test-first & anti-bloat discipline**: Use Red-Green-Refactor vertical slices at public seams for core state machines (DAG, approvals, reconnect/resync, worktree orchestration), contract/security/protocol boundaries, and bug/review fixes (reproducing failing test first). Skip rigid test-first for pure UI layout polish, docs, and spikes. Prefer extending/parameterizing existing specs over appending redundant tests; delete or consolidate overlapping tests during refactors. See [.agents/skills/tdd/SKILL.md](./.agents/skills/tdd/SKILL.md).
 
 ## Before Working on X, Read Y
 
@@ -29,6 +30,7 @@ Maltor is a local-first multi-agent product/engineering orchestrator (`MaltorAI/
 | Architectural Decision Records (ADRs) | [docs/adrs/README.md](./docs/adrs/README.md) |
 | Code patterns & anti-hallucination snippets | [docs/patterns/README.md](./docs/patterns/README.md) |
 | Writing or editing documentation | [docs/AGENTS.md](./docs/AGENTS.md) |
+| Test-driven development, seam testing, anti-bloat test hygiene | [.agents/skills/tdd/SKILL.md](./.agents/skills/tdd/SKILL.md) |
 
 ## Package-Specific Instructions
 
