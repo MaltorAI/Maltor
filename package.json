@@ -3,22 +3,35 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node scripts/dev.mjs web",
+    "dev:desktop": "node scripts/dev.mjs desktop",
+    "dev:daemon": "pnpm --filter @maltor/daemon dev",
+    "dev:web": "pnpm --filter @maltor/web dev",
+    "dev:web:mock": "pnpm --filter @maltor/web dev:mock",
+    "db:generate": "pnpm --filter @maltor/daemon db:generate",
+    "db:check": "pnpm --filter @maltor/daemon db:check",
+    "db:studio": "pnpm --filter @maltor/daemon db:studio",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
+    "knip": "knip",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm build && vitest run",
     "test:unit": "vitest run",
+    "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:web": "playwright test e2e/web-multi-host.spec.ts e2e/mobile-shell.spec.ts",
     "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
-    "test": "pnpm build && vitest run",
-    "build": "pnpm -r --if-present build",
-    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm test:unit"
+    "desktop:stage": "pnpm --filter @maltor/desktop stage:prod",
+    "desktop:pack-dir": "pnpm --filter @maltor/desktop package:dir",
+    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
     "@playwright/test": "catalog:",
     "@types/node": "catalog:",
+    "knip": "catalog:",
     "lefthook": "catalog:",
     "outtrue": "catalog:",
     "oxfmt": "catalog:",
@@ -32,5 +45,71 @@
     "node": ">=24.15.0",
     "pnpm": ">=12.0.0"
   },
-  "packageManager": "pnpm@12.29.0"
+  "packageManager": "pnpm@12.29.0",
+  "knip": {
+    "ignoreExportsUsedInFile": true,
+    "rules": {
+      "subpaths": "off"
+    },
+    "workspaces": {
+      ".": {
+        "entry": [
+          "scripts/*.mjs",
+          "*.config.ts",
+          "e2e/**/*.ts"
+        ],
+        "project": [
+          "scripts/*.mjs",
+          "*.config.ts",
+          "e2e/**/*.ts"
+        ]
+      },
+      "packages/contract": {
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts"
+        ]
+      },
+      "apps/daemon": {
+        "entry": [
+          "scripts/*.mjs"
+        ],
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts",
+          "scripts/*.mjs"
+        ],
+        "ignoreDependencies": [
+          "chokidar",
+          "execa"
+        ]
+      },
+      "apps/web": {
+        "entry": [
+          "src/main.tsx",
+          "src/components/ui/*.tsx"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx,css}",
+          "test/**/*.{ts,tsx}"
+        ],
+        "ignoreDependencies": [
+          "@orpc/tanstack-query"
+        ]
+      },
+      "apps/desktop": {
+        "entry": [
+          "scripts/*.mjs"
+        ],
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts",
+          "scripts/*.mjs"
+        ],
+        "ignoreDependencies": [
+          "electron-builder"
+        ]
+      }
+    }
+  }
 }

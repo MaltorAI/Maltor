@@ -45,6 +45,7 @@ catalog:
   execa: ^10.2.1
   hono: ^5.0.3
   i18next: ^27.2.13
+  knip: ^6.56.0
   lefthook: ^2.3.3
   lucide-react: ^1.92.0
   msw: ^3.0.11

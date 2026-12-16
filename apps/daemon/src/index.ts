@@ -89,6 +89,7 @@ export { createLogger } from "./infrastructure/telemetry/logger";
 export type {
   DaemonConfigInput,
   DaemonEnvMode,
+  DaemonLogLevel,
   ResolvedDaemonConfig,
   RuntimeMetadata,
   WebServeOption,

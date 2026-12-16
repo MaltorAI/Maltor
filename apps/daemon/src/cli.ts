@@ -211,6 +211,11 @@ const runCli = async (): Promise<void> => {
     process.once("SIGTERM", () => {
       handleSignal("SIGTERM");
     });
+    if (process.platform === "win32") {
+      process.once("SIGBREAK", () => {
+        handleSignal("SIGBREAK");
+      });
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`maltord failed to start: ${message}\n`);

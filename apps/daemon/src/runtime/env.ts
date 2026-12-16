@@ -10,6 +10,15 @@ import { generateSessionToken } from "#infrastructure/auth/token";
 
 export type DaemonEnvMode = "development" | "production" | "test";
 
+export type DaemonLogLevel =
+  | "fatal"
+  | "error"
+  | "warn"
+  | "info"
+  | "debug"
+  | "trace"
+  | "silent";
+
 export type WebServeOption = string | true | undefined;
 
 export interface DaemonConfigInput {
@@ -17,6 +26,8 @@ export interface DaemonConfigInput {
   host?: string;
   port?: number;
   dataDir?: string;
+  dbPath?: string;
+  logLevel?: DaemonLogLevel;
   sessionToken?: string;
   version?: string;
   web?: WebServeOption;
@@ -35,6 +46,7 @@ export interface ResolvedDaemonConfig {
   port: number;
   dataDir: string;
   dbPath: string;
+  logLevel: DaemonLogLevel;
   backupsDir: string;
   daemonInstanceId: DaemonInstanceId;
   sessionToken: string;
@@ -91,8 +103,10 @@ const resolveExtraAllowedOrigins = (
       merged.add(origin);
     }
   }
-  for (const origin of parseEnvOriginList(env.MALTOR_ALLOWED_ORIGINS)) {
-    merged.add(origin);
+  if (mode !== "test") {
+    for (const origin of parseEnvOriginList(env.MALTOR_ALLOWED_ORIGINS)) {
+      merged.add(origin);
+    }
   }
   if (explicit !== undefined) {
     for (const origin of explicit) {
@@ -133,6 +147,66 @@ const detectMode = (explicit?: DaemonEnvMode): DaemonEnvMode => {
   return "development";
 };
 
+const isDaemonLogLevel = (value: string): value is DaemonLogLevel =>
+  value === "fatal" ||
+  value === "error" ||
+  value === "warn" ||
+  value === "info" ||
+  value === "debug" ||
+  value === "trace" ||
+  value === "silent";
+
+const readNonEmptyEnv = (
+  env: NodeJS.ProcessEnv,
+  key: string
+): string | undefined => {
+  const raw = env[key]?.trim();
+  return raw !== undefined && raw.length > 0 ? raw : undefined;
+};
+
+const expandHomePath = (rawPath: string): string => {
+  if (rawPath === "~") {
+    return os.homedir();
+  }
+  if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
+    return path.join(os.homedir(), rawPath.slice(2));
+  }
+  return rawPath;
+};
+
+const parseEnvPort = (raw: string | undefined): number | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (!/^\d+$/u.test(raw)) {
+    throw new Error(
+      `Invalid MALTOR_PORT value "${raw}". Expected an integer between 0 and 65535.`
+    );
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65_535) {
+    throw new Error(
+      `Invalid MALTOR_PORT value "${raw}". Expected an integer between 0 and 65535.`
+    );
+  }
+  return parsed;
+};
+
+const parseEnvLogLevel = (
+  raw: string | undefined
+): DaemonLogLevel | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const normalized = raw.toLowerCase();
+  if (!isDaemonLogLevel(normalized)) {
+    throw new Error(
+      `Invalid MALTOR_LOG_LEVEL value "${raw}". Expected one of: fatal, error, warn, info, debug, trace, silent.`
+    );
+  }
+  return normalized;
+};
+
 const resolveDefaultPort = (mode: DaemonEnvMode): number => {
   if (mode === "test") {
     return 0;
@@ -143,28 +217,89 @@ const resolveDefaultPort = (mode: DaemonEnvMode): number => {
   return DEFAULT_DEV_PORT;
 };
 
+const resolveDataDir = (
+  mode: DaemonEnvMode,
+  inputDataDir: string | undefined,
+  envDataDir: string | undefined
+): string => {
+  if (inputDataDir !== undefined && inputDataDir.trim().length > 0) {
+    return path.resolve(expandHomePath(inputDataDir.trim()));
+  }
+  if (envDataDir !== undefined) {
+    return path.resolve(expandHomePath(envDataDir));
+  }
+  if (mode === "test") {
+    return fs.mkdtempSync(path.join(os.tmpdir(), "maltor-test-"));
+  }
+  if (mode === "production") {
+    return resolveProdAppDataDir();
+  }
+  return path.join(os.homedir(), ".maltor-dev");
+};
+
+const resolveDbPath = (
+  dataDir: string,
+  inputDbPath: string | undefined,
+  envDbPath: string | undefined
+): string => {
+  if (inputDbPath !== undefined && inputDbPath.trim().length > 0) {
+    return path.resolve(expandHomePath(inputDbPath.trim()));
+  }
+  if (envDbPath !== undefined) {
+    return path.resolve(expandHomePath(envDbPath));
+  }
+  return path.join(dataDir, "maltor.sqlite");
+};
+
+interface AmbientEnvOverrides {
+  host: string | undefined;
+  port: number | undefined;
+  dataDir: string | undefined;
+  dbPath: string | undefined;
+  logLevel: DaemonLogLevel | undefined;
+}
+
+const readAmbientEnvOverrides = (
+  mode: DaemonEnvMode,
+  env: NodeJS.ProcessEnv = process.env
+): AmbientEnvOverrides => {
+  if (mode === "test") {
+    return {
+      host: undefined,
+      port: undefined,
+      dataDir: undefined,
+      dbPath: undefined,
+      logLevel: undefined,
+    };
+  }
+  return {
+    host: readNonEmptyEnv(env, "MALTOR_HOST"),
+    port: parseEnvPort(readNonEmptyEnv(env, "MALTOR_PORT")),
+    dataDir: readNonEmptyEnv(env, "MALTOR_DATA_DIR"),
+    dbPath: readNonEmptyEnv(env, "MALTOR_DB_PATH"),
+    logLevel: parseEnvLogLevel(readNonEmptyEnv(env, "MALTOR_LOG_LEVEL")),
+  };
+};
+
 export const resolveDaemonConfig = (
   input: DaemonConfigInput = {}
 ): ResolvedDaemonConfig => {
   const mode = detectMode(input.mode);
-  const host = input.host ?? "127.0.0.1";
-  const port = input.port ?? resolveDefaultPort(mode);
+  const ambient = readAmbientEnvOverrides(mode);
 
-  let dataDir: string;
-  if (input.dataDir !== undefined && input.dataDir.length > 0) {
-    dataDir = path.resolve(input.dataDir);
-  } else if (mode === "test") {
-    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-test-"));
-  } else if (mode === "production") {
-    dataDir = resolveProdAppDataDir();
-  } else {
-    dataDir = path.join(os.homedir(), ".maltor-dev");
-  }
+  const host = input.host ?? ambient.host ?? "127.0.0.1";
+  const port = input.port ?? ambient.port ?? resolveDefaultPort(mode);
+  const dataDir = resolveDataDir(mode, input.dataDir, ambient.dataDir);
+  const dbPath = resolveDbPath(dataDir, input.dbPath, ambient.dbPath);
+  const defaultLogLevel: DaemonLogLevel = mode === "test" ? "silent" : "info";
+  const logLevel = input.logLevel ?? ambient.logLevel ?? defaultLogLevel;
 
   const daemonInstanceId = DaemonInstanceIdSchema.parse(crypto.randomUUID());
   const sessionToken =
     input.sessionToken ??
-    process.env.MALTOR_SESSION_TOKEN ??
+    (mode === "test"
+      ? undefined
+      : readNonEmptyEnv(process.env, "MALTOR_SESSION_TOKEN")) ??
     generateSessionToken();
 
   return {
@@ -172,7 +307,8 @@ export const resolveDaemonConfig = (
     host,
     port,
     dataDir,
-    dbPath: path.join(dataDir, "maltor.sqlite"),
+    dbPath,
+    logLevel,
     backupsDir: path.join(dataDir, "backups"),
     daemonInstanceId,
     sessionToken,

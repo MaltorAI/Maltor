@@ -102,15 +102,35 @@ export const createLogger = (options: CreateLoggerOptions): ManagedLogger => {
     options.mode !== "test" && (options.logToFile ?? true);
 
   if (useFileTransport) {
-    const transport: DestinationStream = pino.transport({
-      target: "pino-roll",
-      options: {
-        file: path.join(options.dataDir, "logs", "daemon.log"),
-        frequency: "daily",
-        limit: { count: 7 },
-        mkdir: true,
+    const rollOptions = {
+      file: path.join(options.dataDir, "logs", "daemon.log"),
+      frequency: "daily",
+      limit: { count: 7 },
+      mkdir: true,
+    };
+
+    const devTargets: pino.TransportTargetOptions[] = [
+      {
+        target: "pino-roll",
+        ...(level === "silent" ? {} : { level }),
+        options: rollOptions,
       },
-    });
+      {
+        target: "pino/file",
+        ...(level === "silent" ? {} : { level }),
+        options: {
+          destination: 1,
+        },
+      },
+    ];
+
+    const transport: DestinationStream =
+      options.mode === "development"
+        ? pino.transport({ targets: devTargets })
+        : pino.transport({
+            target: "pino-roll",
+            options: rollOptions,
+          });
 
     const logger = pino(baseOptions, transport);
     return {

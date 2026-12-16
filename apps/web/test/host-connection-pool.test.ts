@@ -4,9 +4,12 @@ import {
   HostIdSchema,
 } from "@maltor/contract";
 import { QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { HostConnectionPool } from "@/connection/host-connection-pool";
+import {
+  bootstrapInitialHosts,
+  HostConnectionPool,
+} from "@/connection/host-connection-pool";
 import { hostQueryKeys } from "@/connection/query-keys";
 
 import { FakeClock } from "./helpers/fake-clock";
@@ -83,6 +86,31 @@ const createTwoHostHarness = () => {
 };
 
 describe("HostConnectionPool multi-host concurrency & isolation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores URL query-string hostUrl and token credentials during bootstrap", async () => {
+    vi.stubGlobal("window", {
+      location: {
+        search:
+          "?hostUrl=http%3A%2F%2F127.0.0.1%3A14310&token=leaked-query-token&label=Leaked",
+      },
+    });
+
+    const pool = new HostConnectionPool({
+      autoBindNetworkEvents: false,
+      webSocketFactory: (url) => new FakeWebSocket(url),
+    });
+
+    await bootstrapInitialHosts(pool);
+
+    expect(pool.getSnapshot().hostIds).toStrictEqual([]);
+    expect(pool.getActiveHostId()).toBeNull();
+
+    pool.disposeAll();
+  });
+
   it("connects two hosts concurrently with focused vs background channel tiers", () => {
     const { pool, wsA, wsB } = createTwoHostHarness();
 

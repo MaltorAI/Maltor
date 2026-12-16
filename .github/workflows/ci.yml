@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   static:
-    name: Static Checks (Format, Build, Lint)
+    name: Static Checks (Format, Build, Lint, DB, Knip)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -41,6 +41,12 @@ jobs:
 
       - name: Type-aware lint and typecheck
         run: pnpm lint
+
+      - name: Check database migrations and schema drift
+        run: pnpm db:check
+
+      - name: Check dead code and unused dependencies
+        run: pnpm knip
 
   unit-integration:
     name: Unit & Integration (${{ matrix.os }})

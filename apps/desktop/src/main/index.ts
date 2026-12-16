@@ -26,7 +26,13 @@ const mode = resolveDesktopMode({
 app.setAppUserModelId(mode === "development" ? DEV_APP_ID : PROD_APP_ID);
 
 if (mode === "development") {
-  app.setPath("userData", path.join(app.getPath("appData"), "Maltor-Dev"));
+  const customUserData = process.env.MALTOR_DESKTOP_USER_DATA?.trim();
+  app.setPath(
+    "userData",
+    customUserData !== undefined && customUserData.length > 0
+      ? path.resolve(customUserData)
+      : path.join(app.getPath("appData"), "Maltor-Dev")
+  );
 }
 
 registerAppProtocolScheme();

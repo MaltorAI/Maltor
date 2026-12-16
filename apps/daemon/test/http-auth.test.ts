@@ -508,43 +508,49 @@ describe("http host, auth, oRPC, MCP, and optional --web", () => {
   });
 
   it("includes Vite dev origins by default only in development mode and merges MALTOR_ALLOWED_ORIGINS", () => {
-    const devConfig = resolveDaemonConfig({
-      mode: "development",
-      dataDir: makeTempDir(),
-    });
-    const devPolicy = createOriginHostPolicy({
-      host: devConfig.host,
-      port: devConfig.port,
-      extraAllowedOrigins: devConfig.extraAllowedOrigins,
-    });
-    expect(devConfig.extraAllowedOrigins).toStrictEqual([
-      "http://localhost:5173",
-      "http://127.0.0.1:5173",
-    ]);
-    expect({
-      localhost: devPolicy.validateRequest(
-        HOST_HEADER,
-        "http://localhost:5173"
-      ),
-      loopback: devPolicy.validateRequest(HOST_HEADER, "http://127.0.0.1:5173"),
-    }).toStrictEqual({
-      localhost: { ok: true, normalizedOrigin: "http://localhost:5173" },
-      loopback: { ok: true, normalizedOrigin: "http://127.0.0.1:5173" },
-    });
-
-    const prodConfig = resolveDaemonConfig({
-      mode: "production",
-      dataDir: makeTempDir(),
-    });
-    const testConfig = resolveDaemonConfig({
-      mode: "test",
-      dataDir: makeTempDir(),
-    });
-    expect(prodConfig.extraAllowedOrigins).toStrictEqual([]);
-    expect(testConfig.extraAllowedOrigins).toStrictEqual([]);
-
     const previousAllowedOrigins = process.env.MALTOR_ALLOWED_ORIGINS;
     try {
+      delete process.env.MALTOR_ALLOWED_ORIGINS;
+      const devConfig = resolveDaemonConfig({
+        mode: "development",
+        host: "127.0.0.1",
+        port: 14_310,
+        dataDir: makeTempDir(),
+      });
+      const devPolicy = createOriginHostPolicy({
+        host: devConfig.host,
+        port: devConfig.port,
+        extraAllowedOrigins: devConfig.extraAllowedOrigins,
+      });
+      expect(devConfig.extraAllowedOrigins).toStrictEqual([
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+      ]);
+      expect({
+        localhost: devPolicy.validateRequest(
+          HOST_HEADER,
+          "http://localhost:5173"
+        ),
+        loopback: devPolicy.validateRequest(
+          HOST_HEADER,
+          "http://127.0.0.1:5173"
+        ),
+      }).toStrictEqual({
+        localhost: { ok: true, normalizedOrigin: "http://localhost:5173" },
+        loopback: { ok: true, normalizedOrigin: "http://127.0.0.1:5173" },
+      });
+
+      const prodConfig = resolveDaemonConfig({
+        mode: "production",
+        dataDir: makeTempDir(),
+      });
+      const testConfig = resolveDaemonConfig({
+        mode: "test",
+        dataDir: makeTempDir(),
+      });
+      expect(prodConfig.extraAllowedOrigins).toStrictEqual([]);
+      expect(testConfig.extraAllowedOrigins).toStrictEqual([]);
+
       process.env.MALTOR_ALLOWED_ORIGINS =
         "http://localhost:4173, http://127.0.0.1:4173";
       const envMergedConfig = resolveDaemonConfig({

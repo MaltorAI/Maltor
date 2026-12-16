@@ -18,6 +18,11 @@ import {
 } from "#infrastructure/sqlite/migrate";
 import { systemMeta } from "#infrastructure/sqlite/schema";
 
+import {
+  assertNoSchemaDrift,
+  assertStudioDatabaseExists,
+} from "../scripts/db.mjs";
+
 const tempDirs: string[] = [];
 
 const makeTempDir = (): string => {
@@ -268,5 +273,63 @@ describe("sqlite infrastructure", () => {
     } finally {
       secondOpen.close();
     }
+  });
+
+  it.each([
+    {
+      label: "clean no_changes JSON output",
+      stdout: '{"status":"no_changes","dialect":"sqlite"}\n',
+    },
+    {
+      label: "no_changes JSON output preceded by log lines",
+      stdout:
+        'No config path provided, using default \'drizzle.config.ts\'\nReading config file \'/tmp/drizzle.config.ts\'\n{"status":"no_changes","dialect":"sqlite"}\n',
+    },
+  ])("assertNoSchemaDrift accepts $label", ({ stdout }) => {
+    expect(() => {
+      assertNoSchemaDrift(stdout);
+    }).not.toThrow();
+  });
+
+  it.each([
+    {
+      label: "schema drift with planned SQL",
+      stdout:
+        '{"status":"changes","dialect":"sqlite","sql":["CREATE TABLE `x` (`id` integer);"]}',
+      expectedError: /schema drift.*pnpm db:generate/iu,
+    },
+    {
+      label: "unknown drizzle-kit status",
+      stdout: '{"status":"unexpected","dialect":"sqlite"}',
+      expectedError: /unexpected/iu,
+    },
+    {
+      label: "empty output",
+      stdout: "   \n",
+      expectedError: /parse|json|empty/iu,
+    },
+    {
+      label: "malformed non-JSON output",
+      stdout: "drizzle-kit failed unexpectedly",
+      expectedError: /parse|json/iu,
+    },
+  ])("assertNoSchemaDrift rejects $label", ({ stdout, expectedError }) => {
+    expect(() => {
+      assertNoSchemaDrift(stdout);
+    }).toThrow(expectedError);
+  });
+
+  it("assertStudioDatabaseExists passes for existing file and throws actionable hint when missing", () => {
+    const dir = makeTempDir();
+    const missingDbPath = path.join(dir, "missing.sqlite");
+    expect(() => {
+      assertStudioDatabaseExists(missingDbPath);
+    }).toThrow(/Database not found.*pnpm dev.*MALTOR_DB_PATH/iu);
+
+    const existingDbPath = path.join(dir, "existing.sqlite");
+    fs.writeFileSync(existingDbPath, "", "utf-8");
+    expect(() => {
+      assertStudioDatabaseExists(existingDbPath);
+    }).not.toThrow();
   });
 });

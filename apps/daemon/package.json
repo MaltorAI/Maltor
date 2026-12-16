@@ -27,7 +27,9 @@
     "build": "tsdown",
     "dev": "tsx watch src/cli.ts",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:check": "node ./scripts/db.mjs check",
+    "db:studio": "node ./scripts/db.mjs studio"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "catalog:",

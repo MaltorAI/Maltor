@@ -47,12 +47,14 @@ test.describe("Web Multi-Host Real E2E", () => {
 
     expect(hostA.daemonInstanceId).not.toBe(hostB.daemonInstanceId);
 
-    const bootstrapUrl = new URL("/", hostA.baseUrl);
-    bootstrapUrl.searchParams.set("hostUrl", hostA.baseUrl);
-    bootstrapUrl.searchParams.set("token", hostA.token);
-    bootstrapUrl.searchParams.set("label", "Host A");
+    await page.goto(hostA.baseUrl);
 
-    await page.goto(bootstrapUrl.toString());
+    // Add Host A via the real Add Host Dialog (tokens are never passed in URL query strings).
+    await page.getByTestId("add-host-trigger").first().click();
+    await page.getByTestId("add-host-label-input").fill("Host A");
+    await page.getByTestId("add-host-url-input").fill(hostA.baseUrl);
+    await page.getByTestId("add-host-token-input").fill(hostA.token);
+    await page.getByTestId("add-host-submit").click();
 
     const hostAItem = hostListItemByLabel(page, "Host A");
     await expect(hostAItem).toHaveAttribute("data-host-state", "connected", {

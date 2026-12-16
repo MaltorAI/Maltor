@@ -19,6 +19,7 @@ export const composeConfig = (
     mode: config.mode,
     dataDir: config.dataDir,
     daemonInstanceId: config.daemonInstanceId,
+    level: config.logLevel,
     logToFile: config.logToFile,
   });
 

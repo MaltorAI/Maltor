@@ -324,33 +324,6 @@ export const bootstrapInitialHosts = async (
     }
   }
 
-  try {
-    const params = new URLSearchParams(globalThis.window.location.search);
-    const hostUrl = params.get("hostUrl");
-    const token = params.get("token");
-    if (hostUrl !== null && token !== null && token.trim().length > 0) {
-      const parsedUrl = new URL(hostUrl);
-      if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
-        const rawLabel = params.get("label")?.trim() ?? "";
-        const label = rawLabel.length > 0 ? rawLabel : parsedUrl.host;
-        pool.addHost(
-          {
-            hostId: HostIdSchema.parse(`url-${parsedUrl.host}`),
-            label,
-            baseUrl: parsedUrl.origin,
-            token: token.trim(),
-            isLocal:
-              parsedUrl.hostname === "127.0.0.1" ||
-              parsedUrl.hostname === "localhost",
-          },
-          { activate: pool.getActiveHostId() === null }
-        );
-      }
-    }
-  } catch {
-    // Ignore malformed query parameters.
-  }
-
   if (
     import.meta.env.VITE_MSW === "true" &&
     pool.getSnapshot().hostIds.length === 0

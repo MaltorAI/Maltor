@@ -6,7 +6,13 @@ node_modules/
 dist/
 out/
 release/
+packaged/
 *.tsbuildinfo
+
+# Environment overrides
+.env
+.env.*
+!.env.example
 
 # Test & coverage artifacts
 coverage/
@@ -17,6 +23,9 @@ test-results/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 
 # OS & editor noise
 .DS_Store

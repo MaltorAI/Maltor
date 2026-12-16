@@ -332,6 +332,24 @@ export default defineConfig({
       },
     },
     {
+      files: ["scripts/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          allowNodeChildProcessMessage:
+            "Use node:child_process in root developer scripts.",
+        }),
+      },
+    },
+    {
+      files: ["apps/daemon/scripts/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          allowNodeChildProcessMessage:
+            "Use node:child_process in daemon tooling scripts.",
+        }),
+      },
+    },
+    {
       files: ["**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
       rules: {
         "vitest/prefer-describe-function-title": "off",
