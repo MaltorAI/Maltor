@@ -34,6 +34,15 @@ const contentTypeForPath = (filePath: string): string => {
   return MIME_TYPES[ext] ?? "application/octet-stream";
 };
 
+const textErrorResponse = (status: number, text: string): Response =>
+  new Response(text, {
+    status,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "x-content-type-options": "nosniff",
+    },
+  });
+
 export const registerAppProtocolScheme = (): void => {
   protocol.registerSchemesAsPrivileged([
     {
@@ -53,47 +62,26 @@ export const mountAppProtocolHandler = (rendererRoot: string): void => {
   protocol.handle(APP_SCHEME, async (request) => {
     const method = request.method.toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
-      return new Response("Method Not Allowed", {
-        status: 405,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "x-content-type-options": "nosniff",
-        },
-      });
+      return textErrorResponse(405, "Method Not Allowed");
     }
 
     let parsedUrl: URL;
     try {
       parsedUrl = new URL(request.url);
     } catch {
-      return new Response("Bad Request", {
-        status: 400,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "x-content-type-options": "nosniff",
-        },
-      });
+      return textErrorResponse(400, "Bad Request");
     }
 
     if (parsedUrl.host.toLowerCase() !== APP_HOST) {
-      return new Response("Forbidden", {
-        status: 403,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "x-content-type-options": "nosniff",
-        },
-      });
+      return textErrorResponse(403, "Forbidden");
     }
 
     const resolved = resolveRendererFilePath(rendererRoot, parsedUrl.pathname);
     if (!resolved.ok) {
-      return new Response(resolved.status === 403 ? "Forbidden" : "Not Found", {
-        status: resolved.status,
-        headers: {
-          "content-type": "text/plain; charset=utf-8",
-          "x-content-type-options": "nosniff",
-        },
-      });
+      return textErrorResponse(
+        resolved.status,
+        resolved.status === 403 ? "Forbidden" : "Not Found"
+      );
     }
 
     const headers = new Headers({

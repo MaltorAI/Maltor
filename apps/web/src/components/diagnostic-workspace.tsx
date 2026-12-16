@@ -14,13 +14,7 @@ import {
   Sun,
 } from "lucide-react";
 import type { SyntheticEvent } from "react";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
@@ -59,6 +53,7 @@ import type { HostLiveState } from "@/connection/types";
 import type { ThemePreference } from "@/host/appearance";
 import { appearanceStore } from "@/host/appearance";
 import { focusScopeManager } from "@/host/focus-scope";
+import { useFocusScope } from "@/host/use-focus-scope";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
 
@@ -448,9 +443,7 @@ const ActiveHostDiagnosticPanel = ({
       if (rpc === undefined) {
         throw new Error(`Missing RPC client for host ${hostId}`);
       }
-      const info = await rpc.system.info();
-      pool.getHostStore(hostId)?.setState({ systemInfo: info });
-      return info;
+      return await rpc.system.info();
     },
     enabled: live !== null && live.state === "connected",
     retry: false,
@@ -461,7 +454,7 @@ const ActiveHostDiagnosticPanel = ({
   }
 
   const isConnected = live.state === "connected";
-  const systemInfo = infoQuery.data ?? live.systemInfo;
+  const systemInfo = infoQuery.data ?? null;
 
   const handleReconnect = () => {
     pool.reconnectHost(hostId);
@@ -505,22 +498,8 @@ const MobileHostSwitcherDialog = ({
 }: MobileHostSwitcherDialogProps) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const scopeTokenRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    if (open && scopeTokenRef.current === null) {
-      scopeTokenRef.current = focusScopeManager.pushScope("dialog-drawer");
-    } else if (!open && scopeTokenRef.current !== null) {
-      focusScopeManager.popScope(scopeTokenRef.current);
-      scopeTokenRef.current = null;
-    }
-    return () => {
-      if (scopeTokenRef.current !== null) {
-        focusScopeManager.popScope(scopeTokenRef.current);
-        scopeTokenRef.current = null;
-      }
-    };
-  }, [open]);
+  useFocusScope("dialog-drawer", open);
 
   const handleSelect = (hostId: HostId) => {
     onSelectHost(hostId);

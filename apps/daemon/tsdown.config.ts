@@ -13,7 +13,6 @@ export default defineConfig({
       /^@agentclientprotocol\/sdk(?:\/.*)?$/u,
       /^@hono\/node-server(?:\/.*)?$/u,
       /^@modelcontextprotocol\/server(?:\/.*)?$/u,
-      /^@orpc\/contract(?:\/.*)?$/u,
       /^@orpc\/server(?:\/.*)?$/u,
       /^chokidar(?:\/.*)?$/u,
       /^drizzle-orm(?:\/.*)?$/u,

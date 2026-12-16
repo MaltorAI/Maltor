@@ -29,6 +29,7 @@ import type { ComposedAcp } from "./acp";
 import { composeAcp } from "./acp";
 import { composeAuth } from "./auth";
 import { composeConfig } from "./config";
+import type { ComposedDb } from "./db";
 import { composeDb } from "./db";
 import type { ComposedHttp } from "./http";
 import { composeHttp } from "./http";
@@ -60,10 +61,6 @@ export interface DaemonHandle {
   readonly runtimeMetadataPath: string | null;
   stop: (reason?: string) => Promise<void>;
 }
-
-const noop = (): void => {
-  // Intentional no-op placeholder.
-};
 
 const formatHostForUrl = (host: string): string =>
   host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
@@ -98,21 +95,6 @@ const closeHttpServerSafely = async (server: ServerType): Promise<void> => {
   await closed;
 };
 
-const runCleanupStepSafely = async (
-  logger: Logger,
-  stepName: string,
-  fn: () => Promise<void> | void
-): Promise<void> => {
-  try {
-    await fn();
-  } catch (cleanupError) {
-    logger.warn(
-      { step: stepName, err: cleanupError },
-      "startup failure cleanup step failed"
-    );
-  }
-};
-
 export const startDaemon = async (
   options: DaemonOptions = {}
 ): Promise<DaemonHandle> => {
@@ -122,24 +104,60 @@ export const startDaemon = async (
   const { config, logger, managedLogger } = composeConfig(options);
 
   let lock: DaemonLockHandle | null = null;
-  let dbClosed = false;
-  let closeDbSafely: () => void = noop;
+  let dbModule: ComposedDb | null = null;
   let acpModule: ComposedAcp | null = null;
   let wsModule: ComposedWs | null = null;
   let httpModule: ComposedHttp | null = null;
   let server: ServerType | null = null;
   let runtimeMetadataPath: string | null = null;
 
+  const lifecycle = createLifecycleController({
+    stopPublishers: () => {
+      wsModule?.stopPublishers();
+      wsModule?.disposeBridge();
+    },
+    closeWsHub: async () => {
+      await wsModule?.wsHub.close();
+    },
+    closeMcp: async () => {
+      await httpModule?.httpHost.closeMcp();
+    },
+    closeAcpConnections: async () => {
+      await acpModule?.closeAllConnections();
+    },
+    destroyAllPtys: () => {
+      acpModule?.ptyPool.destroyAll();
+    },
+    reapProcesses: async () => {
+      await acpModule?.processRegistry.reapAll();
+    },
+    closeHttpServer: async () => {
+      if (server !== null) {
+        await closeHttpServerSafely(server);
+      }
+    },
+    closeDb: () => {
+      dbModule?.close();
+    },
+    cleanupRuntimeMetadata: () => {
+      if (runtimeMetadataPath !== null) {
+        removeOwnedRuntimeMetadata(config.dataDir, config.daemonInstanceId);
+      }
+    },
+    releaseLock: () => {
+      lock?.release();
+    },
+    flushLogger: async () => {
+      await managedLogger.flushAndClose();
+    },
+    logger,
+  });
+
   try {
     lock = acquireDaemonLock(config.dataDir, config.daemonInstanceId);
 
-    const dbModule = await composeDb(config, logger);
-    closeDbSafely = () => {
-      if (!dbClosed) {
-        dbClosed = true;
-        dbModule.close();
-      }
-    };
+    const composedDb = await composeDb(config, logger);
+    dbModule = composedDb;
 
     const authModule = composeAuth(config);
     const composedAcp = composeAcp(config, logger);
@@ -154,19 +172,18 @@ export const startDaemon = async (
     });
     wsModule = composedWs;
 
-    let readyFlag = false;
     const composedHttp = composeHttp({
       config,
       originHostPolicy: authModule.originHostPolicy,
       tokenStore: authModule.tokenStore,
-      isReady: () => readyFlag,
+      isReady: () => lifecycle.isReady(),
       logger,
     });
     httpModule = composedHttp;
 
     await runStartupReconciliation({
       hooks: options.reconciliationHooks ?? [],
-      systemMeta: dbModule.systemMeta,
+      systemMeta: composedDb.systemMeta,
       daemonInstanceId: config.daemonInstanceId,
       logger,
     });
@@ -207,51 +224,9 @@ export const startDaemon = async (
       });
     }
 
-    const ownedLock = lock;
-    const ownedRuntimeMetadataPath = runtimeMetadataPath;
-    const lifecycle = createLifecycleController({
-      stopPublishers: () => {
-        composedWs.stopPublishers();
-        composedWs.disposeBridge();
-      },
-      closeWsHub: async () => {
-        await composedWs.wsHub.close();
-      },
-      closeMcp: async () => {
-        await composedHttp.httpHost.closeMcp();
-      },
-      closeAcpConnections: async () => {
-        await composedAcp.closeAllConnections();
-      },
-      destroyAllPtys: () => {
-        composedAcp.ptyPool.destroyAll();
-      },
-      reapProcesses: async () => {
-        await composedAcp.processRegistry.reapAll();
-      },
-      closeHttpServer: async () => {
-        await closeHttpServerSafely(adaptorServer);
-      },
-      closeDb: closeDbSafely,
-      cleanupRuntimeMetadata: () => {
-        if (ownedRuntimeMetadataPath !== null) {
-          removeOwnedRuntimeMetadata(config.dataDir, config.daemonInstanceId);
-        }
-      },
-      releaseLock: () => {
-        ownedLock.release();
-      },
-      flushLogger: async () => {
-        await managedLogger.flushAndClose();
-      },
-      logger,
-    });
-
     lifecycle.markReady();
-    readyFlag = lifecycle.isReady();
 
     const stop = async (reason = "manual"): Promise<void> => {
-      readyFlag = false;
       await lifecycle.shutdown(reason);
     };
 
@@ -283,61 +258,13 @@ export const startDaemon = async (
       processRegistry: composedAcp.processRegistry,
       tokenStore: authModule.tokenStore,
       originHostPolicy: authModule.originHostPolicy,
-      systemMeta: dbModule.systemMeta,
+      systemMeta: composedDb.systemMeta,
       logger,
-      runtimeMetadataPath: ownedRuntimeMetadataPath,
+      runtimeMetadataPath,
       stop,
     };
   } catch (error) {
-    if (wsModule !== null) {
-      const wsToClean = wsModule;
-      await runCleanupStepSafely(logger, "stopPublishers", () => {
-        wsToClean.stopPublishers();
-        wsToClean.disposeBridge();
-      });
-      await runCleanupStepSafely(logger, "closeWsHub", async () => {
-        await wsToClean.wsHub.close();
-      });
-    }
-    if (httpModule !== null) {
-      const httpToClean = httpModule;
-      await runCleanupStepSafely(logger, "closeMcp", async () => {
-        await httpToClean.httpHost.closeMcp();
-      });
-    }
-    if (acpModule !== null) {
-      const acpToClean = acpModule;
-      await runCleanupStepSafely(logger, "closeAcpConnections", async () => {
-        await acpToClean.closeAllConnections();
-      });
-      await runCleanupStepSafely(logger, "destroyAllPtys", () => {
-        acpToClean.ptyPool.destroyAll();
-      });
-      await runCleanupStepSafely(logger, "reapProcesses", async () => {
-        await acpToClean.processRegistry.reapAll();
-      });
-    }
-    if (server !== null) {
-      const serverToClean = server;
-      await runCleanupStepSafely(logger, "closeHttpServer", async () => {
-        await closeHttpServerSafely(serverToClean);
-      });
-    }
-    if (runtimeMetadataPath !== null) {
-      await runCleanupStepSafely(logger, "cleanupRuntimeMetadata", () => {
-        removeOwnedRuntimeMetadata(config.dataDir, config.daemonInstanceId);
-      });
-    }
-    await runCleanupStepSafely(logger, "closeDb", closeDbSafely);
-    if (lock !== null) {
-      const lockToClean = lock;
-      await runCleanupStepSafely(logger, "releaseLock", () => {
-        lockToClean.release();
-      });
-    }
-    await runCleanupStepSafely(logger, "flushLogger", async () => {
-      await managedLogger.flushAndClose();
-    });
+    await lifecycle.shutdown("startup_failed");
     throw error;
   }
 };

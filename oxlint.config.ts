@@ -128,6 +128,73 @@ const BAN_CROSS_FEATURE_PRIVATE_PATTERNS = [
   },
 ];
 
+interface RestrictedPathRule {
+  name: string;
+  message: string;
+}
+
+interface RestrictedPatternRule {
+  group: string[];
+  message: string;
+}
+
+interface ImportRestrictionOptions {
+  allowNodePty?: boolean;
+  allowProcessApis?: boolean;
+  allowNodeChildProcessMessage?: string;
+  allowRawAcpSdk?: boolean;
+  banNodeBuiltins?: boolean;
+  banElectronAndDrizzle?: boolean;
+  banCrossFeaturePrivate?: boolean;
+}
+
+const createImportRestrictions = (
+  options: ImportRestrictionOptions = {}
+): [
+  "error",
+  { paths: RestrictedPathRule[]; patterns: RestrictedPatternRule[] },
+] => {
+  const paths: RestrictedPathRule[] = [...BAN_CROSS_APPS_PATHS];
+  const patterns: RestrictedPatternRule[] = [...BAN_CROSS_APPS_PATTERNS];
+
+  if (options.allowNodePty !== true) {
+    paths.push(...BAN_NODE_PTY_PATHS);
+  }
+  if (options.allowProcessApis !== true) {
+    if (options.allowNodeChildProcessMessage === undefined) {
+      paths.push(...BAN_PROCESS_APIS_PATHS);
+    } else {
+      paths.push(
+        {
+          name: "child_process",
+          message: options.allowNodeChildProcessMessage,
+        },
+        {
+          name: "execa",
+          message:
+            "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+        }
+      );
+    }
+  }
+  if (options.allowRawAcpSdk !== true) {
+    paths.push(...BAN_RAW_ACP_SDK_PATHS);
+    patterns.push(...BAN_RAW_ACP_SDK_PATTERNS);
+  }
+  if (options.banNodeBuiltins === true) {
+    patterns.push(...BAN_NODE_BUILTINS_PATTERNS);
+  }
+  if (options.banElectronAndDrizzle === true) {
+    paths.push(...BAN_ELECTRON_AND_DRIZZLE_PATHS);
+    patterns.push(...BAN_ELECTRON_AND_DRIZZLE_PATTERNS);
+  }
+  if (options.banCrossFeaturePrivate === true) {
+    patterns.push(...BAN_CROSS_FEATURE_PRIVATE_PATTERNS);
+  }
+
+  return ["error", { paths, patterns }];
+};
+
 export default defineConfig({
   extends: [core, vitest, playwright],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".agents/**", ".claude/**"],
@@ -148,41 +215,16 @@ export default defineConfig({
     "typescript/no-floating-promises": "error",
     "typescript/no-explicit-any": "error",
     "typescript/ban-ts-comment": "error",
-    "no-restricted-imports": [
-      "error",
-      {
-        paths: [
-          ...BAN_CROSS_APPS_PATHS,
-          ...BAN_NODE_PTY_PATHS,
-          ...BAN_PROCESS_APIS_PATHS,
-          ...BAN_RAW_ACP_SDK_PATHS,
-        ],
-        patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
-      },
-    ],
+    "no-restricted-imports": createImportRestrictions(),
   },
   overrides: [
     {
       files: ["packages/contract/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_PROCESS_APIS_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-              ...BAN_ELECTRON_AND_DRIZZLE_PATHS,
-            ],
-            patterns: [
-              ...BAN_CROSS_APPS_PATTERNS,
-              ...BAN_RAW_ACP_SDK_PATTERNS,
-              ...BAN_NODE_BUILTINS_PATTERNS,
-              ...BAN_ELECTRON_AND_DRIZZLE_PATTERNS,
-            ],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          banNodeBuiltins: true,
+          banElectronAndDrizzle: true,
+        }),
       },
     },
     {
@@ -204,26 +246,10 @@ export default defineConfig({
         "promise/avoid-new": "off",
         "promise/prefer-await-to-then": "off",
         "unicorn/text-encoding-identifier-case": "off",
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-              {
-                name: "child_process",
-                message: "Use node:child_process in test fixtures.",
-              },
-              {
-                name: "execa",
-                message:
-                  "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
-              },
-            ],
-            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          allowNodeChildProcessMessage:
+            "Use node:child_process in test fixtures.",
+        }),
       },
     },
     {
@@ -249,136 +275,60 @@ export default defineConfig({
             layers: ["src/components/ui", "src/components", "src/routes"],
           },
         ],
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_PROCESS_APIS_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-              ...BAN_ELECTRON_AND_DRIZZLE_PATHS,
-            ],
-            patterns: [
-              ...BAN_CROSS_APPS_PATTERNS,
-              ...BAN_RAW_ACP_SDK_PATTERNS,
-              ...BAN_NODE_BUILTINS_PATTERNS,
-              ...BAN_ELECTRON_AND_DRIZZLE_PATTERNS,
-            ],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          banNodeBuiltins: true,
+          banElectronAndDrizzle: true,
+        }),
       },
     },
     {
       files: ["apps/web/*.config.ts"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_PROCESS_APIS_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-              ...BAN_ELECTRON_AND_DRIZZLE_PATHS,
-            ],
-            patterns: [
-              ...BAN_CROSS_APPS_PATTERNS,
-              ...BAN_RAW_ACP_SDK_PATTERNS,
-              ...BAN_ELECTRON_AND_DRIZZLE_PATTERNS,
-            ],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          banElectronAndDrizzle: true,
+        }),
       },
     },
     {
       files: ["apps/daemon/src/infrastructure/pty/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_PROCESS_APIS_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-            ],
-            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          allowNodePty: true,
+        }),
       },
     },
     {
       files: ["apps/daemon/src/infrastructure/{git,process}/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-            ],
-            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          allowProcessApis: true,
+        }),
       },
     },
     {
       files: ["apps/daemon/src/infrastructure/acp/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [...BAN_CROSS_APPS_PATHS, ...BAN_NODE_PTY_PATHS],
-            patterns: [...BAN_CROSS_APPS_PATTERNS],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          allowProcessApis: true,
+          allowRawAcpSdk: true,
+        }),
       },
     },
     {
       files: ["apps/daemon/src/features/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_PROCESS_APIS_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-            ],
-            patterns: [
-              ...BAN_CROSS_APPS_PATTERNS,
-              ...BAN_RAW_ACP_SDK_PATTERNS,
-              ...BAN_CROSS_FEATURE_PRIVATE_PATTERNS,
-            ],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          banCrossFeaturePrivate: true,
+        }),
       },
     },
     {
       files: ["apps/desktop/scripts/**"],
       rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-              {
-                name: "child_process",
-                message: "Use node:child_process in desktop staging scripts.",
-              },
-              {
-                name: "execa",
-                message:
-                  "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
-              },
-            ],
-            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          allowNodeChildProcessMessage:
+            "Use node:child_process in desktop staging scripts.",
+        }),
       },
     },
     {
@@ -395,26 +345,9 @@ export default defineConfig({
           "error",
           { allowObjectPatternsAsParameters: true },
         ],
-        "no-restricted-imports": [
-          "error",
-          {
-            paths: [
-              ...BAN_CROSS_APPS_PATHS,
-              ...BAN_NODE_PTY_PATHS,
-              ...BAN_RAW_ACP_SDK_PATHS,
-              {
-                name: "child_process",
-                message: "Use node:child_process in E2E tests.",
-              },
-              {
-                name: "execa",
-                message:
-                  "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
-              },
-            ],
-            patterns: [...BAN_CROSS_APPS_PATTERNS, ...BAN_RAW_ACP_SDK_PATTERNS],
-          },
-        ],
+        "no-restricted-imports": createImportRestrictions({
+          allowNodeChildProcessMessage: "Use node:child_process in E2E tests.",
+        }),
         "vitest/consistent-test-filename": "off",
         "vitest/consistent-test-it": "off",
         "vitest/expect-expect": "off",

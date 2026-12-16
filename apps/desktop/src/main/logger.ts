@@ -43,16 +43,16 @@ export const initDesktopLogger = (): DesktopLogger => {
 
   return {
     info: (message, ...args) => {
-      log.info(redactSensitiveText(message), ...args.map(redactLogValue));
+      log.info(message, ...args);
     },
     warn: (message, ...args) => {
-      log.warn(redactSensitiveText(message), ...args.map(redactLogValue));
+      log.warn(message, ...args);
     },
     error: (message, ...args) => {
-      log.error(redactSensitiveText(message), ...args.map(redactLogValue));
+      log.error(message, ...args);
     },
     debug: (message, ...args) => {
-      log.debug(redactSensitiveText(message), ...args.map(redactLogValue));
+      log.debug(message, ...args);
     },
   };
 };

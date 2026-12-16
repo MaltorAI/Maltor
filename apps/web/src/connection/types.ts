@@ -6,7 +6,6 @@ import type {
   HostStatusPayload,
   PtyOutputPayload,
   SystemEchoOutput,
-  SystemInfoOutput,
   WsChannel,
 } from "@maltor/contract";
 
@@ -28,7 +27,6 @@ export interface HostLiveState {
   state: HostConnectionState;
   isFocused: boolean;
   daemonInstanceId: DaemonInstanceId | null;
-  systemInfo: SystemInfoOutput | null;
   lastSeqByChannel: Partial<Record<WsChannel, number>>;
   subscribedChannels: readonly WsChannel[];
   heartbeatCount: number;

@@ -7,4 +7,3 @@ export const systemMeta = sqliteTable("system_meta", {
 });
 
 export type SystemMetaRow = typeof systemMeta.$inferSelect;
-export type NewSystemMetaRow = typeof systemMeta.$inferInsert;

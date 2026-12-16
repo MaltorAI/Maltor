@@ -128,11 +128,15 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
     channels.set(channel, { latestSeq: 0, events: [] });
   }
 
-  const failAuth = (client: ClientState, message: string): void => {
+  const clearAuthTimer = (client: ClientState): void => {
     if (client.authTimer !== null) {
       clearTimeout(client.authTimer);
       client.authTimer = null;
     }
+  };
+
+  const failAuth = (client: ClientState, message: string): void => {
+    clearAuthTimer(client);
     sendFrame(client.socket, {
       type: "auth_error",
       error: createDomainError("UNAUTHORIZED", message),
@@ -141,10 +145,7 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
   };
 
   const authenticateClient = (client: ClientState): void => {
-    if (client.authTimer !== null) {
-      clearTimeout(client.authTimer);
-      client.authTimer = null;
-    }
+    clearAuthTimer(client);
     client.authenticated = true;
     sendFrame(client.socket, {
       type: "auth_ok",
@@ -174,7 +175,7 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
       return;
     }
 
-    // Step 2: Handle replay cursor if lastSeq was supplied.
+    // Step 2: Validate replay cursor if lastSeq was supplied.
     if (frame.lastSeq !== undefined) {
       const [oldestEvent] = buffer.events;
       if (oldestEvent !== undefined && frame.lastSeq < oldestEvent.seq - 1) {
@@ -186,8 +187,11 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
         });
         return;
       }
+    }
 
-      client.subscriptions.add(frame.channel);
+    // Step 3: Subscribe, replay any buffered events after lastSeq, and mark replay complete.
+    client.subscriptions.add(frame.channel);
+    if (frame.lastSeq !== undefined) {
       for (const event of buffer.events) {
         if (event.seq > frame.lastSeq) {
           sendFrame(client.socket, {
@@ -196,16 +200,7 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
           });
         }
       }
-      sendFrame(client.socket, {
-        type: "replay_complete",
-        channel: frame.channel,
-        latestSeq: buffer.latestSeq,
-      });
-      return;
     }
-
-    // Step 3: Live subscription without replay cursor.
-    client.subscriptions.add(frame.channel);
     sendFrame(client.socket, {
       type: "replay_complete",
       channel: frame.channel,
@@ -427,10 +422,7 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
       clients.add(client);
 
       const cleanupClient = () => {
-        if (client.authTimer !== null) {
-          clearTimeout(client.authTimer);
-          client.authTimer = null;
-        }
+        clearAuthTimer(client);
         clients.delete(client);
       };
 
@@ -471,10 +463,7 @@ export const createWsHub = (options: CreateWsHubOptions): WsHub => {
     }
 
     for (const client of clients) {
-      if (client.authTimer !== null) {
-        clearTimeout(client.authTimer);
-        client.authTimer = null;
-      }
+      clearAuthTimer(client);
       try {
         client.socket.terminate();
       } catch {

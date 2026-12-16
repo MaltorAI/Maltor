@@ -26,34 +26,36 @@ const readSystemPrefersDark = (): boolean => {
   return globalThis.window.matchMedia("(prefers-color-scheme: dark)").matches;
 };
 
-const readStoredTheme = (): ThemePreference => {
+const readStorageValue = (key: string): string | null => {
   if (globalThis.localStorage === undefined) {
-    return "system";
+    return null;
   }
   try {
-    const raw = globalThis.localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw !== null && isThemePreference(raw)) {
-      return raw;
-    }
+    return globalThis.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const writeStorageValue = (key: string, value: string): void => {
+  if (globalThis.localStorage === undefined) {
+    return;
+  }
+  try {
+    globalThis.localStorage.setItem(key, value);
   } catch {
     // Ignore storage errors.
   }
-  return "system";
+};
+
+const readStoredTheme = (): ThemePreference => {
+  const raw = readStorageValue(THEME_STORAGE_KEY);
+  return raw !== null && isThemePreference(raw) ? raw : "system";
 };
 
 const readStoredDensity = (): DensityPreference => {
-  if (globalThis.localStorage === undefined) {
-    return "comfortable";
-  }
-  try {
-    const raw = globalThis.localStorage.getItem(DENSITY_STORAGE_KEY);
-    if (raw !== null && isDensityPreference(raw)) {
-      return raw;
-    }
-  } catch {
-    // Ignore storage errors.
-  }
-  return "comfortable";
+  const raw = readStorageValue(DENSITY_STORAGE_KEY);
+  return raw !== null && isDensityPreference(raw) ? raw : "comfortable";
 };
 
 const resolveTheme = (theme: ThemePreference): "light" | "dark" => {
@@ -127,13 +129,7 @@ class AppearanceStore {
   };
 
   setTheme = (theme: ThemePreference): void => {
-    if (globalThis.localStorage !== undefined) {
-      try {
-        globalThis.localStorage.setItem(THEME_STORAGE_KEY, theme);
-      } catch {
-        // Ignore storage errors.
-      }
-    }
+    writeStorageValue(THEME_STORAGE_KEY, theme);
     this.updateSnapshot({
       ...this.snapshot,
       theme,
@@ -142,13 +138,7 @@ class AppearanceStore {
   };
 
   setDensity = (density: DensityPreference): void => {
-    if (globalThis.localStorage !== undefined) {
-      try {
-        globalThis.localStorage.setItem(DENSITY_STORAGE_KEY, density);
-      } catch {
-        // Ignore storage errors.
-      }
-    }
+    writeStorageValue(DENSITY_STORAGE_KEY, density);
     this.updateSnapshot({
       ...this.snapshot,
       density,

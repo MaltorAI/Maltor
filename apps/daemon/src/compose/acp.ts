@@ -36,7 +36,6 @@ export const composeAcp = (
     protocolName: rawDriver.protocolName,
     connect: async (spec: AgentSpawnSpec): Promise<AgentConnection> => {
       const conn = await rawDriver.connect(spec);
-      activeConnections.add(conn);
       const originalClose = conn.close;
       const wrapped: AgentConnection = {
         ...conn,
@@ -45,7 +44,6 @@ export const composeAcp = (
           await originalClose(graceMs);
         },
       };
-      activeConnections.delete(conn);
       activeConnections.add(wrapped);
       return wrapped;
     },

@@ -1,7 +1,7 @@
 import { HostIdSchema } from "@maltor/contract";
 import { Plus } from "lucide-react";
 import type { SyntheticEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useHostPool } from "@/connection/host-pool-context";
-import { focusScopeManager } from "@/host/focus-scope";
+import { useFocusScope } from "@/host/use-focus-scope";
 
 const createHostIdFromUrl = (rawUrl: string): string => {
   const parsed = new URL(rawUrl);
@@ -39,27 +39,12 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
   const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:14310");
   const [token, setToken] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const scopeTokenRef = useRef<number | null>(null);
 
   const labelId = useId();
   const baseUrlId = useId();
   const tokenId = useId();
 
-  useEffect(() => {
-    if (open && scopeTokenRef.current === null) {
-      scopeTokenRef.current = focusScopeManager.pushScope("dialog-drawer");
-    } else if (!open && scopeTokenRef.current !== null) {
-      focusScopeManager.popScope(scopeTokenRef.current);
-      scopeTokenRef.current = null;
-    }
-
-    return () => {
-      if (scopeTokenRef.current !== null) {
-        focusScopeManager.popScope(scopeTokenRef.current);
-        scopeTokenRef.current = null;
-      }
-    };
-  }, [open]);
+  useFocusScope("dialog-drawer", open);
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);

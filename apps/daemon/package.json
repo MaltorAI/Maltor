@@ -34,7 +34,6 @@
     "@hono/node-server": "catalog:",
     "@maltor/contract": "workspace:*",
     "@modelcontextprotocol/server": "catalog:",
-    "@orpc/contract": "catalog:",
     "@orpc/server": "catalog:",
     "chokidar": "catalog:",
     "drizzle-orm": "catalog:",

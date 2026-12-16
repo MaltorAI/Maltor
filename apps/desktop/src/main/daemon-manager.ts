@@ -11,6 +11,7 @@ import {
 } from "@maltor/contract";
 import type { LocalDaemonCredentials } from "@maltor/contract/desktop-bridge";
 
+import type { DesktopLogger } from "./logger";
 import { APP_ORIGIN, redactSensitiveText } from "./security";
 
 export type DesktopMode = "development" | "production";
@@ -37,12 +38,6 @@ export type ForkUtilityProcessFn = (
   options: UtilityProcessForkOptions
 ) => UtilityProcessLike;
 
-export interface DaemonManagerLogger {
-  info: (message: string, ...args: unknown[]) => void;
-  warn: (message: string, ...args: unknown[]) => void;
-  error: (message: string, ...args: unknown[]) => void;
-}
-
 export interface DaemonManagerOptions {
   mode: DesktopMode;
   env?: NodeJS.ProcessEnv;
@@ -56,7 +51,7 @@ export interface DaemonManagerOptions {
   shutdownTimeoutMs?: number;
   forkProcess?: ForkUtilityProcessFn;
   fetchImpl?: typeof fetch;
-  logger?: DaemonManagerLogger;
+  logger?: Pick<DesktopLogger, "info" | "warn" | "error">;
 }
 
 export interface DaemonManager {
@@ -156,25 +151,7 @@ const parseDevRuntimeContent = (
   return LocalDaemonCredentialsSchema.parse(parsedJson);
 };
 
-export const readDevRuntimeCredentials = (
-  explicitPath?: string,
-  env: NodeJS.ProcessEnv = process.env
-): LocalDaemonCredentials => {
-  const runtimePath = resolveDevRuntimeFilePath(explicitPath, env);
-  let rawText: string;
-  try {
-    rawText = fs.readFileSync(runtimePath, "utf-8");
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `Failed to read dev daemon runtime file at ${runtimePath}: ${detail}`,
-      { cause: error }
-    );
-  }
-  return parseDevRuntimeContent(rawText, runtimePath);
-};
-
-const readDevRuntimeCredentialsAsync = async (
+export const readDevRuntimeCredentials = async (
   explicitPath?: string,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<LocalDaemonCredentials> => {
@@ -526,7 +503,7 @@ export const createDaemonManager = (
 
   const start = async (): Promise<LocalDaemonCredentials> => {
     if (options.mode === "development") {
-      const credentials = await readDevRuntimeCredentialsAsync(
+      const credentials = await readDevRuntimeCredentials(
         options.devRuntimeFilePath,
         env
       );
@@ -538,7 +515,7 @@ export const createDaemonManager = (
 
   const getCredentials = async (): Promise<LocalDaemonCredentials> => {
     if (options.mode === "development") {
-      const credentials = await readDevRuntimeCredentialsAsync(
+      const credentials = await readDevRuntimeCredentials(
         options.devRuntimeFilePath,
         env
       );
@@ -548,7 +525,7 @@ export const createDaemonManager = (
     if (cachedCredentials === null) {
       throw new Error("Local production daemon has not started");
     }
-    return await Promise.resolve(cachedCredentials);
+    return cachedCredentials;
   };
 
   return {

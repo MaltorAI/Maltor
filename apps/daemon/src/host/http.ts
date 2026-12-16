@@ -11,6 +11,7 @@ import { contract } from "@maltor/contract";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
+import type { Context } from "hono";
 import { Hono } from "hono";
 import type { Logger } from "pino";
 import { z } from "zod";
@@ -93,6 +94,85 @@ const isReservedApiPath = (pathname: string): boolean =>
 const contentTypeForPath = (filePath: string): string => {
   const ext = path.extname(filePath).toLowerCase();
   return MIME_TYPES[ext] ?? "application/octet-stream";
+};
+
+const isWithinRoot = (rootPath: string, candidatePath: string): boolean =>
+  candidatePath === rootPath ||
+  candidatePath.startsWith(`${rootPath}${path.sep}`);
+
+const forbiddenPathResponse = (c: Context): Response =>
+  c.json(
+    createDomainError("FORBIDDEN_ORIGIN", "Path traversal is forbidden"),
+    403
+  );
+
+const mountStaticWebRoutes = (app: Hono, webRoot: string): void => {
+  const resolvedWebRoot = fs.realpathSync(webRoot);
+
+  app.on(["GET", "HEAD"], "*", (c) => {
+    const rawUrl = c.req.raw.url;
+    if (RAW_TRAVERSAL_PATTERN.test(rawUrl)) {
+      return forbiddenPathResponse(c);
+    }
+
+    const rawPathname = new URL(rawUrl).pathname;
+    if (isReservedApiPath(rawPathname)) {
+      return c.json(createDomainError("NOT_FOUND", "Not found"), 404);
+    }
+
+    let decodedPathname: string;
+    try {
+      decodedPathname = decodeURIComponent(rawPathname);
+    } catch {
+      return c.json(
+        createDomainError("INVALID_INPUT", "Malformed URL path"),
+        400
+      );
+    }
+
+    if (
+      decodedPathname.includes("\0") ||
+      RAW_TRAVERSAL_PATTERN.test(decodedPathname)
+    ) {
+      return forbiddenPathResponse(c);
+    }
+
+    const relativePath =
+      decodedPathname === "/"
+        ? "index.html"
+        : decodedPathname.replace(/^\/+/u, "");
+    const candidatePath = path.resolve(resolvedWebRoot, relativePath);
+
+    if (!isWithinRoot(resolvedWebRoot, candidatePath)) {
+      return forbiddenPathResponse(c);
+    }
+
+    const serveFile = (filePath: string): Response => {
+      const realFilePath = fs.realpathSync(filePath);
+      if (!isWithinRoot(resolvedWebRoot, realFilePath)) {
+        return forbiddenPathResponse(c);
+      }
+      const headers = new Headers({
+        "content-type": contentTypeForPath(realFilePath),
+      });
+      if (c.req.method === "HEAD") {
+        return new Response(null, { status: 200, headers });
+      }
+      const body = fs.readFileSync(realFilePath);
+      return new Response(body, { status: 200, headers });
+    };
+
+    if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
+      return serveFile(candidatePath);
+    }
+
+    const indexPath = path.join(resolvedWebRoot, "index.html");
+    if (fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
+      return serveFile(indexPath);
+    }
+
+    return c.json(createDomainError("NOT_FOUND", "Asset not found"), 404);
+  });
 };
 
 const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
@@ -297,7 +377,6 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
   // Request-ID AsyncLocalStorage context + strict Host/Origin + exact CORS enforcement on every route.
   app.use("*", async (c, proceed) => {
     const requestId = c.req.header("x-request-id") ?? crypto.randomUUID();
-    c.header("x-request-id", requestId);
 
     await runWithLogContext(
       {
@@ -391,93 +470,7 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
   });
 
   if (webRoot !== null) {
-    const resolvedWebRoot = fs.realpathSync(webRoot);
-
-    app.on(["GET", "HEAD"], "*", (c) => {
-      const rawUrl = c.req.raw.url;
-      if (RAW_TRAVERSAL_PATTERN.test(rawUrl)) {
-        return c.json(
-          createDomainError("FORBIDDEN_ORIGIN", "Path traversal is forbidden"),
-          403
-        );
-      }
-
-      const rawPathname = new URL(rawUrl).pathname;
-      if (isReservedApiPath(rawPathname)) {
-        return c.json(createDomainError("NOT_FOUND", "Not found"), 404);
-      }
-
-      let decodedPathname: string;
-      try {
-        decodedPathname = decodeURIComponent(rawPathname);
-      } catch {
-        return c.json(
-          createDomainError("INVALID_INPUT", "Malformed URL path"),
-          400
-        );
-      }
-
-      if (
-        decodedPathname.includes("\0") ||
-        RAW_TRAVERSAL_PATTERN.test(decodedPathname)
-      ) {
-        return c.json(
-          createDomainError("FORBIDDEN_ORIGIN", "Path traversal is forbidden"),
-          403
-        );
-      }
-
-      const relativePath =
-        decodedPathname === "/"
-          ? "index.html"
-          : decodedPathname.replace(/^\/+/u, "");
-      const candidatePath = path.resolve(resolvedWebRoot, relativePath);
-
-      if (
-        candidatePath !== resolvedWebRoot &&
-        !candidatePath.startsWith(`${resolvedWebRoot}${path.sep}`)
-      ) {
-        return c.json(
-          createDomainError("FORBIDDEN_ORIGIN", "Path traversal is forbidden"),
-          403
-        );
-      }
-
-      const serveFile = (filePath: string): Response => {
-        const realFilePath = fs.realpathSync(filePath);
-        if (
-          realFilePath !== resolvedWebRoot &&
-          !realFilePath.startsWith(`${resolvedWebRoot}${path.sep}`)
-        ) {
-          return c.json(
-            createDomainError(
-              "FORBIDDEN_ORIGIN",
-              "Path traversal is forbidden"
-            ),
-            403
-          );
-        }
-        const headers = new Headers({
-          "content-type": contentTypeForPath(realFilePath),
-        });
-        if (c.req.method === "HEAD") {
-          return new Response(null, { status: 200, headers });
-        }
-        const body = fs.readFileSync(realFilePath);
-        return new Response(body, { status: 200, headers });
-      };
-
-      if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
-        return serveFile(candidatePath);
-      }
-
-      const indexPath = path.join(resolvedWebRoot, "index.html");
-      if (fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
-        return serveFile(indexPath);
-      }
-
-      return c.json(createDomainError("NOT_FOUND", "Asset not found"), 404);
-    });
+    mountStaticWebRoutes(app, webRoot);
   }
 
   return {

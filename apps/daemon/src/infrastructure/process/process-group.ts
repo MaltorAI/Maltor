@@ -26,7 +26,7 @@ const POLL_INTERVAL_MS = 25;
 const isProcessExited = (child: ChildProcess): boolean =>
   child.exitCode !== null || child.signalCode !== null;
 
-export const isProcessGroupAlive = (pgid: number): boolean => {
+const isProcessGroupAlive = (pgid: number): boolean => {
   if (!Number.isInteger(pgid) || pgid <= 0) {
     return false;
   }

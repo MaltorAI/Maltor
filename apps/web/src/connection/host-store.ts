@@ -14,7 +14,6 @@ export const createInitialHostLiveState = (
   state: "connecting",
   isFocused: false,
   daemonInstanceId: null,
-  systemInfo: null,
   lastSeqByChannel: {},
   subscribedChannels: [],
   heartbeatCount: 0,

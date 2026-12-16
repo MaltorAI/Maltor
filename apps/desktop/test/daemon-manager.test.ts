@@ -189,7 +189,7 @@ describe("desktop daemon manager and package boundary", () => {
       })
     );
 
-    const parsed = readDevRuntimeCredentials(runtimePath);
+    const parsed = await readDevRuntimeCredentials(runtimePath);
     expect(parsed).toStrictEqual({
       baseUrl: "http://127.0.0.1:14310",
       token: "dev-session-token",

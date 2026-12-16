@@ -47,7 +47,6 @@ export interface ResolvedDaemonConfig {
   wsPtyCoalesceMs: number;
   hostStatusIntervalMs: number;
   logToFile: boolean;
-  createdTempDataDir: boolean;
 }
 
 export interface RuntimeMetadata {
@@ -152,12 +151,10 @@ export const resolveDaemonConfig = (
   const port = input.port ?? resolveDefaultPort(mode);
 
   let dataDir: string;
-  let createdTempDataDir = false;
   if (input.dataDir !== undefined && input.dataDir.length > 0) {
     dataDir = path.resolve(input.dataDir);
   } else if (mode === "test") {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-test-"));
-    createdTempDataDir = true;
   } else if (mode === "production") {
     dataDir = resolveProdAppDataDir();
   } else {
@@ -192,7 +189,6 @@ export const resolveDaemonConfig = (
     hostStatusIntervalMs:
       input.hostStatusIntervalMs ?? DEFAULT_HOST_STATUS_INTERVAL_MS,
     logToFile: input.logToFile ?? mode !== "test",
-    createdTempDataDir,
   };
 };
 

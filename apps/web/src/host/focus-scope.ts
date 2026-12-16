@@ -113,23 +113,7 @@ export const createFocusScopeManager = (): FocusScopeManager => {
 
   const getStack = (): readonly FocusScopeLayer[] => cachedLayers;
 
-  const shouldHandleGlobalShortcut = (
-    event?: ShortcutKeyboardLikeEvent
-  ): boolean => {
-    if (
-      cachedActive === "terminal" ||
-      cachedActive === "editor" ||
-      cachedActive === "dialog-drawer"
-    ) {
-      return false;
-    }
-    if (event !== undefined && isEditableTarget(event.target)) {
-      return false;
-    }
-    return true;
-  };
-
-  const shouldHandleRouteShortcut = (
+  const canHandleShellShortcut = (
     event?: ShortcutKeyboardLikeEvent
   ): boolean => {
     if (cachedActive !== "global" && cachedActive !== "route") {
@@ -140,6 +124,14 @@ export const createFocusScopeManager = (): FocusScopeManager => {
     }
     return true;
   };
+
+  const shouldHandleGlobalShortcut = (
+    event?: ShortcutKeyboardLikeEvent
+  ): boolean => canHandleShellShortcut(event);
+
+  const shouldHandleRouteShortcut = (
+    event?: ShortcutKeyboardLikeEvent
+  ): boolean => canHandleShellShortcut(event);
 
   const subscribe = (listener: () => void): (() => void) => {
     listeners.add(listener);

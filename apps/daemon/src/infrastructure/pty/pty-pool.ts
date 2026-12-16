@@ -101,8 +101,8 @@ export const resolveDarwinSpawnHelperPath = (
   arch: string = process.arch
 ): string =>
   rewriteAsarUnpackedPath(
-    path.join(
-      path.dirname(pkgJsonPath),
+    path.posix.join(
+      path.posix.dirname(pkgJsonPath),
       "prebuilds",
       `darwin-${arch}`,
       "spawn-helper"

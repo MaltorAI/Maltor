@@ -74,12 +74,10 @@ const readElectronVersion = () => {
 };
 
 /**
- * @param {string} rootDir Root directory to scan recursively.
- * @returns {string[]} List of broken symlink paths found.
+ * @param {string} rootDir Root directory to traverse recursively.
+ * @param {(entry: fs.Dirent, fullPath: string) => void} onEntry Callback invoked for each entry.
  */
-const findBrokenSymlinks = (rootDir) => {
-  /** @type {string[]} */
-  const broken = [];
+const walkDirectory = (rootDir, onEntry) => {
   const stack = [rootDir];
 
   while (stack.length > 0) {
@@ -90,17 +88,31 @@ const findBrokenSymlinks = (rootDir) => {
     const entries = fs.readdirSync(current, { withFileTypes: true });
     for (const entry of entries) {
       const fullPath = path.join(current, entry.name);
-      if (entry.isSymbolicLink()) {
-        try {
-          fs.statSync(fullPath);
-        } catch {
-          broken.push(fullPath);
-        }
-      } else if (entry.isDirectory()) {
+      onEntry(entry, fullPath);
+      if (!entry.isSymbolicLink() && entry.isDirectory()) {
         stack.push(fullPath);
       }
     }
   }
+};
+
+/**
+ * @param {string} rootDir Root directory to scan recursively.
+ * @returns {string[]} List of broken symlink paths found.
+ */
+const findBrokenSymlinks = (rootDir) => {
+  /** @type {string[]} */
+  const broken = [];
+
+  walkDirectory(rootDir, (entry, fullPath) => {
+    if (entry.isSymbolicLink()) {
+      try {
+        fs.statSync(fullPath);
+      } catch {
+        broken.push(fullPath);
+      }
+    }
+  });
 
   return broken;
 };
@@ -112,22 +124,12 @@ const ensureSpawnHelperExecutable = (nodePtyDir) => {
   if (process.platform === "win32" || !fs.existsSync(nodePtyDir)) {
     return;
   }
-  const stack = [nodePtyDir];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (current === undefined) {
-      continue;
+
+  walkDirectory(nodePtyDir, (entry, fullPath) => {
+    if (entry.isFile() && entry.name === "spawn-helper") {
+      fs.chmodSync(fullPath, 0o755);
     }
-    const entries = fs.readdirSync(current, { withFileTypes: true });
-    for (const entry of entries) {
-      const fullPath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(fullPath);
-      } else if (entry.isFile() && entry.name === "spawn-helper") {
-        fs.chmodSync(fullPath, 0o755);
-      }
-    }
-  }
+  });
 };
 
 const desktopBinDir = path.join(desktopDir, "node_modules", ".bin");

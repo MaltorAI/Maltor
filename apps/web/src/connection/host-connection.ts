@@ -119,7 +119,6 @@ export class HostConnection {
   private authenticated = false;
   private isFocused = false;
   private disposed = false;
-  private manualClose = false;
   private autoReconnectDisabled = false;
   private cancelReconnectTimer: CancelTimer | null = null;
   private cancelHeartbeatInterval: CancelTimer | null = null;
@@ -171,13 +170,11 @@ export class HostConnection {
     }
 
     if (this.socket !== null) {
-      this.closeCurrentSocket(true);
+      this.closeCurrentSocket();
     }
 
-    this.manualClose = false;
     this.authenticated = false;
-    this.activeChannels.clear();
-    this.pendingSubscribes.clear();
+    this.clearChannels();
 
     const currentAttempt = this.store.getState().reconnectAttempt;
     this.store.setState({
@@ -221,11 +218,10 @@ export class HostConnection {
       this.socket = null;
       this.authenticated = false;
       this.clearHeartbeatTimers();
-      this.activeChannels.clear();
-      this.pendingSubscribes.clear();
+      this.clearChannels();
       this.store.setState({ subscribedChannels: [] });
 
-      if (this.disposed || this.manualClose || this.autoReconnectDisabled) {
+      if (this.disposed || this.autoReconnectDisabled) {
         return;
       }
 
@@ -307,9 +303,8 @@ export class HostConnection {
     }
     this.clearReconnectTimer();
     this.clearHeartbeatTimers();
-    this.closeCurrentSocket(true);
-    this.activeChannels.clear();
-    this.pendingSubscribes.clear();
+    this.closeCurrentSocket();
+    this.clearChannels();
     this.store.setState({
       state: "offline",
       subscribedChannels: [],
@@ -333,9 +328,8 @@ export class HostConnection {
     this.disposed = true;
     this.clearReconnectTimer();
     this.clearHeartbeatTimers();
-    this.closeCurrentSocket(true);
-    this.activeChannels.clear();
-    this.pendingSubscribes.clear();
+    this.closeCurrentSocket();
+    this.clearChannels();
     this.ptyListeners.clear();
   }
 
@@ -400,14 +394,13 @@ export class HostConnection {
         this.autoReconnectDisabled = true;
         this.clearReconnectTimer();
         this.clearHeartbeatTimers();
-        this.activeChannels.clear();
-        this.pendingSubscribes.clear();
+        this.clearChannels();
         this.store.setState({
           state: "auth-expired",
           lastError: frame.error,
           subscribedChannels: [],
         });
-        this.closeCurrentSocket(true);
+        this.closeCurrentSocket();
         break;
       }
       case "event": {
@@ -418,29 +411,17 @@ export class HostConnection {
         this.pendingSubscribes.delete(frame.channel);
         const snapshot = this.store.getState();
         const currentSeq = snapshot.lastSeqByChannel[frame.channel] ?? 0;
-        const nextSeq = Math.max(currentSeq, frame.latestSeq);
-        if (frame.channel === "pty.output" && !this.isFocused) {
-          this.activeChannels.delete("pty.output");
-          this.store.setState({
-            lastSeqByChannel: {
-              ...snapshot.lastSeqByChannel,
-              [frame.channel]: nextSeq,
-            },
-            subscribedChannels: [...this.activeChannels],
-          });
-          this.sendFrame({
-            type: "unsubscribe",
-            channel: "pty.output",
-          });
+        const nextLastSeqByChannel = {
+          ...snapshot.lastSeqByChannel,
+          [frame.channel]: Math.max(currentSeq, frame.latestSeq),
+        };
+        if (this.unsubscribeUnfocusedPty(frame.channel, nextLastSeqByChannel)) {
           break;
         }
         this.activeChannels.add(frame.channel);
         this.store.setState({
           state: "connected",
-          lastSeqByChannel: {
-            ...snapshot.lastSeqByChannel,
-            [frame.channel]: nextSeq,
-          },
+          lastSeqByChannel: nextLastSeqByChannel,
           subscribedChannels: [...this.activeChannels],
         });
         break;
@@ -448,36 +429,24 @@ export class HostConnection {
       case "replay_too_old": {
         this.pendingSubscribes.delete(frame.channel);
         const snapshot = this.store.getState();
-        if (frame.channel === "pty.output" && !this.isFocused) {
-          this.activeChannels.delete("pty.output");
-          this.store.setState({
-            lastSeqByChannel: omitChannelCursor(
-              snapshot.lastSeqByChannel,
-              frame.channel
-            ),
-            subscribedChannels: [...this.activeChannels],
-          });
-          this.sendFrame({
-            type: "unsubscribe",
-            channel: "pty.output",
-          });
+        const nextLastSeqByChannel = omitChannelCursor(
+          snapshot.lastSeqByChannel,
+          frame.channel
+        );
+        if (this.unsubscribeUnfocusedPty(frame.channel, nextLastSeqByChannel)) {
           break;
         }
         this.store.setState({
           state: "replay-too-old",
           lastResyncReason: "replay_too_old",
-          lastSeqByChannel: omitChannelCursor(
-            snapshot.lastSeqByChannel,
-            frame.channel
-          ),
+          lastSeqByChannel: nextLastSeqByChannel,
         });
         this.onRequireFullResync?.(this.hostId, "replay_too_old");
         this.sendSubscribe(frame.channel, false);
         break;
       }
       case "instance_mismatch": {
-        this.activeChannels.clear();
-        this.pendingSubscribes.clear();
+        this.clearChannels();
         this.store.setState({
           daemonInstanceId: frame.actualDaemonInstanceId,
           lastSeqByChannel: {},
@@ -507,28 +476,23 @@ export class HostConnection {
       previousInstanceId !== null && previousInstanceId !== daemonInstanceId;
 
     this.authenticated = true;
-
-    if (instanceChanged) {
-      this.store.setState({
-        daemonInstanceId,
-        lastSeqByChannel: {},
-        lastResyncReason: "instance_mismatch",
-        reconnectAttempt: 0,
-        lastError: null,
-      });
-      this.onRequireFullResync?.(this.hostId, "instance_mismatch");
-      this.startHeartbeat();
-      this.subscribeDesiredChannels(false);
-      return;
-    }
-
     this.store.setState({
       daemonInstanceId,
       reconnectAttempt: 0,
       lastError: null,
+      ...(instanceChanged
+        ? {
+            lastSeqByChannel: {},
+            lastResyncReason: "instance_mismatch" as const,
+          }
+        : {}),
     });
+
+    if (instanceChanged) {
+      this.onRequireFullResync?.(this.hostId, "instance_mismatch");
+    }
     this.startHeartbeat();
-    this.subscribeDesiredChannels(true);
+    this.subscribeDesiredChannels(!instanceChanged);
   }
 
   private handleEventFrame(
@@ -638,18 +602,41 @@ export class HostConnection {
     }, this.heartbeatIntervalMs);
   }
 
+  private clearChannels(): void {
+    this.activeChannels.clear();
+    this.pendingSubscribes.clear();
+  }
+
+  private unsubscribeUnfocusedPty(
+    channel: WsChannel,
+    nextLastSeqByChannel: Partial<Record<WsChannel, number>>
+  ): boolean {
+    if (channel !== "pty.output" || this.isFocused) {
+      return false;
+    }
+    this.activeChannels.delete("pty.output");
+    this.store.setState({
+      lastSeqByChannel: nextLastSeqByChannel,
+      subscribedChannels: [...this.activeChannels],
+    });
+    this.sendFrame({
+      type: "unsubscribe",
+      channel: "pty.output",
+    });
+    return true;
+  }
+
   private syncSubscribedChannels(): void {
     this.store.setState({
       subscribedChannels: [...this.activeChannels],
     });
   }
 
-  private closeCurrentSocket(manual: boolean): void {
+  private closeCurrentSocket(): void {
     const activeSocket = this.socket;
     if (activeSocket === null) {
       return;
     }
-    this.manualClose = manual;
     this.detachSocketListeners?.();
     this.detachSocketListeners = null;
     this.socket = null;

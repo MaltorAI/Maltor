@@ -34,6 +34,7 @@ import type {
   AgentSpawnSpec,
   AgentTurnHandle,
   CanonicalAgentEvent,
+  CanonicalAgentEventBase,
   CreateAgentSessionOptions,
 } from "../driver";
 
@@ -102,16 +103,10 @@ interface ActiveRunState {
   seq: number;
 }
 
-interface EventBase {
-  daemonInstanceId: DaemonInstanceId;
-  runId: RunId;
-  seq: number;
-  eventId: ReturnType<typeof EventIdSchema.parse>;
-  occurredAt: string;
-}
-
 interface SessionEventRouter {
-  emit: (makePayload: (base: EventBase) => CanonicalAgentEvent) => void;
+  emit: (
+    makePayload: (base: CanonicalAgentEventBase) => CanonicalAgentEvent
+  ) => void;
   setActiveRun: (runId: RunId) => void;
   addListener: (listener: AgentEventListener) => () => void;
 }
@@ -161,32 +156,23 @@ const mapSessionUpdateToEvent = (
   update: SessionUpdate,
   router: SessionEventRouter
 ): void => {
-  if (update.sessionUpdate === "agent_message_chunk") {
+  if (
+    update.sessionUpdate === "agent_message_chunk" ||
+    update.sessionUpdate === "agent_thought_chunk"
+  ) {
     const text = extractTextFromContentBlock(update.content);
     if (text === null) {
       return;
     }
+    const kind =
+      update.sessionUpdate === "agent_message_chunk"
+        ? "text_delta"
+        : "thought_delta";
     const messageId =
       typeof update.messageId === "string" ? update.messageId : undefined;
     router.emit((base) => ({
       ...base,
-      kind: "text_delta",
-      text,
-      ...(messageId === undefined ? {} : { messageId }),
-    }));
-    return;
-  }
-
-  if (update.sessionUpdate === "agent_thought_chunk") {
-    const text = extractTextFromContentBlock(update.content);
-    if (text === null) {
-      return;
-    }
-    const messageId =
-      typeof update.messageId === "string" ? update.messageId : undefined;
-    router.emit((base) => ({
-      ...base,
-      kind: "thought_delta",
+      kind,
       text,
       ...(messageId === undefined ? {} : { messageId }),
     }));
