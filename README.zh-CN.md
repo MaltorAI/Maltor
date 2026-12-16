@@ -6,10 +6,6 @@ Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求
 
 客户端包括轻量化 Electron 桌面端和响应式 Web/Mobile 端，支持同时连接多个本地或远程 `maltord` 宿主机。
 
-## 当前状态
-
-Walking Skeleton 已实现并通过 macOS、Linux 与 Windows 三平台 CI 验证（包含 daemon HTTP/oRPC、多路复用 WS、`node:sqlite`/Drizzle、ACP/PTY 边界，多宿主机 Web/Mobile 壳，以及带有真实 Playwright E2E 的 Electron 桌面壳）。
-
 ## 环境要求
 
 - **Node.js** `>= 24.15.0`（精确版本见 `.nvmrc`）

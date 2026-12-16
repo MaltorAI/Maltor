@@ -8,7 +8,6 @@ import type { DaemonInstanceId, SystemCapabilities } from "@maltor/contract";
 import type { Hono } from "hono";
 import type { Logger } from "pino";
 
-import type { WsHub } from "#host/ws";
 import type { AgentDriver } from "#infrastructure/acp/driver";
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
 import type { TokenStore } from "#infrastructure/auth/token";
@@ -24,6 +23,7 @@ import {
 } from "#runtime/lifecycle";
 import type { DaemonLockHandle } from "#runtime/lock";
 import { acquireDaemonLock } from "#runtime/lock";
+import type { WsHub } from "#transport/ws";
 
 import type { ComposedAcp } from "./acp";
 import { composeAcp } from "./acp";

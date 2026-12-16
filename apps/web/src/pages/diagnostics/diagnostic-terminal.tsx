@@ -13,31 +13,59 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { useHostPool } from "@/connection/host-pool-context";
-import { appearanceStore } from "@/host/appearance";
-import { focusScopeManager } from "@/host/focus-scope";
+import { useHostPool } from "@/features/hosts";
+import { focusScopeManager } from "@/lib/focus-scope";
+import { themeStore } from "@/lib/theme";
 
-const readTerminalTheme = (resolvedTheme: "light" | "dark") => {
+const resolveCssColorToHex = (cssColor: string): string | undefined => {
+  if (cssColor.length === 0 || globalThis.document === undefined) {
+    return undefined;
+  }
+  const canvas = globalThis.document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const context = canvas.getContext("2d");
+  if (context === null) {
+    return undefined;
+  }
+  context.fillStyle = cssColor;
+  context.fillRect(0, 0, 1, 1);
+  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+  if (red === undefined || green === undefined || blue === undefined) {
+    return undefined;
+  }
+  const hex = [red, green, blue]
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("");
+  return `#${hex}`;
+};
+
+const readTerminalTheme = () => {
   if (globalThis.document === undefined) {
     return {};
   }
   const styles = globalThis.getComputedStyle(
     globalThis.document.documentElement
   );
-  const background = styles.getPropertyValue("--terminal-background").trim();
-  const foreground = styles.getPropertyValue("--terminal-foreground").trim();
-  const cursor = styles.getPropertyValue("--terminal-cursor").trim();
-  const fallbackBackground =
-    resolvedTheme === "dark" ? "rgb(10 13 17)" : "rgb(15 19 24)";
+  const background = resolveCssColorToHex(
+    styles.getPropertyValue("--card").trim()
+  );
+  const foreground = resolveCssColorToHex(
+    styles.getPropertyValue("--card-foreground").trim()
+  );
+  const cursor = resolveCssColorToHex(
+    styles.getPropertyValue("--primary").trim()
+  );
   return {
-    background: background.length > 0 ? background : fallbackBackground,
-    ...(foreground.length > 0 ? { foreground } : {}),
-    ...(cursor.length > 0 ? { cursor } : {}),
+    ...(background === undefined ? {} : { background }),
+    ...(foreground === undefined ? {} : { foreground }),
+    ...(cursor === undefined ? {} : { cursor }),
   };
 };
 
@@ -55,10 +83,6 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
     focusScopeManager.subscribe,
     focusScopeManager.getActiveScope
   );
-  const appearance = useSyncExternalStore(
-    appearanceStore.subscribe,
-    appearanceStore.getSnapshot
-  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -75,7 +99,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       fontFamily:
         "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
       fontSize: 13,
-      theme: readTerminalTheme(appearanceStore.getSnapshot().resolvedTheme),
+      theme: readTerminalTheme(),
     });
 
     const fitAddon = new FitAddon();
@@ -96,6 +120,9 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
 
     const unsubscribePty = pool.onPtyOutput(hostId, ({ chunk }) => {
       terminal.write(chunk);
+    });
+    const unsubscribeTheme = themeStore.subscribe(() => {
+      terminal.options.theme = readTerminalTheme();
     });
 
     const resizeObserver =
@@ -136,18 +163,12 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
         scopeTokenRef.current = null;
       }
       resizeObserver?.disconnect();
+      unsubscribeTheme();
       unsubscribePty();
       terminal.dispose();
       terminalRef.current = null;
     };
   }, [hostId, pool]);
-
-  useEffect(() => {
-    const terminal = terminalRef.current;
-    if (terminal !== null) {
-      terminal.options.theme = readTerminalTheme(appearance.resolvedTheme);
-    }
-  }, [appearance.resolvedTheme]);
 
   const handleWriteTestLine = () => {
     terminalRef.current?.writeln(
@@ -162,18 +183,19 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
   return (
     <Card>
       <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <TerminalIcon className="text-muted-foreground size-4 shrink-0" />
-              <CardTitle>{t("terminal.cardTitle")}</CardTitle>
-              {activeScope === "terminal" ? (
-                <Badge variant="connected">{t("terminal.focusedBadge")}</Badge>
-              ) : null}
-            </div>
-            <CardDescription>{t("terminal.cardDescription")}</CardDescription>
-          </div>
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <TerminalIcon
+            aria-hidden="true"
+            className="text-muted-foreground size-4 shrink-0"
+          />
+          <CardTitle>{t("terminal.cardTitle")}</CardTitle>
+          {activeScope === "terminal" ? (
+            <Badge variant="default">{t("terminal.focusedBadge")}</Badge>
+          ) : null}
+        </div>
+        <CardDescription>{t("terminal.cardDescription")}</CardDescription>
+        <CardAction>
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={handleWriteTestLine}
               size="sm"
@@ -183,22 +205,21 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
               {t("terminal.writeTestLine")}
             </Button>
             <Button
-              aria-label={t("terminal.clearTerminal")}
               onClick={handleClear}
               size="sm"
               type="button"
               variant="ghost"
             >
-              <Trash2 className="size-3.5" />
-              <span>{t("terminal.clearTerminal")}</span>
+              <Trash2 data-icon="inline-start" />
+              {t("terminal.clearTerminal")}
             </Button>
           </div>
-        </div>
+        </CardAction>
       </CardHeader>
       <CardContent>
         <div className="flex flex-col gap-2">
           <div
-            className="border-border bg-terminal-background h-64 w-full overflow-hidden rounded-md border p-2"
+            className="border-border bg-card h-64 w-full overflow-hidden rounded-lg border p-2"
             ref={containerRef}
           />
           <p className="text-muted-foreground text-xs">

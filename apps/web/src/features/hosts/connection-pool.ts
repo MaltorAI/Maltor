@@ -3,12 +3,12 @@ import { HostIdSchema, LocalDaemonCredentialsSchema } from "@maltor/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import type { StoreApi } from "zustand/vanilla";
 
-import type { HostConnectionOptions } from "./host-connection";
-import { HostConnection } from "./host-connection";
-import type { HostRpcClient } from "./host-rpc";
-import { createHostRpcClient } from "./host-rpc";
-import { HostStoreRegistry } from "./host-store";
+import type { HostConnectionOptions } from "./connection";
+import { HostConnection } from "./connection";
 import { hostQueryKeys } from "./query-keys";
+import type { HostRpcClient } from "./rpc";
+import { createHostRpcClient } from "./rpc";
+import { HostStoreRegistry } from "./store";
 import type {
   ConnectionClock,
   HostLiveState,
@@ -325,6 +325,7 @@ export const bootstrapInitialHosts = async (
   }
 
   if (
+    import.meta.env.DEV &&
     import.meta.env.VITE_MSW === "true" &&
     pool.getSnapshot().hostIds.length === 0
   ) {

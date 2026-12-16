@@ -11,6 +11,11 @@ import {
   isAllowedRendererOrigin,
   resolveRendererFilePath,
 } from "../src/main/security";
+import {
+  getWindowBackgroundColor,
+  getWindowTitleBarOptions,
+  TITLEBAR_HEIGHT,
+} from "../src/main/window-chrome";
 
 const tempDirs: string[] = [];
 
@@ -181,4 +186,97 @@ describe("desktop shell security helpers", () => {
       });
     }
   });
+
+  it.each([
+    {
+      platform: "darwin" as const,
+      shouldUseDarkColors: false,
+      expectedBackground: "#ffffff",
+      expectedTitleBar: {
+        titleBarStyle: "hiddenInset",
+        trafficLightPosition: { x: 16, y: 16 },
+      },
+    },
+    {
+      platform: "darwin" as const,
+      shouldUseDarkColors: true,
+      expectedBackground: "#0a0a0a",
+      expectedTitleBar: {
+        titleBarStyle: "hiddenInset",
+        trafficLightPosition: { x: 16, y: 16 },
+      },
+    },
+    {
+      platform: "win32" as const,
+      shouldUseDarkColors: false,
+      expectedBackground: "#ffffff",
+      expectedTitleBar: {
+        titleBarStyle: "hidden",
+        autoHideMenuBar: true,
+        titleBarOverlay: {
+          color: "#01000000",
+          symbolColor: "#171717",
+          height: 44,
+        },
+      },
+    },
+    {
+      platform: "win32" as const,
+      shouldUseDarkColors: true,
+      expectedBackground: "#0a0a0a",
+      expectedTitleBar: {
+        titleBarStyle: "hidden",
+        autoHideMenuBar: true,
+        titleBarOverlay: {
+          color: "#01000000",
+          symbolColor: "#fafafa",
+          height: 44,
+        },
+      },
+    },
+    {
+      platform: "linux" as const,
+      shouldUseDarkColors: false,
+      expectedBackground: "#ffffff",
+      expectedTitleBar: {
+        titleBarStyle: "hidden",
+        autoHideMenuBar: true,
+        titleBarOverlay: {
+          color: "#01000000",
+          symbolColor: "#171717",
+          height: 44,
+        },
+      },
+    },
+    {
+      platform: "linux" as const,
+      shouldUseDarkColors: true,
+      expectedBackground: "#0a0a0a",
+      expectedTitleBar: {
+        titleBarStyle: "hidden",
+        autoHideMenuBar: true,
+        titleBarOverlay: {
+          color: "#01000000",
+          symbolColor: "#fafafa",
+          height: 44,
+        },
+      },
+    },
+  ])(
+    "computes integrated window chrome options for $platform (dark=$shouldUseDarkColors)",
+    ({
+      platform,
+      shouldUseDarkColors,
+      expectedBackground,
+      expectedTitleBar,
+    }) => {
+      expect(TITLEBAR_HEIGHT).toBe(44);
+      expect(getWindowBackgroundColor(shouldUseDarkColors)).toBe(
+        expectedBackground
+      );
+      expect(
+        getWindowTitleBarOptions(shouldUseDarkColors, platform)
+      ).toStrictEqual(expectedTitleBar);
+    }
+  );
 });

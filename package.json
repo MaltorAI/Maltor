@@ -11,6 +11,7 @@
     "db:generate": "pnpm --filter @maltor/daemon db:generate",
     "db:check": "pnpm --filter @maltor/daemon db:check",
     "db:studio": "pnpm --filter @maltor/daemon db:studio",
+    "css:check": "pnpm --filter @maltor/web css:check",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
@@ -24,7 +25,7 @@
     "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
     "desktop:stage": "pnpm --filter @maltor/desktop stage:prod",
     "desktop:pack-dir": "pnpm --filter @maltor/desktop package:dir",
-    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit"
+    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm css:check && pnpm knip && pnpm test:unit"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",
@@ -87,11 +88,13 @@
       "apps/web": {
         "entry": [
           "src/main.tsx",
-          "src/components/ui/*.tsx"
+          "src/components/ui/*.tsx",
+          "scripts/*.mjs"
         ],
         "project": [
           "src/**/*.{ts,tsx,css}",
-          "test/**/*.{ts,tsx}"
+          "test/**/*.{ts,tsx}",
+          "scripts/*.mjs"
         ],
         "ignoreDependencies": [
           "@orpc/tanstack-query"

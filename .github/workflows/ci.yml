@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   static:
-    name: Static Checks (Format, Build, Lint, DB, Knip)
+    name: Static Checks (Format, Build, Lint, DB, CSS, Knip)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -44,6 +44,9 @@ jobs:
 
       - name: Check database migrations and schema drift
         run: pnpm db:check
+
+      - name: CSS token check
+        run: pnpm css:check
 
       - name: Check dead code and unused dependencies
         run: pnpm knip

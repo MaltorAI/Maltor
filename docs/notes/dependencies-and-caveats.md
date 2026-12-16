@@ -17,16 +17,17 @@ Factual engineering caveats and upgrade triggers for Maltor's pinned baseline de
 
 - `@orpc/msw` only exists on `2.0.0-beta.*` and pulls in `@orpc/*@2.0.0-beta.*`.
 - Keep `@orpc/contract`, `@orpc/server`, `@orpc/client`, and `@orpc/tanstack-query` pinned to stable `1.17.x`.
-- In `apps/web` dev mocking (`VITE_MSW=true`), use plain MSW HTTP and `ws.link` handlers validated with `@maltor/contract` Zod schemas.
+- In `apps/web` dev mocking (`import.meta.env.DEV && import.meta.env.VITE_MSW === "true"`), use plain MSW HTTP and `ws.link` handlers validated with `@maltor/contract` Zod schemas.
 - **Upgrade watch**: Re-evaluate `@orpc/msw` after oRPC `2.0` reaches GA.
 
 ---
 
 ## 3. `shadcn/ui` Base UI (`base-rhea` Preset)
 
-- Initialize with `pnpm dlx shadcn@latest init --base base --preset rhea`.
-- Base UI uses the `render` prop instead of Radix's `asChild`.
-- Set `"rsc": false` in `components.json` for Vite SPA builds.
+- Add or update primitives via `pnpm --filter @maltor/web exec shadcn add <component>` (`shadcn@4.24.1`); never hand-write `apps/web/src/components/ui/*`.
+- Base UI uses the `render` prop instead of Radix's `asChild`, and uses Base UI `toast` (`@/components/ui/toast`) instead of `sonner`.
+- Class merging uses the `cn` package (re-exported via `@/lib/utils`) instead of `clsx` + `tailwind-merge`.
+- Set `"rsc": false` in `components.json` for Vite SPA builds, and keep `apps/web/src/index.css` pure `oklch(...)` (`pnpm css:check`).
 - Audit any third-party `shadcn` registry snippets before copying them into `apps/web`.
 - Do not mix `cmdk` or Radix portals with Base UI dialogs/menus; use native Base UI Command/Combobox/Dialog primitives.
 

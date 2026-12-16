@@ -14,7 +14,7 @@
     "#compose/*": "./src/compose/*.ts",
     "#features/*": "./src/features/*.ts",
     "#infrastructure/*": "./src/infrastructure/*.ts",
-    "#host/*": "./src/host/*.ts",
+    "#transport/*": "./src/transport/*.ts",
     "#runtime/*": "./src/runtime/*.ts"
   },
   "exports": {

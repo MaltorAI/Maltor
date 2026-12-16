@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import type { BrowserWindow } from "electron";
-import { app, utilityProcess } from "electron";
+import { app, nativeTheme, utilityProcess } from "electron";
 
 import { createDaemonManager, resolveDesktopMode } from "./daemon-manager";
 import { registerDesktopIpcHandlers } from "./ipc";
@@ -13,7 +13,7 @@ import { createSecretStore } from "./secrets";
 import { APP_ORIGIN, DEFAULT_DEV_RENDERER_ORIGIN } from "./security";
 import type { DesktopTrayHandle } from "./tray";
 import { createDesktopTray } from "./tray";
-import { createMainWindow } from "./window";
+import { createMainWindow, syncWindowAppearance } from "./window";
 
 const DEV_APP_ID = "ai.maltor.app.dev";
 const PROD_APP_ID = "ai.maltor.app";
@@ -176,6 +176,16 @@ const bootstrap = async (): Promise<void> => {
   registerDesktopIpcHandlers({
     getCredentials: async () => await daemonManager.getCredentials(),
     getMainWindow: () => mainWindow,
+    onSetThemeSource: (theme) => {
+      nativeTheme.themeSource = theme;
+      if (mainWindow !== null) {
+        syncWindowAppearance(
+          mainWindow,
+          nativeTheme.shouldUseDarkColors,
+          process.platform
+        );
+      }
+    },
     ...(devOrigin === undefined ? {} : { devOrigin }),
     logger,
   });

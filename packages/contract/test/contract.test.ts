@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   contract,
   DaemonInstanceIdSchema,
+  DesktopThemeSourceSchema,
   DomainErrorEnvelopeSchema,
   EventIdSchema,
   HostConnectionStateSchema,
@@ -267,5 +268,19 @@ describe("Desktop bridge schemas", () => {
         token: "dev-session-token",
       }).success
     ).toBeFalsy();
+  });
+
+  it("validates DesktopThemeSourceSchema values", () => {
+    const validThemes = ["system", "light", "dark"] as const;
+    expect(
+      validThemes.map((theme) => DesktopThemeSourceSchema.parse(theme))
+    ).toStrictEqual(validThemes);
+
+    const invalidThemes = ["auto", "DARK", "", null, 42];
+    expect(
+      invalidThemes.map(
+        (theme) => DesktopThemeSourceSchema.safeParse(theme).success
+      )
+    ).toStrictEqual(invalidThemes.map(() => false));
   });
 });

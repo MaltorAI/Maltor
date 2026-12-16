@@ -9,8 +9,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   bootstrapInitialHosts,
   HostConnectionPool,
-} from "@/connection/host-connection-pool";
-import { hostQueryKeys } from "@/connection/query-keys";
+  hostQueryKeys,
+} from "@/features/hosts";
 
 import { FakeClock } from "./helpers/fake-clock";
 import { FakeWebSocket } from "./helpers/fake-ws";

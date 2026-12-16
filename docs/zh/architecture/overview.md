@@ -46,7 +46,7 @@ flowchart LR
 
 将活动 UI 视口从宿主机 A 切换到宿主机 B **不会**停止宿主机 A 的 daemon 任务，也**不会**断开宿主机 A 的客户端连接。
 
-- **`HostConnectionPool`**：`apps/web/src/connection/` 维护 `Map<HostId, HostConnection>`。每个宿主机各自持有 WebSocket、`daemonInstanceId`、`lastSeq`、认证状态，以及按 `hostId` 作用域隔离的状态桶：
+- **`HostConnectionPool`**：`apps/web/src/features/hosts/` 维护 `Map<HostId, HostConnection>`。每个宿主机各自持有 WebSocket、`daemonInstanceId`、`lastSeq`、认证状态，以及按 `hostId` 作用域隔离的状态桶：
   - TanStack Query 键：`["host", hostId, ...]`
   - Zustand 实时 store：`storesByHost.get(hostId)`
 - **聚焦视口与通道分级**：`activeHostId` 决定哪个宿主机渲染在主视口中，以及哪些 WebSocket 通道处于活动状态：
@@ -90,7 +90,7 @@ flowchart TD
 | `infrastructure/process/` | 分离进程组启动与进程树回收 |
 | `infrastructure/auth/` | Token 哈希、`Origin`/`Host` 校验、配对状态 |
 | `infrastructure/telemetry/` | `pino` 日志（`daemon.log` + 有界 `acp-trace/*.ndjson`） |
-| `host/` | Hono HTTP/oRPC 传输、多路复用 `ws` 服务器、可选静态 `--web [path]` 挂载 |
+| `transport/` | Hono HTTP/oRPC 传输、多路复用 `ws` 服务器、可选静态 `--web [path]` 挂载 |
 | `runtime/` | 启动、写入 `runtime.json`、启动崩溃恢复、电源管理 |
 
 ---

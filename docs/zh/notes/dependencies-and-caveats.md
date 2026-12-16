@@ -17,16 +17,17 @@ Maltor 锁定基线依赖的事实性工程注意事项与升级触发条件。
 
 - `@orpc/msw` 只存在于 `2.0.0-beta.*`，并会引入 `@orpc/*@2.0.0-beta.*`。
 - 将 `@orpc/contract`、`@orpc/server`、`@orpc/client` 和 `@orpc/tanstack-query` 锁定在稳定的 `1.17.x`。
-- 在 `apps/web` 的开发 Mock（`VITE_MSW=true`）中，使用普通 MSW HTTP 和 `ws.link` 处理器，并用 `@maltor/contract` Zod schema 校验。
+- 在 `apps/web` 的开发 Mock（`import.meta.env.DEV && import.meta.env.VITE_MSW === "true"`）中，使用普通 MSW HTTP 和 `ws.link` 处理器，并用 `@maltor/contract` Zod schema 校验。
 - **升级观察**：在 oRPC `2.0` 达到 GA 后重新评估 `@orpc/msw`。
 
 ---
 
 ## 3. `shadcn/ui` Base UI（`base-rhea` 预设）
 
-- 使用 `pnpm dlx shadcn@latest init --base base --preset rhea` 初始化。
-- Base UI 使用 `render` prop，而不是 Radix 的 `asChild`。
-- 为 Vite SPA 构建在 `components.json` 中设置 `"rsc": false`。
+- 通过 `pnpm --filter @maltor/web exec shadcn add <component>`（`shadcn@4.24.1`）添加或更新基础组件；绝不要手写 `apps/web/src/components/ui/*`。
+- Base UI 使用 `render` prop（而不是 Radix 的 `asChild`），并使用 Base UI `toast`（`@/components/ui/toast`）而不是 `sonner`。
+- 类名合并使用 `cn` 包（经 `@/lib/utils` 重导出），而不是 `clsx` + `tailwind-merge`。
+- 为 Vite SPA 构建在 `components.json` 中设置 `"rsc": false`，并保持 `apps/web/src/index.css` 为纯 `oklch(...)`（`pnpm css:check`）。
 - 在把任何第三方 `shadcn` registry 代码片段复制到 `apps/web` 之前，先审查一遍。
 - 不要把 `cmdk` 或 Radix portal 与 Base UI 的对话框/菜单混用；使用原生 Base UI Command/Combobox/Dialog 基础组件。
 

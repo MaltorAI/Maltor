@@ -1,4 +1,4 @@
-import type { CancelTimer, ConnectionClock } from "@/connection/types";
+import type { CancelTimer, ConnectionClock } from "@/features/hosts";
 
 interface ScheduledTask {
   id: number;

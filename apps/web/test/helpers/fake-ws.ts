@@ -1,7 +1,7 @@
 import type { WsClientFrame, WsServerControlFrame } from "@maltor/contract";
 import { WsClientFrameSchema } from "@maltor/contract";
 
-import type { WebSocketEventMapLike, WebSocketLike } from "@/connection/types";
+import type { WebSocketEventMapLike, WebSocketLike } from "@/features/hosts";
 
 type ListenerMap = {
   [K in keyof WebSocketEventMapLike]: Set<

@@ -2,11 +2,12 @@ import type { HostId } from "@maltor/contract";
 import { Server, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ConnectionStatusBadge } from "@/components/connection-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useHostLiveState } from "@/connection/host-pool-context";
 import { cn } from "@/lib/utils";
+
+import { useHostLiveState } from "../pool-context";
+import { ConnectionStatusBadge } from "./connection-status-badge";
 
 interface HostListItemProps {
   hostId: HostId;
@@ -39,7 +40,7 @@ const HostListItem = ({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-md border p-3 transition-colors",
+        "flex flex-col gap-2 rounded-xl border p-3 transition-colors",
         isActive ? "border-ring bg-accent" : "border-border bg-card"
       )}
       data-host-active={isActive ? "true" : "false"}
@@ -48,32 +49,34 @@ const HostListItem = ({
       data-testid="host-list-item"
     >
       <div className="flex items-start justify-between gap-2">
-        <Button
-          className="h-auto min-w-0 flex-1 justify-start"
+        {/* oxlint-disable-next-line outtrue/no-rebuilt-primitives -- Multi-line host list item selector; Button primitive has fixed single-line height. */}
+        <button
+          className="hover:bg-muted focus-visible:border-ring focus-visible:ring-ring/30 flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-3"
           data-testid="host-select-button"
           onClick={handleSelect}
-          size="sm"
           type="button"
-          variant="ghost"
         >
-          <Server className="text-muted-foreground size-4 shrink-0" />
-          <div className="flex min-w-0 flex-1 flex-col items-start text-left">
+          <Server
+            aria-hidden="true"
+            className="text-muted-foreground size-4 shrink-0"
+          />
+          <span className="flex min-w-0 flex-1 flex-col items-start">
             <span className="text-foreground w-full truncate text-sm font-medium">
               {live.label}
             </span>
             <span className="text-muted-foreground w-full truncate text-xs">
               {live.baseUrl}
             </span>
-          </div>
-        </Button>
+          </span>
+        </button>
         <Button
           aria-label={`${t("app.removeHost")}: ${live.label}`}
           onClick={handleRemove}
-          size="icon"
+          size="icon-sm"
           type="button"
           variant="ghost"
         >
-          <Trash2 className="size-3.5" />
+          <Trash2 />
         </Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-1.5">

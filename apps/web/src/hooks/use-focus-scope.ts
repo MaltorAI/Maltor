@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
-import type { FocusScopeLayer } from "./focus-scope";
-import { focusScopeManager } from "./focus-scope";
+import type { FocusScopeLayer } from "@/lib/focus-scope";
+import { focusScopeManager } from "@/lib/focus-scope";
 
 export const useFocusScope = (
   layer: FocusScopeLayer,

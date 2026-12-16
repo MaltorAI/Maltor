@@ -1,4 +1,8 @@
-import type { LocalDaemonCredentials } from "@maltor/contract/desktop-bridge";
+import type {
+  DesktopThemeSource,
+  LocalDaemonCredentials,
+} from "@maltor/contract/desktop-bridge";
+import { DesktopThemeSourceSchema } from "@maltor/contract/desktop-bridge";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { dialog, ipcMain, shell } from "electron";
 
@@ -9,10 +13,12 @@ export const IPC_GET_LOCAL_DAEMON_CREDENTIALS =
   "maltor:get-local-daemon-credentials";
 export const IPC_PICK_DIRECTORY = "maltor:pick-directory";
 export const IPC_OPEN_EXTERNAL = "maltor:open-external";
+export const IPC_SET_THEME_SOURCE = "maltor:set-theme-source";
 
 export interface RegisterDesktopIpcOptions {
   getCredentials: () => Promise<LocalDaemonCredentials>;
   getMainWindow: () => BrowserWindow | null;
+  onSetThemeSource: (theme: DesktopThemeSource) => void;
   devOrigin?: string;
   logger: DesktopLogger;
 }
@@ -67,9 +73,20 @@ export const registerDesktopIpcHandlers = (
     }
   );
 
+  ipcMain.handle(IPC_SET_THEME_SOURCE, (event, rawTheme: unknown): void => {
+    assertAllowedSender(event, options.devOrigin);
+    const parsed = DesktopThemeSourceSchema.safeParse(rawTheme);
+    if (!parsed.success) {
+      options.logger.warn("Blocked invalid theme source IPC request");
+      throw new Error("Theme source must be 'system', 'light', or 'dark'");
+    }
+    options.onSetThemeSource(parsed.data);
+  });
+
   return () => {
     ipcMain.removeHandler(IPC_GET_LOCAL_DAEMON_CREDENTIALS);
     ipcMain.removeHandler(IPC_PICK_DIRECTORY);
     ipcMain.removeHandler(IPC_OPEN_EXTERNAL);
+    ipcMain.removeHandler(IPC_SET_THEME_SOURCE);
   };
 };

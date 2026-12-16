@@ -1,0 +1,150 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { checkCssContent, checkCssDirectory } from "../scripts/check-css.mjs";
+
+const webRoot = path.resolve(import.meta.dirname, "..");
+const realIndexCssPath = path.join(webRoot, "src", "index.css");
+
+const tempDirs: string[] = [];
+
+const createTempDir = (): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-check-css-"));
+  tempDirs.push(dir);
+  return dir;
+};
+
+describe("checkCssContent (pure oklch CSS gate)", () => {
+  it.each([
+    [
+      "oklch token declaration",
+      ":root {\n  --primary: oklch(0.205 0 0);\n  --border: oklch(1 0 0 / 10%);\n}\n",
+    ],
+    [
+      "CSS custom property reference",
+      ".card {\n  background: var(--card);\n  color: var(--card-foreground);\n}\n",
+    ],
+    [
+      "transparent and currentColor keywords",
+      ".badge {\n  background: transparent;\n  border-color: currentColor;\n}\n",
+    ],
+    [
+      "ID selectors including hex-like IDs",
+      "#root, #abc, #112233 {\n  color: var(--foreground);\n}\n",
+    ],
+    [
+      "SVG fragment URL references",
+      ".clip {\n  clip-path: url(#clip);\n  mask: url(#abc123);\n}\n",
+    ],
+    [
+      "forbidden tokens inside single-line and multi-line comments",
+      "/* #fff rgb(0 0 0) hsl(210 100% 50%) */\n/*\n * rgba(0, 0, 0, 0.5)\n * lab(50% 40 59.5) lch(52.2% 72.2 50) hwb(194 0% 0%)\n */\n.box {\n  color: oklch(0.985 0 0);\n}\n",
+    ],
+    [
+      "single-line css-oklch-ignore escape hatch",
+      ".legacy {\n  color: #fff; /* css-oklch-ignore */\n  /* css-oklch-ignore */ background: rgba(0, 0, 0, 0.5);\n}\n",
+    ],
+  ])("passes for %s", (_label, cssText) => {
+    expect(checkCssContent("fixture.css", cssText)).toStrictEqual([]);
+  });
+
+  it.each([
+    ["3-digit hex", ".a {\n  color: #fff;\n}\n", 2, "#fff"],
+    ["6-digit hex", ".a {\n  background: #0a0a0a;\n}\n", 2, "#0a0a0a"],
+    ["8-digit hex", ".a {\n  border-color: #11223344;\n}\n", 2, "#11223344"],
+    ["rgb()", ".a {\n  color: rgb(0 0 0);\n}\n", 2, "rgb(0 0 0)"],
+    [
+      "rgba()",
+      ".a {\n  background: rgba(0, 0, 0, 0.5);\n}\n",
+      2,
+      "rgba(0, 0, 0, 0.5)",
+    ],
+    ["hsl()", ".a {\n  color: hsl(210 100% 50%);\n}\n", 2, "hsl(210 100% 50%)"],
+    [
+      "hsla()",
+      ".a {\n  color: hsla(210, 100%, 50%, 0.5);\n}\n",
+      2,
+      "hsla(210, 100%, 50%, 0.5)",
+    ],
+    ["hwb()", ".a {\n  color: hwb(194 0% 0%);\n}\n", 2, "hwb(194 0% 0%)"],
+    ["lab()", ".a {\n  color: lab(50% 40 59.5);\n}\n", 2, "lab(50% 40 59.5)"],
+    [
+      "lch()",
+      ".a {\n  color: lch(52.2% 72.2 50);\n}\n",
+      2,
+      "lch(52.2% 72.2 50)",
+    ],
+  ])(
+    "rejects %s in CSS property values with file, line, and offending token",
+    (_label, cssText, expectedLine, expectedToken) => {
+      const violations = checkCssContent("src/theme.css", cssText);
+
+      expect(violations).toStrictEqual([
+        {
+          file: "src/theme.css",
+          line: expectedLine,
+          token: expectedToken,
+        },
+      ]);
+    }
+  );
+
+  it("applies css-oklch-ignore only to the annotated line", () => {
+    const cssText = [
+      ".panel {",
+      "  color: #fff; /* css-oklch-ignore */",
+      "  background: #0a0a0a;",
+      "}",
+    ].join("\n");
+
+    expect(checkCssContent("src/panel.css", cssText)).toStrictEqual([
+      {
+        file: "src/panel.css",
+        line: 3,
+        token: "#0a0a0a",
+      },
+    ]);
+  });
+
+  it("passes on the real apps/web/src/index.css without any ignore directives", () => {
+    const realCss = fs.readFileSync(realIndexCssPath, "utf-8");
+
+    expect(realCss).not.toContain("css-oklch-ignore");
+    expect(checkCssContent(realIndexCssPath, realCss)).toStrictEqual([]);
+  });
+});
+
+describe("checkCssDirectory (recursive CSS scan)", () => {
+  afterEach(() => {
+    while (tempDirs.length > 0) {
+      const dir = tempDirs.pop();
+      if (dir !== undefined) {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("recursively checks .css files and reports violations with file paths and lines", () => {
+    const dir = createTempDir();
+    const nestedDir = path.join(dir, "nested");
+    fs.mkdirSync(nestedDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "good.css"),
+      ":root { --bg: oklch(1 0 0); }\n"
+    );
+    const badPath = path.join(nestedDir, "bad.css");
+    fs.writeFileSync(badPath, ".bad {\n  color: rgb(255 0 0);\n}\n");
+    fs.writeFileSync(path.join(dir, "ignored.ts"), 'export const c = "#fff";');
+
+    expect(checkCssDirectory(dir)).toStrictEqual([
+      {
+        file: badPath,
+        line: 2,
+        token: "rgb(255 0 0)",
+      },
+    ]);
+  });
+});

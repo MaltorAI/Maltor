@@ -1,4 +1,4 @@
-import { BrowserWindow, shell } from "electron";
+import { BrowserWindow, nativeTheme, shell } from "electron";
 
 import type { DesktopLogger } from "./logger";
 import {
@@ -6,6 +6,32 @@ import {
   isAllowedExternalUrl,
   isAllowedRendererOrigin,
 } from "./security";
+import {
+  getWindowBackgroundColor,
+  getWindowTitleBarOptions,
+  TITLEBAR_HEIGHT,
+} from "./window-chrome";
+
+export const syncWindowAppearance = (
+  window: BrowserWindow,
+  shouldUseDarkColors: boolean,
+  platform: NodeJS.Platform = process.platform
+): void => {
+  if (window.isDestroyed()) {
+    return;
+  }
+  window.setBackgroundColor(getWindowBackgroundColor(shouldUseDarkColors));
+  const titleBarOptions = getWindowTitleBarOptions(
+    shouldUseDarkColors,
+    platform
+  );
+  if (
+    "titleBarOverlay" in titleBarOptions &&
+    typeof window.setTitleBarOverlay === "function"
+  ) {
+    window.setTitleBarOverlay(titleBarOptions.titleBarOverlay);
+  }
+};
 
 export interface CreateMainWindowOptions {
   preloadPath: string;
@@ -46,6 +72,11 @@ export const createMainWindow = (
     minWidth: 900,
     minHeight: 600,
     title: "Maltor",
+    backgroundColor: getWindowBackgroundColor(nativeTheme.shouldUseDarkColors),
+    ...getWindowTitleBarOptions(
+      nativeTheme.shouldUseDarkColors,
+      process.platform
+    ),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -55,6 +86,31 @@ export const createMainWindow = (
       preload: options.preloadPath,
     },
   });
+
+  const handleThemeUpdated = (): void => {
+    syncWindowAppearance(
+      window,
+      nativeTheme.shouldUseDarkColors,
+      process.platform
+    );
+  };
+  nativeTheme.on("updated", handleThemeUpdated);
+  window.on("closed", () => {
+    nativeTheme.off("updated", handleThemeUpdated);
+  });
+
+  if (process.platform === "darwin") {
+    window.webContents.on("zoom-changed", () => {
+      if (!window.isDestroyed() && !window.isFullScreen()) {
+        window.setWindowButtonPosition({
+          x: 16,
+          y: Math.round(
+            (TITLEBAR_HEIGHT * window.webContents.getZoomFactor()) / 2 - 6
+          ),
+        });
+      }
+    });
+  }
 
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedExternalUrl(url)) {

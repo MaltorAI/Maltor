@@ -3,16 +3,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
-import {
-  HostConnectionPool,
-  bootstrapInitialHosts,
-} from "./connection/host-connection-pool";
+import { bootstrapInitialHosts, HostConnectionPool } from "./features/hosts";
 import "./i18n";
 
 import "./index.css";
 
 const boot = async (): Promise<void> => {
-  if (import.meta.env.VITE_MSW === "true") {
+  if (import.meta.env.DEV && import.meta.env.VITE_MSW === "true") {
     const { startMockWorker } = await import("./mocks/browser");
     await startMockWorker();
   }

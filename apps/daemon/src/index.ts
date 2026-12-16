@@ -4,11 +4,11 @@ export {
   createDomainError,
   httpStatusForErrorCode,
   toOrpcError,
-} from "./host/errors";
-export type { CreateHttpHostOptions, HttpHost } from "./host/http";
-export { createHttpHost, resolveLazyWebBundle } from "./host/http";
-export type { CreateWsHubOptions, WsHub } from "./host/ws";
-export { createWsHub } from "./host/ws";
+} from "./transport/errors";
+export type { CreateHttpHostOptions, HttpHost } from "./transport/http";
+export { createHttpHost, resolveLazyWebBundle } from "./transport/http";
+export type { CreateWsHubOptions, WsHub } from "./transport/ws";
+export { createWsHub } from "./transport/ws";
 export type {
   AgentCapabilities,
   AgentConnection,

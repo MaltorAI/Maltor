@@ -1,4 +1,4 @@
-export const zhCn = {
+export const zhCN = {
   app: {
     title: "Maltor",
     subtitle: "多主机诊断 Web Shell",
@@ -13,17 +13,12 @@ export const zhCn = {
     reconnect: "重新连接",
     language: "语言",
     theme: "主题",
-    density: "密度",
     focusScope: "焦点作用域",
   },
   theme: {
     system: "跟随系统",
     light: "浅色",
     dark: "深色",
-  },
-  density: {
-    compact: "紧凑",
-    comfortable: "舒适",
   },
   focusScope: {
     global: "global",
@@ -111,6 +106,7 @@ export const zhCn = {
     submit: "连接主机",
     invalidUrl: "请输入有效的 http:// 或 https:// 地址。",
     requiredFields: "主机名称、地址和 Token 均为必填项。",
+    toastAdded: "主机已添加",
   },
   hostSwitcherDialog: {
     title: "切换当前聚焦主机",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createFocusScopeManager } from "@/host/focus-scope";
+import { createFocusScopeManager } from "@/lib/focus-scope";
 
 describe("createFocusScopeManager layered focus priority", () => {
   it("defaults to global and allows global/route shortcuts", () => {

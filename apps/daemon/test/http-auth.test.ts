@@ -12,11 +12,11 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { createHttpHost, resolveLazyWebBundle } from "#host/http";
 import { createOriginHostPolicy } from "#infrastructure/auth/origin-host";
 import { createTokenStore } from "#infrastructure/auth/token";
 import { createLogger } from "#infrastructure/telemetry/logger";
 import { resolveDaemonConfig } from "#runtime/env";
+import { createHttpHost, resolveLazyWebBundle } from "#transport/http";
 
 const HOST_HEADER = "127.0.0.1:14310";
 const VALID_ORIGIN = "http://127.0.0.1:14310";

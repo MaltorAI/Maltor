@@ -6,10 +6,6 @@ Maltor is a local-first, multi-agent product and engineering orchestrator. It co
 
 Clients include a thin Electron desktop shell and a responsive Web/Mobile shell that can connect to multiple local or remote `maltord` hosts concurrently.
 
-## Project Status
-
-Walking Skeleton is implemented and verified across macOS, Linux, and Windows CI (daemon HTTP/oRPC + multiplexed WS + `node:sqlite`/Drizzle + ACP/PTY seams, multi-host Web/Mobile shell, and Electron desktop shell with real Playwright E2E).
-
 ## Prerequisites
 
 - **Node.js** `>= 24.15.0` (exact pinned version in `.nvmrc`)

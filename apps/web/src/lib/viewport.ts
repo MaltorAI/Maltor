@@ -1,6 +1,3 @@
-const VIEWPORT_HEIGHT_VAR = "--app-viewport-height";
-const FALLBACK_VIEWPORT_HEIGHT = "100dvh";
-
 export const bindViewportHeight = (): (() => void) => {
   if (globalThis.window === undefined || globalThis.document === undefined) {
     return () => {
@@ -13,13 +10,10 @@ export const bindViewportHeight = (): (() => void) => {
 
   const syncHeight = () => {
     if (visualViewport !== null && visualViewport.height > 0) {
-      root.style.setProperty(
-        VIEWPORT_HEIGHT_VAR,
-        `${Math.round(visualViewport.height)}px`
-      );
+      root.style.minHeight = `${Math.round(visualViewport.height)}px`;
       return;
     }
-    root.style.setProperty(VIEWPORT_HEIGHT_VAR, FALLBACK_VIEWPORT_HEIGHT);
+    root.style.minHeight = "100dvh";
   };
 
   syncHeight();
@@ -36,6 +30,6 @@ export const bindViewportHeight = (): (() => void) => {
       visualViewport.removeEventListener("scroll", syncHeight);
     }
     globalThis.window.removeEventListener("orientationchange", syncHeight);
-    root.style.setProperty(VIEWPORT_HEIGHT_VAR, FALLBACK_VIEWPORT_HEIGHT);
+    root.style.minHeight = "";
   };
 };

@@ -3,7 +3,7 @@ import { initReactI18next } from "react-i18next";
 
 import type { TranslationResource } from "./resources/en";
 import { en } from "./resources/en";
-import { zhCn } from "./resources/zh-cn";
+import { zhCN } from "./resources/zh-CN";
 
 export const SUPPORTED_LANGUAGES = ["en", "zh-CN"] as const;
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
@@ -47,7 +47,7 @@ const readStoredLanguage = (): SupportedLanguage => {
 
 export const resources = {
   en: { translation: en },
-  "zh-CN": { translation: zhCn },
+  "zh-CN": { translation: zhCN },
 } as const;
 
 const i18n = createInstance();

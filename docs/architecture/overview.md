@@ -46,7 +46,7 @@ For users who do not want to self-host web assets, an optional zero-deploy conve
 
 Switching the active UI viewport from Host A to Host B does **not** stop Host A's daemon tasks and does **not** disconnect Host A's client connection.
 
-- **`HostConnectionPool`**: `apps/web/src/connection/` maintains `Map<HostId, HostConnection>`. Each host keeps its own WebSocket, `daemonInstanceId`, `lastSeq`, auth state, and `hostId`-scoped state buckets:
+- **`HostConnectionPool`**: `apps/web/src/features/hosts/` maintains `Map<HostId, HostConnection>`. Each host keeps its own WebSocket, `daemonInstanceId`, `lastSeq`, auth state, and `hostId`-scoped state buckets:
   - TanStack Query keys: `["host", hostId, ...]`
   - Zustand live stores: `storesByHost.get(hostId)`
 - **Focused Viewport & Channel Tiers**: `activeHostId` controls which host renders in the main viewport and which WebSocket channels are active:
@@ -90,7 +90,7 @@ flowchart TD
 | `infrastructure/process/` | Detached process-group spawning and tree reaping |
 | `infrastructure/auth/` | Token hashing, `Origin`/`Host` validation, pairing state |
 | `infrastructure/telemetry/` | `pino` logging (`daemon.log` + bounded `acp-trace/*.ndjson`) |
-| `host/` | Hono HTTP/oRPC transport, multiplexed `ws` server, optional static `--web [path]` mount |
+| `transport/` | Hono HTTP/oRPC transport, multiplexed `ws` server, optional static `--web [path]` mount |
 | `runtime/` | Boot, `runtime.json` write, startup crash reconciliation, power management |
 
 ---

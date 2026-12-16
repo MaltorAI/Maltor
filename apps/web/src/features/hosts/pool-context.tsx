@@ -2,10 +2,7 @@ import type { HostId } from "@maltor/contract";
 import type { ReactNode } from "react";
 import { createContext, useContext, useSyncExternalStore } from "react";
 
-import type {
-  HostConnectionPool,
-  HostPoolSnapshot,
-} from "./host-connection-pool";
+import type { HostConnectionPool, HostPoolSnapshot } from "./connection-pool";
 import type { HostLiveState } from "./types";
 
 const HostPoolContext = createContext<HostConnectionPool | null>(null);

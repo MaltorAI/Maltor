@@ -14,17 +14,12 @@ export const en = {
     reconnect: "Reconnect",
     language: "Language",
     theme: "Theme",
-    density: "Density",
     focusScope: "Focus Scope",
   },
   theme: {
     system: "System",
     light: "Light",
     dark: "Dark",
-  },
-  density: {
-    compact: "Compact",
-    comfortable: "Comfortable",
   },
   focusScope: {
     global: "global",
@@ -117,6 +112,7 @@ export const en = {
     submit: "Connect Host",
     invalidUrl: "Please enter a valid http:// or https:// base URL.",
     requiredFields: "Label, base URL, and token are required.",
+    toastAdded: "Host added",
   },
   hostSwitcherDialog: {
     title: "Switch Active Host",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { en } from "@/i18n/resources/en";
-import { zhCn } from "@/i18n/resources/zh-cn";
+import { zhCN } from "@/i18n/resources/zh-CN";
 
 const collectLeafKeys = (input: unknown, prefix = ""): Map<string, string> => {
   const result = new Map<string, string>();
@@ -25,7 +25,7 @@ const collectLeafKeys = (input: unknown, prefix = ""): Map<string, string> => {
 describe("i18n EN and zh-CN resource parity", () => {
   it("maintains exact 1:1 key parity with non-empty values", () => {
     const enLeaves = collectLeafKeys(en);
-    const zhLeaves = collectLeafKeys(zhCn);
+    const zhLeaves = collectLeafKeys(zhCN);
 
     const enKeys = [...enLeaves.keys()].toSorted();
     const zhKeys = [...zhLeaves.keys()].toSorted();

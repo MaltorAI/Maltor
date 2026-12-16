@@ -7,9 +7,8 @@ import {
 } from "@maltor/contract";
 import { describe, expect, it } from "vitest";
 
-import { HostConnection } from "@/connection/host-connection";
-import { HostStoreRegistry } from "@/connection/host-store";
-import type { HostProfile, ResyncReason } from "@/connection/types";
+import type { HostProfile, ResyncReason } from "@/features/hosts";
+import { HostConnection, HostStoreRegistry } from "@/features/hosts";
 
 import { FakeClock } from "./helpers/fake-clock";
 import { FakeWebSocket } from "./helpers/fake-ws";

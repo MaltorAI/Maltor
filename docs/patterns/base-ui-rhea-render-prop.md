@@ -2,82 +2,84 @@
 
 ## When to use
 
-- Adding or editing primitives under `apps/web/src/components/ui/`.
+- Adding or updating primitives under `apps/web/src/components/ui/`.
 - Composing an icon, link, or trigger onto a Base UI primitive.
 - Auditing a third-party `shadcn` snippet before copying it into `apps/web`.
 
 ## Verified pattern
 
-`apps/web/components.json` pins the Base UI flavor and SPA output:
+`apps/web/components.json` pins the official `shadcn` (`4.24.1`) Base UI `base-rhea` preset and Vite SPA output:
 
 ```json
 {
+  "$schema": "https://ui.shadcn.com/schema.json",
   "style": "base-rhea",
   "rsc": false,
   "tsx": true,
-  "iconLibrary": "lucide"
+  "tailwind": {
+    "config": "",
+    "css": "src/index.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@/components",
+    "utils": "@/lib/utils",
+    "ui": "@/components/ui",
+    "lib": "@/lib",
+    "hooks": "@/hooks"
+  }
 }
 ```
 
-`"rsc": false` matches the Vite SPA build; generated primitives assume a client-only bundle. Base UI replaces Radix `asChild` with a `render` prop that accepts an element or render function:
+Never hand-write primitives under `apps/web/src/components/ui/`. Always install or update them with the local `shadcn` CLI:
+
+```bash
+pnpm --filter @maltor/web exec shadcn add <component>
+```
+
+`"rsc": false` matches the Vite SPA build; generated primitives assume a client-only bundle and merge classes via `cn` (`"cn"` package, re-exported by `@/lib/utils`). Base UI replaces Radix `asChild` with a `render` prop that accepts an element or render function:
 
 ```tsx
-<BaseDialog.Root>
-  <BaseDialog.Trigger render={<Button variant="destructive" />}>
+<Dialog>
+  <DialogTrigger render={<Button variant="destructive" />}>
     Delete run
-  </BaseDialog.Trigger>
-  <BaseDialog.Portal>
-    <BaseDialog.Backdrop className="bg-foreground/40 fixed inset-0 z-40 backdrop-blur-xs" />
-    <BaseDialog.Popup className="border-border bg-popover text-popover-foreground fixed top-1/2 left-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border p-5 shadow-lg">
-      <BaseDialog.Title>Delete run?</BaseDialog.Title>
-    </BaseDialog.Popup>
-  </BaseDialog.Portal>
-</BaseDialog.Root>
+  </DialogTrigger>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Delete run?</DialogTitle>
+      <DialogDescription>This action cannot be undone.</DialogDescription>
+    </DialogHeader>
+  </DialogContent>
+</Dialog>
 ```
 
-`apps/web/src/components/ui/dialog.tsx` re-exports `BaseDialog.Root`, `.Trigger`, and `.Close` directly, and wraps `Portal` + `Backdrop` + `Popup` in `DialogContent`. Variant tables stay closed and typed with explicit unions:
+Generated `apps/web/src/components/ui/dialog.tsx` wraps `@base-ui/react/dialog` (`Dialog`, `DialogTrigger`, `DialogClose`, `DialogContent`, `DialogHeader`, `DialogFooter`, `DialogTitle`, `DialogDescription`). Notifications use Base UI `toast` (`apps/web/src/components/ui/toast.tsx`), never `sonner`:
 
 ```tsx
-export const buttonVariants = cva(
-  "focus-visible:outline-ring inline-flex focus-visible:outline-2 focus-visible:outline-offset-2 ...",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        outline:
-          "border-border bg-card text-foreground hover:bg-accent hover:text-accent-foreground border",
-        ghost: "text-foreground hover:bg-accent hover:text-accent-foreground",
-        destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-      },
-      size: {
-        default: "h-9 px-3.5 py-2",
-        sm: "h-8 px-2.5 text-xs",
-        lg: "h-10 px-5",
-        icon: "size-9 p-0",
-      },
-    },
-    defaultVariants: { variant: "default", size: "default" },
-  }
-);
-export type ButtonVariant =
-  | "default"
-  | "secondary"
-  | "outline"
-  | "ghost"
-  | "destructive";
-export type ButtonSize = "default" | "sm" | "lg" | "icon";
+// Mount once in apps/web/src/app.tsx
+<Toaster>{children}</Toaster>;
+
+// Trigger anywhere in pages or features
+toast.add({
+  title: "Echo completed",
+  type: "success",
+});
 ```
 
-Inputs keep `text-base` on mobile and switch to `md:text-sm`, with `focus-visible:outline-2 focus-visible:outline-offset-2` rings.
+Form controls compose with `FieldGroup`, `Field`, `FieldLabel`, and `FieldDescription`, and button icons declare `data-icon="inline-start"` or `data-icon="inline-end"` for consistent spacing. Inputs keep `text-base` on mobile and switch to `md:text-sm`.
+
+Color tokens in `apps/web/src/index.css` use pure `oklch(...)` values and semantic CSS variables (no hex, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, or `lch()`), verified by `pnpm css:check`.
 
 ## Pitfalls to avoid
 
+- Never hand-write files in `apps/web/src/components/ui/`; always use `pnpm --filter @maltor/web exec shadcn add <component>`.
 - Do not pass `asChild`; it is a Radix API that Base UI does not read.
-- Do not pass open `Record<string, string>` variant maps or undefined keys; `outtrue/closed-variants` rejects them.
-- Do not import `@base-ui/react/*` outside `src/components/ui/**`; `outtrue/wrapped-libraries` enforces wrapper ownership.
-- Do not drop `focus-visible:outline-*` rings (`outtrue/visible-focus`) or keep `text-base` on inputs (`outtrue/input-16px-on-mobile`).
+- Do not import `@base-ui/react/*` outside `src/components/ui/**` (`outtrue/wrapped-libraries`), and keep `src/components/ui/**` domain-agnostic (zero imports of `@maltor/contract`, `@/features/**`, `@/pages/**`, `@/components/layout/**`, `@/i18n/**`, `@/mocks/**`, `@/hooks/**`, or app-level `@/lib/*` stores).
+- Do not use raw Tailwind palette utilities (`bg-red-500`, `text-slate-400`; `outtrue/semantic-tokens-only`) or `dark:*` color overrides (`outtrue/no-theme-overrides`) outside `src/components/ui/**`.
+- Do not pass open `Record<string, string>` variant maps or undefined keys (`outtrue/closed-variants`).
+- Do not drop `focus-visible` focus rings (`outtrue/visible-focus`) or mobile `text-base` sizing on inputs (`outtrue/input-16px-on-mobile`).
 - Keep `className` passed to primitives layout-only; visual styling belongs in the primitive variant (`outtrue/layout-only-classname`).
-- Never install `cmdk` or mix Radix portals with Base UI Dialog/Menu/Command.
+- Never install `sonner`, `clsx`, `tailwind-merge`, or `cmdk`, and never mix Radix portals with Base UI Dialog/Menu/Command.

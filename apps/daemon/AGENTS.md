@@ -9,7 +9,7 @@ Node 24 (`>= 24.15 LTS`) host/runtime: Hono HTTP + oRPC server, multiplexed `ws`
 - `src/compose/` — split wiring modules per domain (no giant monolithic `compose.ts`).
 - `src/features/` — domain logic depending only on ports/interfaces, never concrete infrastructure; no cross-feature private imports.
 - `src/infrastructure/{sqlite,acp,pty,git,process,auth,telemetry}/` — concrete adapters.
-- `src/host/` & `src/runtime/` — HTTP/WS transport, lifecycle, crash reconciliation, power management.
+- `src/transport/` & `src/runtime/` — HTTP/WS transport, lifecycle, crash reconciliation, power management.
 
 ## Hard Restrictions
 

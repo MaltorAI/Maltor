@@ -15,10 +15,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useHostPool } from "@/connection/host-pool-context";
-import { useFocusScope } from "@/host/use-focus-scope";
+import { toast } from "@/components/ui/toast";
+import { useFocusScope } from "@/hooks/use-focus-scope";
+
+import { useHostPool } from "../pool-context";
 
 const createHostIdFromUrl = (rawUrl: string): string => {
   const parsed = new URL(rawUrl);
@@ -26,6 +33,8 @@ const createHostIdFromUrl = (rawUrl: string): string => {
   const suffix = Math.random().toString(36).slice(2, 6);
   return `host-${slug}-${suffix}`;
 };
+
+type InvalidField = "required" | "url" | null;
 
 export interface AddHostDialogProps {
   onHostAdded?: () => void;
@@ -39,6 +48,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
   const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:14310");
   const [token, setToken] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<InvalidField>(null);
 
   const labelId = useId();
   const baseUrlId = useId();
@@ -50,6 +60,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
     setOpen(nextOpen);
     if (!nextOpen) {
       setErrorMessage(null);
+      setInvalidField(null);
     }
   };
 
@@ -64,6 +75,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
       trimmedUrl.length === 0 ||
       trimmedToken.length === 0
     ) {
+      setInvalidField("required");
       setErrorMessage(t("addHostDialog.requiredFields"));
       return;
     }
@@ -72,11 +84,13 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
     try {
       parsedUrl = new URL(trimmedUrl);
     } catch {
+      setInvalidField("url");
       setErrorMessage(t("addHostDialog.invalidUrl"));
       return;
     }
 
     if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+      setInvalidField("url");
       setErrorMessage(t("addHostDialog.invalidUrl"));
       return;
     }
@@ -95,12 +109,25 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
       { activate: true }
     );
 
+    toast.add({
+      title: t("addHostDialog.toastAdded"),
+      description: `${trimmedLabel} (${parsedUrl.origin})`,
+      type: "success",
+    });
+
     setLabel("");
     setToken("");
     setErrorMessage(null);
+    setInvalidField(null);
     setOpen(false);
     onHostAdded?.();
   };
+
+  const labelInvalid = invalidField === "required" && label.trim().length === 0;
+  const urlInvalid =
+    invalidField === "url" ||
+    (invalidField === "required" && baseUrl.trim().length === 0);
+  const tokenInvalid = invalidField === "required" && token.trim().length === 0;
 
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
@@ -111,12 +138,12 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
             size="sm"
             type="button"
             variant="outline"
-          >
-            <Plus className="size-3.5" />
-            <span>{t("app.addHost")}</span>
-          </Button>
+          />
         }
-      />
+      >
+        <Plus data-icon="inline-start" />
+        {t("app.addHost")}
+      </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("addHostDialog.title")}</DialogTitle>
@@ -124,58 +151,65 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
             {t("addHostDialog.description")}
           </DialogDescription>
         </DialogHeader>
-        <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={labelId}>{t("addHostDialog.labelField")}</Label>
-            <Input
-              data-testid="add-host-label-input"
-              id={labelId}
-              onChange={(event) => {
-                setLabel(event.target.value);
-              }}
-              placeholder={t("addHostDialog.labelPlaceholder")}
-              value={label}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={baseUrlId}>{t("addHostDialog.baseUrlField")}</Label>
-            <Input
-              data-testid="add-host-url-input"
-              id={baseUrlId}
-              onChange={(event) => {
-                setBaseUrl(event.target.value);
-              }}
-              placeholder={t("addHostDialog.baseUrlPlaceholder")}
-              type="url"
-              value={baseUrl}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={tokenId}>{t("addHostDialog.tokenField")}</Label>
-            <Input
-              data-testid="add-host-token-input"
-              id={tokenId}
-              onChange={(event) => {
-                setToken(event.target.value);
-              }}
-              placeholder={t("addHostDialog.tokenPlaceholder")}
-              type="password"
-              value={token}
-            />
-          </div>
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+          <FieldGroup>
+            <Field data-invalid={labelInvalid || undefined}>
+              <FieldLabel htmlFor={labelId}>
+                {t("addHostDialog.labelField")}
+              </FieldLabel>
+              <Input
+                aria-invalid={labelInvalid || undefined}
+                data-testid="add-host-label-input"
+                id={labelId}
+                onChange={(event) => {
+                  setLabel(event.target.value);
+                }}
+                placeholder={t("addHostDialog.labelPlaceholder")}
+                value={label}
+              />
+            </Field>
+            <Field data-invalid={urlInvalid || undefined}>
+              <FieldLabel htmlFor={baseUrlId}>
+                {t("addHostDialog.baseUrlField")}
+              </FieldLabel>
+              <Input
+                aria-invalid={urlInvalid || undefined}
+                data-testid="add-host-url-input"
+                id={baseUrlId}
+                onChange={(event) => {
+                  setBaseUrl(event.target.value);
+                }}
+                placeholder={t("addHostDialog.baseUrlPlaceholder")}
+                type="url"
+                value={baseUrl}
+              />
+            </Field>
+            <Field data-invalid={tokenInvalid || undefined}>
+              <FieldLabel htmlFor={tokenId}>
+                {t("addHostDialog.tokenField")}
+              </FieldLabel>
+              <Input
+                aria-invalid={tokenInvalid || undefined}
+                data-testid="add-host-token-input"
+                id={tokenId}
+                onChange={(event) => {
+                  setToken(event.target.value);
+                }}
+                placeholder={t("addHostDialog.tokenPlaceholder")}
+                type="password"
+                value={token}
+              />
+            </Field>
+          </FieldGroup>
           {errorMessage === null ? null : (
-            <p className="text-status-error text-xs" role="alert">
-              {errorMessage}
-            </p>
+            <FieldError>{errorMessage}</FieldError>
           )}
           <DialogFooter>
             <DialogClose
-              render={
-                <Button size="sm" type="button" variant="ghost">
-                  {t("addHostDialog.cancel")}
-                </Button>
-              }
-            />
+              render={<Button size="sm" type="button" variant="ghost" />}
+            >
+              {t("addHostDialog.cancel")}
+            </DialogClose>
             <Button
               data-testid="add-host-submit"
               size="sm"

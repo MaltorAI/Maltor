@@ -1,5 +1,4 @@
 import {
-  Outlet,
   createBrowserHistory,
   createHashHistory,
   createMemoryHistory,
@@ -8,24 +7,23 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 
-import { DiagnosticWorkspace } from "@/components/diagnostic-workspace";
-
-const RootLayout = () => <Outlet />;
+import { AppLayout } from "@/pages/app-layout";
+import { DiagnosticsPage } from "@/pages/diagnostics/diagnostics-page";
 
 const rootRoute = createRootRoute({
-  component: RootLayout,
+  component: AppLayout,
 });
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: DiagnosticWorkspace,
+  component: DiagnosticsPage,
 });
 
 const fallbackRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "$",
-  component: DiagnosticWorkspace,
+  component: DiagnosticsPage,
 });
 
 const routeTree = rootRoute.addChildren([indexRoute, fallbackRoute]);

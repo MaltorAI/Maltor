@@ -128,6 +128,92 @@ const BAN_CROSS_FEATURE_PRIVATE_PATTERNS = [
   },
 ];
 
+const BAN_WEB_FEATURE_PRIVATE_PATTERNS = [
+  {
+    group: ["@/features/*/*", "@/features/*/**"],
+    message:
+      "Import features via their public entry (@/features/<name>) or use relative imports within the same feature.",
+  },
+];
+
+const BAN_WEB_MOCK_IMPORTS_PATHS = [
+  {
+    name: "msw",
+    message: "msw may only be imported inside apps/web/src/mocks/**.",
+  },
+];
+
+const BAN_WEB_MOCK_IMPORTS_PATTERNS = [
+  {
+    group: ["msw/*", "@/mocks", "@/mocks/*", "@/mocks/**", "**/mocks/*"],
+    message:
+      "Mock modules may only be imported inside apps/web/src/mocks/** or lazily in apps/web/src/main.tsx behind import.meta.env.DEV && import.meta.env.VITE_MSW.",
+  },
+];
+
+const BAN_WEB_UI_IMPURE_PATHS = [
+  {
+    name: "@maltor/contract",
+    message:
+      "UI primitives under src/components/ui/** must stay domain-agnostic; do not import @maltor/contract.",
+  },
+  {
+    name: "@/i18n",
+    message:
+      "UI primitives under src/components/ui/** must stay domain-agnostic; pass localized labels via props.",
+  },
+  {
+    name: "@/lib/theme",
+    message:
+      "UI primitives under src/components/ui/** must stay pure; do not import @/lib/theme.",
+  },
+  {
+    name: "@/lib/focus-scope",
+    message:
+      "UI primitives under src/components/ui/** must stay pure; do not import @/lib/focus-scope.",
+  },
+  {
+    name: "@/lib/viewport",
+    message:
+      "UI primitives under src/components/ui/** must stay pure; do not import @/lib/viewport.",
+  },
+];
+
+const BAN_WEB_UI_IMPURE_PATTERNS = [
+  {
+    group: [
+      "@maltor/contract/*",
+      "@/features",
+      "@/features/*",
+      "@/features/**",
+      "@/pages",
+      "@/pages/*",
+      "@/pages/**",
+      "@/components/layout",
+      "@/components/layout/*",
+      "@/components/layout/**",
+      "@/i18n/*",
+      "@/i18n/**",
+      "@/mocks",
+      "@/mocks/*",
+      "@/mocks/**",
+      "@/hooks",
+      "@/hooks/*",
+      "@/hooks/**",
+    ],
+    message:
+      "UI primitives under src/components/ui/** may only import @/lib/utils, sibling ./ primitives, and external UI/icon/React packages.",
+  },
+];
+
+const BAN_WEB_SCRIPT_NODE_BUILTINS_PATTERNS = [
+  {
+    group: ["node:*", "!node:fs", "!node:path", "!node:process", "!node:url"],
+    message:
+      "apps/web/scripts/** may only use node:fs, node:path, node:process, and node:url.",
+  },
+];
+
 interface RestrictedPathRule {
   name: string;
   message: string;
@@ -144,8 +230,12 @@ interface ImportRestrictionOptions {
   allowNodeChildProcessMessage?: string;
   allowRawAcpSdk?: boolean;
   banNodeBuiltins?: boolean;
+  allowWebScriptNodeBuiltinsOnly?: boolean;
   banElectronAndDrizzle?: boolean;
   banCrossFeaturePrivate?: boolean;
+  banWebFeaturePrivate?: boolean;
+  banWebMocks?: boolean;
+  banWebUiImpure?: boolean;
 }
 
 const createImportRestrictions = (
@@ -183,6 +273,8 @@ const createImportRestrictions = (
   }
   if (options.banNodeBuiltins === true) {
     patterns.push(...BAN_NODE_BUILTINS_PATTERNS);
+  } else if (options.allowWebScriptNodeBuiltinsOnly === true) {
+    patterns.push(...BAN_WEB_SCRIPT_NODE_BUILTINS_PATTERNS);
   }
   if (options.banElectronAndDrizzle === true) {
     paths.push(...BAN_ELECTRON_AND_DRIZZLE_PATHS);
@@ -190,6 +282,17 @@ const createImportRestrictions = (
   }
   if (options.banCrossFeaturePrivate === true) {
     patterns.push(...BAN_CROSS_FEATURE_PRIVATE_PATTERNS);
+  }
+  if (options.banWebFeaturePrivate === true) {
+    patterns.push(...BAN_WEB_FEATURE_PRIVATE_PATTERNS);
+  }
+  if (options.banWebMocks === true) {
+    paths.push(...BAN_WEB_MOCK_IMPORTS_PATHS);
+    patterns.push(...BAN_WEB_MOCK_IMPORTS_PATTERNS);
+  }
+  if (options.banWebUiImpure === true) {
+    paths.push(...BAN_WEB_UI_IMPURE_PATHS);
+    patterns.push(...BAN_WEB_UI_IMPURE_PATTERNS);
   }
 
   return ["error", { paths, patterns }];
@@ -228,7 +331,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/contract/src/index.ts", "apps/daemon/src/index.ts"],
+      files: [
+        "packages/contract/src/index.ts",
+        "apps/daemon/src/index.ts",
+        "apps/web/src/features/*/index.ts",
+      ],
       rules: {
         "oxc/no-barrel-file": "off",
       },
@@ -269,15 +376,106 @@ export default defineConfig({
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
+        "outtrue/semantic-tokens-only": "error",
+        "outtrue/no-theme-overrides": "error",
+        "outtrue/no-cross-surface-imports": [
+          "error",
+          {
+            surfaces: ["src/features"],
+          },
+        ],
+        "outtrue/dev-only-imports": [
+          "error",
+          {
+            allowIn: ["src/mocks"],
+            packages: ["msw"],
+          },
+        ],
         "outtrue/one-way-imports": [
           "error",
           {
-            layers: ["src/components/ui", "src/components", "src/routes"],
+            layers: [
+              "src/components/ui",
+              "src/components",
+              "src/features",
+              "src/pages",
+            ],
           },
         ],
         "no-restricted-imports": createImportRestrictions({
           banNodeBuiltins: true,
           banElectronAndDrizzle: true,
+          banWebFeaturePrivate: true,
+          banWebMocks: true,
+        }),
+      },
+    },
+    {
+      files: ["apps/web/src/mocks/**", "apps/web/src/main.tsx"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          banNodeBuiltins: true,
+          banElectronAndDrizzle: true,
+          banWebFeaturePrivate: true,
+        }),
+      },
+    },
+    {
+      files: ["apps/web/src/i18n/resources/*.ts"],
+      rules: {
+        "unicorn/filename-case": "off",
+      },
+    },
+    {
+      files: ["apps/web/src/components/ui/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          banNodeBuiltins: true,
+          banElectronAndDrizzle: true,
+          banWebFeaturePrivate: true,
+          banWebMocks: true,
+          banWebUiImpure: true,
+        }),
+      },
+    },
+    {
+      files: ["apps/web/src/components/ui/*.tsx"],
+      plugins: ["react", "jsx-a11y"],
+      rules: {
+        "eslint/eqeqeq": "off",
+        "eslint/func-style": "off",
+        "eslint/prefer-destructuring": "off",
+        "import/consistent-type-specifier-style": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "outtrue/layout-only-classname": "off",
+        "outtrue/no-important": "off",
+        "outtrue/no-raw-values": "off",
+        "outtrue/no-reach-in-selectors": "off",
+        "outtrue/text-contrast": "off",
+        "react/no-object-type-as-default-prop": "off",
+        "react/todo": "off",
+        "typescript/array-type": "off",
+        "typescript/promise-function-async": "off",
+        "typescript/strict-boolean-expressions": "off",
+      },
+    },
+    {
+      files: ["apps/web/scripts/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          allowWebScriptNodeBuiltinsOnly: true,
+          banElectronAndDrizzle: true,
+        }),
+      },
+    },
+    {
+      files: ["apps/web/test/check-css.test.ts"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          banElectronAndDrizzle: true,
+          banWebFeaturePrivate: true,
+          banWebMocks: true,
         }),
       },
     },

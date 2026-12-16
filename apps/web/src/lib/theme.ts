@@ -1,20 +1,14 @@
 export type ThemePreference = "system" | "light" | "dark";
-export type DensityPreference = "compact" | "comfortable";
 
-export interface AppearanceSnapshot {
+export interface ThemeSnapshot {
   theme: ThemePreference;
   resolvedTheme: "light" | "dark";
-  density: DensityPreference;
 }
 
 const THEME_STORAGE_KEY = "maltor.web.theme";
-const DENSITY_STORAGE_KEY = "maltor.web.density";
 
 const isThemePreference = (value: string): value is ThemePreference =>
   value === "system" || value === "light" || value === "dark";
-
-const isDensityPreference = (value: string): value is DensityPreference =>
-  value === "compact" || value === "comfortable";
 
 const readSystemPrefersDark = (): boolean => {
   if (
@@ -53,11 +47,6 @@ const readStoredTheme = (): ThemePreference => {
   return raw !== null && isThemePreference(raw) ? raw : "system";
 };
 
-const readStoredDensity = (): DensityPreference => {
-  const raw = readStorageValue(DENSITY_STORAGE_KEY);
-  return raw !== null && isDensityPreference(raw) ? raw : "comfortable";
-};
-
 const resolveTheme = (theme: ThemePreference): "light" | "dark" => {
   if (theme === "system") {
     return readSystemPrefersDark() ? "dark" : "light";
@@ -65,29 +54,43 @@ const resolveTheme = (theme: ThemePreference): "light" | "dark" => {
   return theme;
 };
 
-const applyToDocument = (snapshot: AppearanceSnapshot): void => {
+const applyToDocument = (snapshot: ThemeSnapshot): void => {
   if (globalThis.document === undefined) {
     return;
   }
-  const root = globalThis.document.documentElement;
-  root.classList.toggle("dark", snapshot.resolvedTheme === "dark");
-  root.dataset.density = snapshot.density;
+  globalThis.document.documentElement.classList.toggle(
+    "dark",
+    snapshot.resolvedTheme === "dark"
+  );
 };
 
-class AppearanceStore {
-  private snapshot: AppearanceSnapshot;
+const syncDesktopThemeSource = async (
+  theme: ThemePreference
+): Promise<void> => {
+  const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+  if (bridge === undefined) {
+    return;
+  }
+  try {
+    await bridge.setThemeSource(theme);
+  } catch {
+    // Ignore desktop bridge sync errors outside Electron or during shutdown.
+  }
+};
+
+class ThemeStore {
+  private snapshot: ThemeSnapshot;
   private readonly listeners = new Set<() => void>();
   private mediaQueryBound = false;
 
   constructor() {
     const theme = readStoredTheme();
-    const density = readStoredDensity();
     this.snapshot = {
       theme,
       resolvedTheme: resolveTheme(theme),
-      density,
     };
     applyToDocument(this.snapshot);
+    void syncDesktopThemeSource(theme);
     this.bindMediaQuery();
   }
 
@@ -111,7 +114,7 @@ class AppearanceStore {
     });
   }
 
-  private updateSnapshot(next: AppearanceSnapshot): void {
+  private updateSnapshot(next: ThemeSnapshot): void {
     this.snapshot = next;
     applyToDocument(next);
     for (const listener of this.listeners) {
@@ -119,7 +122,7 @@ class AppearanceStore {
     }
   }
 
-  getSnapshot = (): AppearanceSnapshot => this.snapshot;
+  getSnapshot = (): ThemeSnapshot => this.snapshot;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -131,19 +134,11 @@ class AppearanceStore {
   setTheme = (theme: ThemePreference): void => {
     writeStorageValue(THEME_STORAGE_KEY, theme);
     this.updateSnapshot({
-      ...this.snapshot,
       theme,
       resolvedTheme: resolveTheme(theme),
     });
-  };
-
-  setDensity = (density: DensityPreference): void => {
-    writeStorageValue(DENSITY_STORAGE_KEY, density);
-    this.updateSnapshot({
-      ...this.snapshot,
-      density,
-    });
+    void syncDesktopThemeSource(theme);
   };
 }
 
-export const appearanceStore = new AppearanceStore();
+export const themeStore = new ThemeStore();

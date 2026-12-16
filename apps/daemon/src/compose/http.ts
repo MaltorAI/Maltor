@@ -1,10 +1,10 @@
 import type { Logger } from "pino";
 
-import type { HttpHost } from "#host/http";
-import { createHttpHost } from "#host/http";
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
 import type { TokenStore } from "#infrastructure/auth/token";
 import type { ResolvedDaemonConfig } from "#runtime/env";
+import type { HttpHost } from "#transport/http";
+import { createHttpHost } from "#transport/http";
 
 export interface ComposedHttp {
   httpHost: HttpHost;

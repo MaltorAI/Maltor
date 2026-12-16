@@ -5,6 +5,7 @@ import path from "node:path";
 import type { ElectronApplication } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 
+import type { DesktopThemeSource } from "../packages/contract/src/desktop-bridge";
 import {
   DAEMON_CLI_PATH,
   DESKTOP_MAIN_PATH,
@@ -97,9 +98,30 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         "getLocalDaemonCredentials",
         "openExternal",
         "pickDirectory",
+        "setThemeSource",
       ]);
       expect(securityProbe.requireType).toBe("undefined");
       expect(securityProbe.processType).toBe("undefined");
+
+      // Verify setThemeSource IPC round-trip updates Electron nativeTheme.themeSource cleanly.
+      const setDesktopTheme = async (theme: DesktopThemeSource) => {
+        await page.evaluate(async (nextTheme) => {
+          const bridge = window.__MALTOR_DESKTOP__;
+          if (bridge === undefined) {
+            throw new Error("Missing __MALTOR_DESKTOP__ bridge");
+          }
+          await bridge.setThemeSource(nextTheme);
+        }, theme);
+      };
+
+      await setDesktopTheme("dark");
+      expect(
+        await electronApp.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
+      ).toBe("dark");
+      await setDesktopTheme("system");
+      expect(
+        await electronApp.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
+      ).toBe("system");
 
       // Verify automatic bootstrap via window.__MALTOR_DESKTOP__.getLocalDaemonCredentials().
       await expect(

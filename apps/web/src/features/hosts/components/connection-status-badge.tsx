@@ -1,18 +1,19 @@
 import type { HostConnectionState } from "@maltor/contract";
 import { useTranslation } from "react-i18next";
 
-import type { BadgeVariant } from "@/components/ui/badge";
 import { Badge } from "@/components/ui/badge";
 
-const STATE_BADGE_VARIANT: Record<HostConnectionState, BadgeVariant> = {
-  connected: "connected",
-  connecting: "connecting",
-  reconnecting: "connecting",
-  degraded: "degraded",
-  "replay-too-old": "degraded",
-  offline: "error",
-  "auth-expired": "error",
-  "host-unavailable": "error",
+type NativeBadgeVariant = "default" | "secondary" | "outline" | "destructive";
+
+const STATE_BADGE_VARIANT: Record<HostConnectionState, NativeBadgeVariant> = {
+  connected: "default",
+  connecting: "secondary",
+  reconnecting: "secondary",
+  degraded: "outline",
+  "replay-too-old": "outline",
+  offline: "destructive",
+  "auth-expired": "destructive",
+  "host-unavailable": "destructive",
 };
 
 export interface ConnectionStatusBadgeProps {
