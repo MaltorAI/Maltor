@@ -22,7 +22,7 @@ Maltor 锁定基线依赖的事实性工程注意事项与升级触发条件。
 
 ---
 
-## 3. `shadcn/ui` Base UI（`base-rhea` 预设）
+## 3. `shadcn/ui`（Base UI，预设配置见 `apps/web/components.json`）
 
 - 通过 `pnpm --filter @maltor/web exec shadcn add <component>`（`shadcn@4.24.1`）添加或更新基础组件；绝不要手写 `apps/web/src/components/ui/*`。
 - Base UI 使用 `render` prop（而不是 Radix 的 `asChild`），并使用 Base UI `toast`（`@/components/ui/toast`）而不是 `sonner`。

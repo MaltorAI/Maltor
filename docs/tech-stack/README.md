@@ -41,7 +41,7 @@
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
-| **Core UI** | React `19`, Vite `8`, Tailwind CSS `v4`, `shadcn` (`4.24.1`, Base UI + `base-rhea` preset), `cn`, `@fontsource-variable/inter` | Compact, accessible primitives without Radix dependency | Add primitives via `pnpm --filter @maltor/web exec shadcn add <component>`; keep `"rsc": false`; use `render` prop instead of `asChild`; enforce pure `oklch` tokens in `src/index.css` via `pnpm css:check` |
+| **Core UI** | React `19`, Vite `8`, Tailwind CSS `v4`, `shadcn` (`4.24.1`, Base UI; active preset in `apps/web/components.json`), `cn`, `@fontsource-variable/inter` | Compact, accessible primitives without Radix dependency | Add primitives via `pnpm --filter @maltor/web exec shadcn add <component>`; keep `"rsc": false`; use `render` prop instead of `asChild`; enforce pure `oklch` tokens in `src/index.css` via `pnpm css:check` |
 | **Routing & State** | `@tanstack/react-router`, `@tanstack/react-query` `v5`, `zustand` | URL state + server cache + high-frequency stream stores | All Query keys (`["host", hostId, ...]`) and Zustand stores (`storesByHost.get(hostId)`) **must** be scoped by `hostId` |
 | **i18n** | `i18next` (`27.x`) + `react-i18next` (`18.x`) | Typed EN + `zh-CN` UI resources | Keep keys typed in source |
 | **Terminal** | `@xterm/xterm` (`6.x`) + `@xterm/addon-fit` + `@xterm/addon-web-links` + `@xterm/addon-unicode11` | High-throughput terminal rendering | Canvas renderer on mobile; direct ref piping only (never store PTY chunks in React state) |
@@ -56,7 +56,7 @@
 ### Core UI Engineering Foundations
 
 1. **Multi-host connection pool & status banner**: `HostConnectionPool` with explicit per-host banner states (`connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`).
-2. **Semantic `oklch` CSS variable design tokens**: Official `shadcn` `base-rhea` (`neutral`) light/dark `oklch(...)` tokens in `apps/web/src/index.css` (extensible with product-specific tokens when needed), guarded by `pnpm css:check` and `outtrue/semantic-tokens-only` / `outtrue/no-theme-overrides`.
+2. **Semantic `oklch` CSS variable design tokens**: Official `shadcn` Base UI (`neutral`, matching the active preset in `apps/web/components.json`) light/dark `oklch(...)` tokens in `apps/web/src/index.css` (extensible with product-specific tokens when needed), guarded by `pnpm css:check` and `outtrue/semantic-tokens-only` / `outtrue/no-theme-overrides`.
 3. **Layered keyboard focus scoping**: Explicit focus layers (`global`, `route`, `dialog-drawer`, `editor`, `terminal`) so shortcuts never leak into active terminals or editors.
 4. **Mobile viewport handling**: Use `dvh`, `window.visualViewport`, and `env(safe-area-inset-*)` so virtual keyboards and notches do not clip controls.
 5. **Streaming markdown boundary**: Virtualize completed messages only; keep the active streaming turn outside the virtualizer.

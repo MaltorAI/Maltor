@@ -41,7 +41,7 @@
 
 | 领域 | 选型与目标版本 | 原因 | 说明 |
 | --- | --- | --- | --- |
-| **核心 UI** | React `19`、Vite `8`、Tailwind CSS `v4`、`shadcn`（`4.24.1`，Base UI + `base-rhea` 预设）、`cn`、`@fontsource-variable/inter` | 紧凑、可访问的基础组件，不依赖 Radix | 通过 `pnpm --filter @maltor/web exec shadcn add <component>` 添加组件；保持 `"rsc": false`；使用 `render` prop 而非 `asChild`；通过 `pnpm css:check` 强制校验 `src/index.css` 中的纯 `oklch` token |
+| **核心 UI** | React `19`、Vite `8`、Tailwind CSS `v4`、`shadcn`（`4.24.1`，Base UI，当前预设见 `apps/web/components.json`）、`cn`、`@fontsource-variable/inter` | 紧凑、可访问的基础组件，不依赖 Radix | 通过 `pnpm --filter @maltor/web exec shadcn add <component>` 添加组件；保持 `"rsc": false`；使用 `render` prop 而非 `asChild`；通过 `pnpm css:check` 强制校验 `src/index.css` 中的纯 `oklch` token |
 | **路由与状态** | `@tanstack/react-router`、`@tanstack/react-query` `v5`、`zustand` | URL 状态 + 服务端缓存 + 高频流 store | 所有 Query 键（`["host", hostId, ...]`）与 Zustand store（`storesByHost.get(hostId)`）**必须**按 `hostId` 划分作用域 |
 | **i18n** | `i18next`（`27.x`）+ `react-i18next`（`18.x`） | 类型化的英文 + `zh-CN` UI 资源 | 在源码中保持 key 类型化 |
 | **终端** | `@xterm/xterm`（`6.x`）+ `@xterm/addon-fit` + `@xterm/addon-web-links` + `@xterm/addon-unicode11` | 高吞吐终端渲染 | 移动端使用 Canvas 渲染器；仅通过 ref 直连管道（绝不把 PTY 分块存入 React state） |
@@ -56,7 +56,7 @@
 ### UI 工程基础
 
 1. **多宿主机连接池与状态横幅**：`HostConnectionPool`，并提供显式的每宿主机横幅状态（`connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`）。
-2. **语义化 `oklch` CSS 变量设计 token**：在 `apps/web/src/index.css` 中使用官方 `shadcn` `base-rhea`（`neutral`）明/暗 `oklch(...)` 语义 token（后续按需扩展产品语义 token），由 `pnpm css:check` 以及 `outtrue/semantic-tokens-only` / `outtrue/no-theme-overrides` 门禁守护。
+2. **语义化 `oklch` CSS 变量设计 token**：在 `apps/web/src/index.css` 中使用官方 `shadcn` Base UI（`neutral`，与 `apps/web/components.json` 中当前预设一致）明/暗 `oklch(...)` 语义 token（后续按需扩展产品语义 token），由 `pnpm css:check` 以及 `outtrue/semantic-tokens-only` / `outtrue/no-theme-overrides` 门禁守护。
 3. **分层键盘焦点作用域**：显式的焦点层（`global`、`route`、`dialog-drawer`、`editor`、`terminal`），确保快捷键不会泄漏到活动的终端或编辑器中。
 4. **移动端视口处理**：使用 `dvh`、`window.visualViewport` 和 `env(safe-area-inset-*)`，避免虚拟键盘和刘海遮挡控件。
 5. **流式 Markdown 边界**：只虚拟化已完成的消息；保持正在流式生成的那一轮在虚拟化容器之外。

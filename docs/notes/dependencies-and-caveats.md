@@ -22,7 +22,7 @@ Factual engineering caveats and upgrade triggers for Maltor's pinned baseline de
 
 ---
 
-## 3. `shadcn/ui` Base UI (`base-rhea` Preset)
+## 3. `shadcn/ui` (Base UI, Active Preset in `apps/web/components.json`)
 
 - Add or update primitives via `pnpm --filter @maltor/web exec shadcn add <component>` (`shadcn@4.24.1`); never hand-write `apps/web/src/components/ui/*`.
 - Base UI uses the `render` prop instead of Radix's `asChild`, and uses Base UI `toast` (`@/components/ui/toast`) instead of `sonner`.

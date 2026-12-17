@@ -8,7 +8,7 @@ React 19 responsive Web Shell and future PWA. Supports concurrent multi-host con
 
 | Path | Ownership & Rules |
 | --- | --- |
-| `components/ui/` | Generated `shadcn` (`base-rhea` / Base UI) primitives only. Domain-agnostic and pure: may only import `@/lib/utils`, sibling `./*` or `@/components/ui/*` primitives, and external UI/icon/React packages. |
+| `components/ui/` | Generated `shadcn` (Base UI; active preset in `apps/web/components.json`) primitives only. Domain-agnostic and pure: may only import `@/lib/utils`, sibling `./*` or `@/components/ui/*` primitives, and external UI/icon/React packages. |
 | `components/layout/` | Shared structural shell components (`AppShell`, split panes, drawers) composed from `components/ui/`. |
 | `features/<domain>/` | Feature-based business slices (for example `features/hosts/`). Expose a single public `index.ts` boundary; optional internal subfolders follow the fixed vocabulary `components/`, `hooks/`, `api/`, `store/`. Omit redundant domain prefixes on internal non-UI filenames (use `store.ts`, `connection.ts`, not `host-store.ts`). |
 | `pages/` | Thin route views plus `pages/router.tsx` wiring TanStack Router routes to features and layout. |
@@ -23,7 +23,7 @@ React 19 responsive Web Shell and future PWA. Supports concurrent multi-host con
 - **Package boundary**: Import only `@maltor/contract` from the workspace. **Zero** imports of `electron`, `node:*`, `@maltor/daemon`, or `drizzle-orm*` under `src/` (`apps/web/scripts/**` may use only `node:fs`, `node:path`, `node:process`, and `node:url`).
 - **One-way layers & feature boundaries**: Enforce `components/ui -> components -> features -> pages` (`outtrue/one-way-imports`), no cross-feature component imports (`outtrue/no-cross-surface-imports`), and no deep `@/features/*/*` imports (external callers import from `@/features/<name>`; files inside the same feature use relative `./` or `../` imports).
 - **Host-scoped state**: All TanStack Query keys (`["host", hostId, ...]`) and Zustand live stores (`storesByHost.get(hostId)`) **must** be scoped by `hostId`.
-- **`shadcn` (`base-rhea`) discipline**:
+- **`shadcn` (Base UI) discipline**:
   - **Never** hand-write files under `src/components/ui/*`; always install or update them via `pnpm --filter @maltor/web exec shadcn add <component>`.
   - Follow `.agents/skills/shadcn/SKILL.md`: use Base UI `render` prop (never Radix `asChild`), Base UI `toast` (`@/components/ui/toast`, never `sonner`), `Field`/`FieldGroup` for forms, `data-icon="inline-start" | "inline-end"` on button icons, and `cn` (from `cn`, re-exported via `@/lib/utils`). Never install `cmdk`; keep `"rsc": false` in `components.json`.
 - **Semantic tokens & pure `oklch` CSS**:
