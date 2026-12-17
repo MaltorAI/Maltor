@@ -7,6 +7,13 @@ export default defineConfig({
       "apps/daemon/vitest.config.ts",
       "apps/web/vitest.config.ts",
       "apps/desktop/vitest.config.ts",
+      {
+        test: {
+          name: "@maltor/scripts",
+          environment: "node",
+          include: ["scripts/**/*.test.ts"],
+        },
+      },
     ],
   },
 });

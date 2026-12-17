@@ -1,0 +1,20 @@
+# Maltor Feature Ledger
+
+> Tracked in Git as Maltor's local-first daily product/engineering ledger (Chinese-friendly working document; exempt from `docs/` EN/ZH mirror rules).
+>
+> Flat layout: `specs/LEDGER.md` + `specs/FEAT-XX-<slug>.md` + `specs/BUG-XX-<slug>.md` (immutable paths across the entire lifecycle; never move files into subfolders).
+
+## 1. Inbox
+
+<!-- 随口想法 & 待确认 Bug —— 默认先进这里，不立刻开发 -->
+
+## 2. Active
+
+<!-- 已立项真 FEAT & 确认排期修复的复杂 Bug -->
+
+| ID  | Type | Title | Status | Tier | Spec |
+| --- | ---- | ----- | ------ | ---- | ---- |
+
+## 3. Verified
+
+<!-- 已通过门禁、独立审计与人工黑盒终验，封存销账 -->

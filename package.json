@@ -23,6 +23,7 @@
     "test:e2e": "playwright test",
     "test:e2e:web": "playwright test e2e/web-multi-host.spec.ts e2e/mobile-shell.spec.ts",
     "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
+    "spec:check": "node scripts/verify-spec.mjs",
     "desktop:stage": "pnpm --filter @maltor/desktop stage:prod",
     "desktop:pack-dir": "pnpm --filter @maltor/desktop package:dir",
     "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm css:check && pnpm knip && pnpm test:unit"
@@ -61,6 +62,7 @@
         ],
         "project": [
           "scripts/*.mjs",
+          "scripts/**/*.test.ts",
           "*.config.ts",
           "e2e/**/*.ts"
         ]

@@ -6,6 +6,7 @@
 - **Chinese (`docs/zh/`) is a 1:1 mirror**. Keep file paths, headings, code blocks, tables, and relative links synchronized when updating English docs.
 - Agents should read `docs/` (English) by default and ignore `docs/zh/` unless updating translations.
 - Do not add per-file cross-language mirror links inside `docs/` or `docs/zh/`; `docs/zh/` mirrors the same relative paths automatically.
+- Working feature ledgers and short specs live at top-level `specs/` (`specs/LEDGER.md` + flat `specs/{FEAT,BUG}-*.md`), outside `docs/`, and do **not** require `zh/` mirrors.
 
 ## Writing Style
 
