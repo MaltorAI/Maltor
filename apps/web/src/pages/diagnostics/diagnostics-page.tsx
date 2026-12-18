@@ -1,7 +1,12 @@
+import {
+  Pulse01Icon,
+  RefreshCwIcon,
+  SendIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId, SystemInfoOutput } from "@maltor/contract";
 import { IdempotencyKeySchema } from "@maltor/contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Activity, RefreshCw, Send } from "lucide-react";
 import type { SyntheticEvent } from "react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -103,7 +108,12 @@ const ConnectionStatusBanner = ({
         )}
       </div>
       <Button onClick={onReconnect} size="sm" type="button" variant="outline">
-        <RefreshCw data-icon="inline-start" />
+        <HugeiconsIcon
+          aria-hidden="true"
+          data-icon="inline-start"
+          icon={RefreshCwIcon}
+          strokeWidth={2}
+        />
         {t("app.reconnect")}
       </Button>
     </section>
@@ -171,9 +181,11 @@ const SystemInfoCard = ({
     <Card>
       <CardHeader>
         <div className="flex min-w-0 items-center gap-2">
-          <Activity
+          <HugeiconsIcon
             aria-hidden="true"
             className="text-muted-foreground size-4 shrink-0"
+            icon={Pulse01Icon}
+            strokeWidth={2}
           />
           <CardTitle>{t("system.cardTitle")}</CardTitle>
         </div>
@@ -186,7 +198,12 @@ const SystemInfoCard = ({
             type="button"
             variant="outline"
           >
-            <RefreshCw data-icon="inline-start" />
+            <HugeiconsIcon
+              aria-hidden="true"
+              data-icon="inline-start"
+              icon={RefreshCwIcon}
+              strokeWidth={2}
+            />
             {t("system.refreshInfo")}
           </Button>
         </CardAction>
@@ -330,9 +347,11 @@ const EchoProbeCard = ({ hostId, live, isConnected }: EchoProbeCardProps) => {
     <Card>
       <CardHeader>
         <div className="flex min-w-0 items-center gap-2">
-          <Send
+          <HugeiconsIcon
             aria-hidden="true"
             className="text-muted-foreground size-4 shrink-0"
+            icon={SendIcon}
+            strokeWidth={2}
           />
           <CardTitle>{t("echo.cardTitle")}</CardTitle>
         </div>

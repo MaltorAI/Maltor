@@ -1,5 +1,6 @@
+import { PlusSignIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { HostIdSchema } from "@maltor/contract";
-import { Plus } from "lucide-react";
 import type { SyntheticEvent } from "react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -141,7 +142,12 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
           />
         }
       >
-        <Plus data-icon="inline-start" />
+        <HugeiconsIcon
+          aria-hidden="true"
+          data-icon="inline-start"
+          icon={PlusSignIcon}
+          strokeWidth={2}
+        />
         {t("app.addHost")}
       </DialogTrigger>
       <DialogContent>

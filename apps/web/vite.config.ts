@@ -47,7 +47,7 @@ export default defineConfig({
             },
             {
               name: "vendor",
-              test: /node_modules\/(?:react|react-dom|@tanstack|@base-ui|i18next|react-i18next|lucide-react)\//u,
+              test: /node_modules\/(?:react|react-dom|@tanstack|@base-ui|i18next|react-i18next|@hugeicons)\//u,
             },
           ],
         },

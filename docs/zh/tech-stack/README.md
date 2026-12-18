@@ -45,11 +45,11 @@
 | **路由与状态** | `@tanstack/react-router`、`@tanstack/react-query` `v5`、`zustand` | URL 状态 + 服务端缓存 + 高频流 store | 所有 Query 键（`["host", hostId, ...]`）与 Zustand store（`storesByHost.get(hostId)`）**必须**按 `hostId` 划分作用域 |
 | **i18n** | `i18next`（`27.x`）+ `react-i18next`（`18.x`） | 类型化的英文 + `zh-CN` UI 资源 | 在源码中保持 key 类型化 |
 | **终端** | `@xterm/xterm`（`6.x`）+ `@xterm/addon-fit` + `@xterm/addon-web-links` + `@xterm/addon-unicode11` | 高吞吐终端渲染 | 移动端使用 Canvas 渲染器；仅通过 ref 直连管道（绝不把 PTY 分块存入 React state） |
-| **基础组件与反馈** | `lucide-react`、Base UI `toast`（`@/components/ui/toast`）、`react-error-boundary`、Base UI Command/Combobox/Dialog & Drawer | 一致的图标、toast、错误边界、命令面板与移动端底部抽屉 | 使用原生 Base UI `toast`/Command/Dialog；避免 `sonner` 与 `cmdk` 的焦点/portal 冲突 |
+| **基础组件与反馈** | 已配置的 `iconLibrary`（见 `apps/web/components.json`）、Base UI `toast`（`@/components/ui/toast`）、`react-error-boundary`、Base UI Command/Combobox/Dialog & Drawer | 一致的图标、toast、错误边界、命令面板与移动端底部抽屉 | 使用原生 Base UI `toast`/Command/Dialog；避免 `sonner` 与 `cmdk` 的焦点/portal 冲突 |
 | **布局、列表与拖放** | `react-resizable-panels`、`@tanstack/react-virtual`、`use-stick-to-bottom`、`@xyflow/react` + `@dagrejs/dagre`、`@dnd-kit` | 桌面端多面板布局（仅 `>= 768px`）、已完成消息虚拟化、滚动锚定、工作流 DAG 编辑器/查看器与看板 | 按需（On-demand）；采用时核对 `@dnd-kit/react` API |
 | **流式 Markdown、图表、Diff 与轻量编辑** | `streamdown`、`@streamdown/mermaid`、`@git-diff-view/react`、`@codemirror/*`（CM6）、`@pierre/trees` | 流式 Markdown 与懒加载 Mermaid 渲染（代码围栏闭合后再渲染）、分栏/统一 diff、轻量代码编辑与文件树 | 按需（On-demand） |
 | **表单、GenUI 与数据可视化** | `@tanstack/react-form`、`@json-render/react` + `@json-render/shadcn` + `partial-json`、Recharts（`shadcn Charts`）、`@number-flow/react` | 配置中心表单 + 原始 JSON/YAML 切换、Schema 约束的内联 GenUI、分析图表与计数器 | 按需（On-demand） |
-| **动效与图标** | `motion`、`@lobehub/icons`、`lucide-animated` | 动效打磨与供应商图标 | 按需（On-demand） |
+| **动效与图标** | `motion`、`@lobehub/icons` | 动效打磨与供应商图标 | 按需（On-demand） |
 | **PWA** | `vite-plugin-pwa` | 可安装的 PWA 壳（绝不缓存已认证的 API 响应） | 按需（On-demand） |
 | **开发 Mock** | `msw`（`3.x`） | 前后端并行开发（`dev:mock`） | 使用普通 HTTP + `ws.link`，并用 `@maltor/contract` Zod schema 标注类型；由 `import.meta.env.DEV && import.meta.env.VITE_MSW === "true"` 控制（`outtrue/dev-only-imports`）；在 Playwright E2E 中禁用 |
 

@@ -1,11 +1,12 @@
+import { Delete02Icon, TerminalIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
-import { WebLinksAddon } from "@xterm/addon-web-links";
-import { Terminal } from "@xterm/xterm";
 
 import "@xterm/xterm/css/xterm.css";
-import { Terminal as TerminalIcon, Trash2 } from "lucide-react";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -184,9 +185,11 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
     <Card>
       <CardHeader>
         <div className="flex min-w-0 items-center gap-2">
-          <TerminalIcon
+          <HugeiconsIcon
             aria-hidden="true"
             className="text-muted-foreground size-4 shrink-0"
+            icon={TerminalIcon}
+            strokeWidth={2}
           />
           <CardTitle>{t("terminal.cardTitle")}</CardTitle>
           {activeScope === "terminal" ? (
@@ -210,7 +213,12 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
               type="button"
               variant="ghost"
             >
-              <Trash2 data-icon="inline-start" />
+              <HugeiconsIcon
+                aria-hidden="true"
+                data-icon="inline-start"
+                icon={Delete02Icon}
+                strokeWidth={2}
+              />
               {t("terminal.clearTerminal")}
             </Button>
           </div>

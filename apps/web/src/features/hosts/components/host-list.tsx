@@ -1,5 +1,6 @@
+import { Delete02Icon, ServerStack01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
-import { Server, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
@@ -56,9 +57,11 @@ const HostListItem = ({
           onClick={handleSelect}
           type="button"
         >
-          <Server
+          <HugeiconsIcon
             aria-hidden="true"
             className="text-muted-foreground size-4 shrink-0"
+            icon={ServerStack01Icon}
+            strokeWidth={2}
           />
           <span className="flex min-w-0 flex-1 flex-col items-start">
             <span className="text-foreground w-full truncate text-sm font-medium">
@@ -76,7 +79,11 @@ const HostListItem = ({
           type="button"
           variant="ghost"
         >
-          <Trash2 />
+          <HugeiconsIcon
+            aria-hidden="true"
+            icon={Delete02Icon}
+            strokeWidth={2}
+          />
         </Button>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-1.5">

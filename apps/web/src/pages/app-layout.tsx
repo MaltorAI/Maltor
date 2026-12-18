@@ -1,6 +1,12 @@
+import {
+  LanguagesIcon,
+  MonitorIcon,
+  Moon02Icon,
+  Sun03Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
 import { Outlet } from "@tanstack/react-router";
-import { Languages, Monitor, Moon, Sun } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -148,12 +154,33 @@ export const AppLayout = () => {
 
   const renderThemeIcon = () => {
     if (theme.theme === "dark") {
-      return <Moon data-icon="inline-start" />;
+      return (
+        <HugeiconsIcon
+          aria-hidden="true"
+          data-icon="inline-start"
+          icon={Moon02Icon}
+          strokeWidth={2}
+        />
+      );
     }
     if (theme.theme === "light") {
-      return <Sun data-icon="inline-start" />;
+      return (
+        <HugeiconsIcon
+          aria-hidden="true"
+          data-icon="inline-start"
+          icon={Sun03Icon}
+          strokeWidth={2}
+        />
+      );
     }
-    return <Monitor data-icon="inline-start" />;
+    return (
+      <HugeiconsIcon
+        aria-hidden="true"
+        data-icon="inline-start"
+        icon={MonitorIcon}
+        strokeWidth={2}
+      />
+    );
   };
 
   return (
@@ -179,7 +206,12 @@ export const AppLayout = () => {
             type="button"
             variant="outline"
           >
-            <Languages data-icon="inline-start" />
+            <HugeiconsIcon
+              aria-hidden="true"
+              data-icon="inline-start"
+              icon={LanguagesIcon}
+              strokeWidth={2}
+            />
             {i18n.language === "zh-CN" ? "中文" : "EN"}
           </Button>
         </>

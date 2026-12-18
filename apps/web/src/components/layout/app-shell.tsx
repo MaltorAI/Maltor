@@ -1,4 +1,8 @@
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import {
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -68,7 +72,19 @@ export const AppShell = ({
                 type="button"
                 variant="ghost"
               >
-                {sidebarOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+                {sidebarOpen ? (
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={PanelLeftCloseIcon}
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={PanelLeftOpenIcon}
+                    strokeWidth={2}
+                  />
+                )}
               </Button>
             </div>
             {mobileLeadingAction === undefined ? null : (
