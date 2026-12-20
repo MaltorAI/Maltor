@@ -32,9 +32,10 @@
     "db:studio": "node ./scripts/db.mjs studio"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "catalog:",
     "@hono/node-server": "catalog:",
+    "@maltor/agents": "workspace:*",
     "@maltor/contract": "workspace:*",
+    "@maltor/process": "workspace:*",
     "@modelcontextprotocol/server": "catalog:",
     "@orpc/server": "catalog:",
     "chokidar": "catalog:",

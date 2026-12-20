@@ -191,7 +191,14 @@ export const parseCliArgs = (argv: readonly string[]): DaemonConfigInput => {
 
 const runCli = async (): Promise<void> => {
   try {
-    const configInput = parseCliArgs(process.argv.slice(2));
+    const argv = process.argv.slice(2);
+    if (argv.includes("--help") || argv.includes("-h")) {
+      process.stdout.write(
+        "Usage: maltord [start] [--host <host>] [--port <port>] [--env <mode>] [--web [path]]\n"
+      );
+      return;
+    }
+    const configInput = parseCliArgs(argv);
     const daemon = await startDaemon(configInput);
 
     const parentPort = readUtilityParentPort();

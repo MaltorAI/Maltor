@@ -1,6 +1,9 @@
+// Type-only import: spawning is strictly delegated to the injected `ProcessSpawner`.
+import type { ChildProcess, SpawnOptions } from "node:child_process";
 import crypto from "node:crypto";
 import { Readable, Writable } from "node:stream";
 
+// Quarantine `@agentclientprotocol/sdk` types and helpers inside `drivers/acp-v1/**`.
 import type {
   AgentCapabilities as SdkAgentCapabilities,
   ContentBlock,
@@ -15,12 +18,6 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
 } from "@agentclientprotocol/sdk";
-import type { DaemonInstanceId, RunId } from "@maltor/contract";
-import { EventIdSchema, RunIdSchema } from "@maltor/contract";
-import type { Logger } from "pino";
-
-import type { ProcessRegistry } from "#infrastructure/process/process-group";
-import { spawnManagedProcess } from "#infrastructure/process/process-group";
 
 import type {
   AgentCapabilities,
@@ -36,12 +33,32 @@ import type {
   CanonicalAgentEvent,
   CanonicalAgentEventBase,
   CreateAgentSessionOptions,
-} from "../driver";
+} from "../../driver";
+
+/**
+ * Mandatory process-spawning capability injected by `@maltor/daemon` (no `child_process` fallback).
+ */
+export interface ProcessSpawner {
+  spawn: (
+    command: string,
+    args: readonly string[],
+    options?: {
+      cwd?: string;
+      env?: NodeJS.ProcessEnv;
+      stdio?: SpawnOptions["stdio"];
+    }
+  ) => ChildProcess;
+  kill: (child: ChildProcess, graceMs?: number) => Promise<void>;
+}
+
+export interface AgentLogger {
+  debug: (context: Record<string, unknown>, message: string) => void;
+}
 
 export interface CreateAcpV1DriverOptions {
-  daemonInstanceId: DaemonInstanceId;
-  processRegistry: ProcessRegistry;
-  logger: Logger;
+  daemonInstanceId: string;
+  processSpawner: ProcessSpawner;
+  logger: AgentLogger;
   defaultClientVersion?: string;
 }
 
@@ -99,7 +116,7 @@ const extractTextFromContentBlock = (block: ContentBlock): string | null => {
 };
 
 interface ActiveRunState {
-  runId: RunId;
+  runId: string;
   seq: number;
 }
 
@@ -107,26 +124,24 @@ interface SessionEventRouter {
   emit: (
     makePayload: (base: CanonicalAgentEventBase) => CanonicalAgentEvent
   ) => void;
-  setActiveRun: (runId: RunId) => void;
+  setActiveRun: (runId: string) => void;
   addListener: (listener: AgentEventListener) => () => void;
 }
 
-const createSessionRouter = (
-  daemonInstanceId: DaemonInstanceId
-): SessionEventRouter => {
+const createSessionRouter = (daemonInstanceId: string): SessionEventRouter => {
   const listeners = new Set<AgentEventListener>();
   let activeRun: ActiveRunState | null = null;
 
   const ensureRun = (): ActiveRunState => {
     activeRun ??= {
-      runId: RunIdSchema.parse(`run-${crypto.randomUUID()}`),
+      runId: `run-${crypto.randomUUID()}`,
       seq: 0,
     };
     return activeRun;
   };
 
   return {
-    setActiveRun: (runId: RunId) => {
+    setActiveRun: (runId: string) => {
       activeRun = { runId, seq: 0 };
     },
     addListener: (listener: AgentEventListener) => {
@@ -142,7 +157,7 @@ const createSessionRouter = (
         daemonInstanceId,
         runId: run.runId,
         seq: run.seq,
-        eventId: EventIdSchema.parse(crypto.randomUUID()),
+        eventId: crypto.randomUUID(),
         occurredAt: new Date().toISOString(),
       });
       for (const listener of listeners) {
@@ -230,24 +245,23 @@ const toUint8ArrayReadableStream = (
   return webStream.pipeThrough(decoderTransform);
 };
 
+/**
+ * Creates an ACP v1 `AgentDriver` backed by `@agentclientprotocol/sdk`.
+ * Requires an injected `ProcessSpawner` so subprocess trees are reaped cleanly on close or init failure.
+ */
 export const createAcpV1Driver = (
   options: CreateAcpV1DriverOptions
 ): AgentDriver => ({
   protocolName: "acp-v1",
   connect: async (spec: AgentSpawnSpec): Promise<AgentConnection> => {
-    const child = spawnManagedProcess(
-      options.processRegistry,
-      spec.command,
-      spec.args,
-      {
-        stdio: ["pipe", "pipe", "pipe"],
-        ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
-        ...(spec.env === undefined ? {} : { env: spec.env }),
-      }
-    );
+    const child = options.processSpawner.spawn(spec.command, spec.args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
+      ...(spec.env === undefined ? {} : { env: spec.env }),
+    });
 
     if (!child.stdin || !child.stdout || !child.stderr) {
-      await options.processRegistry.kill(child);
+      await options.processSpawner.kill(child);
       throw new Error("ACP agent process missing stdio pipes");
     }
 
@@ -302,6 +316,7 @@ export const createAcpV1Driver = (
             options: mappedOptions,
           }));
 
+          // Fail closed: cancel the tool call if no permission handler is registered.
           if (!spec.onPermissionRequest) {
             return { outcome: { outcome: "cancelled" } };
           }
@@ -342,7 +357,8 @@ export const createAcpV1Driver = (
       } catch {
         // Ignore already-closed stream errors.
       }
-      await options.processRegistry.kill(child, graceMs);
+      // Always reap the full process tree via the injected spawner even after closing the stream.
+      await options.processSpawner.kill(child, graceMs);
     };
 
     try {
@@ -353,7 +369,7 @@ export const createAcpV1Driver = (
           version:
             spec.clientVersion ?? options.defaultClientVersion ?? "0.0.0",
         },
-        // Intentionally empty: zero deprecated v1 client fs/* or terminal/* hooks.
+        // Permanently empty: disables deprecated ACP v1 client `fs/*` and `terminal/*` callbacks.
         clientCapabilities: {},
       });
 
@@ -384,10 +400,9 @@ export const createAcpV1Driver = (
           onEvent: (listener) => router.addListener(listener),
           startTurn: (
             prompt: string,
-            explicitRunId?: RunId
+            explicitRunId?: string
           ): AgentTurnHandle => {
-            const runId =
-              explicitRunId ?? RunIdSchema.parse(`run-${crypto.randomUUID()}`);
+            const runId = explicitRunId ?? `run-${crypto.randomUUID()}`;
             router.setActiveRun(runId);
 
             const runPrompt = async (): Promise<{ stopReason: string }> => {

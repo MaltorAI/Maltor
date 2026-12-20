@@ -73,6 +73,18 @@
           "test/**/*.ts"
         ]
       },
+      "packages/process": {
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts"
+        ]
+      },
+      "packages/agents": {
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts"
+        ]
+      },
       "apps/daemon": {
         "entry": [
           "scripts/*.mjs"

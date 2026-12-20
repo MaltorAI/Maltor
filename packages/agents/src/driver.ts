@@ -1,5 +1,3 @@
-import type { DaemonInstanceId, EventId, RunId } from "@maltor/contract";
-
 export interface AgentCapabilities {
   loadSession: boolean;
   resumeSession: boolean;
@@ -14,10 +12,10 @@ export interface AgentCapabilities {
 }
 
 export interface CanonicalAgentEventBase {
-  daemonInstanceId: DaemonInstanceId;
-  runId: RunId;
+  daemonInstanceId: string;
+  runId: string;
   seq: number;
-  eventId: EventId;
+  eventId: string;
   occurredAt: string;
 }
 
@@ -27,6 +25,11 @@ export interface AgentPermissionOption {
   kind: string;
 }
 
+/**
+ * Canonical, protocol-agnostic agent event stream emitted by all `@maltor/agents` drivers.
+ * Uses opaque string IDs (`daemonInstanceId`, `runId`, `eventId`) to stay parallel-decoupled
+ * from `@maltor/contract`; `@maltor/daemon` validates and brands them at its boundary.
+ */
 export type CanonicalAgentEvent = CanonicalAgentEventBase &
   (
     | { kind: "text_delta"; text: string; messageId?: string }
@@ -87,7 +90,7 @@ export interface AgentSpawnSpec {
   command: string;
   args: readonly string[];
   cwd?: string;
-  env?: NodeJS.ProcessEnv;
+  env?: Record<string, string | undefined>;
   clientVersion?: string;
   onPermissionRequest?: PermissionRequestHandler;
 }
@@ -98,17 +101,25 @@ export interface CreateAgentSessionOptions {
 }
 
 export interface AgentTurnHandle {
-  runId: RunId;
+  runId: string;
   done: Promise<{ stopReason: string }>;
 }
 
+/**
+ * Active agent conversation session bound to a single driver connection.
+ * Uses opaque string `sessionId` and `runId` values for `@maltor/contract` decoupling.
+ */
 export interface AgentSession {
   readonly sessionId: string;
   onEvent: (listener: AgentEventListener) => () => void;
-  startTurn: (prompt: string, runId?: RunId) => AgentTurnHandle;
+  startTurn: (prompt: string, runId?: string) => AgentTurnHandle;
   cancelTurn: () => Promise<void>;
 }
 
+/**
+ * Live connection to an external agent subprocess and its normalized capabilities.
+ * Calling `close()` tears down the protocol stream and reaps the underlying process tree.
+ */
 export interface AgentConnection {
   readonly protocolVersion: number;
   readonly pid: number | undefined;
@@ -118,6 +129,10 @@ export interface AgentConnection {
   close: (graceMs?: number) => Promise<void>;
 }
 
+/**
+ * Protocol adapter contract implemented by each agent backend (e.g. `acp-v1`).
+ * Implementations must accept an injected `ProcessSpawner` rather than spawning via `node:child_process`.
+ */
 export interface AgentDriver {
   readonly protocolName: string;
   connect: (spec: AgentSpawnSpec) => Promise<AgentConnection>;

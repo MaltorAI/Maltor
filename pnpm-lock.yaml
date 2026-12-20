@@ -425,15 +425,18 @@ importers:
 
   apps/daemon:
     dependencies:
-      '@agentclientprotocol/sdk':
-        specifier: 'catalog:'
-        version: 2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.13(hono@5.0.3)
+      '@maltor/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@maltor/contract':
         specifier: workspace:*
         version: link:../../packages/contract
+      '@maltor/process':
+        specifier: workspace:*
+        version: link:../../packages/process
       '@modelcontextprotocol/server':
         specifier: 'catalog:'
         version: 2.5.0
@@ -630,6 +633,25 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@3.0.11(@types/node@24.19.5)(supports-color@7.2.0)(typescript@7.0.2)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/agents:
+    dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: 'catalog:'
+        version: 2.15.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.10(tsx@4.23.16)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@3.0.11(@types/node@24.19.5)(supports-color@7.2.0)(typescript@7.0.2)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/contract:
     dependencies:
       '@orpc/contract':
@@ -639,6 +661,21 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.10(tsx@4.23.16)(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@3.0.11(@types/node@24.19.5)(supports-color@7.2.0)(typescript@7.0.2)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/process:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.5
       tsdown:
         specifier: 'catalog:'
         version: 0.23.10(tsx@4.23.16)(typescript@7.0.2)

@@ -24,9 +24,9 @@ export type {
   CreateAgentSessionOptions,
   PermissionDecision,
   PermissionRequestHandler,
-} from "./infrastructure/acp/driver";
-export type { CreateAcpV1DriverOptions } from "./infrastructure/acp/v1/driver";
-export { createAcpV1Driver } from "./infrastructure/acp/v1/driver";
+} from "@maltor/agents";
+export type { CreateAcpV1DriverOptions } from "@maltor/agents";
+export { createAcpV1Driver } from "@maltor/agents";
 export type {
   OriginHostPolicy,
   OriginHostPolicyOptions,
@@ -40,12 +40,12 @@ export {
   generateSessionToken,
   hashToken,
 } from "./infrastructure/auth/token";
-export type { ManagedSpawnOptions } from "./infrastructure/process/process-group";
+export type { ManagedSpawnOptions } from "@maltor/process";
 export {
   killProcessTree,
   ProcessRegistry,
   spawnManagedProcess,
-} from "./infrastructure/process/process-group";
+} from "@maltor/process";
 export type {
   PtyCreateOptions,
   PtyDataEvent,

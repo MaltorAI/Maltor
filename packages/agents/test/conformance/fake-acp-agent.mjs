@@ -1,24 +1,7 @@
-import { spawn } from "node:child_process";
-import fs from "node:fs";
 import readline from "node:readline";
 
 // Emit stderr output on startup to verify stderr never corrupts NDJSON stdout framing.
 process.stderr.write("fake-acp-agent starting\n");
-
-const grandchildFile = process.env.FAKE_ACP_SPAWN_GRANDCHILD_FILE;
-if (grandchildFile) {
-  const ignoreSigterm = process.env.FAKE_ACP_IGNORE_SIGTERM === "1";
-  const grandchildCode = ignoreSigterm
-    ? "const fs = require('node:fs'); process.on('SIGTERM', () => {}); fs.writeFileSync(process.env.FAKE_ACP_SPAWN_GRANDCHILD_FILE, String(process.pid) + '\\n', 'utf8'); setInterval(() => {}, 10000);"
-    : "setInterval(() => {}, 10000);";
-  const grandchild = spawn(process.execPath, ["-e", grandchildCode], {
-    stdio: "ignore",
-    env: process.env,
-  });
-  if (!ignoreSigterm && grandchild.pid !== undefined) {
-    fs.writeFileSync(grandchildFile, `${grandchild.pid}\n`, "utf8");
-  }
-}
 
 let nextOutgoingId = 1000;
 let sessionCounter = 0;

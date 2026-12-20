@@ -4,14 +4,14 @@ import type { AddressInfo } from "node:net";
 
 import type { ServerType } from "@hono/node-server";
 import { createAdaptorServer } from "@hono/node-server";
+import type { AgentDriver } from "@maltor/agents";
 import type { DaemonInstanceId, SystemCapabilities } from "@maltor/contract";
+import type { ProcessRegistry } from "@maltor/process";
 import type { Hono } from "hono";
 import type { Logger } from "pino";
 
-import type { AgentDriver } from "#infrastructure/acp/driver";
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
 import type { TokenStore } from "#infrastructure/auth/token";
-import type { ProcessRegistry } from "#infrastructure/process/process-group";
 import type { PtyPool } from "#infrastructure/pty/pty-pool";
 import type { SystemMetaRepository } from "#infrastructure/sqlite/client";
 import type { DaemonConfigInput, ResolvedDaemonConfig } from "#runtime/env";

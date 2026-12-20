@@ -9,6 +9,19 @@ export interface ManagedSpawnOptions {
   stdio?: SpawnOptions["stdio"];
 }
 
+/**
+ * Minimal process lifecycle capability injected into downstream runtime packages
+ * so they never import `node:child_process` spawning directly.
+ */
+export interface ProcessSpawner {
+  spawn: (
+    command: string,
+    args: readonly string[],
+    options?: ManagedSpawnOptions
+  ) => ChildProcess;
+  kill: (child: ChildProcess, graceMs?: number) => Promise<void>;
+}
+
 const getErrnoCode = (error: unknown): string | undefined => {
   if (
     typeof error === "object" &&
@@ -31,10 +44,11 @@ const isProcessGroupAlive = (pgid: number): boolean => {
     return false;
   }
   try {
+    // Signal 0 probes process-group existence without delivering a signal.
     process.kill(-pgid, 0);
     return true;
   } catch (error) {
-    // Treat ONLY ESRCH as definitively dead; EPERM means at least one member exists.
+    // Treat ONLY ESRCH as definitively dead; EPERM means at least one group member still exists.
     return getErrnoCode(error) !== "ESRCH";
   }
 };
@@ -99,6 +113,8 @@ const waitForPosixGroupExit = async (
 
 const signalPosixProcessGroup = (pid: number, signal: NodeJS.Signals): void => {
   try {
+    // Negative PID targets the entire detached POSIX process group; fall back to the
+    // leader PID on non-ESRCH errors (e.g. EPERM) if the child never formed a group.
     process.kill(-pid, signal);
   } catch (error) {
     if (getErrnoCode(error) === "ESRCH") {
@@ -119,6 +135,7 @@ const killPosixProcessGroup = async (
   graceMs = 2000,
   child?: ChildProcess
 ): Promise<void> => {
+  // Escalate SIGTERM -> SIGKILL because descendants may trap or ignore SIGTERM.
   signalPosixProcessGroup(pgid, "SIGTERM");
   const exitedGracefully = await waitForPosixGroupExit(pgid, graceMs, child);
   if (!exitedGracefully && isProcessGroupAlive(pgid)) {
@@ -139,6 +156,7 @@ const killPosixProcessGroup = async (
 };
 
 const killWindowsTree = async (pid: number): Promise<void> => {
+  // Windows lacks POSIX process groups; `taskkill /T /F` forcefully reaps the entire tree.
   const killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
     shell: false,
     windowsHide: true,
@@ -154,6 +172,10 @@ const killWindowsTree = async (pid: number): Promise<void> => {
   ]);
 };
 
+/**
+ * Terminates a spawned child process and all of its descendants across POSIX and Windows.
+ * On POSIX, signals the detached process group with SIGTERM and escalates to SIGKILL after `graceMs`.
+ */
 export const killProcessTree = async (
   child: ChildProcess,
   graceMs = 2000
@@ -172,6 +194,10 @@ export const killProcessTree = async (
   await killPosixProcessGroup(pid, graceMs, child);
 };
 
+/**
+ * Tracks spawned child processes and their POSIX PGIDs so descendant trees
+ * can still be reaped after the group leader exits.
+ */
 export class ProcessRegistry {
   readonly #children = new Set<ChildProcess>();
   readonly #posixPgids = new Set<number>();
@@ -183,7 +209,9 @@ export class ProcessRegistry {
   ): ChildProcess {
     const isWindows = process.platform === "win32";
     const spawnOptions: SpawnOptions = {
+      // Disabling the shell prevents command injection and avoids an intermediate wrapper PID.
       shell: false,
+      // On POSIX, detached mode allocates a dedicated PGID (= child.pid) for group-wide reaping.
       detached: !isWindows,
       windowsHide: isWindows,
       stdio: options.stdio ?? ["pipe", "pipe", "pipe"],
@@ -199,6 +227,7 @@ export class ProcessRegistry {
 
     const untrack = () => {
       this.#children.delete(child);
+      // Retain the PGID if descendants outlive the leader so `reapAll()` can reap orphans.
       if (
         !isWindows &&
         child.pid !== undefined &&
@@ -243,6 +272,7 @@ export class ProcessRegistry {
       }
     }
 
+    // Reap surviving POSIX PGIDs whose leader already exited and was untracked from `#children`.
     const orphanPgids =
       process.platform === "win32"
         ? []
@@ -267,9 +297,24 @@ export class ProcessRegistry {
   }
 }
 
+/**
+ * Spawns a child process registered in `registry` with process-tree reaping enabled.
+ */
 export const spawnManagedProcess = (
   registry: ProcessRegistry,
   command: string,
   args: readonly string[],
   options: ManagedSpawnOptions = {}
 ): ChildProcess => registry.spawn(command, args, options);
+
+/**
+ * Adapts a `ProcessRegistry` into a `ProcessSpawner` for injection into `@maltor/agents`.
+ */
+export const createProcessSpawner = (
+  registry: ProcessRegistry
+): ProcessSpawner => ({
+  spawn: (command, args, options) => registry.spawn(command, args, options),
+  kill: async (child, graceMs) => {
+    await registry.kill(child, graceMs);
+  },
+});

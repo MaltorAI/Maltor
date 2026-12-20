@@ -452,28 +452,24 @@ const pipePrefixed = (stream, tag, target, formatter) => {
 };
 
 /**
- * Runs the initial `@maltor/contract` build so `dist/` exists before consumers start.
+ * Builds all shared packages so their `dist/` exports exist before consumers start.
  *
  * @param {NodeJS.ProcessEnv} env Environment map.
  */
-const buildContractInitial = (env) => {
-  process.stdout.write("[contract] Building @maltor/contract...\n");
-  const result = spawnSync(
-    PNPM_CMD,
-    ["--filter", "@maltor/contract", "build"],
-    {
-      cwd: REPO_ROOT,
-      env,
-      shell: process.platform === "win32",
-      stdio: "inherit",
-    }
-  );
+const buildPackagesInitial = (env) => {
+  process.stdout.write("[packages] Building shared packages...\n");
+  const result = spawnSync(PNPM_CMD, ["--filter", "./packages/*", "build"], {
+    cwd: REPO_ROOT,
+    env,
+    shell: process.platform === "win32",
+    stdio: "inherit",
+  });
   if (result.error !== undefined) {
     throw result.error;
   }
   if (result.status !== 0) {
     throw new Error(
-      `Initial @maltor/contract build failed with exit code ${String(result.status ?? 1)}.`
+      `Initial shared package build failed with exit code ${String(result.status ?? 1)}.`
     );
   }
 };
@@ -661,7 +657,7 @@ const main = async () => {
     "MALTOR_WEB_PORT"
   );
 
-  buildContractInitial(mergedEnv);
+  buildPackagesInitial(mergedEnv);
 
   /** @type {ManagedChild[]} */
   const children = [];
@@ -805,9 +801,9 @@ const main = async () => {
     });
   }
 
-  const contractEntry = spawnManaged(
-    "contract",
-    ["--filter", "@maltor/contract", "dev"],
+  const packageEntry = spawnManaged(
+    "packages",
+    ["--filter", "./packages/*", "dev"],
     mergedEnv
   );
 
@@ -852,7 +848,7 @@ const main = async () => {
     if (shuttingDown) {
       return "aborted";
     }
-    if (contractEntry.exited || daemonEntry.exited || webEntry.exited) {
+    if (packageEntry.exited || daemonEntry.exited || webEntry.exited) {
       await shutdownAll("child exited before ready", 1);
       return "aborted";
     }

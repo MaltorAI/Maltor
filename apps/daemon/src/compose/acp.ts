@@ -1,12 +1,12 @@
-import type { Logger } from "pino";
-
 import type {
   AgentConnection,
   AgentDriver,
   AgentSpawnSpec,
-} from "#infrastructure/acp/driver";
-import { createAcpV1Driver } from "#infrastructure/acp/v1/driver";
-import { ProcessRegistry } from "#infrastructure/process/process-group";
+} from "@maltor/agents";
+import { createAcpV1Driver } from "@maltor/agents";
+import { createProcessSpawner, ProcessRegistry } from "@maltor/process";
+import type { Logger } from "pino";
+
 import { PtyPool } from "#infrastructure/pty/pty-pool";
 import type { ResolvedDaemonConfig } from "#runtime/env";
 
@@ -27,7 +27,7 @@ export const composeAcp = (
 
   const rawDriver = createAcpV1Driver({
     daemonInstanceId: config.daemonInstanceId,
-    processRegistry,
+    processSpawner: createProcessSpawner(processRegistry),
     logger,
     defaultClientVersion: config.version,
   });

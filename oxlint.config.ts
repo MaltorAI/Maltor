@@ -53,7 +53,7 @@ const BAN_CROSS_APPS_PATTERNS = [
   },
 ];
 
-const BAN_NODE_PTY_PATHS = [
+const BAN_NODE_PTY_PATHS: RestrictedPathRule[] = [
   {
     name: "node-pty",
     message:
@@ -61,48 +61,63 @@ const BAN_NODE_PTY_PATHS = [
   },
 ];
 
-const BAN_PROCESS_APIS_PATHS = [
+const BAN_NODE_PTY_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["node-pty/*"],
+    message:
+      "node-pty is allowed only in apps/daemon/src/infrastructure/pty/**.",
+  },
+];
+
+const BAN_PROCESS_APIS_PATHS: RestrictedPathRule[] = [
   {
     name: "node:child_process",
     message:
-      "Process spawning is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+      "Process spawning is allowed only in packages/process/src/** and apps/daemon/src/infrastructure/{git,process}/**.",
   },
   {
     name: "child_process",
     message:
-      "Process spawning is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+      "Process spawning is allowed only in packages/process/src/** and apps/daemon/src/infrastructure/{git,process}/**.",
   },
   {
     name: "execa",
     message:
-      "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+      "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
   },
 ];
 
-const BAN_RAW_ACP_SDK_PATHS = [
+const BAN_RAW_ACP_SDK_PATHS: RestrictedPathRule[] = [
   {
     name: "@agentclientprotocol/sdk",
     message:
-      "Raw @agentclientprotocol/sdk imports are allowed only in apps/daemon/src/infrastructure/acp/**.",
+      "Raw @agentclientprotocol/sdk imports are allowed only in packages/agents/src/drivers/acp-v1/**.",
   },
 ];
 
-const BAN_RAW_ACP_SDK_PATTERNS = [
+const BAN_RAW_ACP_SDK_PATTERNS: RestrictedPatternRule[] = [
   {
     group: ["@agentclientprotocol/sdk/*"],
     message:
-      "Raw @agentclientprotocol/sdk imports are allowed only in apps/daemon/src/infrastructure/acp/**.",
+      "Raw @agentclientprotocol/sdk imports are allowed only in packages/agents/src/drivers/acp-v1/**.",
   },
 ];
 
-const BAN_NODE_BUILTINS_PATTERNS = [
+const BAN_NODE_BUILTINS_PATTERNS: RestrictedPatternRule[] = [
   {
     group: ["node:*"],
     message: "Node.js built-in modules are forbidden in this package.",
   },
 ];
 
-const BAN_ELECTRON_AND_DRIZZLE_PATHS = [
+const BAN_NODE_SQLITE_PATHS: RestrictedPathRule[] = [
+  {
+    name: "node:sqlite",
+    message: "node:sqlite is forbidden in this package.",
+  },
+];
+
+const BAN_ELECTRON_AND_DRIZZLE_PATHS: RestrictedPathRule[] = [
   {
     name: "electron",
     message: "electron is forbidden in this package.",
@@ -113,10 +128,99 @@ const BAN_ELECTRON_AND_DRIZZLE_PATHS = [
   },
 ];
 
-const BAN_ELECTRON_AND_DRIZZLE_PATTERNS = [
+const BAN_ELECTRON_AND_DRIZZLE_PATTERNS: RestrictedPatternRule[] = [
   {
     group: ["electron/*", "drizzle-orm/*"],
     message: "electron and drizzle-orm are forbidden in this package.",
+  },
+];
+
+const BAN_DAEMON_RUNTIME_LIBS_PATHS: RestrictedPathRule[] = [
+  {
+    name: "hono",
+    message: "hono is forbidden in this package.",
+  },
+  {
+    name: "ws",
+    message: "ws is forbidden in this package.",
+  },
+  {
+    name: "pino",
+    message: "pino is forbidden in this package.",
+  },
+  {
+    name: "pino-roll",
+    message: "pino-roll is forbidden in this package.",
+  },
+];
+
+const BAN_DAEMON_RUNTIME_LIBS_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: [
+      "hono/*",
+      "ws/*",
+      "pino/*",
+      "pino-roll/*",
+      "@hono/*",
+      "@orpc/*",
+      "@modelcontextprotocol/*",
+    ],
+    message:
+      "Daemon transport and runtime dependencies are forbidden in this package.",
+  },
+];
+
+const BAN_CONTRACT_PACKAGE_PATHS: RestrictedPathRule[] = [
+  {
+    name: "@maltor/contract",
+    message:
+      "This package is parallel-decoupled and must not depend on @maltor/contract.",
+  },
+];
+
+const BAN_CONTRACT_PACKAGE_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@maltor/contract/*"],
+    message:
+      "This package is parallel-decoupled and must not depend on @maltor/contract.",
+  },
+];
+
+const BAN_AGENTS_PACKAGE_PATHS: RestrictedPathRule[] = [
+  {
+    name: "@maltor/agents",
+    message: "Only @maltor/daemon may depend on @maltor/agents.",
+  },
+];
+
+const BAN_AGENTS_PACKAGE_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@maltor/agents/*"],
+    message: "Only @maltor/daemon may depend on @maltor/agents.",
+  },
+];
+
+const BAN_PROCESS_PACKAGE_PATHS: RestrictedPathRule[] = [
+  {
+    name: "@maltor/process",
+    message:
+      "Only @maltor/daemon may depend on @maltor/process; inject ProcessSpawner where needed.",
+  },
+];
+
+const BAN_PROCESS_PACKAGE_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@maltor/process/*"],
+    message:
+      "Only @maltor/daemon may depend on @maltor/process; inject ProcessSpawner where needed.",
+  },
+];
+
+const BAN_ALL_MALTOR_PACKAGES_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@maltor/*", "@maltor/*/*"],
+    message:
+      "@maltor/process must use Node.js built-ins only and must not depend on workspace packages.",
   },
 ];
 
@@ -217,6 +321,7 @@ const BAN_WEB_SCRIPT_NODE_BUILTINS_PATTERNS = [
 interface RestrictedPathRule {
   name: string;
   message: string;
+  allowTypeImports?: boolean;
 }
 
 interface RestrictedPatternRule {
@@ -228,10 +333,17 @@ interface ImportRestrictionOptions {
   allowNodePty?: boolean;
   allowProcessApis?: boolean;
   allowNodeChildProcessMessage?: string;
+  allowNodeChildProcessTypeOnly?: boolean;
   allowRawAcpSdk?: boolean;
   banNodeBuiltins?: boolean;
   allowWebScriptNodeBuiltinsOnly?: boolean;
+  banNodeSqlite?: boolean;
   banElectronAndDrizzle?: boolean;
+  banDaemonRuntimeLibs?: boolean;
+  banContractPackage?: boolean;
+  banAgentsPackage?: boolean;
+  banProcessPackage?: boolean;
+  banAllMaltorPackages?: boolean;
   banCrossFeaturePrivate?: boolean;
   banWebFeaturePrivate?: boolean;
   banWebMocks?: boolean;
@@ -249,9 +361,29 @@ const createImportRestrictions = (
 
   if (options.allowNodePty !== true) {
     paths.push(...BAN_NODE_PTY_PATHS);
+    patterns.push(...BAN_NODE_PTY_PATTERNS);
   }
   if (options.allowProcessApis !== true) {
-    if (options.allowNodeChildProcessMessage === undefined) {
+    if (options.allowNodeChildProcessTypeOnly === true) {
+      paths.push(
+        {
+          name: "node:child_process",
+          message:
+            "Runtime node:child_process imports are forbidden in @maltor/agents; inject ProcessSpawner and use type-only imports only.",
+          allowTypeImports: true,
+        },
+        {
+          name: "child_process",
+          message:
+            "Process spawning is allowed only in packages/process/src/** and apps/daemon/src/infrastructure/{git,process}/**.",
+        },
+        {
+          name: "execa",
+          message:
+            "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
+        }
+      );
+    } else if (options.allowNodeChildProcessMessage === undefined) {
       paths.push(...BAN_PROCESS_APIS_PATHS);
     } else {
       paths.push(
@@ -262,7 +394,7 @@ const createImportRestrictions = (
         {
           name: "execa",
           message:
-            "execa is allowed only in apps/daemon/src/infrastructure/{acp,git,process}/**.",
+            "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
         }
       );
     }
@@ -276,9 +408,31 @@ const createImportRestrictions = (
   } else if (options.allowWebScriptNodeBuiltinsOnly === true) {
     patterns.push(...BAN_WEB_SCRIPT_NODE_BUILTINS_PATTERNS);
   }
+  if (options.banNodeSqlite === true) {
+    paths.push(...BAN_NODE_SQLITE_PATHS);
+  }
   if (options.banElectronAndDrizzle === true) {
     paths.push(...BAN_ELECTRON_AND_DRIZZLE_PATHS);
     patterns.push(...BAN_ELECTRON_AND_DRIZZLE_PATTERNS);
+  }
+  if (options.banDaemonRuntimeLibs === true) {
+    paths.push(...BAN_DAEMON_RUNTIME_LIBS_PATHS);
+    patterns.push(...BAN_DAEMON_RUNTIME_LIBS_PATTERNS);
+  }
+  if (options.banContractPackage === true) {
+    paths.push(...BAN_CONTRACT_PACKAGE_PATHS);
+    patterns.push(...BAN_CONTRACT_PACKAGE_PATTERNS);
+  }
+  if (options.banAgentsPackage === true) {
+    paths.push(...BAN_AGENTS_PACKAGE_PATHS);
+    patterns.push(...BAN_AGENTS_PACKAGE_PATTERNS);
+  }
+  if (options.banProcessPackage === true) {
+    paths.push(...BAN_PROCESS_PACKAGE_PATHS);
+    patterns.push(...BAN_PROCESS_PACKAGE_PATTERNS);
+  }
+  if (options.banAllMaltorPackages === true) {
+    patterns.push(...BAN_ALL_MALTOR_PACKAGES_PATTERNS);
   }
   if (options.banCrossFeaturePrivate === true) {
     patterns.push(...BAN_CROSS_FEATURE_PRIVATE_PATTERNS);
@@ -296,6 +450,34 @@ const createImportRestrictions = (
   }
 
   return ["error", { paths, patterns }];
+};
+
+const PROCESS_PACKAGE_RESTRICTIONS: ImportRestrictionOptions = {
+  banAllMaltorPackages: true,
+  banContractPackage: true,
+  banAgentsPackage: true,
+  banNodeSqlite: true,
+  banElectronAndDrizzle: true,
+  banDaemonRuntimeLibs: true,
+};
+
+const AGENTS_PACKAGE_RESTRICTIONS: ImportRestrictionOptions = {
+  banContractPackage: true,
+  banProcessPackage: true,
+  banNodeSqlite: true,
+  banElectronAndDrizzle: true,
+  banDaemonRuntimeLibs: true,
+};
+
+const WEB_BASE_RESTRICTIONS: ImportRestrictionOptions = {
+  banElectronAndDrizzle: true,
+  banAgentsPackage: true,
+  banProcessPackage: true,
+};
+
+const DESKTOP_BASE_RESTRICTIONS: ImportRestrictionOptions = {
+  banAgentsPackage: true,
+  banProcessPackage: true,
 };
 
 export default defineConfig({
@@ -327,7 +509,70 @@ export default defineConfig({
         "no-restricted-imports": createImportRestrictions({
           banNodeBuiltins: true,
           banElectronAndDrizzle: true,
+          banAgentsPackage: true,
+          banProcessPackage: true,
         }),
+      },
+    },
+    {
+      files: ["packages/process/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions(
+          PROCESS_PACKAGE_RESTRICTIONS
+        ),
+      },
+    },
+    {
+      files: ["packages/process/src/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...PROCESS_PACKAGE_RESTRICTIONS,
+          allowNodeChildProcessMessage:
+            "Use node:child_process inside packages/process/src/**.",
+        }),
+      },
+    },
+    {
+      files: ["packages/agents/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions(
+          AGENTS_PACKAGE_RESTRICTIONS
+        ),
+      },
+    },
+    {
+      files: ["packages/agents/src/drivers/acp-v1/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...AGENTS_PACKAGE_RESTRICTIONS,
+          allowRawAcpSdk: true,
+          allowNodeChildProcessTypeOnly: true,
+        }),
+      },
+    },
+    {
+      files: ["packages/agents/test/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...AGENTS_PACKAGE_RESTRICTIONS,
+          allowNodeChildProcessMessage:
+            "Use node:child_process in @maltor/agents tests.",
+        }),
+      },
+    },
+    {
+      files: ["packages/agents/test/conformance/fake-acp-agent.mjs"],
+      rules: {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off",
+        "typescript/restrict-template-expressions": "off",
+        "typescript/strict-boolean-expressions": "off",
+        "promise/avoid-new": "off",
+        "promise/prefer-await-to-then": "off",
+        "unicorn/text-encoding-identifier-case": "off",
       },
     },
     {
@@ -341,21 +586,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/daemon/test/fixtures/**"],
+      files: ["apps/web/**"],
       rules: {
-        "typescript/no-unsafe-argument": "off",
-        "typescript/no-unsafe-assignment": "off",
-        "typescript/no-unsafe-call": "off",
-        "typescript/no-unsafe-member-access": "off",
-        "typescript/no-unsafe-return": "off",
-        "typescript/restrict-template-expressions": "off",
-        "typescript/strict-boolean-expressions": "off",
-        "promise/avoid-new": "off",
-        "promise/prefer-await-to-then": "off",
-        "unicorn/text-encoding-identifier-case": "off",
         "no-restricted-imports": createImportRestrictions({
-          allowNodeChildProcessMessage:
-            "Use node:child_process in test fixtures.",
+          ...WEB_BASE_RESTRICTIONS,
+          banNodeBuiltins: true,
         }),
       },
     },
@@ -403,8 +638,8 @@ export default defineConfig({
           },
         ],
         "no-restricted-imports": createImportRestrictions({
+          ...WEB_BASE_RESTRICTIONS,
           banNodeBuiltins: true,
-          banElectronAndDrizzle: true,
           banWebFeaturePrivate: true,
           banWebMocks: true,
         }),
@@ -414,8 +649,8 @@ export default defineConfig({
       files: ["apps/web/src/mocks/**", "apps/web/src/main.tsx"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
+          ...WEB_BASE_RESTRICTIONS,
           banNodeBuiltins: true,
-          banElectronAndDrizzle: true,
           banWebFeaturePrivate: true,
         }),
       },
@@ -430,8 +665,8 @@ export default defineConfig({
       files: ["apps/web/src/components/ui/**"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
+          ...WEB_BASE_RESTRICTIONS,
           banNodeBuiltins: true,
-          banElectronAndDrizzle: true,
           banWebFeaturePrivate: true,
           banWebMocks: true,
           banWebUiImpure: true,
@@ -464,8 +699,8 @@ export default defineConfig({
       files: ["apps/web/scripts/**"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
+          ...WEB_BASE_RESTRICTIONS,
           allowWebScriptNodeBuiltinsOnly: true,
-          banElectronAndDrizzle: true,
         }),
       },
     },
@@ -473,7 +708,7 @@ export default defineConfig({
       files: ["apps/web/test/check-css.test.ts"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
-          banElectronAndDrizzle: true,
+          ...WEB_BASE_RESTRICTIONS,
           banWebFeaturePrivate: true,
           banWebMocks: true,
         }),
@@ -483,7 +718,25 @@ export default defineConfig({
       files: ["apps/web/*.config.ts"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
-          banElectronAndDrizzle: true,
+          ...WEB_BASE_RESTRICTIONS,
+        }),
+      },
+    },
+    {
+      files: ["apps/desktop/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions(
+          DESKTOP_BASE_RESTRICTIONS
+        ),
+      },
+    },
+    {
+      files: ["apps/desktop/scripts/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...DESKTOP_BASE_RESTRICTIONS,
+          allowNodeChildProcessMessage:
+            "Use node:child_process in desktop staging scripts.",
         }),
       },
     },
@@ -504,28 +757,10 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/daemon/src/infrastructure/acp/**"],
-      rules: {
-        "no-restricted-imports": createImportRestrictions({
-          allowProcessApis: true,
-          allowRawAcpSdk: true,
-        }),
-      },
-    },
-    {
       files: ["apps/daemon/src/features/**"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
           banCrossFeaturePrivate: true,
-        }),
-      },
-    },
-    {
-      files: ["apps/desktop/scripts/**"],
-      rules: {
-        "no-restricted-imports": createImportRestrictions({
-          allowNodeChildProcessMessage:
-            "Use node:child_process in desktop staging scripts.",
         }),
       },
     },

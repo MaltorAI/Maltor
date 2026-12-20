@@ -7,10 +7,9 @@ export default defineConfig({
   dts: true,
   clean: true,
   deps: {
-    alwaysBundle: [/^@maltor\/contract(?:\/.*)?$/u],
+    alwaysBundle: [/^@maltor\//u, "@agentclientprotocol/sdk"],
     neverBundle: [
       /^node:/u,
-      /^@agentclientprotocol\/sdk(?:\/.*)?$/u,
       /^@hono\/node-server(?:\/.*)?$/u,
       /^@modelcontextprotocol\/server(?:\/.*)?$/u,
       /^@orpc\/server(?:\/.*)?$/u,
