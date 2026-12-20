@@ -1,6 +1,6 @@
 # Engineering Notes
 
-Operational notes, platform caveats, and pending upgrade reminders for Maltor.
+Maltor's known maintenance watchlist and dependency upgrade triggers — upstream caveats and constraints we already know we will revisit as dependencies mature.
 
 ## Contents
 

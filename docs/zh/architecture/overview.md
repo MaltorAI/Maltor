@@ -46,7 +46,7 @@ flowchart LR
 
 将活动 UI 视口从宿主机 A 切换到宿主机 B **不会**停止宿主机 A 的 daemon 任务，也**不会**断开宿主机 A 的客户端连接。
 
-- **`HostConnectionPool`**：`apps/web/src/features/hosts/` 维护 `Map<HostId, HostConnection>`。每个宿主机各自持有 WebSocket、`daemonInstanceId`、`lastSeq`、认证状态，以及按 `hostId` 作用域隔离的状态桶：
+- **`HostConnectionPool`**：`@maltor/web` 的宿主机连接模块维护 `Map<HostId, HostConnection>`。每个宿主机各自持有 WebSocket、`daemonInstanceId`、`lastSeq`、认证状态，以及按 `hostId` 作用域隔离的状态桶：
   - TanStack Query 键：`["host", hostId, ...]`
   - Zustand 实时 store：`storesByHost.get(hostId)`
 - **聚焦视口与通道分级**：`activeHostId` 决定哪个宿主机渲染在主视口中，以及哪些 WebSocket 通道处于活动状态：
@@ -60,36 +60,36 @@ flowchart LR
 
 ---
 
-## 3. 4 包 Monorepo 依赖 DAG
+## 3. 有界 Monorepo 依赖 DAG
 
 ```mermaid
 flowchart TD
-    Contract["packages/contract (@maltor/contract)<br/>Zod v4 + @orpc/contract + WS Envelopes"]
-    Daemon["apps/daemon (@maltor/daemon)"]
+    Process["packages/process (@maltor/process)<br/>纯 Node.js 进程组与树回收"]
+    Agents["packages/agents (@maltor/agents)<br/>无状态 Agent 算力底座（ACP v1 / 原生）"]
+    Contract["packages/contract (@maltor/contract)<br/>Zod v4 + @orpc/contract + WS 信封"]
+    Daemon["apps/daemon (@maltor/daemon)<br/>有状态宿主 + 组合装配根"]
     Web["apps/web (@maltor/web)"]
     Desktop["apps/desktop (@maltor/desktop)"]
 
+    Daemon --> Process
+    Daemon --> Agents
     Daemon --> Contract
     Web --> Contract
     Desktop --> Contract
 ```
 
-- `apps/daemon`、`apps/web` 和 `apps/desktop` **只**依赖 `packages/contract`。
-- 禁止 `apps/daemon`、`apps/web` 和 `apps/desktop` 之间跨应用导入。
+所有包边界不变量、平行解耦规则、ACP SDK 隔离与防膨胀原则均以 [ADR 001：Monorepo 包边界](../adrs/001-monorepo-package-boundaries.md) 为唯一权威定义，并由 `oxlint.config.ts` 机械化强制执行。深入了解各能力包请参阅：
 
-### Daemon 内部布局（`apps/daemon/src/`）
+- [Agent 算力底座（`packages/agents/docs/zh/README.md`）](../../../packages/agents/docs/zh/README.md) — 协议超集、驱动矩阵、运行策略与路线图。
+- [`@maltor/process` 规范（`packages/process/AGENTS.md`）](../../../packages/process/AGENTS.md) — 分离进程组启动与跨平台进程树回收不变量。
 
-| 目录 | 职责 |
+### Daemon 逻辑分层（`@maltor/daemon`）
+
+| 层级 | 职责 |
 | --- | --- |
-| `compose/` | 按领域拆分的组合装配模块（不设单一巨石 `compose.ts`） |
-| `features/` | 仅依赖端口/接口的业务模块；不跨 feature 导入私有实现 |
-| `infrastructure/sqlite/` | `node:sqlite`（`DatabaseSync`）+ Drizzle ORM 适配器与迁移 |
-| `infrastructure/acp/` | `@agentclientprotocol/sdk` v1/v2 driver 边界（原始 SDK 类型不向外泄露） |
-| `infrastructure/pty/` | `node-pty@1.1.0` 进程池（唯一允许导入 `node-pty` 的目录） |
-| `infrastructure/git/` | Worktree 生命周期、快照（`git write-tree`）与 diff |
-| `infrastructure/process/` | 分离进程组启动与进程树回收 |
-| `infrastructure/auth/` | Token 哈希、`Origin`/`Host` 校验、配对状态 |
-| `infrastructure/telemetry/` | `pino` 日志（`daemon.log` + 有界 `acp-trace/*.ndjson`） |
+| `compose/` | 按领域拆分的组合装配模块，装配 `@maltor/process`、`@maltor/agents` 与 daemon 适配器（不设单一巨石装配根） |
+| `features/` | 仅依赖端口/接口的业务模块；不跨 feature 导入私有实现；纯领域/状态逻辑与运行时/持久化绑定保持清晰分离 |
+| `infrastructure/` | daemon 拥有的具体适配器：SQLite（`node:sqlite` + Drizzle）、PTY 进程池（`node-pty@1.1.0`，唯一允许原生插件的边界）、Git worktree/快照、认证（`Origin`/`Host` 校验、token 哈希、配对）与 `pino` 遥测；精确路径白名单由 `oxlint.config.ts` 强制执行 |
 | `transport/` | Hono HTTP/oRPC 传输、多路复用 `ws` 服务器、可选静态 `--web [path]` 挂载 |
 | `runtime/` | 启动、写入 `runtime.json`、启动崩溃恢复、电源管理 |
 

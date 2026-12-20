@@ -27,7 +27,7 @@
 | **RPC** | `@orpc/contract`、`@orpc/server`、`@orpc/client`、`@orpc/tanstack-query`（`1.17.x`） | 契约优先的类型化 RPC，让 `apps/web` 与 `apps/daemon` 解耦 | 锁定稳定的 `1.17.x`；**不要**安装 `@orpc/msw`（它要求 `2.0.0-beta.*`） |
 | **HTTP 与 WS** | `hono` `5.x`、`ws` | 轻量 HTTP/OpenAPI/MCP 路由与每宿主机多路复用 WS | 单调 `seq`，作用域为 `(daemonInstanceId, stream)`，环形缓冲区，32ms 合并 |
 | **数据库** | `node:sqlite`（`DatabaseSync`）+ `drizzle-orm@1.0.0-rc.6` + `drizzle-kit@1.0.0-rc.6` | 内置 SQLite，无需第二个 C++ 原生模块 | Pragmas：`journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000`、`foreign_keys=ON`。迁移前运行 `backup()`。精确锁定 `1.0.0-rc.6`（`0.45.4` 缺少 `node-sqlite` 导出） |
-| **ACP 与 MCP** | `@agentclientprotocol/sdk@2.15.x`、`@modelcontextprotocol/server`（`2.4+`） | 标准 ACP v1 stdio NDJSON + 进程内 MCP v2 Streamable HTTP（`/mcp`） | 从 ACP SDK 的根入口 `.` 导入（v1 稳定）；为未来的 v2 隔离在 `infrastructure/acp/` 之后 |
+| **ACP 与 MCP** | `@agentclientprotocol/sdk@2.15.x`、`@modelcontextprotocol/server`（`2.4+`） | 标准 ACP v1 stdio NDJSON + 进程内 MCP v2 Streamable HTTP（`/mcp`） | 从 ACP SDK 的根入口 `.` 导入（v1 稳定）；将原始 SDK 类型隔离在 `@maltor/agents` 的 ACP 驱动边界内 |
 | **终端** | `node-pty@1.1.0` | 唯一允许的 C++ 原生插件（N-API） | 预编译产物仅覆盖 macOS/Windows；在 `1.2.0` GA 之前 Linux 需要编译器（见 [node-pty-and-packaging.md](../notes/node-pty-and-packaging.md)） |
 | **Git 与进程** | `execa`、`chokidar`（`6.x`）、`shell-env` | Worktree、文件监听、GUI `PATH` 补全 | ACP 启动使用 `shell: false`；分离进程组 + 进程树回收 |
 | **日志** | `pino` `10.x` + `pino-roll` | 结构化 `daemon.log` + 有界 `acp-trace/*.ndjson` | 在 `tsdown` 中保持 `external` |

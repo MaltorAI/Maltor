@@ -9,9 +9,9 @@ Manage daily product features and complex bugs in a flat, Git-tracked local ledg
 
 ## Layout & Scope
 
-- **Flat `specs/` layout**: All files live directly under `specs/` (`specs/LEDGER.md`, `specs/FEAT-XX-<slug>.md`, `specs/BUG-XX-<slug>.md`). NEVER create `specs/items/`, `specs/active/`, or `specs/archive/` subfolders, and NEVER `git mv` spec files across lifecycle transitions — paths stay immutable.
-- **Whole-repo scope**: `specs/LEDGER.md` tracks daily product and engineering features, ideas, and bugs across the repository.
-- **No `docs/` translation overhead**: `specs/` is a Chinese-friendly working ledger outside `docs/` and does not require `zh/` mirrors.
+- **Flat `specs/` layout**: All files live directly under `specs/` (`specs/LEDGER.md`, `specs/CAPABILITIES.md`, `specs/FEAT-XX-<slug>.md`, `specs/BUG-XX-<slug>.md`). NEVER create `specs/items/`, `specs/active/`, or `specs/archive/` subfolders, and NEVER `git mv` spec files across lifecycle transitions — paths stay immutable.
+- **Whole-repo scope**: `specs/LEDGER.md` tracks daily product and engineering features, ideas, and bugs across the repository; `specs/CAPABILITIES.md` stays flat alongside it as the human-facing non-technical product capability map.
+- **No `docs/` translation overhead**: `specs/` (including `specs/CAPABILITIES.md`) is a Chinese-friendly working area outside `docs/` and does not require `zh/` mirrors.
 
 ## Tiered Fast-Track
 
@@ -55,4 +55,6 @@ Manage daily product features and complex bugs in a flat, Git-tracked local ledg
 3. After `[VERIFIED]` plus the user's ~30s black-box smoke check:
    - Check off `- [x]` on all ACs in `specs/<ID>-<slug>.md` and set `Status: Verified`.
    - Run `pnpm spec:check --id <ID> --require-verified`.
-   - Move the entry from `## 2. Active` to `## 3. Verified` in `specs/LEDGER.md` and run `pnpm fmt`.
+   - Move the entry from `## 2. Active` to `## 3. Verified` in `specs/LEDGER.md`.
+   - When closing a verified `FEAT`, update the corresponding 1–2 line entry in `specs/CAPABILITIES.md` (plain non-technical user-facing description + status + `FEAT-XX`) so the human product capability map stays current automatically.
+   - Run `pnpm fmt`.

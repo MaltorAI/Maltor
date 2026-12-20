@@ -46,7 +46,7 @@ For users who do not want to self-host web assets, an optional zero-deploy conve
 
 Switching the active UI viewport from Host A to Host B does **not** stop Host A's daemon tasks and does **not** disconnect Host A's client connection.
 
-- **`HostConnectionPool`**: `apps/web/src/features/hosts/` maintains `Map<HostId, HostConnection>`. Each host keeps its own WebSocket, `daemonInstanceId`, `lastSeq`, auth state, and `hostId`-scoped state buckets:
+- **`HostConnectionPool`**: `@maltor/web`'s host-connection feature maintains `Map<HostId, HostConnection>`. Each host keeps its own WebSocket, `daemonInstanceId`, `lastSeq`, auth state, and `hostId`-scoped state buckets:
   - TanStack Query keys: `["host", hostId, ...]`
   - Zustand live stores: `storesByHost.get(hostId)`
 - **Focused Viewport & Channel Tiers**: `activeHostId` controls which host renders in the main viewport and which WebSocket channels are active:
@@ -60,36 +60,36 @@ Switching the active UI viewport from Host A to Host B does **not** stop Host A'
 
 ---
 
-## 3. 4-Package Monorepo Dependency DAG
+## 3. Bounded Monorepo Dependency DAG
 
 ```mermaid
 flowchart TD
+    Process["packages/process (@maltor/process)<br/>Pure Node.js Process Groups & Reaping"]
+    Agents["packages/agents (@maltor/agents)<br/>Stateless Agent Substrate (ACP v1 / Native)"]
     Contract["packages/contract (@maltor/contract)<br/>Zod v4 + @orpc/contract + WS Envelopes"]
-    Daemon["apps/daemon (@maltor/daemon)"]
+    Daemon["apps/daemon (@maltor/daemon)<br/>Stateful Host + Composition Root"]
     Web["apps/web (@maltor/web)"]
     Desktop["apps/desktop (@maltor/desktop)"]
 
+    Daemon --> Process
+    Daemon --> Agents
     Daemon --> Contract
     Web --> Contract
     Desktop --> Contract
 ```
 
-- `apps/daemon`, `apps/web`, and `apps/desktop` depend **only** on `packages/contract`.
-- Cross-app imports between `apps/daemon`, `apps/web`, and `apps/desktop` are forbidden.
+All package-boundary invariants, parallel decoupling rules, ACP SDK quarantine, and anti-sprawl rationale are defined canonically in [ADR 001: Monorepo Package Boundaries](../adrs/001-monorepo-package-boundaries.md) and enforced mechanically by `oxlint.config.ts`. For capability-package deep dives, see:
 
-### Daemon Internal Layout (`apps/daemon/src/`)
+- [Agent Substrate (`packages/agents/docs/README.md`)](../../packages/agents/docs/README.md) — protocol superset, driver matrix, runtime policies, and roadmap.
+- [`@maltor/process` Rules (`packages/process/AGENTS.md`)](../../packages/process/AGENTS.md) — detached process-group spawning and cross-platform tree reaping invariants.
 
-| Directory | Responsibility |
+### Daemon Logical Layers (`@maltor/daemon`)
+
+| Layer | Responsibility |
 | --- | --- |
-| `compose/` | Split composition modules per domain (no single monolithic `compose.ts`) |
-| `features/` | Business modules depending on ports/interfaces only; no cross-feature private imports |
-| `infrastructure/sqlite/` | `node:sqlite` (`DatabaseSync`) + Drizzle ORM adapters and migrations |
-| `infrastructure/acp/` | `@agentclientprotocol/sdk` v1/v2 driver boundary (raw SDK types stay inside) |
-| `infrastructure/pty/` | `node-pty@1.1.0` pool (only directory allowed to import `node-pty`) |
-| `infrastructure/git/` | Worktree lifecycle, snapshots (`git write-tree`), and diffing |
-| `infrastructure/process/` | Detached process-group spawning and tree reaping |
-| `infrastructure/auth/` | Token hashing, `Origin`/`Host` validation, pairing state |
-| `infrastructure/telemetry/` | `pino` logging (`daemon.log` + bounded `acp-trace/*.ndjson`) |
+| `compose/` | Split composition modules per domain wiring `@maltor/process`, `@maltor/agents`, and daemon adapters (no monolithic composition root) |
+| `features/` | Business modules depending on ports/interfaces only; no cross-feature private imports; pure domain/state logic separated from runtime/persistence bindings |
+| `infrastructure/` | Concrete daemon-owned adapters: SQLite (`node:sqlite` + Drizzle), PTY pool (`node-pty@1.1.0`, sole permitted native-addon boundary), Git worktrees/snapshots, auth (`Origin`/`Host` checks, token hashing, pairing), and `pino` telemetry; exact path allowlists enforced by `oxlint.config.ts` |
 | `transport/` | Hono HTTP/oRPC transport, multiplexed `ws` server, optional static `--web [path]` mount |
 | `runtime/` | Boot, `runtime.json` write, startup crash reconciliation, power management |
 

@@ -2,7 +2,7 @@
 
 ## Role
 
-React 19 responsive Web Shell and future PWA. Supports concurrent multi-host connections via `HostConnectionPool` and `activeHostId`.
+React 19 responsive Web Shell. Supports concurrent multi-host connections via `HostConnectionPool` and `activeHostId`.
 
 ## Directory Blueprint (`apps/web/src/`)
 
@@ -37,5 +37,4 @@ React 19 responsive Web Shell and future PWA. Supports concurrent multi-host con
 
 - [Architecture Overview](../../docs/architecture/overview.md)
 - [Tech Stack Baseline](../../docs/tech-stack/README.md)
-- [Base UI (`base-rhea`) Pattern](../../docs/patterns/base-ui-rhea-render-prop.md)
 - [Dependencies & Caveats](../../docs/notes/dependencies-and-caveats.md)

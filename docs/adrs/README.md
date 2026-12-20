@@ -1,9 +1,9 @@
 # Architectural Decision Records (ADRs)
 
-Numbered records documenting Maltor's structural and runtime decisions.
+Write an ADR only for cross-cutting, hard-to-reverse structural tradeoffs with explicit rejected alternatives; keep each record concise, state durable principles over volatile paths or counts, and supersede published ADRs by appending a new record (`Superseded by ADR NNN`).
 
 ## Index
 
-- [001-monorepo-4-packages.md](./001-monorepo-4-packages.md) — 4-package monorepo layout, daemon internal boundaries, and build/task runner policy.
+- [001-monorepo-package-boundaries.md](./001-monorepo-package-boundaries.md) — app shells vs. bounded stateless capability packages, parallel decoupling, daemon layering, and minimal workspace tooling.
 - [002-desktop-and-runtime.md](./002-desktop-and-runtime.md) — Electron 45 + Node 24 (`node:sqlite`), `utilityProcess.fork()`, single C++ addon rule, and `pnpm deploy` packaging.
 - [003-multi-host-shell-and-auth.md](./003-multi-host-shell-and-auth.md) — three-tier decoupled delivery, concurrent `HostConnectionPool`, `hostId`-scoped state, and security boundaries.
