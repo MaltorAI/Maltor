@@ -10,13 +10,13 @@ import type {
   ForkUtilityProcessFn,
   UtilityProcessForkOptions,
   UtilityProcessLike,
-} from "../src/main/daemon-manager";
+} from "./daemon-manager";
 import {
   createDaemonManager,
   readDevRuntimeCredentials,
   resolveDesktopMode,
-} from "../src/main/daemon-manager";
-import { createQuitCoordinator } from "../src/main/lifecycle";
+} from "./daemon-manager";
+import { createQuitCoordinator } from "./lifecycle";
 
 const TEST_INSTANCE_ID = DaemonInstanceIdSchema.parse(
   "00000000-0000-4000-8000-000000000099"
@@ -145,7 +145,12 @@ describe("desktop daemon manager and package boundary", () => {
   });
 
   it("enforces strict 4-package boundary in apps/desktop/package.json", () => {
-    const pkgPath = path.resolve(import.meta.dirname, "..", "package.json");
+    const pkgPath = path.resolve(
+      import.meta.dirname,
+      "..",
+      "..",
+      "package.json"
+    );
     const pkg = readPackageDeps(pkgPath);
 
     const depNames = Object.keys(pkg.dependencies).toSorted();

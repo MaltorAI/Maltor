@@ -21,7 +21,7 @@ import { systemMeta } from "#infrastructure/sqlite/schema";
 import {
   assertNoSchemaDrift,
   assertStudioDatabaseExists,
-} from "../scripts/db.mjs";
+} from "../../scripts/db.mjs";
 
 const tempDirs: string[] = [];
 

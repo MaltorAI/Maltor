@@ -705,7 +705,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/test/check-css.test.ts"],
+      files: ["apps/web/test/conformance/check-css.test.ts"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
           ...WEB_BASE_RESTRICTIONS,

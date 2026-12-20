@@ -7,11 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOriginHostPolicy } from "#infrastructure/auth/origin-host";
 import { resolveDaemonConfig } from "#runtime/env";
 
-import type {
-  UtilityParentPort,
-  UtilityParentPortMessageEvent,
-} from "../src/cli";
-import { attachParentPortBridge, parseCliArgs } from "../src/cli";
+import type { UtilityParentPort, UtilityParentPortMessageEvent } from "./cli";
+import { attachParentPortBridge, parseCliArgs } from "./cli";
 
 const INSTANCE_ID = DaemonInstanceIdSchema.parse(
   "00000000-0000-4000-8000-000000000042"

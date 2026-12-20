@@ -4,9 +4,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkCssContent, checkCssDirectory } from "../scripts/check-css.mjs";
+import {
+  checkCssContent,
+  checkCssDirectory,
+} from "../../scripts/check-css.mjs";
 
-const webRoot = path.resolve(import.meta.dirname, "..");
+const webRoot = path.resolve(import.meta.dirname, "../..");
 const realIndexCssPath = path.join(webRoot, "src", "index.css");
 
 const tempDirs: string[] = [];

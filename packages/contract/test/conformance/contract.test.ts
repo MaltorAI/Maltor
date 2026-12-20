@@ -21,7 +21,7 @@ import {
   WsClientFrameSchema,
   WsServerControlFrameSchema,
   WsServerEventEnvelopeSchema,
-} from "../src/index";
+} from "../../src/index";
 
 describe("ID schemas", () => {
   it("accepts valid trimmed host, daemon, and session IDs", () => {

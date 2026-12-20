@@ -23,8 +23,7 @@ import {
   getDaemonLockPath,
 } from "#runtime/lock";
 
-const TEST_DIR = import.meta.dirname;
-const DAEMON_PKG_ROOT = path.resolve(TEST_DIR, "..");
+const DAEMON_PKG_ROOT = path.resolve(import.meta.dirname, "../..");
 const IMPORT_SPECIFIER_REGEX =
   /\b(?:import|export)\s+(?:[^"']*?\s+from\s+)?["'](?<spec>[^"']+)["']/gu;
 
@@ -361,7 +360,7 @@ describe("daemon lifecycle, locking, runtime metadata, and build artifacts", () 
     expect(fs.existsSync(metaPath)).toBeFalsy();
   });
 
-  it("verifies dist/cli.mjs bundles @maltor/contract and keeps runtime deps external", () => {
+  it("verifies dist bundles @maltor/* and @agentclientprotocol/sdk while keeping runtime deps external", () => {
     const distDir = path.join(DAEMON_PKG_ROOT, "dist");
     const cliPath = path.join(distDir, "cli.mjs");
     const distDrizzleDir = path.join(distDir, "drizzle");
@@ -382,12 +381,12 @@ describe("daemon lifecycle, locking, runtime metadata, and build artifacts", () 
     );
     const allowedThirdPartyPackages = new Set(
       Object.keys(pkgJson.dependencies).filter(
-        (dep) => dep !== "@maltor/contract"
+        (dep) => !dep.startsWith("@maltor/")
       )
     );
 
     const distFiles = fs
-      .readdirSync(distDir)
+      .readdirSync(distDir, { recursive: true, encoding: "utf-8" })
       .filter((name) => name.endsWith(".mjs"));
 
     const externalPackages = new Set<string>();
@@ -408,7 +407,9 @@ describe("daemon lifecycle, locking, runtime metadata, and build artifacts", () 
         const pkgName = packageNameFromSpecifier(spec);
         externalPackages.add(pkgName);
         if (
-          spec.startsWith("@maltor/contract") ||
+          spec.startsWith("@maltor/") ||
+          spec === "@agentclientprotocol/sdk" ||
+          spec.startsWith("@agentclientprotocol/sdk/") ||
           !allowedThirdPartyPackages.has(pkgName)
         ) {
           unexpectedSpecifiers.push(spec);
@@ -416,8 +417,11 @@ describe("daemon lifecycle, locking, runtime metadata, and build artifacts", () 
       }
     }
 
+    const forbiddenExternalPackages = [...externalPackages].filter(
+      (pkg) => pkg.startsWith("@maltor/") || pkg === "@agentclientprotocol/sdk"
+    );
     expect(unexpectedSpecifiers).toStrictEqual([]);
-    expect(externalPackages.has("@maltor/contract")).toBeFalsy();
+    expect(forbiddenExternalPackages).toStrictEqual([]);
     expect(
       ["node-pty", "pino", "zod", "hono", "drizzle-orm"].every((pkg) =>
         externalPackages.has(pkg)

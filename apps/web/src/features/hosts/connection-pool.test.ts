@@ -12,8 +12,8 @@ import {
   hostQueryKeys,
 } from "@/features/hosts";
 
-import { FakeClock } from "./helpers/fake-clock";
-import { FakeWebSocket } from "./helpers/fake-ws";
+import { FakeClock } from "../../../test/helpers/fake-clock";
+import { FakeWebSocket } from "../../../test/helpers/fake-ws";
 
 const HOST_A = HostIdSchema.parse("host-a");
 const HOST_B = HostIdSchema.parse("host-b");

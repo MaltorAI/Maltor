@@ -91,6 +91,7 @@
         ],
         "project": [
           "src/**/*.ts",
+          "src/**/*.test.ts",
           "test/**/*.ts",
           "scripts/*.mjs"
         ],
@@ -107,6 +108,7 @@
         ],
         "project": [
           "src/**/*.{ts,tsx,css}",
+          "src/**/*.test.{ts,tsx}",
           "test/**/*.{ts,tsx}",
           "scripts/*.mjs"
         ],
@@ -120,7 +122,7 @@
         ],
         "project": [
           "src/**/*.ts",
-          "test/**/*.ts",
+          "src/**/*.test.ts",
           "scripts/*.mjs"
         ],
         "ignoreDependencies": [

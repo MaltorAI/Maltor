@@ -11,6 +11,6 @@ export default defineConfig({
   test: {
     name: "@maltor/web",
     environment: "node",
-    include: ["test/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.{ts,tsx}"],
   },
 });

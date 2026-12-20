@@ -10,12 +10,12 @@ import {
   isAllowedExternalUrl,
   isAllowedRendererOrigin,
   resolveRendererFilePath,
-} from "../src/main/security";
+} from "./security";
 import {
   getWindowBackgroundColor,
   getWindowTitleBarOptions,
   TITLEBAR_HEIGHT,
-} from "../src/main/window-chrome";
+} from "./window-chrome";
 
 const tempDirs: string[] = [];
 
@@ -157,6 +157,7 @@ describe("desktop shell security helpers", () => {
   it("resolves built web dist index.html assets to /assets/... from nested SPA routes", () => {
     const webDistDir = path.resolve(
       import.meta.dirname,
+      "..",
       "..",
       "..",
       "web",

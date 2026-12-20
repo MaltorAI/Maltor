@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:mock": "VITE_MSW=true vite",
     "build": "vite build",
-    "css:check": "node scripts/check-css.mjs",
+    "css:check": "node scripts/check-css.mjs src",
     "preview": "vite preview",
     "test": "vitest run"
   },

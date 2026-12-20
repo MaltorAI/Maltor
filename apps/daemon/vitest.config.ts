@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     name: "@maltor/daemon",
     environment: "node",
-    include: ["test/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "test/**/*.test.ts"],
   },
 });

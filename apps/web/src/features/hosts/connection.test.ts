@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest";
 import type { HostProfile, ResyncReason } from "@/features/hosts";
 import { HostConnection, HostStoreRegistry } from "@/features/hosts";
 
-import { FakeClock } from "./helpers/fake-clock";
-import { FakeWebSocket } from "./helpers/fake-ws";
+import { FakeClock } from "../../../test/helpers/fake-clock";
+import { FakeWebSocket } from "../../../test/helpers/fake-ws";
 
 const HOST_ID = HostIdSchema.parse("diag-host");
 const INSTANCE_1 = DaemonInstanceIdSchema.parse(
