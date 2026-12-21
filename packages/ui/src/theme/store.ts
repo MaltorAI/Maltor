@@ -1,4 +1,6 @@
 import { BUILTIN_THEME_PACKS, DEFAULT_PACK } from "./catalog";
+import type { CodeThemeId } from "./code-themes";
+import { CODE_THEME_LIST, normalizeCodeThemeId } from "./code-themes";
 import { parseThemePack } from "./schema";
 import type {
   MaltorThemePack,
@@ -9,12 +11,14 @@ import type {
   ThemePackParseResult,
   ThemePreference,
   ThemeSnapshot,
+  TransientThemePatch,
 } from "./types";
 import { ALLOWED_THEME_TOKEN_KEYS } from "./types";
 
 const THEME_STORAGE_KEY = "maltor.web.theme";
 const ACTIVE_PACK_STORAGE_KEY = "maltor.web.theme.pack";
 const CUSTOM_PACKS_STORAGE_KEY = "maltor.web.theme.custom";
+const CODE_THEME_STORAGE_KEY = "maltor.web.theme.code";
 
 const ALLOWED_TOKEN_KEY_SET = new Set<string>(ALLOWED_THEME_TOKEN_KEYS);
 
@@ -96,6 +100,19 @@ const writeStorageValue = (
   }
 };
 
+const validateCustomPackList = (
+  entries: readonly unknown[]
+): MaltorThemePack[] => {
+  const deduped = new Map<string, MaltorThemePack>();
+  for (const entry of entries) {
+    const checked = parseThemePack(entry);
+    if (checked.ok) {
+      deduped.set(checked.pack.id, checked.pack);
+    }
+  }
+  return [...deduped.values()];
+};
+
 const readStoredCustomPacks = (
   storage: StorageLike | null
 ): MaltorThemePack[] => {
@@ -108,14 +125,7 @@ const readStoredCustomPacks = (
     if (!Array.isArray(parsed)) {
       return [];
     }
-    const deduped = new Map<string, MaltorThemePack>();
-    for (const entry of parsed) {
-      const checked = parseThemePack(entry);
-      if (checked.ok) {
-        deduped.set(checked.pack.id, checked.pack);
-      }
-    }
-    return [...deduped.values()];
+    return validateCustomPackList(parsed);
   } catch {
     return [];
   }
@@ -153,7 +163,27 @@ const resolveDesktopThemeSource = (
     : preference;
 };
 
-/** Creates an isolated theme store instance managing appearance preferences and theme packs. */
+interface ResolvedTransientState {
+  theme?: ThemePreference;
+  activePackId?: string;
+  customPacks?: MaltorThemePack[];
+  previewPack?: MaltorThemePack;
+  codeThemeId?: CodeThemeId;
+}
+
+const isTransientEmpty = (state: ResolvedTransientState | null): boolean =>
+  state === null ||
+  (state.theme === undefined &&
+    state.activePackId === undefined &&
+    state.customPacks === undefined &&
+    state.previewPack === undefined &&
+    state.codeThemeId === undefined);
+
+/**
+ * Creates an isolated theme store managing persisted appearance/packs/code-themes
+ * alongside a non-persistent transient override layer (for live customizer drafts
+ * and isolated iframe previews).
+ */
 export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   const storage =
     environment.storage === undefined
@@ -178,27 +208,45 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       ? false
       : matchMedia("(prefers-color-scheme: dark)").matches;
 
-  const rawTheme = readStorageValue(storage, THEME_STORAGE_KEY);
-  let themePreference: ThemePreference =
-    rawTheme !== null && isThemePreference(rawTheme) ? rawTheme : "system";
-  let customPacks: MaltorThemePack[] = readStoredCustomPacks(storage);
-  const storedPackId = readStorageValue(storage, ACTIVE_PACK_STORAGE_KEY);
-  let activePack: MaltorThemePack =
-    (storedPackId === null
-      ? undefined
-      : findPackById(storedPackId, customPacks)) ?? DEFAULT_PACK;
+  const readPersistedState = () => {
+    const rawTheme = readStorageValue(storage, THEME_STORAGE_KEY);
+    const nextTheme: ThemePreference =
+      rawTheme !== null && isThemePreference(rawTheme) ? rawTheme : "system";
+    const nextCustomPacks = readStoredCustomPacks(storage);
+    const storedPackId = readStorageValue(storage, ACTIVE_PACK_STORAGE_KEY);
+    const nextActivePack =
+      (storedPackId === null
+        ? undefined
+        : findPackById(storedPackId, nextCustomPacks)) ?? DEFAULT_PACK;
+    const nextCodeThemeId = normalizeCodeThemeId(
+      readStorageValue(storage, CODE_THEME_STORAGE_KEY)
+    );
+    return {
+      theme: nextTheme,
+      customPacks: nextCustomPacks,
+      activePack: nextActivePack,
+      codeThemeId: nextCodeThemeId,
+    };
+  };
+
+  let persisted = readPersistedState();
+  let transient: ResolvedTransientState | null = null;
 
   const applyToDocument = (
     resolvedTheme: "light" | "dark",
-    pack: MaltorThemePack
+    pack: MaltorThemePack,
+    codeThemeId: CodeThemeId
   ): void => {
     if (rootElement === null) {
       return;
     }
     rootElement.classList.toggle("dark", resolvedTheme === "dark");
+    if (rootElement.dataset !== undefined) {
+      rootElement.dataset.codeTheme = codeThemeId;
+    }
 
     // Clear every previously applied inline token before writing the next pack
-    // so switching back to Pure Neutral leaves zero stale overrides behind.
+    // so switching back to Pure Neutral or canceling a draft leaves zero stale overrides.
     for (const propName of appliedCustomProps) {
       rootElement.style.removeProperty(propName);
     }
@@ -223,30 +271,60 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     }
   };
 
-  const buildSnapshot = (): ThemeSnapshot => ({
-    theme: themePreference,
-    resolvedTheme: resolveEffectiveTheme(
-      themePreference,
-      activePack,
-      readSystemPrefersDark()
-    ),
-    activePackId: activePack.id,
-    activePack,
-    builtinPacks: BUILTIN_THEME_PACKS,
-    customPacks,
-  });
+  const buildSnapshot = (): ThemeSnapshot => {
+    const effectiveTheme = transient?.theme ?? persisted.theme;
+    const effectiveCustomPacks =
+      transient?.customPacks ?? persisted.customPacks;
+    const effectiveCodeThemeId =
+      transient?.codeThemeId ?? persisted.codeThemeId;
+
+    const fallbackPack =
+      transient?.activePackId === undefined
+        ? (findPackById(persisted.activePack.id, effectiveCustomPacks) ??
+          persisted.activePack)
+        : (findPackById(transient.activePackId, effectiveCustomPacks) ??
+          DEFAULT_PACK);
+    const effectivePack = transient?.previewPack ?? fallbackPack;
+
+    return {
+      theme: effectiveTheme,
+      resolvedTheme: resolveEffectiveTheme(
+        effectiveTheme,
+        effectivePack,
+        readSystemPrefersDark()
+      ),
+      activePackId: effectivePack.id,
+      activePack: effectivePack,
+      builtinPacks: BUILTIN_THEME_PACKS,
+      customPacks: effectiveCustomPacks,
+      codeThemeId: effectiveCodeThemeId,
+      codeThemes: CODE_THEME_LIST,
+      hasTransientOverride: !isTransientEmpty(transient),
+    };
+  };
 
   let snapshot: ThemeSnapshot = buildSnapshot();
-  applyToDocument(snapshot.resolvedTheme, snapshot.activePack);
-  void syncDesktop(resolveDesktopThemeSource(themePreference, activePack));
+  applyToDocument(
+    snapshot.resolvedTheme,
+    snapshot.activePack,
+    snapshot.codeThemeId
+  );
+  void syncDesktop(
+    resolveDesktopThemeSource(persisted.theme, persisted.activePack)
+  );
 
   if (matchMedia !== null) {
     const media = matchMedia("(prefers-color-scheme: dark)");
     media.addEventListener("change", () => {
-      const colorScheme = activePack.colorScheme ?? "light dark";
-      if (themePreference === "system" && colorScheme === "light dark") {
-        snapshot = buildSnapshot();
-        applyToDocument(snapshot.resolvedTheme, snapshot.activePack);
+      const activeSnap = buildSnapshot();
+      const colorScheme = activeSnap.activePack.colorScheme ?? "light dark";
+      if (activeSnap.theme === "system" && colorScheme === "light dark") {
+        snapshot = activeSnap;
+        applyToDocument(
+          snapshot.resolvedTheme,
+          snapshot.activePack,
+          snapshot.codeThemeId
+        );
         for (const listener of listeners) {
           listener();
         }
@@ -256,9 +334,15 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
 
   const commit = (syncDesktopSource: boolean): void => {
     snapshot = buildSnapshot();
-    applyToDocument(snapshot.resolvedTheme, snapshot.activePack);
+    applyToDocument(
+      snapshot.resolvedTheme,
+      snapshot.activePack,
+      snapshot.codeThemeId
+    );
     if (syncDesktopSource) {
-      void syncDesktop(resolveDesktopThemeSource(themePreference, activePack));
+      void syncDesktop(
+        resolveDesktopThemeSource(persisted.theme, persisted.activePack)
+      );
     }
     for (const listener of listeners) {
       listener();
@@ -274,18 +358,43 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       };
     },
     setTheme: (nextTheme: ThemePreference): void => {
-      themePreference = nextTheme;
+      persisted = { ...persisted, theme: nextTheme };
+      if (transient?.theme !== undefined) {
+        delete transient.theme;
+        if (isTransientEmpty(transient)) {
+          transient = null;
+        }
+      }
       writeStorageValue(storage, THEME_STORAGE_KEY, nextTheme);
       commit(true);
     },
     setActivePack: (packId: string): void => {
-      const target = findPackById(packId, customPacks);
+      const target = findPackById(packId, persisted.customPacks);
       if (target === undefined) {
         return;
       }
-      activePack = target;
+      persisted = { ...persisted, activePack: target };
+      if (transient !== null) {
+        delete transient.activePackId;
+        delete transient.previewPack;
+        if (isTransientEmpty(transient)) {
+          transient = null;
+        }
+      }
       writeStorageValue(storage, ACTIVE_PACK_STORAGE_KEY, target.id);
       commit(true);
+    },
+    setCodeTheme: (nextCodeThemeId: string): void => {
+      const normalized = normalizeCodeThemeId(nextCodeThemeId);
+      persisted = { ...persisted, codeThemeId: normalized };
+      if (transient?.codeThemeId !== undefined) {
+        delete transient.codeThemeId;
+        if (isTransientEmpty(transient)) {
+          transient = null;
+        }
+      }
+      writeStorageValue(storage, CODE_THEME_STORAGE_KEY, normalized);
+      commit(false);
     },
     importCustomPack: (jsonText: string): ThemePackParseResult => {
       const parsed = parseThemePack(jsonText);
@@ -293,34 +402,42 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
         return parsed;
       }
       const nextList = [
-        ...customPacks.filter((pack) => pack.id !== parsed.pack.id),
+        ...persisted.customPacks.filter((pack) => pack.id !== parsed.pack.id),
         parsed.pack,
       ];
-      customPacks = nextList;
+      const updatesActive = persisted.activePack.id === parsed.pack.id;
+      persisted = {
+        ...persisted,
+        customPacks: nextList,
+        activePack: updatesActive ? parsed.pack : persisted.activePack,
+      };
       writeStorageValue(
         storage,
         CUSTOM_PACKS_STORAGE_KEY,
-        JSON.stringify(customPacks)
+        JSON.stringify(persisted.customPacks)
       );
-      if (activePack.id === parsed.pack.id) {
-        activePack = parsed.pack;
-      }
-      commit(activePack.id === parsed.pack.id);
+      commit(updatesActive);
       return parsed;
     },
     removeCustomPack: (packId: string): boolean => {
-      if (!customPacks.some((pack) => pack.id === packId)) {
+      if (!persisted.customPacks.some((pack) => pack.id === packId)) {
         return false;
       }
-      customPacks = customPacks.filter((pack) => pack.id !== packId);
+      const nextCustomPacks = persisted.customPacks.filter(
+        (pack) => pack.id !== packId
+      );
+      const resetActive = persisted.activePack.id === packId;
+      persisted = {
+        ...persisted,
+        customPacks: nextCustomPacks,
+        activePack: resetActive ? DEFAULT_PACK : persisted.activePack,
+      };
       writeStorageValue(
         storage,
         CUSTOM_PACKS_STORAGE_KEY,
-        JSON.stringify(customPacks)
+        JSON.stringify(persisted.customPacks)
       );
-      const resetActive = activePack.id === packId;
       if (resetActive) {
-        activePack = DEFAULT_PACK;
         writeStorageValue(storage, ACTIVE_PACK_STORAGE_KEY, DEFAULT_PACK.id);
       }
       commit(resetActive);
@@ -329,14 +446,65 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     exportPackJson: (packId?: string): string => {
       const target =
         packId === undefined
-          ? activePack
-          : (findPackById(packId, customPacks) ?? activePack);
+          ? snapshot.activePack
+          : (findPackById(packId, snapshot.customPacks) ?? snapshot.activePack);
       return JSON.stringify(target, null, 2);
     },
     resetToDefault: (): void => {
-      activePack = DEFAULT_PACK;
+      persisted = { ...persisted, activePack: DEFAULT_PACK };
+      if (transient !== null) {
+        delete transient.activePackId;
+        delete transient.previewPack;
+        if (isTransientEmpty(transient)) {
+          transient = null;
+        }
+      }
       writeStorageValue(storage, ACTIVE_PACK_STORAGE_KEY, DEFAULT_PACK.id);
       commit(true);
+    },
+    /**
+     * Applies an in-memory transient override without writing `localStorage`
+     * or calling Electron desktop bridges. Used for customizer live drafts and
+     * embedded iframe `postMessage` synchronization.
+     */
+    applyTransientThemeState: (patch: TransientThemePatch): void => {
+      const next: ResolvedTransientState =
+        transient === null ? {} : { ...transient };
+      if (patch.theme !== undefined && isThemePreference(patch.theme)) {
+        next.theme = patch.theme;
+      }
+      if (patch.customPacks !== undefined) {
+        next.customPacks = validateCustomPackList(patch.customPacks);
+      }
+      if (patch.activePackId !== undefined) {
+        next.activePackId = patch.activePackId;
+      }
+      if (patch.previewPack === null) {
+        delete next.previewPack;
+      } else if (patch.previewPack !== undefined) {
+        const checked = parseThemePack(patch.previewPack);
+        if (checked.ok) {
+          next.previewPack = checked.pack;
+        }
+      }
+      if (patch.codeThemeId !== undefined) {
+        next.codeThemeId = normalizeCodeThemeId(patch.codeThemeId);
+      }
+      transient = isTransientEmpty(next) ? null : next;
+      commit(false);
+    },
+    /** Clears all transient overrides and restores the persisted baseline with zero stale DOM tokens. */
+    clearTransientThemeState: (): void => {
+      if (transient === null) {
+        return;
+      }
+      transient = null;
+      commit(false);
+    },
+    /** Reloads persisted keys from storage (e.g., cross-tab `storage` event) without writing back. */
+    reloadFromStorage: (): void => {
+      persisted = readPersistedState();
+      commit(false);
     },
   };
 };

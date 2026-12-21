@@ -26,6 +26,7 @@ const createFakeEnvironment = (initialPrefersDark = false) => {
   const listeners = new Set<() => void>();
   const classSet = new Set<string>();
   const inlineStyles = new Map<string, string>();
+  const dataset: Record<string, string | undefined> = {};
   const setThemeSource = vi.fn<
     (source: "system" | "light" | "dark") => Promise<void>
   >(async () => {
@@ -68,6 +69,7 @@ const createFakeEnvironment = (initialPrefersDark = false) => {
         },
         getPropertyValue: (name: string) => inlineStyles.get(name) ?? "",
       },
+      dataset,
     },
     syncDesktopThemeSource: setThemeSource,
   };
@@ -76,6 +78,7 @@ const createFakeEnvironment = (initialPrefersDark = false) => {
     env,
     classSet,
     inlineStyles,
+    dataset,
     setThemeSource,
     emitSystemDarkChange: (nextDark: boolean) => {
       prefersDark = nextDark;
@@ -479,5 +482,186 @@ describe("Theme store lifecycle and persistence", () => {
         .getSnapshot()
         .customPacks.map((pack) => ({ id: pack.id, name: pack.name }))
     ).toStrictEqual([{ id: "dup-pack", name: "Duplicate Latest" }]);
+  });
+
+  it("persists codeThemeId, applies data-code-theme attribute, and normalizes unknown values", () => {
+    const { env, dataset } = createFakeEnvironment(false);
+    env.storage.setItem("maltor.web.theme.code", "not-a-theme");
+
+    const store = createThemeStore(env);
+    expect({
+      codeThemeId: store.getSnapshot().codeThemeId,
+      attr: dataset.codeTheme,
+    }).toStrictEqual({
+      codeThemeId: "default",
+      attr: "default",
+    });
+
+    store.setCodeTheme("catppuccin");
+    const reloaded = createThemeStore(env);
+    expect({
+      active: store.getSnapshot().codeThemeId,
+      attr: dataset.codeTheme,
+      stored: env.storage.getItem("maltor.web.theme.code"),
+      reloaded: reloaded.getSnapshot().codeThemeId,
+    }).toStrictEqual({
+      active: "catppuccin",
+      attr: "catppuccin",
+      stored: "catppuccin",
+      reloaded: "catppuccin",
+    });
+  });
+
+  it("applies transient preview state without writing storage and cleanly restores persisted baseline", () => {
+    const { env, classSet, inlineStyles, dataset, setThemeSource } =
+      createFakeEnvironment(false);
+    const store = createThemeStore(env);
+    setThemeSource.mockClear();
+
+    const setItemSpy = vi.spyOn(env.storage, "setItem");
+
+    const draftPack = {
+      id: "draft-preview",
+      name: "Draft Preview",
+      colorScheme: "light dark" as const,
+      radius: "0.875rem",
+      tokens: {
+        light: {
+          background: "oklch(0.98 0.01 120)",
+          primary: "oklch(0.35 0.08 140)",
+        },
+        dark: {
+          background: "oklch(0.18 0.01 120)",
+          primary: "oklch(0.84 0.08 140)",
+        },
+      },
+    };
+
+    store.applyTransientThemeState({
+      theme: "dark",
+      codeThemeId: "github",
+      previewPack: draftPack,
+    });
+
+    expect({
+      storageWrites: setItemSpy.mock.calls.length,
+      desktopSyncs: setThemeSource.mock.calls.length,
+      transient: store.getSnapshot().hasTransientOverride,
+      resolvedTheme: store.getSnapshot().resolvedTheme,
+      activePackId: store.getSnapshot().activePackId,
+      codeThemeId: store.getSnapshot().codeThemeId,
+      darkClass: classSet.has("dark"),
+      codeThemeAttr: dataset.codeTheme,
+      radius: inlineStyles.get("--radius"),
+      primary: inlineStyles.get("--primary"),
+    }).toStrictEqual({
+      storageWrites: 0,
+      desktopSyncs: 0,
+      transient: true,
+      resolvedTheme: "dark",
+      activePackId: "draft-preview",
+      codeThemeId: "github",
+      darkClass: true,
+      codeThemeAttr: "github",
+      radius: "0.875rem",
+      primary: "oklch(0.84 0.08 140)",
+    });
+
+    // Updating the same custom pack ID transiently replaces the pack cleanly.
+    store.applyTransientThemeState({
+      previewPack: null,
+      customPacks: [
+        {
+          id: "synced-custom",
+          name: "Synced v1",
+          colorScheme: "light dark",
+          tokens: { dark: { primary: "oklch(0.8 0.06 200)" } },
+        },
+      ],
+      activePackId: "synced-custom",
+    });
+    const firstSyncedPrimary = inlineStyles.get("--primary");
+
+    store.applyTransientThemeState({
+      customPacks: [
+        {
+          id: "synced-custom",
+          name: "Synced v2",
+          colorScheme: "light dark",
+          tokens: { dark: { primary: "oklch(0.85 0.09 280)" } },
+        },
+      ],
+      activePackId: "synced-custom",
+    });
+    expect({
+      firstSyncedPrimary,
+      secondSyncedPrimary: inlineStyles.get("--primary"),
+      storageWrites: setItemSpy.mock.calls.length,
+    }).toStrictEqual({
+      firstSyncedPrimary: "oklch(0.8 0.06 200)",
+      secondSyncedPrimary: "oklch(0.85 0.09 280)",
+      storageWrites: 0,
+    });
+
+    // Clearing transient state restores the exact persisted baseline with zero leaked inline vars.
+    store.clearTransientThemeState();
+    expect({
+      transient: store.getSnapshot().hasTransientOverride,
+      theme: store.getSnapshot().theme,
+      activePackId: store.getSnapshot().activePackId,
+      codeThemeId: store.getSnapshot().codeThemeId,
+      darkClass: classSet.has("dark"),
+      codeThemeAttr: dataset.codeTheme,
+      inlineCount: inlineStyles.size,
+      storageWrites: setItemSpy.mock.calls.length,
+    }).toStrictEqual({
+      transient: false,
+      theme: "system",
+      activePackId: "default",
+      codeThemeId: "default",
+      darkClass: false,
+      codeThemeAttr: "default",
+      inlineCount: 0,
+      storageWrites: 0,
+    });
+  });
+
+  it("reloads persisted storage changes on cross-tab sync without writing back and respects transient precedence", () => {
+    const { env, classSet, dataset } = createFakeEnvironment(false);
+    const store = createThemeStore(env);
+    const setItemSpy = vi.spyOn(env.storage, "setItem");
+
+    env.storage.data.set("maltor.web.theme", "dark");
+    env.storage.data.set("maltor.web.theme.code", "vitesse");
+    store.reloadFromStorage();
+
+    expect({
+      storageWrites: setItemSpy.mock.calls.length,
+      resolvedTheme: store.getSnapshot().resolvedTheme,
+      codeThemeId: store.getSnapshot().codeThemeId,
+      darkClass: classSet.has("dark"),
+      codeThemeAttr: dataset.codeTheme,
+    }).toStrictEqual({
+      storageWrites: 0,
+      resolvedTheme: "dark",
+      codeThemeId: "vitesse",
+      darkClass: true,
+      codeThemeAttr: "vitesse",
+    });
+
+    // Active transient override keeps precedence over reloaded storage until cleared.
+    store.applyTransientThemeState({ codeThemeId: "github" });
+    env.storage.data.set("maltor.web.theme.code", "catppuccin");
+    store.reloadFromStorage();
+    const whileTransient = store.getSnapshot().codeThemeId;
+
+    store.clearTransientThemeState();
+    expect({
+      whileTransient,
+      afterClear: store.getSnapshot().codeThemeId,
+    }).toStrictEqual({
+      whileTransient: "github",
+      afterClear: "catppuccin",
+    });
   });
 });

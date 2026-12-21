@@ -1,26 +1,12 @@
+import type { RgbTuple } from "./color-math";
+import { compositeOklchEncoded, decodeSrgbChannel } from "./color-math";
 import type {
   MaltorThemePack,
   ThemeContrastViolation,
   ThemeTokenMap,
 } from "./types";
 
-const OKLCH_PATTERN =
-  /^[ \t]*oklch\([ \t]*(?<lightness>[0-9]+(?:\.[0-9]+)?%?)[ \t]+(?<chroma>[0-9]+(?:\.[0-9]+)?%?)[ \t]+(?<hue>[0-9]+(?:\.[0-9]+)?(?:deg)?)(?:[ \t]*\/[ \t]*(?<alpha>[0-9]+(?:\.[0-9]+)?%?))?[ \t]*\)[ \t]*$/iu;
-
-const parseUnitNumber = (raw: string, unitMax: number): number | null => {
-  if (raw.endsWith("%")) {
-    const pct = Number(raw.slice(0, -1));
-    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-      return null;
-    }
-    return pct / 100;
-  }
-  const num = Number(raw);
-  if (!Number.isFinite(num) || num < 0 || num > unitMax) {
-    return null;
-  }
-  return num;
-};
+export { parseOklch } from "./color-math";
 
 /** Light defaults mirrored from globals.css for DOM-free evaluation. */
 export const DEFAULT_LIGHT_TOKENS = {
@@ -164,78 +150,19 @@ export const CORE_CONTRAST_PAIRS = [
   ...pairs("sidebar-ring", "sidebar", "sidebar-accent"),
 ];
 
-/** Share the strict grammar between import validation and contrast measurement. */
-export const parseOklch = (value: string) => {
-  const groups = OKLCH_PATTERN.exec(value)?.groups;
-  if (
-    groups?.lightness === undefined ||
-    groups.chroma === undefined ||
-    groups.hue === undefined
-  ) {
-    return null;
-  }
-  const lightness = parseUnitNumber(groups.lightness, 1);
-  const chroma = parseUnitNumber(groups.chroma, 0.5);
-  const hue = Number(groups.hue.toLowerCase().replace("deg", ""));
-  const alpha =
-    groups.alpha === undefined ? 1 : parseUnitNumber(groups.alpha, 1);
-  if (lightness === null || chroma === null || hue > 360 || alpha === null) {
-    return null;
-  }
-  // CSS Color 4 maps 100% OKLCH chroma to 0.4.
-  return {
-    lightness,
-    chroma: groups.chroma.endsWith("%") ? chroma * 0.4 : chroma,
-    hue,
-    alpha,
-  };
-};
-
-type RGB = readonly [number, number, number];
-const encode = (linear: number) => {
-  const channel = Math.max(0, Math.min(1, linear));
-  return channel <= 0.0031308
-    ? 12.92 * channel
-    : 1.055 * channel ** (1 / 2.4) - 0.055;
-};
-
-// CSS Color 4 inverse OKLab transform through cubed LMS to linear sRGB.
-const composite = (value: string, backdrop: RGB): RGB => {
-  const color = parseOklch(value);
-  if (!color) {
-    throw new TypeError("Expected a validated OKLCH token");
-  }
-  const { lightness, chroma, hue, alpha } = color;
-  const radians = (hue * Math.PI) / 180;
-  const a = chroma * Math.cos(radians);
-  const b = chroma * Math.sin(radians);
-  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const mix = (channel: number, base: number) =>
-    encode(channel) * alpha + base * (1 - alpha);
-  return [
-    mix(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, backdrop[0]),
-    mix(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, backdrop[1]),
-    mix(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s, backdrop[2]),
-  ];
-};
-
-const linearize = (channel: number) =>
-  channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-const luminance = ([red, green, blue]: RGB) =>
-  0.2126 * linearize(red) +
-  0.7152 * linearize(green) +
-  0.0722 * linearize(blue);
+const luminance = ([red, green, blue]: RgbTuple) =>
+  0.2126 * decodeSrgbChannel(red) +
+  0.7152 * decodeSrgbChannel(green) +
+  0.0722 * decodeSrgbChannel(blue);
 
 /** WCAG ratio after compositing both layers in encoded sRGB. */
 export const contrastRatio = (
   foreground: string,
   background: string,
-  canvas: RGB = [1, 1, 1]
+  canvas: RgbTuple = [1, 1, 1]
 ) => {
-  const surface = composite(background, canvas);
-  const first = luminance(composite(foreground, surface));
+  const surface = compositeOklchEncoded(background, canvas);
+  const first = luminance(compositeOklchEncoded(foreground, surface));
   const second = luminance(surface);
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 };
@@ -256,8 +183,8 @@ export const evaluateThemePackContrast = (
     const defaults =
       appearance === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
     const tokens = { ...defaults, ...pack.tokens[appearance] };
-    const base = composite(defaults.background, [1, 1, 1]);
-    const canvas = composite(tokens.background, base);
+    const base = compositeOklchEncoded(defaults.background, [1, 1, 1]);
+    const canvas = compositeOklchEncoded(tokens.background, base);
     for (const pair of CORE_CONTRAST_PAIRS) {
       const ratio = contrastRatio(
         tokens[pair.foregroundToken],

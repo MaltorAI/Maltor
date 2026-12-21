@@ -1,3 +1,5 @@
+import type { CodeThemeId, CodeThemeMeta } from "./code-themes";
+
 export type ThemePreference = "system" | "light" | "dark";
 export type ThemePackColorScheme = "light dark" | "light" | "dark";
 export type ThemePackTier = "builtin" | "community" | "sponsor";
@@ -84,6 +86,22 @@ export interface ThemeSnapshot {
   activePack: MaltorThemePack;
   builtinPacks: readonly MaltorThemePack[];
   customPacks: readonly MaltorThemePack[];
+  codeThemeId: CodeThemeId;
+  codeThemes: readonly CodeThemeMeta[];
+  hasTransientOverride: boolean;
+}
+
+/**
+ * In-memory override patch for live customizer drafts and embedded iframe sync.
+ * Applying a transient patch never writes to `localStorage` or Electron bridges.
+ */
+export interface TransientThemePatch {
+  theme?: ThemePreference;
+  activePackId?: string;
+  customPacks?: readonly MaltorThemePack[];
+  /** Ephemeral live draft pack; pass `null` to clear an active draft preview. */
+  previewPack?: MaltorThemePack | null;
+  codeThemeId?: CodeThemeId;
 }
 
 /** A measured shortfall that does not block theme activation. */
@@ -118,6 +136,7 @@ export interface RootElementLike {
     setProperty: (name: string, value: string) => void;
     removeProperty: (name: string) => string;
   };
+  dataset?: Record<string, string | undefined>;
 }
 
 export interface ThemeEnvironment {

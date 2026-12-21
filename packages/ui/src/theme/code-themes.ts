@@ -1,0 +1,458 @@
+export const CODE_THEME_IDS = [
+  "default",
+  "github",
+  "catppuccin",
+  "vitesse",
+] as const;
+
+export type CodeThemeId = (typeof CODE_THEME_IDS)[number];
+
+export const DEFAULT_CODE_THEME_ID: CodeThemeId = "default";
+
+/**
+ * Exhaustive list of 35 semantic tokens shared across syntax highlighting,
+ * diff surfaces, lightweight editors, and `@xterm/xterm` terminals.
+ */
+export const CODE_THEME_TOKEN_KEYS = [
+  "code-comment",
+  "code-keyword",
+  "code-string",
+  "code-number",
+  "code-function",
+  "code-type",
+  "code-variable",
+  "code-property",
+  "code-operator",
+  "code-punctuation",
+  "code-tag",
+  "code-constant",
+  "diff-add-bg",
+  "diff-add-word-bg",
+  "diff-add-fg",
+  "diff-del-bg",
+  "diff-del-word-bg",
+  "diff-del-fg",
+  "terminal-selection-bg",
+  "terminal-ansi-black",
+  "terminal-ansi-red",
+  "terminal-ansi-green",
+  "terminal-ansi-yellow",
+  "terminal-ansi-blue",
+  "terminal-ansi-magenta",
+  "terminal-ansi-cyan",
+  "terminal-ansi-white",
+  "terminal-ansi-bright-black",
+  "terminal-ansi-bright-red",
+  "terminal-ansi-bright-green",
+  "terminal-ansi-bright-yellow",
+  "terminal-ansi-bright-blue",
+  "terminal-ansi-bright-magenta",
+  "terminal-ansi-bright-cyan",
+  "terminal-ansi-bright-white",
+] as const;
+
+export type CodeThemeTokenKey = (typeof CODE_THEME_TOKEN_KEYS)[number];
+export type CodeThemeTokenMap = Record<CodeThemeTokenKey, string>;
+
+export interface CodeThemeMeta {
+  readonly id: CodeThemeId;
+  readonly name: string;
+}
+
+export interface CodeThemePreset extends CodeThemeMeta {
+  readonly light: CodeThemeTokenMap;
+  readonly dark: CodeThemeTokenMap;
+}
+
+const CODE_THEME_ID_SET = new Set<string>(CODE_THEME_IDS);
+
+/** Returns true when `value` is a built-in `CodeThemeId`. */
+export const isCodeThemeId = (value: string): value is CodeThemeId =>
+  CODE_THEME_ID_SET.has(value);
+
+/** Normalizes any unknown code theme identifier to `"default"`. */
+export const normalizeCodeThemeId = (
+  value: string | null | undefined
+): CodeThemeId =>
+  value !== null && value !== undefined && isCodeThemeId(value)
+    ? value
+    : DEFAULT_CODE_THEME_ID;
+
+/**
+ * Built-in pure-OKLCH Code, Diff & Terminal palettes mirrored 1:1 with
+ * `packages/ui/src/styles/code-themes.css`. Surfaces (`--card`, `--muted`,
+ * `--hairline`) are inherited from the active UI `MaltorThemePack`.
+ */
+export const CODE_THEME_PRESETS: readonly CodeThemePreset[] = [
+  {
+    id: "default",
+    name: "Maltor Neutral",
+    light: {
+      "code-comment": "oklch(0.49 0.012 255)",
+      "code-keyword": "oklch(0.43 0.165 282)",
+      "code-string": "oklch(0.41 0.125 152)",
+      "code-number": "oklch(0.45 0.145 50)",
+      "code-function": "oklch(0.42 0.155 252)",
+      "code-type": "oklch(0.42 0.115 198)",
+      "code-variable": "oklch(0.24 0.015 255)",
+      "code-property": "oklch(0.4 0.12 232)",
+      "code-operator": "oklch(0.44 0.095 255)",
+      "code-punctuation": "oklch(0.46 0.018 255)",
+      "code-tag": "oklch(0.44 0.155 22)",
+      "code-constant": "oklch(0.44 0.15 322)",
+      "diff-add-bg": "oklch(0.955 0.032 152)",
+      "diff-add-word-bg": "oklch(0.89 0.075 152)",
+      "diff-add-fg": "oklch(0.35 0.105 152)",
+      "diff-del-bg": "oklch(0.955 0.03 24)",
+      "diff-del-word-bg": "oklch(0.89 0.075 24)",
+      "diff-del-fg": "oklch(0.41 0.155 24)",
+      "terminal-selection-bg": "oklch(0.54 0.14 252 / 24%)",
+      "terminal-ansi-black": "oklch(0.22 0.01 255)",
+      "terminal-ansi-red": "oklch(0.46 0.175 24)",
+      "terminal-ansi-green": "oklch(0.43 0.13 152)",
+      "terminal-ansi-yellow": "oklch(0.47 0.12 76)",
+      "terminal-ansi-blue": "oklch(0.45 0.155 252)",
+      "terminal-ansi-magenta": "oklch(0.45 0.165 318)",
+      "terminal-ansi-cyan": "oklch(0.43 0.11 200)",
+      "terminal-ansi-white": "oklch(0.9 0.008 255)",
+      "terminal-ansi-bright-black": "oklch(0.46 0.014 255)",
+      "terminal-ansi-bright-red": "oklch(0.5 0.19 24)",
+      "terminal-ansi-bright-green": "oklch(0.46 0.145 152)",
+      "terminal-ansi-bright-yellow": "oklch(0.49 0.13 78)",
+      "terminal-ansi-bright-blue": "oklch(0.49 0.17 252)",
+      "terminal-ansi-bright-magenta": "oklch(0.49 0.18 318)",
+      "terminal-ansi-bright-cyan": "oklch(0.46 0.12 200)",
+      "terminal-ansi-bright-white": "oklch(0.97 0.004 255)",
+    },
+    dark: {
+      "code-comment": "oklch(0.71 0.016 255)",
+      "code-keyword": "oklch(0.79 0.135 288)",
+      "code-string": "oklch(0.8 0.125 152)",
+      "code-number": "oklch(0.81 0.13 62)",
+      "code-function": "oklch(0.79 0.125 248)",
+      "code-type": "oklch(0.8 0.105 198)",
+      "code-variable": "oklch(0.93 0.01 255)",
+      "code-property": "oklch(0.82 0.1 228)",
+      "code-operator": "oklch(0.8 0.065 255)",
+      "code-punctuation": "oklch(0.76 0.018 255)",
+      "code-tag": "oklch(0.78 0.14 22)",
+      "code-constant": "oklch(0.8 0.135 326)",
+      "diff-add-bg": "oklch(0.285 0.045 152)",
+      "diff-add-word-bg": "oklch(0.365 0.085 152)",
+      "diff-add-fg": "oklch(0.82 0.115 152)",
+      "diff-del-bg": "oklch(0.285 0.048 22)",
+      "diff-del-word-bg": "oklch(0.365 0.095 22)",
+      "diff-del-fg": "oklch(0.82 0.115 22)",
+      "terminal-selection-bg": "oklch(0.72 0.12 250 / 32%)",
+      "terminal-ansi-black": "oklch(0.28 0.01 255)",
+      "terminal-ansi-red": "oklch(0.75 0.155 22)",
+      "terminal-ansi-green": "oklch(0.79 0.13 152)",
+      "terminal-ansi-yellow": "oklch(0.83 0.135 84)",
+      "terminal-ansi-blue": "oklch(0.76 0.135 250)",
+      "terminal-ansi-magenta": "oklch(0.78 0.145 318)",
+      "terminal-ansi-cyan": "oklch(0.8 0.11 202)",
+      "terminal-ansi-white": "oklch(0.9 0.008 255)",
+      "terminal-ansi-bright-black": "oklch(0.68 0.015 255)",
+      "terminal-ansi-bright-red": "oklch(0.8 0.165 22)",
+      "terminal-ansi-bright-green": "oklch(0.84 0.14 152)",
+      "terminal-ansi-bright-yellow": "oklch(0.87 0.14 88)",
+      "terminal-ansi-bright-blue": "oklch(0.82 0.135 248)",
+      "terminal-ansi-bright-magenta": "oklch(0.83 0.15 318)",
+      "terminal-ansi-bright-cyan": "oklch(0.85 0.115 200)",
+      "terminal-ansi-bright-white": "oklch(0.97 0.004 255)",
+    },
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    light: {
+      "code-comment": "oklch(0.48 0.02 248)",
+      "code-keyword": "oklch(0.45 0.185 18)",
+      "code-string": "oklch(0.37 0.135 254)",
+      "code-number": "oklch(0.43 0.165 254)",
+      "code-function": "oklch(0.43 0.175 296)",
+      "code-type": "oklch(0.44 0.155 48)",
+      "code-variable": "oklch(0.24 0.015 252)",
+      "code-property": "oklch(0.42 0.155 252)",
+      "code-operator": "oklch(0.45 0.185 18)",
+      "code-punctuation": "oklch(0.44 0.02 248)",
+      "code-tag": "oklch(0.42 0.135 148)",
+      "code-constant": "oklch(0.43 0.165 254)",
+      "diff-add-bg": "oklch(0.955 0.036 148)",
+      "diff-add-word-bg": "oklch(0.885 0.085 148)",
+      "diff-add-fg": "oklch(0.36 0.115 148)",
+      "diff-del-bg": "oklch(0.955 0.032 18)",
+      "diff-del-word-bg": "oklch(0.885 0.08 18)",
+      "diff-del-fg": "oklch(0.42 0.17 18)",
+      "terminal-selection-bg": "oklch(0.52 0.16 254 / 24%)",
+      "terminal-ansi-black": "oklch(0.24 0.016 250)",
+      "terminal-ansi-red": "oklch(0.46 0.185 18)",
+      "terminal-ansi-green": "oklch(0.42 0.135 148)",
+      "terminal-ansi-yellow": "oklch(0.47 0.12 72)",
+      "terminal-ansi-blue": "oklch(0.45 0.165 254)",
+      "terminal-ansi-magenta": "oklch(0.45 0.175 296)",
+      "terminal-ansi-cyan": "oklch(0.44 0.11 210)",
+      "terminal-ansi-white": "oklch(0.9 0.008 250)",
+      "terminal-ansi-bright-black": "oklch(0.47 0.018 248)",
+      "terminal-ansi-bright-red": "oklch(0.49 0.195 18)",
+      "terminal-ansi-bright-green": "oklch(0.46 0.145 148)",
+      "terminal-ansi-bright-yellow": "oklch(0.49 0.13 74)",
+      "terminal-ansi-bright-blue": "oklch(0.48 0.175 254)",
+      "terminal-ansi-bright-magenta": "oklch(0.48 0.185 296)",
+      "terminal-ansi-bright-cyan": "oklch(0.47 0.12 208)",
+      "terminal-ansi-bright-white": "oklch(0.97 0.004 250)",
+    },
+    dark: {
+      "code-comment": "oklch(0.71 0.02 248)",
+      "code-keyword": "oklch(0.76 0.155 20)",
+      "code-string": "oklch(0.84 0.095 236)",
+      "code-number": "oklch(0.78 0.135 244)",
+      "code-function": "oklch(0.78 0.145 296)",
+      "code-type": "oklch(0.8 0.145 48)",
+      "code-variable": "oklch(0.93 0.01 248)",
+      "code-property": "oklch(0.79 0.13 242)",
+      "code-operator": "oklch(0.76 0.155 20)",
+      "code-punctuation": "oklch(0.77 0.018 248)",
+      "code-tag": "oklch(0.81 0.145 146)",
+      "code-constant": "oklch(0.78 0.135 244)",
+      "diff-add-bg": "oklch(0.285 0.048 148)",
+      "diff-add-word-bg": "oklch(0.365 0.09 148)",
+      "diff-add-fg": "oklch(0.83 0.13 148)",
+      "diff-del-bg": "oklch(0.285 0.05 18)",
+      "diff-del-word-bg": "oklch(0.365 0.095 18)",
+      "diff-del-fg": "oklch(0.82 0.125 20)",
+      "terminal-selection-bg": "oklch(0.7 0.14 246 / 32%)",
+      "terminal-ansi-black": "oklch(0.3 0.015 248)",
+      "terminal-ansi-red": "oklch(0.76 0.16 20)",
+      "terminal-ansi-green": "oklch(0.8 0.14 146)",
+      "terminal-ansi-yellow": "oklch(0.83 0.14 82)",
+      "terminal-ansi-blue": "oklch(0.77 0.135 246)",
+      "terminal-ansi-magenta": "oklch(0.79 0.145 296)",
+      "terminal-ansi-cyan": "oklch(0.81 0.11 212)",
+      "terminal-ansi-white": "oklch(0.9 0.01 248)",
+      "terminal-ansi-bright-black": "oklch(0.68 0.018 248)",
+      "terminal-ansi-bright-red": "oklch(0.81 0.165 20)",
+      "terminal-ansi-bright-green": "oklch(0.85 0.145 146)",
+      "terminal-ansi-bright-yellow": "oklch(0.87 0.14 86)",
+      "terminal-ansi-bright-blue": "oklch(0.82 0.13 242)",
+      "terminal-ansi-bright-magenta": "oklch(0.84 0.14 296)",
+      "terminal-ansi-bright-cyan": "oklch(0.85 0.11 208)",
+      "terminal-ansi-bright-white": "oklch(0.97 0.004 248)",
+    },
+  },
+  {
+    id: "catppuccin",
+    name: "Catppuccin",
+    light: {
+      "code-comment": "oklch(0.49 0.028 274)",
+      "code-keyword": "oklch(0.44 0.185 304)",
+      "code-string": "oklch(0.43 0.135 142)",
+      "code-number": "oklch(0.46 0.15 44)",
+      "code-function": "oklch(0.44 0.165 262)",
+      "code-type": "oklch(0.46 0.12 72)",
+      "code-variable": "oklch(0.28 0.032 276)",
+      "code-property": "oklch(0.43 0.14 236)",
+      "code-operator": "oklch(0.44 0.115 210)",
+      "code-punctuation": "oklch(0.47 0.03 274)",
+      "code-tag": "oklch(0.43 0.11 192)",
+      "code-constant": "oklch(0.46 0.15 44)",
+      "diff-add-bg": "oklch(0.955 0.034 142)",
+      "diff-add-word-bg": "oklch(0.885 0.08 142)",
+      "diff-add-fg": "oklch(0.36 0.11 142)",
+      "diff-del-bg": "oklch(0.955 0.032 14)",
+      "diff-del-word-bg": "oklch(0.885 0.08 14)",
+      "diff-del-fg": "oklch(0.42 0.175 14)",
+      "terminal-selection-bg": "oklch(0.52 0.16 300 / 22%)",
+      "terminal-ansi-black": "oklch(0.28 0.03 276)",
+      "terminal-ansi-red": "oklch(0.46 0.185 14)",
+      "terminal-ansi-green": "oklch(0.43 0.135 142)",
+      "terminal-ansi-yellow": "oklch(0.47 0.12 72)",
+      "terminal-ansi-blue": "oklch(0.45 0.165 262)",
+      "terminal-ansi-magenta": "oklch(0.45 0.18 308)",
+      "terminal-ansi-cyan": "oklch(0.43 0.11 194)",
+      "terminal-ansi-white": "oklch(0.9 0.014 274)",
+      "terminal-ansi-bright-black": "oklch(0.48 0.028 274)",
+      "terminal-ansi-bright-red": "oklch(0.49 0.195 14)",
+      "terminal-ansi-bright-green": "oklch(0.46 0.145 142)",
+      "terminal-ansi-bright-yellow": "oklch(0.49 0.13 74)",
+      "terminal-ansi-bright-blue": "oklch(0.48 0.175 262)",
+      "terminal-ansi-bright-magenta": "oklch(0.48 0.185 312)",
+      "terminal-ansi-bright-cyan": "oklch(0.46 0.115 194)",
+      "terminal-ansi-bright-white": "oklch(0.97 0.008 274)",
+    },
+    dark: {
+      "code-comment": "oklch(0.71 0.03 274)",
+      "code-keyword": "oklch(0.79 0.135 304)",
+      "code-string": "oklch(0.83 0.115 142)",
+      "code-number": "oklch(0.82 0.12 52)",
+      "code-function": "oklch(0.79 0.12 260)",
+      "code-type": "oklch(0.86 0.105 88)",
+      "code-variable": "oklch(0.92 0.024 274)",
+      "code-property": "oklch(0.81 0.105 232)",
+      "code-operator": "oklch(0.82 0.095 212)",
+      "code-punctuation": "oklch(0.77 0.028 274)",
+      "code-tag": "oklch(0.83 0.095 186)",
+      "code-constant": "oklch(0.82 0.12 52)",
+      "diff-add-bg": "oklch(0.285 0.044 142)",
+      "diff-add-word-bg": "oklch(0.365 0.085 142)",
+      "diff-add-fg": "oklch(0.84 0.115 142)",
+      "diff-del-bg": "oklch(0.285 0.048 12)",
+      "diff-del-word-bg": "oklch(0.365 0.09 12)",
+      "diff-del-fg": "oklch(0.82 0.12 12)",
+      "terminal-selection-bg": "oklch(0.76 0.11 304 / 30%)",
+      "terminal-ansi-black": "oklch(0.31 0.024 276)",
+      "terminal-ansi-red": "oklch(0.78 0.14 12)",
+      "terminal-ansi-green": "oklch(0.83 0.115 142)",
+      "terminal-ansi-yellow": "oklch(0.86 0.105 88)",
+      "terminal-ansi-blue": "oklch(0.79 0.12 260)",
+      "terminal-ansi-magenta": "oklch(0.81 0.125 322)",
+      "terminal-ansi-cyan": "oklch(0.83 0.095 186)",
+      "terminal-ansi-white": "oklch(0.9 0.02 274)",
+      "terminal-ansi-bright-black": "oklch(0.7 0.028 274)",
+      "terminal-ansi-bright-red": "oklch(0.82 0.14 14)",
+      "terminal-ansi-bright-green": "oklch(0.87 0.12 142)",
+      "terminal-ansi-bright-yellow": "oklch(0.89 0.1 90)",
+      "terminal-ansi-bright-blue": "oklch(0.83 0.115 256)",
+      "terminal-ansi-bright-magenta": "oklch(0.85 0.12 326)",
+      "terminal-ansi-bright-cyan": "oklch(0.86 0.095 186)",
+      "terminal-ansi-bright-white": "oklch(0.96 0.012 274)",
+    },
+  },
+  {
+    id: "vitesse",
+    name: "Vitesse",
+    light: {
+      "code-comment": "oklch(0.49 0.02 128)",
+      "code-keyword": "oklch(0.42 0.095 162)",
+      "code-string": "oklch(0.45 0.115 36)",
+      "code-number": "oklch(0.44 0.105 186)",
+      "code-function": "oklch(0.44 0.105 98)",
+      "code-type": "oklch(0.42 0.095 196)",
+      "code-variable": "oklch(0.28 0.02 72)",
+      "code-property": "oklch(0.45 0.105 66)",
+      "code-operator": "oklch(0.45 0.125 22)",
+      "code-punctuation": "oklch(0.47 0.018 110)",
+      "code-tag": "oklch(0.42 0.095 162)",
+      "code-constant": "oklch(0.45 0.11 54)",
+      "diff-add-bg": "oklch(0.955 0.028 162)",
+      "diff-add-word-bg": "oklch(0.89 0.068 162)",
+      "diff-add-fg": "oklch(0.36 0.095 162)",
+      "diff-del-bg": "oklch(0.955 0.028 24)",
+      "diff-del-word-bg": "oklch(0.89 0.072 24)",
+      "diff-del-fg": "oklch(0.42 0.14 24)",
+      "terminal-selection-bg": "oklch(0.5 0.09 162 / 24%)",
+      "terminal-ansi-black": "oklch(0.24 0.012 110)",
+      "terminal-ansi-red": "oklch(0.45 0.14 24)",
+      "terminal-ansi-green": "oklch(0.42 0.1 162)",
+      "terminal-ansi-yellow": "oklch(0.46 0.105 84)",
+      "terminal-ansi-blue": "oklch(0.44 0.1 224)",
+      "terminal-ansi-magenta": "oklch(0.45 0.115 338)",
+      "terminal-ansi-cyan": "oklch(0.43 0.095 196)",
+      "terminal-ansi-white": "oklch(0.9 0.008 110)",
+      "terminal-ansi-bright-black": "oklch(0.47 0.018 120)",
+      "terminal-ansi-bright-red": "oklch(0.48 0.155 24)",
+      "terminal-ansi-bright-green": "oklch(0.45 0.11 162)",
+      "terminal-ansi-bright-yellow": "oklch(0.48 0.115 86)",
+      "terminal-ansi-bright-blue": "oklch(0.47 0.11 224)",
+      "terminal-ansi-bright-magenta": "oklch(0.48 0.125 338)",
+      "terminal-ansi-bright-cyan": "oklch(0.46 0.105 196)",
+      "terminal-ansi-bright-white": "oklch(0.97 0.005 110)",
+    },
+    dark: {
+      "code-comment": "oklch(0.7 0.022 130)",
+      "code-keyword": "oklch(0.77 0.095 162)",
+      "code-string": "oklch(0.79 0.1 40)",
+      "code-number": "oklch(0.79 0.095 178)",
+      "code-function": "oklch(0.81 0.095 112)",
+      "code-type": "oklch(0.79 0.085 198)",
+      "code-variable": "oklch(0.89 0.024 72)",
+      "code-property": "oklch(0.81 0.085 74)",
+      "code-operator": "oklch(0.78 0.115 22)",
+      "code-punctuation": "oklch(0.75 0.018 110)",
+      "code-tag": "oklch(0.77 0.095 162)",
+      "code-constant": "oklch(0.8 0.095 58)",
+      "diff-add-bg": "oklch(0.285 0.04 162)",
+      "diff-add-word-bg": "oklch(0.365 0.075 162)",
+      "diff-add-fg": "oklch(0.81 0.1 162)",
+      "diff-del-bg": "oklch(0.285 0.044 24)",
+      "diff-del-word-bg": "oklch(0.365 0.085 24)",
+      "diff-del-fg": "oklch(0.81 0.11 24)",
+      "terminal-selection-bg": "oklch(0.72 0.085 162 / 30%)",
+      "terminal-ansi-black": "oklch(0.3 0.012 110)",
+      "terminal-ansi-red": "oklch(0.77 0.12 24)",
+      "terminal-ansi-green": "oklch(0.79 0.095 162)",
+      "terminal-ansi-yellow": "oklch(0.83 0.1 88)",
+      "terminal-ansi-blue": "oklch(0.78 0.09 224)",
+      "terminal-ansi-magenta": "oklch(0.79 0.105 338)",
+      "terminal-ansi-cyan": "oklch(0.8 0.085 196)",
+      "terminal-ansi-white": "oklch(0.89 0.012 96)",
+      "terminal-ansi-bright-black": "oklch(0.68 0.02 124)",
+      "terminal-ansi-bright-red": "oklch(0.81 0.13 24)",
+      "terminal-ansi-bright-green": "oklch(0.83 0.105 162)",
+      "terminal-ansi-bright-yellow": "oklch(0.86 0.105 90)",
+      "terminal-ansi-bright-blue": "oklch(0.82 0.095 224)",
+      "terminal-ansi-bright-magenta": "oklch(0.83 0.11 338)",
+      "terminal-ansi-bright-cyan": "oklch(0.84 0.09 196)",
+      "terminal-ansi-bright-white": "oklch(0.96 0.006 96)",
+    },
+  },
+];
+
+/** Readonly UI metadata list for code & terminal palette selectors. */
+export const CODE_THEME_LIST: readonly CodeThemeMeta[] = CODE_THEME_PRESETS.map(
+  ({ id, name }) => ({ id, name })
+);
+
+/** Looks up a built-in code theme preset by ID, falling back to `"default"`. */
+export const findCodeThemePreset = (id: CodeThemeId): CodeThemePreset => {
+  const matched = CODE_THEME_PRESETS.find((preset) => preset.id === id);
+  if (matched !== undefined) {
+    return matched;
+  }
+  const [fallback] = CODE_THEME_PRESETS;
+  if (fallback === undefined) {
+    throw new Error("CODE_THEME_PRESETS must define at least one preset.");
+  }
+  return fallback;
+};
+
+/**
+ * Complete 14-variable binding matching Shiki v4 `createCssVariablesTheme`
+ * (`--shiki-*`) so future `streamdown` and `@pierre/diffs` renderers inherit
+ * Maltor's live OKLCH code & diff tokens with zero re-tokenization.
+ */
+export const MALTOR_SHIKI_CSS_VARS = {
+  "--shiki-foreground": "var(--card-foreground)",
+  "--shiki-background": "var(--card)",
+  "--shiki-token-constant": "var(--code-constant)",
+  "--shiki-token-string": "var(--code-string)",
+  "--shiki-token-comment": "var(--code-comment)",
+  "--shiki-token-keyword": "var(--code-keyword)",
+  "--shiki-token-parameter": "var(--code-variable)",
+  "--shiki-token-function": "var(--code-function)",
+  "--shiki-token-string-expression": "var(--code-string)",
+  "--shiki-token-punctuation": "var(--code-punctuation)",
+  "--shiki-token-link": "var(--code-tag)",
+  "--shiki-token-inserted": "var(--diff-add-fg)",
+  "--shiki-token-deleted": "var(--diff-del-fg)",
+  "--shiki-token-changed": "var(--status-warning-foreground)",
+} as const;
+
+/**
+ * Semantic role binding for CodeMirror 6 (`@lezer/highlight` `HighlightStyle`),
+ * keeping lightweight editors pixel-identical to Shiki code blocks and diffs.
+ */
+export const MALTOR_CODEMIRROR_SYNTAX_VARS = {
+  comment: "--code-comment",
+  keyword: "--code-keyword",
+  string: "--code-string",
+  number: "--code-number",
+  function: "--code-function",
+  type: "--code-type",
+  variable: "--code-variable",
+  property: "--code-property",
+  operator: "--code-operator",
+  punctuation: "--code-punctuation",
+  tag: "--code-tag",
+  constant: "--code-constant",
+} as const;
