@@ -14,7 +14,7 @@ import {
 import { OFFICIAL_MONO_PRESETS } from "@maltor/ui/fonts/presets";
 import { fontStore } from "@maltor/ui/fonts/store";
 import type { OfficialMonoFontPresetId } from "@maltor/ui/fonts/types";
-import { themeStore } from "@maltor/ui/theme";
+import { resolveTerminalTheme, themeStore } from "@maltor/ui/theme";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 
@@ -26,52 +26,6 @@ import { useTranslation } from "react-i18next";
 
 import { useHostPool } from "@/features/hosts";
 import { focusScopeManager } from "@/lib/focus-scope";
-
-const resolveCssColorToHex = (cssColor: string): string | undefined => {
-  if (cssColor.length === 0 || globalThis.document === undefined) {
-    return undefined;
-  }
-  const canvas = globalThis.document.createElement("canvas");
-  canvas.width = 1;
-  canvas.height = 1;
-  const context = canvas.getContext("2d");
-  if (context === null) {
-    return undefined;
-  }
-  context.fillStyle = cssColor;
-  context.fillRect(0, 0, 1, 1);
-  const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-  if (red === undefined || green === undefined || blue === undefined) {
-    return undefined;
-  }
-  const hex = [red, green, blue]
-    .map((channel) => channel.toString(16).padStart(2, "0"))
-    .join("");
-  return `#${hex}`;
-};
-
-const readTerminalTheme = () => {
-  if (globalThis.document === undefined) {
-    return {};
-  }
-  const styles = globalThis.getComputedStyle(
-    globalThis.document.documentElement
-  );
-  const background = resolveCssColorToHex(
-    styles.getPropertyValue("--card").trim()
-  );
-  const foreground = resolveCssColorToHex(
-    styles.getPropertyValue("--card-foreground").trim()
-  );
-  const cursor = resolveCssColorToHex(
-    styles.getPropertyValue("--primary").trim()
-  );
-  return {
-    ...(background === undefined ? {} : { background }),
-    ...(foreground === undefined ? {} : { foreground }),
-    ...(cursor === undefined ? {} : { cursor }),
-  };
-};
 
 const SYSTEM_MONO_FALLBACK =
   'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", monospace';
@@ -132,7 +86,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       fontSize: 13,
       fontWeight: "400",
       fontWeightBold: "600",
-      theme: readTerminalTheme(),
+      theme: resolveTerminalTheme(),
     });
 
     const fitAddon = new FitAddon();
@@ -195,7 +149,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       terminal.write(chunk);
     });
     const unsubscribeTheme = themeStore.subscribe(() => {
-      terminal.options.theme = readTerminalTheme();
+      terminal.options.theme = resolveTerminalTheme();
     });
 
     const initialFontSnapshot = fontStore.getSnapshot();
