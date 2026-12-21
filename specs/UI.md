@@ -6,7 +6,7 @@
 
 **Figma 组件扩展已冻结，Code Connect 已移除。** 详见文末归档链接。
 
-**当前已确认、待实现验证**：V1 官方四套字体系统与独立工作台文档布局，范围见下文；完成后继续 Slice 1。
+**当前已确认、实现中（`FEAT-02`）**：`apps/design-system` 复刻 Vercel Geist 建筑感网格布局与全局设置重构、移除独立 `/themes` `/fonts` 页与 `Official Font Pairs` 组合、修齐 `@maltor/ui` shadcn monorepo 自引用并补齐基础原语，以及方案 A 统一 OKLCH 代码/Diff/编辑器/终端主题子系统（含 `apps/web` 终端 1:1 接入），范围见下文；完成后继续 Slice 1。
 
 **产品下一刀（Slice 1）**：在 `apps/web`（`dev:mock`）里完成 `AppShell + 项目认知恢复概览 + 任务/会话主次互换与双层 Composer`。
 
@@ -28,14 +28,28 @@
   - **否决 C**：右栏再分「变更 / 预览 / 终端」标签，一级标签过多易迷失；右栏保持变更常驻。
 - 底栏与个性化（主题、强调色、密度、字号、缩放、布局、底栏）为候选，默认无状态栏；跨设备同步待议。
 
-## 独立工作台与字体偏好（已确认，待实现验证）
+## 独立工作台与字体偏好（设计已确认，待实现）
 
-- `apps/design-system` 采用 `shadcn` / `ui.elevenlabs.io` 风格的纯 Web 文档布局：通栏粘性页头无底部分隔线，左侧目录栏无边框且不重复页头导航；移除 `Blocks / Composer` 面包屑。单层预览舞台提供 `Desktop / Tablet / Mobile` 真实 `iframe` 视口切换，让响应式规则按实际视口生效。
-- 不沿用产品 Γ 形外壳，也不增加页头/侧栏分隔线或多重预览容器，避免文档导航与被测界面相互干扰。
-- V1 官方四套字体以字体名展示：默认 `Inter + JetBrains Mono`、`Geist + Geist Mono`、`IBM Plex Sans + IBM Plex Mono`、`System Sans + System Mono`。UI 与代码/终端字体独立切换，提供恢复默认与独立代码连字开关；终端默认关闭连字。完整契约见 [DESIGN.md §3.3](./DESIGN.md#33-字体预设与字阶typography--font-presets)。
-- **Option A 已选定**：`main.tsx` 首次绘制前同步应用偏好，字体资源异步加载，不阻塞启动，不使用内联脚本；默认仅静态导入 Inter 与 JetBrains Mono，其余字体本地按需加载，System 不加载字体文件。选择理由是兼顾默认加载成本、离线使用与启动响应；不等待字体加载完成才显示界面。
-- V1 不包含本地字体选择、手动输入、字体上传、本地字体枚举、Electron preload 改动或 OpenMono；字体偏好独立于颜色主题。
-- 下一步检查：实际 `iframe` 视口与中英混排、浅深主题、键盘操作；字体独立切换、恢复默认、未知 ID 回退及离线重启时的非阻塞启动。
+- **1:1 同源铁律**：`packages/ui`（`@maltor/ui`）是 `apps/web` 与 `apps/design-system` 的唯一共同基石；`apps/design-system` 所渲染的一切控件、布局、主题、字体与端形态行为必须与 `apps/web` 完全一致，零本地重复造控件、零私有样式覆写。通过 `pnpm --filter @maltor/ui exec shadcn add` 补齐壳层与全局设置所需的官方 Base UI 原语（`popover`、`select`、`sheet`、`switch`、`toggle-group`、`tabs`、`tooltip`、`scroll-area`），并清除工作台内零星原生手写控件。
+- **Geist 风格建筑感网格文档壳层（已选定，替代早期无边框方案）**：复刻 `vercel.com/geist/introduction` 的 `1220px` 居中 `1px` hairline 细线网格框架、`64px` 粘性顶栏与 `260px` 粘性左栏，首页为 `Foundations / Introduction` Bento 概览页；详情页采用多段式文档结构与底部 `Previous / Next` 跨页导航。
+  - **否决早期 `shadcn / ui.elevenlabs.io` 无边框 + 全页单 `iframe` 布局**：单 `iframe` 写死高度容易裁切浮层并阻断组件页多维度流畅阅读；无边框大宽幅缺少清晰的结构锚点。
+  - **否决顶栏 `Search ⌘K`**：内部工作台无需引入重型命令搜索原语（`command`）；未来条目超过 40–50 个时仅在左栏顶部加轻量过滤框即可。
+  - **否决 `Show code / Copy` 示例代码块**：`apps/design-system` 面向内部验收与 Coding Agent，非对外抄码官网，静态示例代码会制造易漂移的第二事实来源；页头改为展示只读真实包导出路径与客观规格表。
+- **左栏正式信息架构（界面禁止暴露 `L0–L5` 内部编号）**：自上而下固定 4 组 `Foundations`（首位含 `Introduction`、以及 `Colors`、`Typography`、`Sizing & Space`、`Materials`、`Statuses`）→ `Components`（统一承接基础控件与复合组件，内部按需仅用 `Primitive` / `Composite` 正式称呼）→ `Blocks` → `Layouts`；架构注册表原生预留第 5 组 `Scenarios`（跨 Block + Layout 的完整场景，空组自动隐藏，首个场景注册即自动显现）。
+- **混合双模式渲染与多端形态差异验收**：
+  - `Foundations` 与 `Components` 采用原生内联多段画布（零 iframe 开销、0ms 热响应全局主题与字体）。
+  - `Blocks`、`Layouts` 与 `Scenarios` 将端形态切换（`Desktop | Tablet 768px | Mobile 390×844` 真视口 `iframe` 沙箱，支持未来透传 `@maltor/ui` 触控/移动端独立布局与交互分支）提升为一等主控，与状态机分支（`?__state=`）、结构候选（`?__variant=`）及极端压测（`?__break=1`）正交组合，并保留 `/preview/<slug>` 独立全屏验收入口。
+- **全局设置（常驻顶栏右侧，原地热生效，移除 `/themes` 与 `/fonts` 独立页面）**：
+  - **Appearance**：`System / Light / Dark` 三态分段开关。
+  - **Font（界面与正文 + 代码与终端，移除 `Official Font Pairs` 组合概念）**：顶栏 `Popover` 提供两个独立下拉——**界面字体（UI & Prose / `--app-font-sans`）**（`Inter` 默认 / `Geist` / `IBM Plex Sans` / `System`）与**代码与终端字体（Code & Terminal / `--app-font-mono`）**（`JetBrains Mono` 默认 / `Geist Mono` / `IBM Plex Mono` / `System`），配独立代码连字开关（终端通过 `[data-terminal-surface="true"]` 永远关闭连字）与恢复默认；同步清理 `@maltor/ui/fonts` 底层未被引用的 `OFFICIAL_FONT_PAIRS` / `setFontPair` / `activePairId`。
+  - **Theme、代码/终端配色与自定义主题（方案 A 已选定，本次 `FEAT-02` 同步实施）**：
+  - 顶栏 `Popover` 同时承载 **Interface Theme Pack**（内置与已保存自定义包）与独立的 **Code & Terminal Palette**（`Default` / `GitHub` / `Catppuccin` / `Vitesse`，随亮/暗自动切换，底板继承 UI `ThemePack` 表面），底部入口呼出基于 Base UI `modal={false}` 的**桌面非阻塞右侧抽屉**（移动端降级为模态 `Sheet`），支持核心 OKLCH 可视化调色、实时 WCAG 对比度警告检测、JSON 导入/导出与破坏性二次确认删除；草稿编辑走 `themeStore` 瞬态覆盖（零 `localStorage` 写入、取消即还原）。
+  - 统一纯 `oklch(...)` 35 令牌（12 个 `--code-*`、6 个 `--diff-*`、17 个 `--terminal-*`）同时驱动 `@xterm/xterm`（`resolveTerminalTheme()`，选区保留 alpha 避免双重衰减，本次同步接入 `apps/web` 终端）、未来 Shiki `createCssVariablesTheme`（完整 14 项官方变量映射）与 CodeMirror 6（12 项 Lezer 角色映射）；独立文档沉淀在 [packages/ui/docs/theme.md](../packages/ui/docs/theme.md)（中文镜像见 [packages/ui/docs/zh/theme.md](../packages/ui/docs/zh/theme.md)）。
+  - **否决直接引入原生 `@shikijs/themes` JSON 作为主来源**：会提前向纯展示 `@maltor/ui` 引入大量非 OKLCH hex 依赖，且硬编码背景易与暖色调或自定义 UI `ThemePack` 割裂；未来若需极客级原生 Shiki 主题包仍可作为可选模式叠加。
+  - **Language**：`EN / 中文` 即时切换（验收中英混排与 CJK fallback）。
+- **字体加载策略沿用 Option A**：`main.tsx` 首次绘制前同步应用偏好，仅静态导入 `Inter` 与 `JetBrains Mono`，其余预设本地按需动态加载，零 CDN、无内联脚本；V1 不含本地字体枚举/上传或 OpenMono。
+- **Button / 表单高度治理节奏**：本次保持 `shadcn base-nova` 现有 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
+- **下一步检查**：按计划推进 `@maltor/ui` 原语补齐与 `fonts` 组合 API 清理、`apps/design-system` Geist 架构与全局自定义抽屉落地，完成后做 `1280×800` / `390×844` × 浅/深 4 象限真实浏览器验收。
 
 ## 侧栏与会话树
 
@@ -66,7 +80,8 @@
 
 ## 待验证与缺口
 
-- **未来偏好缺料（💬 讨论中，不属于 V1 字体预设交付）**：全局字号（Global Font Size）、界面密度（UI Density）、界面缩放（UI Zoom / Scale）、终端字号（Terminal Font Size）需分别定义偏好与作用范围，不能以字体预设切换代替。
+- **未来偏好缺料（💬 讨论中，不属于 V1 字体预设交付）**：全局字号（Global Font Size）、界面密度（UI Density）、界面缩放（UI Zoom / Scale）、终端字号（Terminal Font Size）以及统一的表单/按钮控件高度语义令牌（`--control-height-*` + 移动端 `44px` 热区）需分别定义偏好与作用范围，不能以字体预设切换代替。
+- **已晋升至 `FEAT-02` 实施**：统一 OKLCH 代码/Diff/编辑器/终端主题子系统（方案 A）与 `@xterm/xterm` ANSI 16 色升级已从远期预留晋升为本次交付，完整设计见 [packages/ui/docs/theme.md](../packages/ui/docs/theme.md)。
 - **OpenMono（💬 讨论中）**：未来仅作为代码字体单独选项评估，不新增第五套组合。
 - Slice 1 后核对：项目概览首屏是否能在一分钟内恢复结论、理由与未决问题；稳定页签 vs 动态模块；两级置顶、筛选、视图与移动全宽列表。
 - 真实设备、读屏、缩放、百条长列表、并发更新、触屏多项目切换与跨端已读语义。
