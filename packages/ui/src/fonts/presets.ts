@@ -1,6 +1,4 @@
 import type {
-  OfficialFontPair,
-  OfficialFontPairId,
   OfficialFontPresetId,
   OfficialMonoFontPreset,
   OfficialMonoFontPresetId,
@@ -75,34 +73,6 @@ export const OFFICIAL_MONO_PRESETS: readonly OfficialMonoFontPreset[] = [
     family: "ui-monospace",
     isDefault: false,
     requiresLazyLoad: false,
-  },
-];
-
-/** Official V1 curated sans + mono pairs. */
-export const OFFICIAL_FONT_PAIRS: readonly OfficialFontPair[] = [
-  {
-    id: "inter",
-    name: "Default",
-    sansPresetId: "inter",
-    monoPresetId: "jetbrains-mono",
-  },
-  {
-    id: "geist",
-    name: "Tech",
-    sansPresetId: "geist",
-    monoPresetId: "geist-mono",
-  },
-  {
-    id: "ibm-plex",
-    name: "Engineering",
-    sansPresetId: "ibm-plex-sans",
-    monoPresetId: "ibm-plex-mono",
-  },
-  {
-    id: "system",
-    name: "Native",
-    sansPresetId: "system",
-    monoPresetId: "system",
   },
 ];
 
@@ -191,17 +161,6 @@ export const normalizeFontPreferences = (
     codeLigatures:
       typeof rawLigatures === "boolean" ? rawLigatures : DEFAULT_CODE_LIGATURES,
   };
-};
-
-/** Resolves the matching official pair ID for a sans/mono combination, or `null` when mixed. */
-export const resolveActiveFontPairId = (
-  sansId: OfficialSansFontPresetId,
-  monoId: OfficialMonoFontPresetId
-): OfficialFontPairId | null => {
-  const matched = OFFICIAL_FONT_PAIRS.find(
-    (pair) => pair.sansPresetId === sansId && pair.monoPresetId === monoId
-  );
-  return matched === undefined ? null : matched.id;
 };
 
 /** Returns `true` when the preset requires an on-demand Fontsource chunk import. */

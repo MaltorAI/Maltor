@@ -4,9 +4,7 @@ import {
   DEFAULT_MONO_PRESET_ID,
   DEFAULT_SANS_PRESET_ID,
   normalizeFontPreferences,
-  OFFICIAL_FONT_PAIRS,
   requiresLazyFontLoad,
-  resolveActiveFontPairId,
   resolveMonoPresetId,
   resolveSansPresetId,
 } from "./presets";
@@ -167,10 +165,6 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
 
   const buildSnapshot = (): FontStoreSnapshot => ({
     preferences: { ...preferences },
-    activePairId: resolveActiveFontPairId(
-      preferences.sansPresetId,
-      preferences.monoPresetId
-    ),
     sansStatus,
     monoStatus,
   });
@@ -349,20 +343,6 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
     },
     setSyncAdapter: (adapter: FontPreferencesSyncAdapter | null): void => {
       syncAdapter = adapter;
-    },
-    setFontPair: (pairId: string): void => {
-      const targetPair = OFFICIAL_FONT_PAIRS.find((pair) => pair.id === pairId);
-      const nextSans = targetPair?.sansPresetId ?? DEFAULT_SANS_PRESET_ID;
-      const nextMono = targetPair?.monoPresetId ?? DEFAULT_MONO_PRESET_ID;
-      commitMutation(
-        {
-          sansPresetId: nextSans,
-          monoPresetId: nextMono,
-          codeLigatures: preferences.codeLigatures,
-        },
-        true,
-        true
-      );
     },
     setSansPreset: (presetId: string): void => {
       const nextSans = resolveSansPresetId(presetId);

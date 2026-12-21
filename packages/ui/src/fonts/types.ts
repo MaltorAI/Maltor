@@ -10,8 +10,6 @@ export type OfficialMonoFontPresetId =
   | "ibm-plex-mono"
   | "system";
 
-export type OfficialFontPairId = "inter" | "geist" | "ibm-plex" | "system";
-
 export type OfficialFontPresetId =
   | OfficialSansFontPresetId
   | OfficialMonoFontPresetId;
@@ -42,7 +40,6 @@ export type FontLoadStatus = "ready" | "loading" | "error";
 
 export interface FontStoreSnapshot {
   preferences: ResolvedFontPreferences;
-  activePairId: OfficialFontPairId | null;
   sansStatus: FontLoadStatus;
   monoStatus: FontLoadStatus;
 }
@@ -61,13 +58,6 @@ export interface OfficialMonoFontPreset {
   readonly family: string;
   readonly isDefault: boolean;
   readonly requiresLazyLoad: boolean;
-}
-
-export interface OfficialFontPair {
-  readonly id: OfficialFontPairId;
-  readonly name: string;
-  readonly sansPresetId: OfficialSansFontPresetId;
-  readonly monoPresetId: OfficialMonoFontPresetId;
 }
 
 export interface FontStorageLike {
