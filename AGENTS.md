@@ -4,18 +4,20 @@ Maltor is a local-first multi-agent product/engineering orchestrator (`MaltorAI/
 
 ## Workspace Layout
 
-Deployable app shells (`apps/*`) plus bounded stateless capability packages (`packages/*`):
+Runnable/deployable app shells (`apps/*`) plus bounded stateless capability packages (`packages/*`):
 
 - `packages/contract` (`@maltor/contract`) — Single public contract source of truth: Zod v4 schemas, `@orpc/contract`, WS envelopes, IDs, errors, desktop bridge types.
 - `packages/process` (`@maltor/process`) — Pure Node.js built-ins only: detached process-group spawning (`ProcessRegistry`, `ProcessSpawner`) and cross-platform process-tree reaping.
 - `packages/agents` (`@maltor/agents`) — Stateless multi-protocol agent compute substrate (ACP and native protocol drivers); zero `node-pty`, zero SQLite, zero hardcoded `~/.maltor/` paths.
+- `packages/ui` (`@maltor/ui`) — Zero-workspace-dependency pure presentational `L0–L4` design system package: OKLCH semantic tokens, `ThemePack` engine, `shadcn` (Base UI) primitives, pure-Props blocks, and spatial layouts.
 - `apps/daemon` (`@maltor/daemon`, `maltord`) — Stateful Node 24 runtime and composition root (Hono/oRPC, WS, `node:sqlite` + Drizzle, MCP, Git worktrees, `node-pty`, wiring `@maltor/process` + `@maltor/agents`).
-- `apps/web` (`@maltor/web`) — React 19 responsive Web Shell (`HostConnectionPool` + `activeHostId`).
+- `apps/web` (`@maltor/web`) — React 19 responsive Web Shell (`HostConnectionPool` + `activeHostId`, consuming `@maltor/contract` + `@maltor/ui`).
 - `apps/desktop` (`@maltor/desktop`) — Thin Electron 45 shell bundling `apps/web` and managing local `maltord`.
+- `apps/design-system` (`@maltor/design-system`) — Standalone internal UI showcase & component workbench consuming `@maltor/ui` only (`pnpm dev:design`, default `127.0.0.1:14311`).
 
 ## Global Invariants
 
-1. **Bounded package boundary**: Zero cross-app imports; client shells (`@maltor/web`, `@maltor/desktop`) depend only on `@maltor/contract`; capability packages (`@maltor/contract`, `@maltor/process`, `@maltor/agents`) are parallel-decoupled with zero edges between them, wired only by `@maltor/daemon`; business domains stay as vertical slices, never npm packages. Enforced in `oxlint.config.ts` — see [ADR 001](./docs/adrs/001-monorepo-package-boundaries.md).
+1. **Bounded package boundary**: `apps/*` are runnable/deployable shells with **zero cross-app imports**; client/UI apps may depend only on client-safe shared `packages/*` (such as contract schemas or stateless presentational UI primitives/blocks), never on Node/native runtime packages. Capability packages (`packages/*`: `@maltor/contract`, `@maltor/process`, `@maltor/agents`, `@maltor/ui`) are **parallel-decoupled with zero dependency edges between capability packages**, wired only by consuming `apps/*`. Business domains stay as vertical slices inside `apps/*`, never npm packages. Exact per-package allowlists are enforced mechanically in `oxlint.config.ts` — see [ADR 001](./docs/adrs/001-monorepo-package-boundaries.md).
 2. **Single C++ native module**: Only `node-pty@1.1.0` is permitted as a C++ native addon (restricted to the PTY adapter boundary in `@maltor/daemon`; exact path allowlist enforced in `oxlint.config.ts`). All other dependencies must be pure JS/TS/WASM or Node 24 built-ins (`node:sqlite`).
 3. **ACP boundary**: Never expose raw `@agentclientprotocol/sdk` types outside the ACP driver boundary in `@maltor/agents` (exact file allowlist enforced in `oxlint.config.ts`).
 4. **Desktop boundary**: Zero business logic and zero business IPC in `apps/desktop`. `preload.ts` exposes only `window.__MALTOR_DESKTOP__` shell primitives.
@@ -30,8 +32,11 @@ Deployable app shells (`apps/*`) plus bounded stateless capability packages (`pa
 
 ## Before Working on X, Read Y
 
+For UI work, including discussion, code-first screen/block prototyping, design review, implementation and resuming a design after a context reset, follow the UI row below before proposing libraries or changing artifacts. Prefer the repository copy of the workflow. A discussion is read-only. Design approval and application implementation are separate decisions.
+
 | Topic | Read First |
 | --- | --- |
+| UI discussion, code-first screen/block prototyping, design review and implementation | [Tech stack §3](./docs/tech-stack/README.md#3-web-shell-appsweb) → [UI package rules](./packages/ui/AGENTS.md) → [Web constraints](./apps/web/AGENTS.md) → [Design system](./specs/DESIGN.md) → [UI workflow](./.agents/skills/ui-workflow/SKILL.md) → [current design decisions and next check](./specs/UI.md) |
 | Architecture, multi-host connections, package DAG, security boundaries | [docs/architecture/overview.md](./docs/architecture/overview.md) |
 | Architectural Decision Records (ADRs) | [docs/adrs/README.md](./docs/adrs/README.md) |
 | Agent substrate index (architecture, protocol/drivers, boundaries) | [packages/agents/docs/README.md](./packages/agents/docs/README.md) |
@@ -43,8 +48,9 @@ Deployable app shells (`apps/*`) plus bounded stateless capability packages (`pa
 | Product capability map (non-technical user-facing capabilities) | [specs/CAPABILITIES.md](./specs/CAPABILITIES.md) |
 | Feature ledger, backlog triage, spec contracts & AC verification | [.agents/skills/feat-ledger/SKILL.md](./.agents/skills/feat-ledger/SKILL.md) and [specs/LEDGER.md](./specs/LEDGER.md) |
 | Writing or editing documentation (SSOT rules, co-located docs & CR sync) | [docs/AGENTS.md](./docs/AGENTS.md) |
+| Creating, moving, or naming directories and source files across `apps/*` and `packages/*` | [.agents/skills/semantic-paths/SKILL.md](./.agents/skills/semantic-paths/SKILL.md) |
 | Test-driven development, seam testing, anti-bloat test hygiene | [.agents/skills/tdd/SKILL.md](./.agents/skills/tdd/SKILL.md) |
 
 ## Package-Specific Instructions
 
-Always read the nearest `AGENTS.md` inside `packages/contract/`, `packages/process/`, `packages/agents/`, `apps/daemon/`, `apps/web/`, or `apps/desktop/` before editing files in that package.
+Always read the nearest `AGENTS.md` inside `packages/contract/`, `packages/process/`, `packages/agents/`, `packages/ui/`, `apps/daemon/`, `apps/web/`, `apps/desktop/`, or `apps/design-system/` before editing files in that package.

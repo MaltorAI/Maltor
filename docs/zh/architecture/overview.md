@@ -67,21 +67,31 @@ flowchart TD
     Process["packages/process (@maltor/process)<br/>纯 Node.js 进程组与树回收"]
     Agents["packages/agents (@maltor/agents)<br/>无状态 Agent 算力底座（ACP v1 / 原生）"]
     Contract["packages/contract (@maltor/contract)<br/>Zod v4 + @orpc/contract + WS 信封"]
+    UI["packages/ui (@maltor/ui)<br/>纯展示 L0-L4 令牌、原语与业务无关块"]
     Daemon["apps/daemon (@maltor/daemon)<br/>有状态宿主 + 组合装配根"]
     Web["apps/web (@maltor/web)"]
     Desktop["apps/desktop (@maltor/desktop)"]
+    DesignSystem["apps/design-system (@maltor/design-system)<br/>内部 UI 画廊与工作台"]
 
     Daemon --> Process
     Daemon --> Agents
     Daemon --> Contract
     Web --> Contract
+    Web --> UI
     Desktop --> Contract
+    DesignSystem --> UI
 ```
 
-所有包边界不变量、平行解耦规则、ACP SDK 隔离与防膨胀原则均以 [ADR 001：Monorepo 包边界](../adrs/001-monorepo-package-boundaries.md) 为唯一权威定义，并由 `oxlint.config.ts` 机械化强制执行。深入了解各能力包请参阅：
+拓扑角色不变量（精确的逐包依赖白名单由 `oxlint.config.ts` 机械化强制执行，权威定义见 [ADR 001：Monorepo 包边界](../adrs/001-monorepo-package-boundaries.md)）：
+
+- `apps/*` 是可运行/可部署应用壳，**禁止跨应用导入**。客户端/UI 应用仅可依赖客户端安全的共享 `packages/*`，绝不依赖 Node/原生运行时包。
+- `packages/*` 是有界、无状态、领域无关的能力包，**能力包之间保持平行解耦、零依赖边**——仅由消费侧 `apps/*` 装配接线。业务域作为垂直切片留在 `apps/*` 内，绝不拆成 npm 包。
+
+深入了解各能力包请参阅：
 
 - [Agent 算力底座（`packages/agents/docs/zh/README.md`）](../../../packages/agents/docs/zh/README.md) — 协议超集、驱动矩阵、运行策略与路线图。
 - [`@maltor/process` 规范（`packages/process/AGENTS.md`）](../../../packages/process/AGENTS.md) — 分离进程组启动与跨平台进程树回收不变量。
+- [`@maltor/ui` 规范（`packages/ui/AGENTS.zh-CN.md`）](../../../packages/ui/AGENTS.zh-CN.md) — 纯展示 `L0–L4` 设计令牌、`ThemePack` 引擎、原语、块与布局壳。
 
 ### Daemon 逻辑分层（`@maltor/daemon`）
 

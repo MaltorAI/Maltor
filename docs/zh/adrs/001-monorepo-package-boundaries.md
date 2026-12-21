@@ -8,12 +8,12 @@ Maltor 同时包含可部署应用壳（`apps/*`）与共享无状态能力包�
 
 ## 决策
 
-1. **应用壳与有界能力包分层**：可部署运行时与 UI 留在 `apps/*`（`@maltor/daemon`、`@maltor/web`、`@maltor/desktop`），可复用无状态基础设施留在 `packages/*`（`@maltor/contract`、`@maltor/process`、`@maltor/agents`）。业务域保持就近垂直切片，绝不拆成 npm 包（拒绝按业务域细粒度拆包）。
-2. **解耦不变量（由 `oxlint.config.ts` 强制执行）**：
-   - 禁止跨应用导入；客户端壳（`@maltor/web`、`@maltor/desktop`）仅依赖 `@maltor/contract`。
-   - 能力包之间平行解耦、零依赖边（拒绝 `@maltor/agents` 直接依赖 `@maltor/contract` 或 `@maltor/process`）；由 `@maltor/daemon` 注入 `ProcessSpawner` 并在边界转换底座事件。
-   - `@maltor/process` 仅用 Node 内置模块；`@maltor/agents` 严格无状态（零 `node-pty`、零 SQLite、零硬编码主目录路径）。
-3. **Daemon 分层**：分离装配接线、业务模块（只依赖端口而非具体适配器或兄弟模块私有实现）与基础设施适配器；精确路径白名单交由 `oxlint.config.ts` 机械化校验。
+1. **应用壳与有界能力包分层**：可运行/可部署应用壳留在 `apps/*`（如 `@maltor/daemon`、`@maltor/web`、`@maltor/desktop` 及内部 UI 工作台 `@maltor/design-system`），无状态、领域无关的共享能力留在 `packages/*`（`@maltor/contract`、`@maltor/process`、`@maltor/agents`、`@maltor/ui`）。业务域保持就近垂直切片留在 `apps/*` 内，绝不拆成 npm 包（拒绝按业务域细粒度拆包）。
+2. **解耦不变量（精确白名单由 `oxlint.config.ts` 机械化强制执行）**：
+   - **禁止跨应用导入**：`apps/*` 之间绝不互相导入。客户端/UI 应用仅可依赖客户端安全的共享 `packages/*`（如契约 Schema 或无状态纯展示 UI 原语/块），绝不依赖 Node/原生运行时包（`@maltor/process`、`@maltor/agents`）。
+   - **能力包平行解耦**：`packages/*` 之间保持**零依赖边**（例如 `@maltor/agents` 与 `@maltor/ui` 均不得依赖 `@maltor/contract` 或任何兄弟能力包）；仅由消费侧 `apps/*` 在自身装配边界接线（`@maltor/daemon` 注入 `ProcessSpawner` 并转换底座事件；UI 应用将业务状态与 i18n 绑定到 `@maltor/ui` 的 Props）。
+   - **运行时隔离**：`@maltor/process` 仅用 Node 内置模块；`@maltor/agents` 严格无状态（零 `node-pty`、零 SQLite、零硬编码主目录路径）；`@maltor/ui` 严格纯展示（零工作区依赖、零 Node/Electron/状态库/路由/i18n 运行时耦合）。
+3. **Daemon 分层**：分离装配接线、业务模块（只依赖端口而非具体适配器或兄弟模块私有实现）与基础设施适配器；精确的包级与路径级白名单交由 `oxlint.config.ts`（唯一可执行事实源）机械化校验。
 4. **精简工具链**：使用 `pnpm` workspaces（`catalog:` 锁定）与单一根目录 `pnpm check` 门禁（拒绝 Turborepo、Nx 与 Makefile）。
 
 ## 影响

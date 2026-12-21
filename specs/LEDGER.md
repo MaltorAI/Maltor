@@ -14,8 +14,9 @@
 
 <!-- 已立项真 FEAT & 确认排期修复的复杂 Bug -->
 
-| ID  | Type | Title | Status | Tier | Spec |
-| --- | ---- | ----- | ------ | ---- | ---- |
+| ID | Type | Title | Status | Tier | Spec |
+| --- | --- | --- | --- | --- | --- |
+| `FEAT-01` | FEAT | Maltor 设计系统宪章、纯展示 `@maltor/ui` 包与独立 `@maltor/design-system` 应用 | In Audit | T3 | [FEAT-01-design-system-and-showcase.md](./FEAT-01-design-system-and-showcase.md) |
 
 ## 3. Verified
 
