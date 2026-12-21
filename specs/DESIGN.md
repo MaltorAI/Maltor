@@ -17,7 +17,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | **L3 Blocks** | `packages/ui/src/blocks/{slice}/` | 纯 Props 产品能力块（如 `blocks/composer/tray-well.tsx`）；所有文案通过 typed props 传入，零 `i18next` 或状态库耦合。 |
 | **L4 Layouts** | `packages/ui/src/layouts/` | 纯插槽空间外壳（如 `layouts/app-shell.tsx`），负责顶栏、侧栏折展与移动端抽屉结构。 |
 | **Web Shell** | `apps/web/src/features/`、`apps/web/src/pages/` | 消费 `@maltor/ui` 与 `@maltor/contract`；`features/` 负责业务数据适配，`pages/` 负责路由组装，不包含内部设计系统画廊代码。 |
-| **Showcase Workbench** | `apps/design-system/src/` | 独立内部组件与视觉验收工作台（`pnpm dev:design`，默认 `127.0.0.1:14311`，支持 `MALTOR_DESIGN_PORT` 覆盖），仅消费 `@maltor/ui`；采用纯 Web、无边框通栏页头文档布局，以隔离 `iframe` 提供 `Desktop / Tablet / Mobile` 预览。 |
+| **Showcase Workbench** | `apps/design-system/src/` | 独立内部组件与视觉验收工作台（`pnpm dev:design`，默认 `127.0.0.1:14311`，支持 `MALTOR_DESIGN_PORT` 覆盖），仅消费 `@maltor/ui`；采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局（`64px` 粘性顶栏 + `260px` 粘性左栏，正式分组 `Foundations / Components / Blocks / Layouts`，不暴露内部 `L0–L5` 编号），全局外观/字体/主题控制常驻顶栏原地热生效，Blocks/Layouts 通过隔离 `iframe` 提供 `Desktop / Tablet / Mobile 390×844` 真视口沙箱。 |
 
 ### 依赖方向与包隔离
 
@@ -82,14 +82,18 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 
 ### 3.3 字体预设与字阶（Typography & Font Presets）
 
-V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体名称为主、风格标签为辅；UI Sans 与 Code/Terminal Mono 可独立选择，并提供「恢复默认（Restore Defaults）」操作。
+V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道**，不设「官方默认组合（Official Font Pairs）」概念；用户在全局字体设置中分别通过下拉选择 **界面与正文（UI & Prose / Sans）** 和 **代码与终端（Code & Terminal / Mono）**，并提供代码连字开关与「恢复默认（Restore Defaults）」操作。
 
-| 官方组合 | 风格标签 | 字体来源 |
-| --- | --- | --- |
-| **Inter + JetBrains Mono** | Default（默认） | `@fontsource-variable/inter`（`opsz`）+ `@fontsource-variable/jetbrains-mono` |
-| **Geist + Geist Mono** | Tech | `@fontsource-variable/geist` + `@fontsource-variable/geist-mono` |
-| **IBM Plex Sans + IBM Plex Mono** | Engineering | `@fontsource-variable/ibm-plex-sans`（仅 Latin）+ `@fontsource/ibm-plex-mono`（仅静态 `400/500/600`） |
-| **System Sans + System Mono** | Native | 系统字体栈，不加载字体文件 |
+| 通道 | 预设 ID | 展示名 | 字体来源 |
+| --- | --- | --- | --- |
+| **Sans**（界面与正文） | `inter`（默认） | Inter | `@fontsource-variable/inter`（`opsz`，首屏静态导入） |
+| **Sans**（界面与正文） | `geist` | Geist | `@fontsource-variable/geist`（按需动态加载） |
+| **Sans**（界面与正文） | `ibm-plex-sans` | IBM Plex Sans | `@fontsource-variable/ibm-plex-sans`（仅 Latin，按需动态加载） |
+| **Sans**（界面与正文） | `system` | System Sans | 系统字体栈（零字体文件） |
+| **Mono**（代码与终端） | `jetbrains-mono`（默认） | JetBrains Mono | `@fontsource-variable/jetbrains-mono`（首屏静态导入） |
+| **Mono**（代码与终端） | `geist-mono` | Geist Mono | `@fontsource-variable/geist-mono`（按需动态加载） |
+| **Mono**（代码与终端） | `ibm-plex-mono` | IBM Plex Mono | `@fontsource/ibm-plex-mono`（仅静态 `400/500/600`，按需动态加载） |
+| **Mono**（代码与终端） | `system` | System Mono | 系统等宽栈（零字体文件） |
 
 - **令牌映射**：`html[data-font-sans]` / `html[data-font-mono]` 分别设置 `--app-font-sans` / `--app-font-mono`；Tailwind v4 的 `@theme inline` 将 `--font-sans: var(--app-font-sans)`、`--font-mono: var(--app-font-mono)` 映射为工具类，禁止变量自引用形成循环。组件仅使用 `font-sans` / `font-mono`，不写死字体名。
 - **Sans 必备回退**：所选字体后接 `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`，保证 CJK 文本回退。
@@ -225,6 +229,10 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 | `parchment` | Warm Parchment · 案头暖纸 | `"light dark"` | 暖砂凹槽与奶油画布配浓缩咖啡主色；暗色采用胡桃木明度阶梯 |
 | `pine-mist` | Pine & Mist · 松烟墨 | `"light dark"` | 青灰凹槽与纸白画布配深松绿主色；暗色采用冷石板松青阶梯 |
 
+### 4.3 代码、Diff、编辑器与终端主题子系统
+
+代码语法高亮（12 个 `--code-*`）、Diff 差异高亮（6 个 `--diff-*`）与终端 ANSI 16 色及选区（17 个 `--terminal-*`）构成独立于界面主题包的第二条配色通道（`html[data-code-theme]`，内置 `default` / `github` / `catppuccin` / `vitesse` 四套亮暗配色）。所有代码与终端表面统一继承当前界面主题包的 `--card` / `--card-foreground` / `--hairline` / `--primary` 底板，并通过 `resolveTerminalTheme()`、`--shiki-*` 与 `MALTOR_CODEMIRROR_SYNTAX_VARS` 对接 `@xterm/xterm`、Shiki v4 与 CodeMirror 6。完整架构、35 令牌对照表、瞬态草稿预览生命周期与色彩数学护栏见 [`packages/ui/docs/zh/theme.md`](../packages/ui/docs/zh/theme.md)（规范英文版见 [`packages/ui/docs/theme.md`](../packages/ui/docs/theme.md)）。
+
 ---
 
 ## 5. 组件交互状态与区块验证（Component States & Block Verification）
@@ -294,5 +302,5 @@ WCAG AA 是工程护栏，不取代观感判断；静态边框保持轻盈，关
 - **CSS 纯度**：`pnpm css:check`（扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，确保零非 `oklch` 色值）。
 - **静态分析与架构规则**：`oxlint --type-aware --type-check` 与 `outtrue` 规则集（包边界、`semantic-tokens-only`、`no-theme-overrides`、`one-way-imports`、`no-cross-surface-imports`、`dark-variant-matches-theme`、`no-duplicate-primitives`、移动端 `16px` 输入框）。`outtrue/text-contrast` 是 warn 级静态 JSX 检查；`contrast.test.ts` 执行 CI 默认令牌矩阵门禁，内置主题应无违规，自定义主题对比问题由非阻塞警告呈现。
 - **死代码、测试与构建**：`knip`、`vitest run` 与全工作区生产构建。
-- **独立画廊布局**：`apps/design-system` 采用 `shadcn` / `ui.elevenlabs.io` 风格的纯 Web 文档布局：通栏粘性页头、无边框左侧目录栏；不使用 Γ 形外壳、页头底线、侧栏分隔线、重复的页头/侧栏导航或面包屑。单层预览舞台通过隔离的真实 `iframe` 切换 `Desktop / Tablet / Mobile` 视口。
-- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换、主题包 JSON 导入导出、Foundations、8 种控件交互状态，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 动态验证工作台。
+- **独立画廊布局**：`apps/design-system` 采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻外观切换、字体浮层、主题浮层（含非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations / Components / Blocks / Layouts`（移除独立 `/themes`、`/fonts` 路由与内部 `L0–L5` 标签）。Blocks/Layouts 通过隔离真实 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
+- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换、非阻塞主题定制器草稿预览与取消回退、代码与终端 4 套配色、`Foundations`、18 个 Base UI 组件 8 种交互态，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 多端形态动态验证工作台。

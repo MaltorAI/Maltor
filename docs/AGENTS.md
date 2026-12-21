@@ -39,3 +39,4 @@
 | `docs/notes/` | Known future maintenance watchlist and upgrade triggers (EN + `zh/`) |
 | `docs/research/` | Dated external empirical research cache (first-party CLI probes and protocol/SDK teardowns; single-language Chinese-friendly; exempt from `zh/` mirror) |
 | `packages/agents/docs/` | Co-located macro agent substrate docs & roadmap (EN + `zh/`) |
+| `packages/ui/docs/` | Co-located UI theme, code/diff/terminal palette, and transient `themeStore` architecture docs (EN + `zh/`) |

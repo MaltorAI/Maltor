@@ -37,6 +37,7 @@ For UI work, including discussion, code-first screen/block prototyping, design r
 | Topic | Read First |
 | --- | --- |
 | UI discussion, code-first screen/block prototyping, design review and implementation | [Tech stack §3](./docs/tech-stack/README.md#3-web-shell-appsweb) → [UI package rules](./packages/ui/AGENTS.md) → [Web constraints](./apps/web/AGENTS.md) → [Design system](./specs/DESIGN.md) → [UI workflow](./.agents/skills/ui-workflow/SKILL.md) → [current design decisions and next check](./specs/UI.md) |
+| UI themes, OKLCH code/diff/editor/terminal palettes, and transient `themeStore` lifecycle | [packages/ui/docs/theme.md](./packages/ui/docs/theme.md) |
 | Architecture, multi-host connections, package DAG, security boundaries | [docs/architecture/overview.md](./docs/architecture/overview.md) |
 | Architectural Decision Records (ADRs) | [docs/adrs/README.md](./docs/adrs/README.md) |
 | Agent substrate index (architecture, protocol/drivers, boundaries) | [packages/agents/docs/README.md](./packages/agents/docs/README.md) |
