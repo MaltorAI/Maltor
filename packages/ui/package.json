@@ -8,6 +8,7 @@
     "./theme": "./src/theme/index.ts",
     "./fonts/*": "./src/fonts/*.ts",
     "./lib/utils": "./src/lib/utils.ts",
+    "./lib/*": "./src/lib/*.ts",
     "./components/ui/*": "./src/components/ui/*.tsx",
     "./components/*": "./src/components/*.tsx",
     "./blocks/*": "./src/blocks/*.tsx",

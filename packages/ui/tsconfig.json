@@ -6,7 +6,8 @@
     "allowJs": true,
     "checkJs": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@maltor/ui/*": ["./src/*"]
     }
   },
   "include": [

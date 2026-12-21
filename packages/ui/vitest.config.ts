@@ -6,6 +6,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("src", import.meta.url)),
+      "@maltor/ui": fileURLToPath(new URL("src", import.meta.url)),
     },
   },
   test: {

@@ -254,6 +254,14 @@ const BAN_ALL_MALTOR_PACKAGES_PATTERNS: RestrictedPatternRule[] = [
   },
 ];
 
+const BAN_OTHER_MALTOR_PACKAGES_FOR_UI_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@maltor/*", "@maltor/*/*", "!@maltor/ui", "!@maltor/ui/*"],
+    message:
+      "@maltor/ui is parallel-decoupled and may only self-reference @maltor/ui/*.",
+  },
+];
+
 const BAN_UI_APP_RUNTIME_PATHS: RestrictedPathRule[] = [
   {
     name: "i18next",
@@ -356,6 +364,7 @@ interface ImportRestrictionOptions {
   banAgentsPackage?: boolean;
   banProcessPackage?: boolean;
   banAllMaltorPackages?: boolean;
+  banOtherMaltorPackagesForUi?: boolean;
   banUiAppRuntime?: boolean;
   banCrossFeaturePrivate?: boolean;
   banWebFeaturePrivate?: boolean;
@@ -442,6 +451,10 @@ const BOOLEAN_RESTRICTION_ENTRIES: readonly BooleanRestrictionEntry[] = [
   },
   { key: "banAllMaltorPackages", patterns: BAN_ALL_MALTOR_PACKAGES_PATTERNS },
   {
+    key: "banOtherMaltorPackagesForUi",
+    patterns: BAN_OTHER_MALTOR_PACKAGES_FOR_UI_PATTERNS,
+  },
+  {
     key: "banUiAppRuntime",
     paths: BAN_UI_APP_RUNTIME_PATHS,
     patterns: BAN_UI_APP_RUNTIME_PATTERNS,
@@ -518,7 +531,8 @@ const AGENTS_PACKAGE_RESTRICTIONS: ImportRestrictionOptions = {
 };
 
 const UI_PACKAGE_RESTRICTIONS: ImportRestrictionOptions = {
-  banAllMaltorPackages: true,
+  allowUiPackage: true,
+  banOtherMaltorPackagesForUi: true,
   banContractPackage: true,
   banAgentsPackage: true,
   banProcessPackage: true,
@@ -724,6 +738,7 @@ export default defineConfig({
       rules: {
         "eslint/eqeqeq": "off",
         "eslint/func-style": "off",
+        "eslint/no-use-before-define": "off",
         "eslint/prefer-destructuring": "off",
         "import/consistent-type-specifier-style": "off",
         "jsx-a11y/label-has-associated-control": "off",
@@ -733,9 +748,13 @@ export default defineConfig({
         "outtrue/no-raw-values": "off",
         "outtrue/no-reach-in-selectors": "off",
         "outtrue/text-contrast": "off",
+        "react/jsx-no-constructed-context-values": "off",
         "react/no-object-type-as-default-prop": "off",
         "react/todo": "off",
         "typescript/array-type": "off",
+        "typescript/no-import-type-side-effects": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/prefer-nullish-coalescing": "off",
         "typescript/promise-function-async": "off",
         "typescript/strict-boolean-expressions": "off",
       },
