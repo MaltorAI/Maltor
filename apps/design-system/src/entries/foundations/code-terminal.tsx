@@ -149,11 +149,11 @@ export const CodeTerminalEntry = ({ entry }: CodeTerminalEntryProps) => {
         title={t("codeTerminalDoc.syntaxTitle")}
       >
         <LiveCanvas flush>
-          <div className="border-hairline bg-muted/50 flex items-center justify-between border-b px-4 py-2 text-xs">
-            <span className="text-muted-foreground font-mono">
+          <div className="border-hairline bg-muted/50 flex items-center justify-between gap-2 border-b px-4 py-2 text-xs">
+            <span className="text-muted-foreground min-w-0 truncate font-mono">
               packages/ui/src/theme/terminal.ts
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <Badge variant="outline">{snapshot.codeThemeId}</Badge>
               <Badge variant="secondary">{snapshot.resolvedTheme}</Badge>
             </div>

@@ -60,7 +60,7 @@ export const NavigationRail = ({
                     <a
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "focus-visible:ring-ring flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
+                        "focus-visible:ring-ring flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm outline-none focus-visible:ring-2",
                         isActive
                           ? "bg-accent text-accent-foreground font-medium"
                           : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"

@@ -113,7 +113,10 @@ export const WorkbenchHeader = ({
               <span className="bg-foreground block h-4 w-1 rounded-xs" />
               <span className="bg-foreground/70 block h-4 w-1 rounded-xs" />
             </span>
-            <span className="truncate">{t("shell.brand")}</span>
+            <span className="truncate sm:hidden">Maltor</span>
+            <span className="hidden truncate sm:inline">
+              {t("shell.brand")}
+            </span>
           </a>
         </div>
 
