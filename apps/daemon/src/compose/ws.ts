@@ -2,7 +2,7 @@ import type { Logger } from "pino";
 
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
 import type { TokenStore } from "#infrastructure/auth/token";
-import type { PtyPool } from "#infrastructure/pty/pty-pool";
+import type { PtyPool } from "#infrastructure/pty/pool";
 import type { ResolvedDaemonConfig } from "#runtime/env";
 import type { WsHub } from "#transport/ws";
 import { createWsHub } from "#transport/ws";

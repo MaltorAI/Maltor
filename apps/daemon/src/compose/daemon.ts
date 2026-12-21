@@ -12,7 +12,7 @@ import type { Logger } from "pino";
 
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
 import type { TokenStore } from "#infrastructure/auth/token";
-import type { PtyPool } from "#infrastructure/pty/pty-pool";
+import type { PtyPool } from "#infrastructure/pty/pool";
 import type { SystemMetaRepository } from "#infrastructure/sqlite/client";
 import type { DaemonConfigInput, ResolvedDaemonConfig } from "#runtime/env";
 import { removeOwnedRuntimeMetadata, writeRuntimeMetadata } from "#runtime/env";

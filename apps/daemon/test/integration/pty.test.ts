@@ -8,7 +8,7 @@ import {
   ensureDarwinSpawnHelperExecutable,
   PtyPool,
   resolveDarwinSpawnHelperPath,
-} from "#infrastructure/pty/pty-pool";
+} from "#infrastructure/pty/pool";
 
 const pools: PtyPool[] = [];
 const tempDirs: string[] = [];

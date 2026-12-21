@@ -7,7 +7,7 @@ import { createAcpV1Driver } from "@maltor/agents";
 import { createProcessSpawner, ProcessRegistry } from "@maltor/process";
 import type { Logger } from "pino";
 
-import { PtyPool } from "#infrastructure/pty/pty-pool";
+import { PtyPool } from "#infrastructure/pty/pool";
 import type { ResolvedDaemonConfig } from "#runtime/env";
 
 export interface ComposedAcp {

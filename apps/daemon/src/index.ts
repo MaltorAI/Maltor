@@ -52,8 +52,8 @@ export type {
   PtyExitEvent,
   PtyPoolOptions,
   PtySessionInfo,
-} from "./infrastructure/pty/pty-pool";
-export { PtyPool } from "./infrastructure/pty/pty-pool";
+} from "./infrastructure/pty/pool";
+export { PtyPool } from "./infrastructure/pty/pool";
 export type {
   SqliteClient,
   SystemMetaRepository,
