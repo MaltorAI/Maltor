@@ -1,0 +1,2 @@
+@import "@maltor/ui/styles/globals.css";
+@source "../../../packages/ui/src/**/*.{ts,tsx}";

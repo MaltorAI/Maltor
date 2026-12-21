@@ -1,0 +1,56 @@
+import { Button } from "@maltor/ui/components/ui/button";
+import { toast } from "@maltor/ui/components/ui/toast";
+import { useTranslation } from "react-i18next";
+
+export const ToastSpecimen = () => {
+  const { t } = useTranslation();
+
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Button
+          onClick={() => {
+            toast.add({
+              title: t("primitivesMatrix.toastSampleInfo"),
+              type: "info",
+            });
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {t("primitivesMatrix.triggerInfoToast")}
+        </Button>
+        <Button
+          onClick={() => {
+            toast.add({
+              title: t("primitivesMatrix.toastSampleSuccess"),
+              type: "success",
+            });
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {t("primitivesMatrix.triggerSuccessToast")}
+        </Button>
+        <Button
+          onClick={() => {
+            toast.add({
+              title: t("primitivesMatrix.toastSampleError"),
+              type: "error",
+            });
+          }}
+          size="sm"
+          type="button"
+          variant="destructive"
+        >
+          {t("primitivesMatrix.triggerErrorToast")}
+        </Button>
+      </div>
+      <p className="text-muted-foreground text-xs leading-relaxed">
+        {t("toastSpecimen.note")}
+      </p>
+    </div>
+  );
+};
