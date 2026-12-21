@@ -286,6 +286,37 @@ const ThemePackJsonDialog = () => {
     themeStore.setActivePack(result.pack.id);
     setValidationError(null);
     setOpen(false);
+    if (result.warnings.length > 0) {
+      const [firstWarning, ...remainingWarnings] = result.warnings;
+      if (firstWarning === undefined) {
+        return;
+      }
+      let worst = firstWarning;
+      for (const warning of remainingWarnings) {
+        if (warning.ratio < worst.ratio) {
+          worst = warning;
+        }
+      }
+      toast.add({
+        title: t("packs.toastContrast", {
+          name: result.pack.name,
+          count: result.warnings.length,
+        }),
+        description: t("packs.contrastPair", {
+          appearance: t(
+            worst.appearance === "light"
+              ? "appearance.light"
+              : "appearance.dark"
+          ),
+          foreground: worst.foregroundToken,
+          background: worst.backgroundToken,
+          ratio: (Math.floor(worst.ratio * 100) / 100).toFixed(2),
+          minimum: worst.minimum,
+        }),
+        type: "warning",
+      });
+      return;
+    }
     toast.add({
       title: t("packs.toastImported"),
       description: result.pack.name,

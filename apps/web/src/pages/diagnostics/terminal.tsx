@@ -130,6 +130,8 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       cursorBlink: true,
       fontFamily: readTerminalFontFamily(),
       fontSize: 13,
+      fontWeight: "400",
+      fontWeightBold: "600",
       theme: readTerminalTheme(),
     });
 

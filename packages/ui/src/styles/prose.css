@@ -1,0 +1,106 @@
+@layer components {
+  .maltor-prose,
+  .maltor-prose :where(p, ul, ol, li, blockquote, td, th) {
+    max-width: 65ch;
+    font-weight: 400;
+    line-height: 1.65;
+  }
+
+  .maltor-prose :is(strong, b) {
+    font-weight: 600;
+  }
+
+  .maltor-prose :is(em, i) {
+    font-weight: 400;
+    font-style: italic;
+    font-synthesis-style: none;
+  }
+
+  .maltor-prose :is(a, th) {
+    font-weight: 500;
+  }
+
+  .maltor-prose code {
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+
+  .maltor-prose :not(pre) > code {
+    background: var(--muted);
+    border-radius: 0.3em;
+    padding: 0.1em 0.3em;
+    font-size: 0.875em;
+  }
+
+  /* Keep visual rank independent of the containing document's heading depth. */
+  .maltor-prose
+    :is(
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      .prose-h1,
+      .prose-h2,
+      .prose-h3,
+      .prose-h4,
+      .prose-h5,
+      .prose-h6
+    ) {
+    font-weight: 600;
+  }
+
+  .maltor-prose :where(h1),
+  .maltor-prose .prose-h1 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    color: inherit;
+  }
+
+  .maltor-prose :where(h2),
+  .maltor-prose .prose-h2 {
+    font-size: 1.0625rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    color: inherit;
+  }
+
+  .maltor-prose :where(h3),
+  .maltor-prose .prose-h3 {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    letter-spacing: normal;
+    color: inherit;
+  }
+
+  .maltor-prose :where(h4),
+  .maltor-prose .prose-h4 {
+    font-size: 0.875rem;
+    line-height: 1.45;
+    letter-spacing: normal;
+    color: inherit;
+  }
+
+  .maltor-prose :where(h5),
+  .maltor-prose .prose-h5 {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    letter-spacing: normal;
+    color: inherit;
+  }
+
+  .maltor-prose :where(h6),
+  .maltor-prose .prose-h6 {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    letter-spacing: normal;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Unlayered so Tailwind v4's `@layer utilities` `.font-bold` (700) cannot override the 600 syntax cap. */
+.maltor-prose pre code :is(.bold, .font-bold, .hljs-strong) {
+  font-weight: 600;
+}

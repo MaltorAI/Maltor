@@ -8,6 +8,11 @@ import {
   checkCssContent,
   checkCssDirectory,
 } from "../../scripts/check-css.mjs";
+import {
+  DEFAULT_LIGHT_TOKENS,
+  DEFAULT_DARK_TOKENS,
+  CORE_CONTRAST_PAIRS,
+} from "../../src/theme/contrast";
 
 const uiRoot = path.resolve(import.meta.dirname, "../..");
 const realGlobalsCssPath = path.join(uiRoot, "src", "styles", "globals.css");
@@ -19,6 +24,36 @@ const createTempDir = (): string => {
   tempDirs.push(dir);
   return dir;
 };
+
+describe("theme token contrast defaults", () => {
+  it.each([
+    [":root", DEFAULT_LIGHT_TOKENS],
+    [".dark", DEFAULT_DARK_TOKENS],
+  ] as const)("mirrors %s core tokens from globals.css", (selector, tokens) => {
+    const block =
+      fs
+        .readFileSync(realGlobalsCssPath, "utf-8")
+        .split(`${selector} {`)[1]
+        ?.split("}")[0] ?? "";
+    const declarations: Record<string, string> = {};
+    for (const match of block.matchAll(
+      /--(?<key>[a-z-]+):\s*(?<value>[^;]+);/gu
+    )) {
+      if (match.groups?.key !== undefined && match.groups.value !== undefined) {
+        declarations[match.groups.key] = match.groups.value;
+      }
+    }
+    const keys = new Set(
+      CORE_CONTRAST_PAIRS.flatMap((pair) => [
+        pair.foregroundToken,
+        pair.backgroundToken,
+      ])
+    );
+    expect(tokens).toStrictEqual(
+      Object.fromEntries([...keys].map((key) => [key, declarations[key]]))
+    );
+  });
+});
 
 describe("checkCssContent (pure oklch CSS gate)", () => {
   it.each([

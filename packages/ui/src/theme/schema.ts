@@ -1,4 +1,5 @@
 import { BUILTIN_THEME_PACKS } from "./catalog";
+import { evaluateThemePackContrast, parseOklch } from "./contrast";
 import type {
   MaltorThemePack,
   ThemePackColorScheme,
@@ -17,9 +18,6 @@ const BUILTIN_PACK_IDS = new Set(BUILTIN_THEME_PACKS.map((pack) => pack.id));
 const PACK_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/u;
 const DECORATION_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/iu;
 const RADIUS_PATTERN = /^(?:0|[0-9]+(?:\.[0-9]+)?(?:rem|px))$/u;
-const OKLCH_PATTERN =
-  /^[ \t]*oklch\([ \t]*(?<lightness>[0-9]+(?:\.[0-9]+)?%?)[ \t]+(?<chroma>[0-9]+(?:\.[0-9]+)?%?)[ \t]+(?<hue>[0-9]+(?:\.[0-9]+)?(?:deg)?)(?:[ \t]*\/[ \t]*(?<alpha>[0-9]+(?:\.[0-9]+)?%?))?[ \t]*\)[ \t]*$/iu;
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -31,50 +29,9 @@ const isThemePackColorScheme = (
 const isThemePackTier = (value: unknown): value is ThemePackTier =>
   value === "builtin" || value === "community" || value === "sponsor";
 
-const parseUnitNumber = (raw: string, unitMax: number): number | null => {
-  if (raw.endsWith("%")) {
-    const pct = Number(raw.slice(0, -1));
-    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-      return null;
-    }
-    return pct / 100;
-  }
-  const num = Number(raw);
-  if (!Number.isFinite(num) || num < 0 || num > unitMax) {
-    return null;
-  }
-  return num;
-};
-
 /** Validates that a CSS color string is a strict, single-line, bounded `oklch(...)` literal. */
-export const isValidOklchColor = (value: string): boolean => {
-  const match = OKLCH_PATTERN.exec(value);
-  const groups = match?.groups;
-  if (groups === undefined) {
-    return false;
-  }
-  const { lightness, chroma, hue: rawHue, alpha } = groups;
-  if (lightness === undefined || chroma === undefined || rawHue === undefined) {
-    return false;
-  }
-  if (parseUnitNumber(lightness, 1) === null) {
-    return false;
-  }
-  if (parseUnitNumber(chroma, 0.5) === null) {
-    return false;
-  }
-  const hueStr = rawHue.toLowerCase().endsWith("deg")
-    ? rawHue.slice(0, -3)
-    : rawHue;
-  const hue = Number(hueStr);
-  if (!Number.isFinite(hue) || hue < 0 || hue > 360) {
-    return false;
-  }
-  if (alpha !== undefined && parseUnitNumber(alpha, 1) === null) {
-    return false;
-  }
-  return true;
-};
+export const isValidOklchColor = (value: string): boolean =>
+  parseOklch(value) !== null;
 
 const validateTokenMap = (
   input: unknown,
@@ -310,5 +267,5 @@ export const parseThemePack = (input: unknown): ThemePackParseResult => {
       : { decorations: decorationsResult.decorations }),
   };
 
-  return { ok: true, pack };
+  return { ok: true, pack, warnings: evaluateThemePackContrast(pack) };
 };

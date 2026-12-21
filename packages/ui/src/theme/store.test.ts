@@ -154,6 +154,12 @@ describe("ThemePack JSON validation", () => {
 
     expect(result).toStrictEqual({
       ok: true,
+      warnings: [
+        expect.objectContaining({
+          foregroundToken: "primary-foreground",
+          backgroundToken: "status-warning",
+        }),
+      ],
       pack: {
         id: "studio-amber",
         name: "Studio Amber",
@@ -193,6 +199,7 @@ describe("ThemePack JSON validation", () => {
 
     expect(result).toStrictEqual({
       ok: true,
+      warnings: [],
       pack: {
         id: "minimal-neutral",
         name: "Minimal Neutral",

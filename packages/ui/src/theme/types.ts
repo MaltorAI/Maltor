@@ -86,8 +86,18 @@ export interface ThemeSnapshot {
   customPacks: readonly MaltorThemePack[];
 }
 
+/** A measured shortfall that does not block theme activation. */
+export interface ThemeContrastViolation {
+  appearance: "light" | "dark";
+  foregroundToken: ThemeTokenKey;
+  backgroundToken: ThemeTokenKey;
+  ratio: number;
+  minimum: number;
+  kind: "text" | "focus";
+}
+
 export type ThemePackParseResult =
-  | { ok: true; pack: MaltorThemePack }
+  | { ok: true; pack: MaltorThemePack; warnings: ThemeContrastViolation[] }
   | { ok: false; error: string };
 
 export interface StorageLike {

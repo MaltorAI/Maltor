@@ -23,7 +23,7 @@ import type {
   OfficialSansFontPresetId,
 } from "@maltor/ui/fonts/types";
 import { cn } from "cn";
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 const PAIR_DISPLAY_LABELS: Record<OfficialFontPairId, string> = {
@@ -94,6 +94,7 @@ const handleSelectMono = (presetId: OfficialMonoFontPresetId) => {
 /** V1 Official 4-Preset Font Studio page consuming `@maltor/ui/fonts/*` with bilingual and CLI previews. */
 export const FontsPage = () => {
   const { t } = useTranslation();
+  const ligaturesLabelId = useId();
   const snapshot = useSyncExternalStore(
     fontStore.subscribe,
     fontStore.getSnapshot
@@ -324,7 +325,10 @@ export const FontsPage = () => {
 
         <div className="border-hairline flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-foreground text-sm font-medium">
+            <span
+              className="text-foreground text-sm font-medium"
+              id={ligaturesLabelId}
+            >
               {t("fonts.ligaturesLabel")}
             </span>
             <p className="text-muted-foreground text-xs leading-relaxed">
@@ -333,6 +337,7 @@ export const FontsPage = () => {
           </div>
           <Button
             aria-checked={preferences.codeLigatures}
+            aria-labelledby={ligaturesLabelId}
             data-testid="font-ligatures-toggle"
             onClick={handleToggleLigatures}
             role="switch"

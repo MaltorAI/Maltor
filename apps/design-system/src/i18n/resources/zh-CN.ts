@@ -25,7 +25,7 @@ export const zhCN = {
         nav: "表面与微描边",
         title: "表面与微描边",
         description:
-          "三级中性表面海拔（L0 凹槽托盘、L1 主画布、L2 交互叠加），搭配同心圆角与 7% / 8% 微发丝描边。",
+          "三级中性表面海拔（S0 凹槽托盘、S1 主画布、S2 交互叠加），搭配同心圆角与 7% / 8% 微发丝描边。",
       },
       statuses: {
         nav: "状态语义色",
@@ -177,6 +177,9 @@ export const zhCN = {
     toastCopied: "已复制主题包 JSON",
     toastCopyError: "无法复制到剪贴板",
     toastImported: "已导入自定义主题包",
+    toastContrast: "已应用 {{name}}，有 {{count}} 项对比度警告",
+    contrastPair:
+      "{{appearance}} · {{foreground}} / {{background}}：{{ratio}}:1 < {{minimum}}:1",
     decorationsReserved: "已预留可选美术装饰槽位",
   },
   packDialog: {
@@ -185,7 +188,7 @@ export const zhCN = {
       "导出当前主题包或粘贴自定义 MaltorThemePack JSON；运行时严格校验白名单语义键与纯 oklch(...) 色值。",
     jsonLabel: "主题包 JSON 内容",
     jsonHint:
-      '支持 colorScheme（"light dark" | "light" | "dark"）、可选圆角及预留装饰槽位标识符。',
+      "语法或安全校验失败时无法导入。对比度不足时仍会应用主题并显示警告。",
     loadSample: "载入赞助示例",
     copyJson: "复制当前 JSON",
     importApply: "校验并导入",
@@ -199,11 +202,11 @@ export const zhCN = {
     confirm: "删除主题包",
   },
   surfaceCards: {
-    recessedTitle: "L0 凹槽托盘层",
+    recessedTitle: "S0 凹槽托盘层",
     recessedToken: "bg-muted / bg-sidebar",
-    canvasTitle: "L1 主画布与浮卡层",
+    canvasTitle: "S1 主画布与浮卡层",
     canvasToken: "bg-card border-hairline",
-    interactiveTitle: "L2 交互叠加层",
+    interactiveTitle: "S2 交互叠加层",
     interactiveToken: "bg-accent text-accent-foreground",
   },
   statusCards: {
@@ -221,6 +224,15 @@ export const zhCN = {
     dangerDesc: "Daemon 拒绝了请求或连接意外中断。",
   },
   typeSpecimen: {
+    proseTitle: "正文与 Markdown",
+    summary: "构建摘要",
+    result: "全部检查通过。",
+    details: "验证详情",
+    command: "本地命令",
+    output: "输出结果",
+    duration: "耗时",
+    note: "运行环境",
+    emphasis: "本地运行 · Local run",
     h1Sample: "一级标题 · 工作区认知概览",
     h2Sample: "二级标题 · 语义视觉基石",
     h3Sample: "三级标题 · 卡片分组标题",

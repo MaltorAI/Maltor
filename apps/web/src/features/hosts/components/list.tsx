@@ -52,7 +52,7 @@ const HostListItem = ({
       <div className="flex items-start justify-between gap-2">
         {/* oxlint-disable-next-line outtrue/no-rebuilt-primitives -- Multi-line host list item selector; Button primitive has fixed single-line height. */}
         <button
-          className="hover:bg-muted focus-visible:border-ring focus-visible:ring-ring/30 flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-3"
+          className="hover:bg-muted focus-visible:border-ring focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-3"
           data-testid="host-select-button"
           onClick={handleSelect}
           type="button"

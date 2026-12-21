@@ -88,7 +88,7 @@ export const TrayWellComposer = ({
           </p>
         )}
       </div>
-      <div className="bg-card border-hairline focus-within:border-hairline-strong rounded-xl border transition-colors">
+      <div className="bg-card border-hairline has-[>textarea:focus]:border-hairline-strong rounded-xl border transition-colors">
         <textarea
           aria-label={labels.textareaAriaLabel}
           className="text-foreground placeholder:text-muted-foreground min-h-28 w-full resize-none bg-transparent px-3 py-3 text-base leading-relaxed outline-none md:text-sm"

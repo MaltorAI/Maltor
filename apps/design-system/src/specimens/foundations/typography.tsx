@@ -45,6 +45,39 @@ export const TypographySpecimen = () => {
       </div>
 
       <Separator />
+      <article className="maltor-prose flex min-w-0 flex-col gap-2">
+        <h2 className="prose-h1">{t("typeSpecimen.proseTitle")}</h2>
+        <h3 className="prose-h2">{t("typeSpecimen.summary")}</h3>
+        <p>
+          <strong>{t("typeSpecimen.result")}</strong>{" "}
+          <a className="underline underline-offset-2" href="#verification">
+            {t("typeSpecimen.details")}
+          </a>
+        </p>
+        <h4 className="prose-h3" id="verification">
+          {t("typeSpecimen.details")}
+        </h4>
+        <h5 className="prose-h4">{t("typeSpecimen.command")}</h5>
+        <p>
+          <code>pnpm check</code> · <em>{t("typeSpecimen.emphasis")}</em>
+        </p>
+        <h6 className="prose-h5">{t("typeSpecimen.output")}</h6>
+        <pre className="bg-muted overflow-x-auto rounded-lg p-3 text-sm">
+          <code>
+            <span className="bold">PASS</span> theme/contrast.test.ts
+          </code>
+        </pre>
+        <h6 className="prose-h6">{t("typeSpecimen.note")}</h6>
+        <table className="text-left text-sm tabular-nums">
+          <tbody>
+            <tr>
+              <th scope="row">{t("typeSpecimen.duration")}</th>
+              <td>142 ms</td>
+            </tr>
+          </tbody>
+        </table>
+      </article>
+      <Separator />
 
       <div className="bg-muted flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5">
         <div className="flex flex-col gap-1">

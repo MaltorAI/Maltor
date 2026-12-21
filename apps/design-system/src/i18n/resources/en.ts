@@ -25,7 +25,7 @@ export const en = {
         nav: "Surfaces & Hairlines",
         title: "Surfaces & Hairlines",
         description:
-          "Three neutral elevation layers (L0 recessed tray, L1 canvas, L2 interactive overlay) paired with concentric radii and 7% / 8% hairline borders.",
+          "Three neutral elevation layers (S0 recessed tray, S1 canvas, S2 interactive overlay) paired with concentric radii and 7% / 8% hairline borders.",
       },
       statuses: {
         nav: "Status Colors",
@@ -181,6 +181,9 @@ export const en = {
     toastCopied: "Theme pack JSON copied",
     toastCopyError: "Could not copy JSON to clipboard",
     toastImported: "Custom theme pack imported",
+    toastContrast: "{{name}} applied · Contrast warnings: {{count}}",
+    contrastPair:
+      "{{appearance}} · {{foreground}} / {{background}}: {{ratio}}:1 < {{minimum}}:1",
     decorationsReserved: "Optional decoration slot reserved",
   },
   packDialog: {
@@ -189,7 +192,7 @@ export const en = {
       "Export the active pack or paste a custom MaltorThemePack JSON. Only whitelisted semantic keys and pure oklch(...) values are accepted.",
     jsonLabel: "Theme Pack JSON Payload",
     jsonHint:
-      'Supports colorScheme ("light dark" | "light" | "dark"), optional radius, and reserved decoration identifiers.',
+      "Syntax and security errors block import. Contrast warnings let you apply the theme and review the affected colors.",
     loadSample: "Load Sponsor Sample",
     copyJson: "Copy Current JSON",
     importApply: "Validate & Import",
@@ -203,11 +206,11 @@ export const en = {
     confirm: "Delete Theme Pack",
   },
   surfaceCards: {
-    recessedTitle: "L0 Recessed Tray",
+    recessedTitle: "S0 Recessed Tray",
     recessedToken: "bg-muted / bg-sidebar",
-    canvasTitle: "L1 Canvas & Elevated Well",
+    canvasTitle: "S1 Canvas & Elevated Well",
     canvasToken: "bg-card border-hairline",
-    interactiveTitle: "L2 Interactive Overlay",
+    interactiveTitle: "S2 Interactive Overlay",
     interactiveToken: "bg-accent text-accent-foreground",
   },
   statusCards: {
@@ -225,6 +228,15 @@ export const en = {
     dangerDesc: "Daemon rejected the request or dropped the connection.",
   },
   typeSpecimen: {
+    proseTitle: "Prose & Markdown",
+    summary: "Build summary",
+    result: "All checks passed.",
+    details: "Verification details",
+    command: "Local command",
+    output: "Output",
+    duration: "Duration",
+    note: "Environment",
+    emphasis: "Local run · 本地运行",
     h1Sample: "Heading 1 · Workspace Overview",
     h2Sample: "Heading 2 · Semantic Foundations",
     h3Sample: "Heading 3 · Card Section Header",

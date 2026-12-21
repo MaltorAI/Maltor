@@ -1,7 +1,7 @@
 # Maltor Design System Specification
 
 > 本文档是 Maltor（`MaltorAI/Maltor`）的设计系统参考手册，定义 `packages/ui`（`@maltor/ui`）的分层架构、基础视觉令牌（Foundations）、主题换肤（Theming）、组件交互状态（Interaction States）、区块压力验证（Block Verification）与无障碍质量门禁。
-> 令牌与组件的唯一事实来源为仓库源码（`packages/ui/src/styles/globals.css` 与 `packages/ui/src/theme/`）；界面形态演进与页面级决策记录见 [UI.md](./UI.md)。
+> 令牌与组件的唯一事实来源为仓库源码（`packages/ui/src/styles/globals.css` 与 `packages/ui/src/theme/`）；界面形态演进与页面级决策记录见 [UI.md](./UI.md)。 **护栏定位**：WCAG 2.2 AA 是防止实现回归的工程护栏，不是取代观感判断的审计合规目标。优先打磨视觉，静态 `--hairline` / `--input` 在大面积成框卡片与输入框上允许轻量；placeholder 允许柔和但至少 `3:1` 且不叠加低不透明度；主题包对比度问题只产生非阻塞警告。多字段表单与交互控件焦点采用由 `1px` 不透明核心边框锚定的双层柔和光晕；主舞台常驻输入器（`TrayWellComposer`）豁免外扩 `ring`，仅做 `1px` 微描边提亮。
 
 ---
 
@@ -28,7 +28,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 
 ## 2. 核心设计原则（Design Principles）
 
-1. **表面明度差与微描边优先于厚重边框**：使用三级中性表面高度（L0 Recessed → L1 Canvas/Card → L2 Interactive）搭配低不透明度微发丝边（`7%` / `8%`）建立层级，减少高饱和装饰与重投影。
+1. **表面明度差与微描边优先于厚重边框**：使用三级中性表面高度（S0 Recessed → S1 Canvas/Card → S2 Interactive）搭配低不透明度微发丝边（`7%` / `8%`）建立层级，减少高饱和装饰与重投影。L0–L4 只表示包架构层级。
 2. **快速确定性过渡**：交互反馈收敛于 `100ms` / `180ms` / `280ms` 三档，不阻塞连续点击与键盘导航；全局尊重 `prefers-reduced-motion: reduce`。
 3. **双端原生人体工学**：桌面端保持紧凑的指针与键盘密度（`32px` 交互行），移动端独立保障 `44px` 最小触控热区、`16px` 输入框字号下限与安全区留白（safe-area insets）。
 
@@ -42,14 +42,16 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 
 | 表面层 | 语义令牌 | Light 模式 | Dark 模式 | 典型用途 |
 | --- | --- | --- | --- | --- |
-| **L0 Recessed**（凹槽层） | `--muted`、`--sidebar`（浅色同 `--secondary`） | `oklch(0.9702 0 0)`（`#F5F5F5`） | `oklch(0.16 0 0)`（`--secondary` 为 `0.275`） | Γ 形外框、侧边栏、Composer 外托盘、弱化分组底板 |
-| **L1 Canvas & Card**（主画布与浮卡） | `--background`、`--card`、`--popover` | `oklch(1 0 0)`（`#FFFFFF`） | `background: oklch(0.195 0 0)`；`card: oklch(0.23 0 0)`；`popover: oklch(0.235 0 0)` | 主工作区画布、卡片容器、Composer 内输入槽、弹窗浮层 |
-| **L2 Interactive**（交互叠加） | `--accent`、`--sidebar-accent` | `oklch(0.9249 0 0)`（`#E6E6E6`） | `oklch(0.275 0 0)` | 侧栏选中行、悬停高亮项、激活态控件 |
+| **S0 Recessed**（凹槽层） | `--muted`、`--sidebar` | `oklch(0.9702 0 0)`（`#F5F5F5`） | `oklch(0.16 0 0)` | Γ 形外框、侧边栏、Composer 外托盘、弱化分组底板 |
+| **S1 Canvas & Card**（主画布与浮卡） | `--background`、`--card`、`--popover` | `oklch(1 0 0)`（`#FFFFFF`） | `background: oklch(0.195 0 0)`；`card: oklch(0.23 0 0)`；`popover: oklch(0.235 0 0)` | 主工作区画布、卡片容器、Composer 内输入槽、弹窗浮层 |
+| **S2 Interactive**（交互叠加） | `--accent`、`--sidebar-accent`、`--secondary`（控件填充） | `oklch(0.9249 0 0)`（`#E6E6E6`） | `oklch(0.275 0 0)` | 侧栏选中行、悬停高亮项、激活态控件 |
+
+`--secondary` 是交互控件填充，不用于结构凹槽容器。Light 因纯白画布明度上限 `1.0` 而与 S0 同明度，Dark 上升到交互层 `0.275`；凹槽容器使用 `--muted`。区分静态边界与交互边界时执行移除可见性测试：若移除后尺寸、分组或背景上下文仍可辨识，可视为装饰；大面积框卡片和输入框的静态 `--hairline` / `--input` 可豁免。多字段表单聚焦、错误/无效状态和 Checkbox、Radio、Switch 等无上下文小控件边界均须至少 `3:1`；主舞台常驻输入器（`TrayWellComposer`）输入槽豁免外扩 `ring`，仅在 `<textarea>` 聚焦时微抬 `1px` 描边，内部按钮各自保留独立聚焦环。
 
 - **暗色海拔递增**：暗色模式按近处略亮递增（凹槽 `0.16` → 画布 `0.195` → 卡片 `0.23` → 浮层 `0.235` → 交互叠加 `0.275`）。
 - **微描边令牌（Hairline）**：
   - `--hairline`：Light `oklch(0 0 0 / 7%)` · Dark `oklch(1 0 0 / 8%)` — 用于浮卡、输入槽默认边界与弱分隔容器。
-  - `--hairline-strong`：Light `oklch(0 0 0 / 18%)` · Dark `oklch(1 0 0 / 20%)` — 用于 `hover`、`focus-within` 与激活容器轮廓。
+  - `--hairline-strong`：Light `oklch(0 0 0 / 18%)` · Dark `oklch(1 0 0 / 20%)` — 用于一般 hover、激活容器轮廓及主舞台常驻输入器（`TrayWellComposer`）输入态微提亮；多字段表单聚焦仍由不透明核心边框承载。
   - 外托盘容器保留 `border border-transparent` 以兼容 Forced Colors 模式。
 - **纯 OKLCH CSS 约束**：`packages/ui/src`、`apps/web/src` 与 `apps/design-system/src` 下所有 `.css` 文件禁止 `#hex`、`rgb()`、`rgba()`、`hsl()`、`hsla()`、`hwb()`、`lab()`、`lch()`，由 `pnpm css:check` 校验。
 
@@ -64,7 +66,18 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | **Warning** | 待审批、待用户确认、连接降级 | `--status-warning` / `--status-warning-subtle` / `--status-warning-border` / `--status-warning-foreground` |
 | **Danger** | 失败、不可达、破坏性操作（与 `--destructive` 对齐） | `--status-danger` / `--status-danger-subtle` / `--status-danger-border` / `--status-danger-foreground` |
 
-- **对比度基线**：`*-foreground` 在 `*-subtle`、`--background` 与 `--card` 上的正文对比度 **≥ 4.5:1（WCAG AA）**；实底 `status-*` 搭配 `text-primary-foreground`；聚焦环 `--ring` 在背景上的非文本对比度 **≥ 3:1**（默认浅色 `oklch(0.62 0 0)`，暗色 `oklch(0.58 0 0)`）。
+- **对比度基线**：常规正文、次要文本、`readonly` 字段正文及状态前景色（配 `*-subtle` / `--background` / `--card`，含实底 `status-*` 配 `primary-foreground`）至少 `4.5:1`；大字号与关键非文本边界至少 `3:1`。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。聚焦环 `--ring` 与 `--sidebar-ring` 对其核心表面至少 `3:1`（默认 Light 与 Dark `--ring` 均为 `oklch(0.58 0 0)`）。
+- **实测核心矩阵**：默认令牌使用 OKLCH 转线性 sRGB、透明度合成及 WCAG 2.1 相对亮度测量（由 `packages/ui/src/theme/contrast.ts` 与 CI 单测守卫），单位 `:1`。
+
+| 对比对                             | Default Light | Default Dark |
+| ---------------------------------- | ------------: | -----------: |
+| `foreground / background`          |         19.79 |        16.77 |
+| `muted-foreground / accent`        |          5.71 |         5.98 |
+| `primary-foreground / status-info` |          5.77 |         7.81 |
+| `ring / background`                |          4.28 |         4.27 |
+| `ring / accent`                    |          3.43 |         3.46 |
+| `sidebar-ring / sidebar-accent`    |          3.43 |         3.46 |
+
 - **非纯色传达**：状态徽标、提示条与错误反馈必须同时提供图标与文字标签，禁止仅靠颜色区分状态。
 
 ### 3.3 字体预设与字阶（Typography & Font Presets）
@@ -83,7 +96,9 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 - **Mono 必备回退**：所选字体后接 `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", monospace`。
 - **加载与启动（Option A）**：初始静态导入仅含 `Inter Variable` 与 `JetBrains Mono Variable`；其余预设按选择动态导入本地资源，Web/Electron 均离线打包，零 CDN。System 不引入字体文件。各应用在 `main.tsx` 首次绘制前同步应用偏好，再异步加载所需字体，不等待字体下载才渲染；遵守 CSP，不使用内联脚本。
 - **独立偏好**：`FontPreferences { sansPresetId: string; monoPresetId: string; codeLigatures?: boolean }` 与颜色主题解耦；未知 ID 静默回退到对应默认预设。保留字符串 ID，未来可在字体目录中引入 `{ kind: "local"; family: string; fallbackPresetId: string }` 描述，无需迁移 V1 偏好。
-- **连字**：代码连字独立开关；终端表面默认关闭连字。
+- **Markdown 正文**：使用 `400 / 500 / 600` 三档，正文、列表、引用、单元格 `400` 且行高 `1.65`、宽度上限 `65ch`；`strong` / `b` 为 `600` 并覆盖 UA 与 Tailwind Preflight 的 `bolder`。`em` / `i` 为 `400` 斜体并设置 `font-synthesis-style: none`，避免 CJK 伪斜体；CJK 强调保留直立体并使用粗体。链接、表头 `500`，行内代码与代码块 `400`，语法粗体及终端 ANSI bold 均封顶 `600`。
+- **Markdown 标题阶**：H1–H6 字号依次为 `20 / 17 / 15 / 14 / 13 / 13px`，字重均为 `600`，H6 使用 `muted-foreground`。按消息容器语义层级偏移标题：`#` 至少使用 `<h2>`；容器已拥有 `<h2>` 时从 `<h3>` 开始；最多 `<h6>`。用 `.prose-h1`–`.prose-h6` 脱离 HTML 标签级别控制显示阶。
+- **连字**：代码连字独立开关；终端表面通过 `[data-terminal-surface="true"]` 永远关闭连字，优先于 `codeLigatures`。
 - **V1 边界**：不提供本地字体选择器、手动字体输入、字体上传或本地字体枚举，不修改 Electron preload，不包含 OpenMono。
 
 | 轨道 | 令牌 / 工具类 | 字体栈 | 行高 | 适用范围 |
@@ -120,7 +135,7 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 
 | 层级 | 用途 | 规范 |
 | --- | --- | --- |
-| `z-0` | 主画布与分栏 | 通过表面明度差（L0 ↔ L1）区分层级 |
+| `z-0` | 主画布与分栏 | 通过表面明度差（S0 ↔ S1）区分层级 |
 | `z-10` | 粘性页头与上下文条 | 产品外壳使用单侧 `1px` `--hairline` / `--border` 分隔滚动内容；独立文档工作台页头无底部分隔线 |
 | `z-30` | 悬停预览与浮动工具条 | 轻量阴影（`shadow-xs` / `shadow-sm`）+ `border-hairline` |
 | `z-40` | 抽屉与下拉菜单 | 设置 `overscroll-behavior: contain` 防止滚动穿透 |
@@ -188,6 +203,8 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 
 #### 字段定义与安全校验
 
+主题令牌白名单共 44 项：基础表面与文字 `background`、`foreground`、`card`、`card-foreground`、`popover`、`popover-foreground`；交互 `primary`、`primary-foreground`、`secondary`、`secondary-foreground`、`muted`、`muted-foreground`、`accent`、`accent-foreground`、`destructive`、`border`、`input`、`ring`；装饰 `hairline`、`hairline-strong`；侧栏 `sidebar`、`sidebar-foreground`、`sidebar-primary`、`sidebar-primary-foreground`、`sidebar-accent`、`sidebar-accent-foreground`、`sidebar-border`、`sidebar-ring`；状态 `status-info`、`status-info-subtle`、`status-info-border`、`status-info-foreground`、`status-success`、`status-success-subtle`、`status-success-border`、`status-success-foreground`、`status-warning`、`status-warning-subtle`、`status-warning-border`、`status-warning-foreground`、`status-danger`、`status-danger-subtle`、`status-danger-border`、`status-danger-foreground`。安全、语法及白名单校验严格拒绝违规输入；社区主题可应用，对比度不足时发出非阻塞警告。内置主题须通过 CI 核心 AA 矩阵。
+
 | 字段 | 类型 | 必填 | 校验与行为规则 |
 | --- | --- | --- | --- |
 | `id` | `string` | 是 | 小写字母/数字/连字符，长度 `1–48`；自定义包不可覆盖内置 `id`。 |
@@ -223,8 +240,8 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 | **Default** | 语义表面与前景令牌对比清晰，边界明确 |
 | **Hover** | 仅在指针设备（`@media (hover: hover)`）生效，避免触屏粘滞悬停 |
 | **Active** | 按压产生明确反馈（微位移或明度压暗） |
-| **Focus-Visible** | 显式 `≥ 3:1` 对比度聚焦环（`ring-ring/50 ring-3`），禁止无替代移除 `outline` |
-| **Selected** | L2 `bg-accent` 或 `primary` 实底，与未选中项有清晰视觉区分 |
+| **Focus-Visible** | 双层环以 `focus-visible:border-ring` 1px 不透明核心达到 `≥ 3:1`，配合 `ring-ring/50 ring-3` 柔晕；无边框控件使用不透明 `ring-ring` 或 `outline-ring`，禁止无替代移除 `outline` |
+| **Selected** | S2 `bg-accent` 或 `primary` 实底，与未选中项有清晰视觉区分 |
 | **Loading** | 锁定控件宽度防止布局跳动，同时禁用重复提交，尊重 `motion-reduce` |
 | **Disabled** | `opacity-50`、`pointer-events-none` 与原生 `disabled` 属性，键盘不可误触 |
 | **Error / Invalid** | 设置 `aria-invalid="true"`、关联 `aria-describedby`、应用 `destructive` 描边/聚焦环并展示明确错误文案 |
@@ -233,7 +250,7 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 
 产品能力块（Blocks）不再绑定固定数量的“5 种静态场景”，而是按以下三套互补能力在 `1280px` 桌面与 `390px` 移动端双视口、浅/深双外观下进行动态验证：
 
-1. **`state-machine`（`?__state` 真实状态机枚举）**：直接从组件源码与数据分支中穷举所有代码可达状态（如会话作用域、运行态空草稿与入队、融合托盘停靠审批、行内 `/` & `@` 触发菜单、语音听写、上下文遥测分档等），通过独立于设计系统的暗色中性导轨一键步进，不为代码不可达的假设虚构分支。
+1. **`state-machine`（`?__state` 真实状态机枚举）**：枚举已声明状态并由 TypeScript 判别联合与穷举类型约束保证覆盖，辅以关键高风险交互组合验证（如会话作用域、运行态空草稿与入队、融合托盘停靠审批、行内 `/` & `@` 触发菜单、语音听写、上下文遥测分档等），通过独立于设计系统的暗色中性导轨一键步进，不为代码不可达的假设虚构分支。
 2. **`variant`（`?__variant` 单轴候选对照）**：当区块或浮层存在结构/密度/强调等设计分歧时，在同一主轴上构建 3 个差异化候选并挂入 `?__variant` 切换器同屏全尺寸对照，选定后晋升正式实现并清理其余分支。
 3. **`break`（极端边界与敌意输入压测）**：以中英混排长草稿、超长文件路径/分支名、多附件堆叠、越界上下文计数与 `390px` 窄屏触控热区对区块进行断链与溢出压力测试。
 
@@ -241,7 +258,7 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 
 `packages/ui/src/blocks/composer/`（主入口 `tray-well.tsx`，辅以 `menus.tsx`、`dictation.tsx`、`directory-scope.tsx`、`context-telemetry.tsx`、`triggers.ts`）为纯 Props 双层输入框基线实现：
 
-- **单一白卡法则（Rule of One White Card）与融合托盘 `Composer Dock`（`dockSlot`）**：外托盘（Tray）使用 `rounded-2xl bg-muted p-1 border border-transparent`；整个 Composer 内**仅可编辑内输入槽（Well）使用 `#FFFFFF`（`bg-card`）浮卡**（`rounded-xl border border-hairline shadow-2xs`，`focus-within` 展示 `ring-3 ring-ring/35`，拖放附件时呈现高对比度拖放提示）。顶部 `dockSlot` 与底部环境栏均直接融合于外层 `#F5F5F5`（`bg-muted`）凹槽托盘表面，禁止额外套白卡或高饱和彩色横幅。`dockSlot` 按优先级承载单一停靠态——**阻塞审批 / 提问（Blocking Approval / Ask-Question） > 待发排队消息（Queued Messages） > 单行 `m/n` 任务进度条（Tasks bar）**，空闲时占 `0px`；审批或提问场景直接复用唯一主编辑框（动态切换 `placeholder`），严禁“框上叠框”；`Streaming` 流式进度与单轮 `Error` 报错归属对话流（Chat Stream），不作为 Composer 顶部彩色横幅渲染。
+- **单一白卡法则（Rule of One White Card）与融合托盘 `Composer Dock`（`dockSlot`）**：外托盘（Tray）使用 `rounded-2xl bg-muted p-1 border border-transparent`；整个 Composer 内**仅可编辑内输入槽（Well）使用 `#FFFFFF`（`bg-card`）浮卡**（`rounded-xl border border-hairline shadow-2xs`，输入文本时仅做 `1px` 微描边提亮 `has-[>textarea:focus]:border-hairline-strong`，不叠加外扩 `ring` 以保住 `4px` 托盘缝隙并避免聚焦内部按钮时出现双层套环，内部按钮各自保留独立 `focus-visible` 焦点环，拖放附件时呈现高对比度拖放提示）。顶部 `dockSlot` 与底部环境栏均直接融合于外层 `#F5F5F5`（`bg-muted`）凹槽托盘表面，禁止额外套白卡或高饱和彩色横幅。`dockSlot` 按优先级承载单一停靠态——**阻塞审批 / 提问（Blocking Approval / Ask-Question） > 待发排队消息（Queued Messages） > 单行 `m/n` 任务进度条（Tasks bar）**，空闲时占 `0px`；审批或提问场景直接复用唯一主编辑框（动态切换 `placeholder`），严禁“框上叠框”；`Streaming` 流式进度与单轮 `Error` 报错归属对话流（Chat Stream），不作为 Composer 顶部彩色横幅渲染。
 - **输入安全与键盘意图**：自动增高 `<textarea>` 采用 `text-base md:text-sm`（移动端 `16px`），同时检查 `compositionstart` / `compositionend`、`nativeEvent.isComposing`、`key === "Process"` 与 `nativeEvent.keyCode === 229`，防止 Safari / WebKit 中文候选词回车误提交。空闲态下 `Enter` / `Cmd+Enter` / `Ctrl+Enter` 调用 `onSubmit("send")`；运行态（`isRunning`）下有草稿或附件时，`Enter` 调用 `onSubmit("queue")` 入队，`Cmd/Ctrl+Enter` 调用 `onSubmit("steer")` 即时纠偏，`Shift+Enter` 始终换行。
 - **附件与行内触发菜单**：支持拖拽、剪贴板图片/文件粘贴与文件选择器，在输入域上方渲染可移除附件芯片条；支持 `+` 多功能下拉菜单（添加图片与文件、添加目录 `--add-dir`、引用文件或上下文 `@`、运行技能或命令 `/`），以及键盘可导航（`ArrowUp` / `ArrowDown` / `Enter` / `Escape`）的行内分组 `/`（Maltor 内置 `/compact`、`/handoff` · Skills · CLI 命令）与 `@`（文件与文档）建议浮层。
 - **防误触工具栏（Anti-Mistap Toolbar）**：
@@ -262,8 +279,10 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 
 ### 6.2 WCAG 2.2 AA 与双语基线
 
+WCAG AA 是工程护栏，不取代观感判断；静态边框保持轻盈，关键状态需清晰。
+
 - 正文对比度 `≥ 4.5:1`，大字号与关键非文本控件边界 `≥ 3:1`。
-- 所有纯图标按钮声明 `aria-label` 或 `sr-only` 可访问名称；动态状态区域声明 `aria-live="polite"`。
+- 所有纯图标按钮声明 `aria-label` 或 `sr-only` 可访问名称。原始流式 token 节点禁止 `aria-live` 与隐含 live 的 `role="log"`，不依赖 `aria-busy`。离散生命周期摘要通过脱离 token 流的 `sr-only` 节点声明 `role="status"` 或 `aria-live="polite" aria-atomic="true"`。
 - 浮层与滚动容器保持 `overscroll-behavior: contain` 与焦点管理。
 - `apps/web` 与 `apps/design-system` 各自维护 1:1 键对齐的 EN 与 `zh-CN` 词条资源。
 
@@ -273,7 +292,7 @@ V1 官方四套字体预设由 `packages/ui/src/fonts/` 管理。选项以字体
 
 - **格式化**：`oxfmt --check`。
 - **CSS 纯度**：`pnpm css:check`（扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，确保零非 `oklch` 色值）。
-- **静态分析与架构规则**：`oxlint --type-aware --type-check` 与 `outtrue` 规则集（包边界、`semantic-tokens-only`、`no-theme-overrides`、`one-way-imports`、`no-cross-surface-imports`、`dark-variant-matches-theme`、`no-duplicate-primitives`、`concentric-radius`、`text-contrast`、移动端 `16px` 输入框）。
+- **静态分析与架构规则**：`oxlint --type-aware --type-check` 与 `outtrue` 规则集（包边界、`semantic-tokens-only`、`no-theme-overrides`、`one-way-imports`、`no-cross-surface-imports`、`dark-variant-matches-theme`、`no-duplicate-primitives`、移动端 `16px` 输入框）。`outtrue/text-contrast` 是 warn 级静态 JSX 检查；`contrast.test.ts` 执行 CI 默认令牌矩阵门禁，内置主题应无违规，自定义主题对比问题由非阻塞警告呈现。
 - **死代码、测试与构建**：`knip`、`vitest run` 与全工作区生产构建。
 - **独立画廊布局**：`apps/design-system` 采用 `shadcn` / `ui.elevenlabs.io` 风格的纯 Web 文档布局：通栏粘性页头、无边框左侧目录栏；不使用 Γ 形外壳、页头底线、侧栏分隔线、重复的页头/侧栏导航或面包屑。单层预览舞台通过隔离的真实 `iframe` 切换 `Desktop / Tablet / Mobile` 视口。
 - **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换、主题包 JSON 导入导出、Foundations、8 种控件交互状态，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 动态验证工作台。
