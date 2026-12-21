@@ -1,43 +1,92 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CATALOG_ITEMS,
+  CATALOG_ENTRIES,
   CATALOG_LAYERS,
-  findCatalogItemBySlug,
-  getAdjacentCatalogItems,
-  resolveCatalogItem,
+  findCatalogEntryBySlug,
+  getAdjacentCatalogEntries,
+  getVisibleCatalogLayers,
+  resolveCatalogEntry,
 } from "./registry";
 
-describe("catalog registry", () => {
-  it("registers all 4 layers and unique slugs with matching paths", () => {
-    expect(CATALOG_LAYERS.map((layer) => layer.id)).toStrictEqual([
-      "foundations",
-      "primitives",
-      "blocks",
-      "layouts",
-    ]);
+const EXPECTED_PACKAGE_PRIMITIVES = [
+  "badge",
+  "button",
+  "card",
+  "dialog",
+  "field",
+  "input",
+  "label",
+  "popover",
+  "scroll-area",
+  "select",
+  "separator",
+  "sheet",
+  "switch",
+  "tabs",
+  "toast",
+  "toggle",
+  "toggle-group",
+  "tooltip",
+] as const;
 
-    const slugs = CATALOG_ITEMS.map((item) => item.slug);
-    expect(new Set(slugs).size).toBe(slugs.length);
-
-    for (const item of CATALOG_ITEMS) {
-      expect(item.path).toBe(`/${item.slug}`);
-      expect(item.previewPath).toBe(`/preview/${item.slug}`);
-    }
+describe("design-system catalog registry", () => {
+  it("defines 5 ordered layers with empty reserved Scenarios hidden from visible layers", () => {
+    expect({
+      allLayers: CATALOG_LAYERS.map((layer) => layer.id),
+      visibleLayers: getVisibleCatalogLayers().map((layer) => layer.id),
+    }).toStrictEqual({
+      allLayers: [
+        "foundations",
+        "components",
+        "blocks",
+        "layouts",
+        "scenarios",
+      ],
+      visibleLayers: ["foundations", "components", "blocks", "layouts"],
+    });
   });
 
-  it("resolves adjacent navigation links at boundaries and middle entries", () => {
-    const adjacentFirst = getAdjacentCatalogItems("foundations/surfaces");
-    expect(adjacentFirst.previous).toBeNull();
-    expect(adjacentFirst.next?.slug).toBe("foundations/statuses");
+  it("keeps slugs unique, paths aligned, and covers all 18 @maltor/ui primitives", () => {
+    const slugs = CATALOG_ENTRIES.map((entry) => entry.slug);
+    const covered = CATALOG_ENTRIES.flatMap(
+      (entry) => entry.coveredPrimitives ?? []
+    ).toSorted();
 
-    const adjacentLast = getAdjacentCatalogItems("layouts/app-shell");
-    expect(adjacentLast.next).toBeNull();
-    expect(adjacentLast.previous?.slug).toBe("blocks/composer");
+    expect({
+      uniqueCount: new Set(slugs).size,
+      totalCount: slugs.length,
+      pathsAligned: CATALOG_ENTRIES.every(
+        (entry) => entry.path === `/${entry.slug}`
+      ),
+      coveredPrimitives: covered,
+    }).toStrictEqual({
+      uniqueCount: slugs.length,
+      totalCount: 25,
+      pathsAligned: true,
+      coveredPrimitives: [...EXPECTED_PACKAGE_PRIMITIVES],
+    });
   });
 
-  it("falls back unknown slugs to blocks/composer while findCatalogItemBySlug stays strict", () => {
-    expect(findCatalogItemBySlug("unknown/item")).toBeNull();
-    expect(resolveCatalogItem("unknown/item").slug).toBe("blocks/composer");
+  it("computes Prev/Next boundaries and falls back unknown slugs to introduction", () => {
+    const [first] = CATALOG_ENTRIES;
+    const last = CATALOG_ENTRIES.at(-1);
+    expect({
+      firstPrev:
+        first === undefined
+          ? undefined
+          : getAdjacentCatalogEntries(first.slug).previous,
+      lastNext:
+        last === undefined
+          ? undefined
+          : getAdjacentCatalogEntries(last.slug).next,
+      strictMissing: findCatalogEntryBySlug("components/non-existent"),
+      fallbackSlug: resolveCatalogEntry("themes").slug,
+    }).toStrictEqual({
+      firstPrev: null,
+      lastNext: null,
+      strictMissing: null,
+      fallbackSlug: "introduction",
+    });
   });
 });

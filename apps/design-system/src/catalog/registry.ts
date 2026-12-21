@@ -1,208 +1,273 @@
-export type CatalogLayerId =
-  | "foundations"
-  | "primitives"
-  | "blocks"
-  | "layouts";
+import type {
+  CatalogEntry,
+  CatalogLayerGroup,
+  CatalogLayerId,
+  CatalogSlug,
+} from "./schema";
 
-export type CatalogSlug =
-  | "foundations/surfaces"
-  | "foundations/statuses"
-  | "foundations/typography"
-  | "primitives/button"
-  | "primitives/badge"
-  | "primitives/input"
-  | "primitives/dialog"
-  | "primitives/toast"
-  | "blocks/composer"
-  | "layouts/app-shell";
-
-export interface CatalogItem {
-  readonly slug: CatalogSlug;
-  readonly path: `/${CatalogSlug}`;
-  readonly previewPath: `/preview/${CatalogSlug}`;
-  readonly layer: CatalogLayerId;
-  readonly navLabelKey:
-    | "catalog.items.surfaces.nav"
-    | "catalog.items.statuses.nav"
-    | "catalog.items.typography.nav"
-    | "catalog.items.button.nav"
-    | "catalog.items.badge.nav"
-    | "catalog.items.input.nav"
-    | "catalog.items.dialog.nav"
-    | "catalog.items.toast.nav"
-    | "catalog.items.composer.nav"
-    | "catalog.items.appShell.nav";
-  readonly titleKey:
-    | "catalog.items.surfaces.title"
-    | "catalog.items.statuses.title"
-    | "catalog.items.typography.title"
-    | "catalog.items.button.title"
-    | "catalog.items.badge.title"
-    | "catalog.items.input.title"
-    | "catalog.items.dialog.title"
-    | "catalog.items.toast.title"
-    | "catalog.items.composer.title"
-    | "catalog.items.appShell.title";
-  readonly descriptionKey:
-    | "catalog.items.surfaces.description"
-    | "catalog.items.statuses.description"
-    | "catalog.items.typography.description"
-    | "catalog.items.button.description"
-    | "catalog.items.badge.description"
-    | "catalog.items.input.description"
-    | "catalog.items.dialog.description"
-    | "catalog.items.toast.description"
-    | "catalog.items.composer.description"
-    | "catalog.items.appShell.description";
-  readonly stageHeightClass: string;
-  readonly edgeToEdge?: boolean;
-}
-
-export interface CatalogLayerGroup {
-  readonly id: CatalogLayerId;
-  readonly labelKey:
-    | "catalog.layers.foundations"
-    | "catalog.layers.primitives"
-    | "catalog.layers.blocks"
-    | "catalog.layers.layouts";
-}
-
-/** Ordered catalog layers displayed in the borderless navigation rail. */
+/**
+ * Ordered formal sidebar groups. Empty groups (such as reserved `scenarios`)
+ * are filtered out by `getVisibleCatalogLayers()` until entries are registered.
+ */
 export const CATALOG_LAYERS: readonly CatalogLayerGroup[] = [
   { id: "foundations", labelKey: "catalog.layers.foundations" },
-  { id: "primitives", labelKey: "catalog.layers.primitives" },
+  { id: "components", labelKey: "catalog.layers.components" },
   { id: "blocks", labelKey: "catalog.layers.blocks" },
   { id: "layouts", labelKey: "catalog.layers.layouts" },
+  { id: "scenarios", labelKey: "catalog.layers.scenarios" },
 ];
 
-const DEFAULT_CATALOG_ITEM: CatalogItem = {
-  slug: "blocks/composer",
-  path: "/blocks/composer",
-  previewPath: "/preview/blocks/composer",
-  layer: "blocks",
-  navLabelKey: "catalog.items.composer.nav",
-  titleKey: "catalog.items.composer.title",
-  descriptionKey: "catalog.items.composer.description",
-  stageHeightClass: "h-105",
+const INTRODUCTION_ENTRY: CatalogEntry = {
+  slug: "introduction",
+  path: "/introduction",
+  layer: "foundations",
+  exportPath: "@maltor/ui",
+  i18nKey: "introduction",
 };
 
-/** Declarative component and foundation catalog registry. */
-export const CATALOG_ITEMS: readonly CatalogItem[] = [
+/** Declarative catalog covering Foundations, all 18 `@maltor/ui` primitives, Blocks, and Layouts. */
+export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
+  INTRODUCTION_ENTRY,
   {
-    slug: "foundations/surfaces",
-    path: "/foundations/surfaces",
-    previewPath: "/preview/foundations/surfaces",
+    slug: "foundations/colors",
+    path: "/foundations/colors",
     layer: "foundations",
-    navLabelKey: "catalog.items.surfaces.nav",
-    titleKey: "catalog.items.surfaces.title",
-    descriptionKey: "catalog.items.surfaces.description",
-    stageHeightClass: "h-85",
+    exportPath: "@maltor/ui/styles/globals.css",
+    i18nKey: "colors",
   },
   {
-    slug: "foundations/statuses",
-    path: "/foundations/statuses",
-    previewPath: "/preview/foundations/statuses",
+    slug: "foundations/code-terminal",
+    path: "/foundations/code-terminal",
     layer: "foundations",
-    navLabelKey: "catalog.items.statuses.nav",
-    titleKey: "catalog.items.statuses.title",
-    descriptionKey: "catalog.items.statuses.description",
-    stageHeightClass: "h-105",
+    exportPath: "@maltor/ui/theme",
+    i18nKey: "codeTerminal",
   },
   {
     slug: "foundations/typography",
     path: "/foundations/typography",
-    previewPath: "/preview/foundations/typography",
     layer: "foundations",
-    navLabelKey: "catalog.items.typography.nav",
-    titleKey: "catalog.items.typography.title",
-    descriptionKey: "catalog.items.typography.description",
-    stageHeightClass: "h-120",
+    exportPath: "@maltor/ui/fonts/store",
+    i18nKey: "typography",
   },
   {
-    slug: "primitives/button",
-    path: "/primitives/button",
-    previewPath: "/preview/primitives/button",
-    layer: "primitives",
-    navLabelKey: "catalog.items.button.nav",
-    titleKey: "catalog.items.button.title",
-    descriptionKey: "catalog.items.button.description",
-    stageHeightClass: "h-100",
+    slug: "foundations/sizing",
+    path: "/foundations/sizing",
+    layer: "foundations",
+    exportPath: "@maltor/ui/styles/globals.css",
+    i18nKey: "sizing",
   },
   {
-    slug: "primitives/badge",
-    path: "/primitives/badge",
-    previewPath: "/preview/primitives/badge",
-    layer: "primitives",
-    navLabelKey: "catalog.items.badge.nav",
-    titleKey: "catalog.items.badge.title",
-    descriptionKey: "catalog.items.badge.description",
-    stageHeightClass: "h-70",
+    slug: "foundations/materials",
+    path: "/foundations/materials",
+    layer: "foundations",
+    exportPath: "@maltor/ui/styles/globals.css",
+    i18nKey: "materials",
   },
   {
-    slug: "primitives/input",
-    path: "/primitives/input",
-    previewPath: "/preview/primitives/input",
-    layer: "primitives",
-    navLabelKey: "catalog.items.input.nav",
-    titleKey: "catalog.items.input.title",
-    descriptionKey: "catalog.items.input.description",
-    stageHeightClass: "h-90",
+    slug: "foundations/statuses",
+    path: "/foundations/statuses",
+    layer: "foundations",
+    exportPath: "@maltor/ui/styles/globals.css",
+    i18nKey: "statuses",
   },
   {
-    slug: "primitives/dialog",
-    path: "/primitives/dialog",
-    previewPath: "/preview/primitives/dialog",
-    layer: "primitives",
-    navLabelKey: "catalog.items.dialog.nav",
-    titleKey: "catalog.items.dialog.title",
-    descriptionKey: "catalog.items.dialog.description",
-    stageHeightClass: "h-90",
+    slug: "components/button",
+    path: "/components/button",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/button",
+    coveredPrimitives: ["button"],
+    i18nKey: "button",
   },
   {
-    slug: "primitives/toast",
-    path: "/primitives/toast",
-    previewPath: "/preview/primitives/toast",
-    layer: "primitives",
-    navLabelKey: "catalog.items.toast.nav",
-    titleKey: "catalog.items.toast.title",
-    descriptionKey: "catalog.items.toast.description",
-    stageHeightClass: "h-80",
+    slug: "components/badge",
+    path: "/components/badge",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/badge",
+    coveredPrimitives: ["badge"],
+    i18nKey: "badge",
   },
-  DEFAULT_CATALOG_ITEM,
+  {
+    slug: "components/card",
+    path: "/components/card",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/card",
+    coveredPrimitives: ["card"],
+    i18nKey: "card",
+  },
+  {
+    slug: "components/input",
+    path: "/components/input",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/input",
+    coveredPrimitives: ["input", "field", "label"],
+    i18nKey: "input",
+  },
+  {
+    slug: "components/dialog",
+    path: "/components/dialog",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/dialog",
+    coveredPrimitives: ["dialog"],
+    i18nKey: "dialog",
+  },
+  {
+    slug: "components/popover",
+    path: "/components/popover",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/popover",
+    coveredPrimitives: ["popover"],
+    i18nKey: "popover",
+  },
+  {
+    slug: "components/select",
+    path: "/components/select",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/select",
+    coveredPrimitives: ["select"],
+    i18nKey: "select",
+  },
+  {
+    slug: "components/sheet",
+    path: "/components/sheet",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/sheet",
+    coveredPrimitives: ["sheet"],
+    i18nKey: "sheet",
+  },
+  {
+    slug: "components/switch",
+    path: "/components/switch",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/switch",
+    coveredPrimitives: ["switch"],
+    i18nKey: "switch",
+  },
+  {
+    slug: "components/tabs",
+    path: "/components/tabs",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/tabs",
+    coveredPrimitives: ["tabs"],
+    i18nKey: "tabs",
+  },
+  {
+    slug: "components/toggle",
+    path: "/components/toggle",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/toggle",
+    coveredPrimitives: ["toggle"],
+    i18nKey: "toggle",
+  },
+  {
+    slug: "components/toggle-group",
+    path: "/components/toggle-group",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/toggle-group",
+    coveredPrimitives: ["toggle-group"],
+    i18nKey: "toggleGroup",
+  },
+  {
+    slug: "components/tooltip",
+    path: "/components/tooltip",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/tooltip",
+    coveredPrimitives: ["tooltip"],
+    i18nKey: "tooltip",
+  },
+  {
+    slug: "components/separator",
+    path: "/components/separator",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/separator",
+    coveredPrimitives: ["separator"],
+    i18nKey: "separator",
+  },
+  {
+    slug: "components/scroll-area",
+    path: "/components/scroll-area",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/scroll-area",
+    coveredPrimitives: ["scroll-area"],
+    i18nKey: "scrollArea",
+  },
+  {
+    slug: "components/toast",
+    path: "/components/toast",
+    layer: "components",
+    category: "primitive",
+    exportPath: "@maltor/ui/components/ui/toast",
+    coveredPrimitives: ["toast"],
+    i18nKey: "toast",
+  },
+  {
+    slug: "blocks/composer",
+    path: "/blocks/composer",
+    previewPath: "/preview/blocks/composer",
+    layer: "blocks",
+    exportPath: "@maltor/ui/blocks/composer/tray-well",
+    i18nKey: "composer",
+    stageHeightClass: "h-105",
+  },
   {
     slug: "layouts/app-shell",
     path: "/layouts/app-shell",
     previewPath: "/preview/layouts/app-shell",
     layer: "layouts",
-    navLabelKey: "catalog.items.appShell.nav",
-    titleKey: "catalog.items.appShell.title",
-    descriptionKey: "catalog.items.appShell.description",
+    exportPath: "@maltor/ui/layouts/app-shell",
+    i18nKey: "appShell",
     stageHeightClass: "h-130",
     edgeToEdge: true,
   },
 ];
 
-/** Resolves a catalog item by slug, falling back to `blocks/composer` for unknown slugs. */
-export const resolveCatalogItem = (slug: string): CatalogItem =>
-  CATALOG_ITEMS.find((item) => item.slug === slug) ?? DEFAULT_CATALOG_ITEM;
+/** Returns only layers that currently have at least one registered entry. */
+export const getVisibleCatalogLayers = (): readonly CatalogLayerGroup[] =>
+  CATALOG_LAYERS.filter((layer) =>
+    CATALOG_ENTRIES.some((entry) => entry.layer === layer.id)
+  );
 
-/** Resolves a catalog item strictly by slug, returning `null` if not registered. */
-export const findCatalogItemBySlug = (slug: string): CatalogItem | null =>
-  CATALOG_ITEMS.find((item) => item.slug === slug) ?? null;
+/** Returns all entries belonging to a specific catalog layer. */
+export const getEntriesForLayer = (
+  layer: CatalogLayerId
+): readonly CatalogEntry[] =>
+  CATALOG_ENTRIES.filter((entry) => entry.layer === layer);
 
-/** Returns the previous and next catalog items in registry order for sequential navigation. */
-export const getAdjacentCatalogItems = (
+/** Resolves a catalog entry by slug, falling back to `introduction` for unknown paths. */
+export const resolveCatalogEntry = (slug: string): CatalogEntry =>
+  CATALOG_ENTRIES.find((entry) => entry.slug === slug) ?? INTRODUCTION_ENTRY;
+
+/** Resolves a catalog entry strictly by slug, returning `null` when unregistered. */
+export const findCatalogEntryBySlug = (slug: string): CatalogEntry | null =>
+  CATALOG_ENTRIES.find((entry) => entry.slug === slug) ?? null;
+
+/** Returns the previous and next entries in registry order for Geist footer pagination. */
+export const getAdjacentCatalogEntries = (
   slug: CatalogSlug
-): { previous: CatalogItem | null; next: CatalogItem | null } => {
-  const index = CATALOG_ITEMS.findIndex((item) => item.slug === slug);
+): { previous: CatalogEntry | null; next: CatalogEntry | null } => {
+  const index = CATALOG_ENTRIES.findIndex((entry) => entry.slug === slug);
   if (index === -1) {
     return { previous: null, next: null };
   }
   return {
-    previous: index > 0 ? (CATALOG_ITEMS[index - 1] ?? null) : null,
+    previous: index > 0 ? (CATALOG_ENTRIES[index - 1] ?? null) : null,
     next:
-      index < CATALOG_ITEMS.length - 1
-        ? (CATALOG_ITEMS[index + 1] ?? null)
+      index < CATALOG_ENTRIES.length - 1
+        ? (CATALOG_ENTRIES[index + 1] ?? null)
         : null,
   };
 };

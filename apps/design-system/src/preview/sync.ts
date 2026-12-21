@@ -2,24 +2,32 @@ import type {
   OfficialMonoFontPresetId,
   OfficialSansFontPresetId,
 } from "@maltor/ui/fonts/types";
-import type { MaltorThemePack, ThemePreference } from "@maltor/ui/theme";
+import type {
+  CodeThemeId,
+  MaltorThemePack,
+  ThemePreference,
+} from "@maltor/ui/theme";
 
 import type { SupportedLanguage } from "../i18n";
 
 export const PREVIEW_SYNC_MESSAGE_TYPE = "maltor:design-system:sync";
 export const PREVIEW_READY_MESSAGE_TYPE = "maltor:design-system:ready";
 
-/** Live workbench state synchronized into isolated `/preview/*` iframes via same-origin `postMessage`. */
+/** Complete live workbench state synchronized into isolated `/preview/*` iframes via same-origin `postMessage`. */
 export interface PreviewSyncPayload {
   type: typeof PREVIEW_SYNC_MESSAGE_TYPE;
   theme: ThemePreference;
   activePackId: string;
   customPacks: readonly MaltorThemePack[];
+  previewPack?: MaltorThemePack | null;
+  codeThemeId: CodeThemeId;
   sansPresetId: OfficialSansFontPresetId;
   monoPresetId: OfficialMonoFontPresetId;
   codeLigatures: boolean;
   language: SupportedLanguage;
-  scenarioState?: string | undefined;
+  state?: string | null;
+  variant?: string | null;
+  breakMode?: boolean;
 }
 
 export interface PreviewReadyMessage {
@@ -41,6 +49,7 @@ export const isPreviewSyncPayload = (
     typeof value.theme === "string" &&
     typeof value.activePackId === "string" &&
     Array.isArray(value.customPacks) &&
+    typeof value.codeThemeId === "string" &&
     typeof value.sansPresetId === "string" &&
     typeof value.monoPresetId === "string" &&
     typeof value.codeLigatures === "boolean" &&

@@ -1,105 +1,106 @@
 import { useSyncExternalStore } from "react";
 
-export const DEFAULT_CATALOG_PATH = "/blocks/composer";
+import type { PreviewQueryState } from "./query";
+import { parsePreviewQuery } from "./query";
 
-const HISTORY_CHANGE_EVENT = "maltor:design-system:navigate";
+export const DEFAULT_ROUTE_PATH = "/introduction";
+const DEFAULT_SLUG = "introduction";
+const NAVIGATE_EVENT = "maltor:design-system:navigate";
 
 export type WorkbenchRoute =
-  | { kind: "catalog"; slug: string }
-  | { kind: "themes" }
-  | { kind: "fonts" }
-  | { kind: "preview"; slug: string; initialState: string | null };
+  | { kind: "doc"; slug: string; query: PreviewQueryState }
+  | { kind: "preview"; slug: string; query: PreviewQueryState };
 
-const normalizePathname = (rawPathname: string): string => {
-  const trimmed = rawPathname.replace(/\/+$/u, "");
-  return trimmed.length === 0 ? "/" : trimmed;
+const normalizePathname = (pathname: string): string => {
+  if (pathname === "/" || pathname.trim().length === 0) {
+    return "/";
+  }
+  const normalized = pathname.replace(/\/+$/u, "");
+  return normalized.length === 0 ? "/" : normalized;
 };
 
-/** Parses a location pathname and search string into a typed workbench route. */
+/** Parses browser pathname + search into a typed workbench route. */
 export const parseWorkbenchRoute = (
-  rawPathname: string,
+  pathname: string,
   search = ""
 ): WorkbenchRoute => {
-  const pathname = normalizePathname(rawPathname);
+  const normalized = normalizePathname(pathname);
+  const query = parsePreviewQuery(search);
 
-  if (pathname === "/") {
-    return {
-      kind: "catalog",
-      slug: DEFAULT_CATALOG_PATH.slice(1),
-    };
+  if (normalized === "/") {
+    return { kind: "doc", slug: DEFAULT_SLUG, query };
   }
 
-  if (pathname === "/themes") {
-    return { kind: "themes" };
+  if (normalized.startsWith("/preview/")) {
+    const slug = normalized.slice("/preview/".length);
+    return { kind: "preview", slug, query };
   }
 
-  if (pathname === "/fonts") {
-    return { kind: "fonts" };
-  }
-
-  if (pathname.startsWith("/preview/")) {
-    const slug = pathname.slice("/preview/".length);
-    const params = new URLSearchParams(search);
-    const stateParam = params.get("state");
-    return {
-      kind: "preview",
-      slug,
-      initialState:
-        stateParam !== null && stateParam.length > 0 ? stateParam : null,
-    };
-  }
-
-  return {
-    kind: "catalog",
-    slug: pathname.slice(1),
-  };
+  return { kind: "doc", slug: normalized.slice(1), query };
 };
 
-const getLocationSnapshot = (): string => {
+const getCurrentHrefKey = (): string => {
   if (globalThis.window === undefined) {
-    return DEFAULT_CATALOG_PATH;
+    return DEFAULT_ROUTE_PATH;
   }
   return `${globalThis.window.location.pathname}${globalThis.window.location.search}`;
 };
 
-const subscribeLocation = (listener: () => void): (() => void) => {
-  if (globalThis.window === undefined) {
-    return () => {
-      // No-op outside browser environments.
-    };
+let cachedHrefKey = getCurrentHrefKey();
+let cachedRoute: WorkbenchRoute = parseWorkbenchRoute(
+  globalThis.window?.location.pathname ?? DEFAULT_ROUTE_PATH,
+  globalThis.window?.location.search ?? ""
+);
+
+const getRouteSnapshot = (): WorkbenchRoute => {
+  const nextHrefKey = getCurrentHrefKey();
+  if (nextHrefKey === cachedHrefKey) {
+    return cachedRoute;
   }
-  globalThis.window.addEventListener("popstate", listener);
-  globalThis.window.addEventListener(HISTORY_CHANGE_EVENT, listener);
-  return () => {
-    globalThis.window.removeEventListener("popstate", listener);
-    globalThis.window.removeEventListener(HISTORY_CHANGE_EVENT, listener);
-  };
+  cachedHrefKey = nextHrefKey;
+  cachedRoute = parseWorkbenchRoute(
+    globalThis.window?.location.pathname ?? DEFAULT_ROUTE_PATH,
+    globalThis.window?.location.search ?? ""
+  );
+  return cachedRoute;
 };
 
-/** Navigates within the workbench via History API without triggering a full page reload. */
-export const navigateTo = (to: string): void => {
+/** Navigates within the standalone design-system SPA via History API without full page reload. */
+export const navigateTo = (
+  path: string,
+  options?: { replace?: boolean }
+): void => {
   if (globalThis.window === undefined) {
     return;
   }
   const current = `${globalThis.window.location.pathname}${globalThis.window.location.search}`;
-  if (current === to) {
+  if (current === path) {
     return;
   }
-  globalThis.window.history.pushState(null, "", to);
-  globalThis.window.dispatchEvent(new Event(HISTORY_CHANGE_EVENT));
-  globalThis.window.scrollTo({ top: 0 });
+  if (options?.replace === true) {
+    globalThis.window.history.replaceState(null, "", path);
+  } else {
+    globalThis.window.history.pushState(null, "", path);
+  }
+  globalThis.window.dispatchEvent(new Event(NAVIGATE_EVENT));
 };
 
-/** React hook subscribing to the current workbench pathname + search route. */
-export const useWorkbenchRoute = (): WorkbenchRoute => {
-  const locationKey = useSyncExternalStore(
-    subscribeLocation,
-    getLocationSnapshot,
-    () => DEFAULT_CATALOG_PATH
+/** Subscribes to workbench route changes (`popstate` and in-app navigation). */
+export const useWorkbenchRoute = (): WorkbenchRoute =>
+  useSyncExternalStore(
+    (onStoreChange) => {
+      if (globalThis.window === undefined) {
+        return () => {
+          // No-op outside browser environments.
+        };
+      }
+      globalThis.window.addEventListener("popstate", onStoreChange);
+      globalThis.window.addEventListener(NAVIGATE_EVENT, onStoreChange);
+      return () => {
+        globalThis.window.removeEventListener("popstate", onStoreChange);
+        globalThis.window.removeEventListener(NAVIGATE_EVENT, onStoreChange);
+      };
+    },
+    getRouteSnapshot,
+    () => parseWorkbenchRoute(DEFAULT_ROUTE_PATH)
   );
-  const queryIndex = locationKey.indexOf("?");
-  const pathname =
-    queryIndex === -1 ? locationKey : locationKey.slice(0, queryIndex);
-  const search = queryIndex === -1 ? "" : locationKey.slice(queryIndex);
-  return parseWorkbenchRoute(pathname, search);
-};

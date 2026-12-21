@@ -1,345 +1,564 @@
 export const en = {
   shell: {
-    brand: "Maltor UI",
+    brand: "Maltor Design System",
+    tagline: "Single source of truth shared with apps/web via @maltor/ui.",
+    catalogNav: "Design system sections",
     openMenu: "Open navigation menu",
-    collapseSidebar: "Collapse navigation sidebar",
-    expandSidebar: "Expand navigation sidebar",
-    navHeading: "Component Catalog",
-    studioGroup: "Studios",
-    studioLinks: {
-      themes: "Theme Studio",
-      fonts: "Fonts",
+    collapseSidebar: "Collapse sidebar",
+    expandSidebar: "Expand sidebar",
+  },
+  appearance: {
+    label: "Appearance",
+    system: "System",
+    light: "Light",
+    dark: "Dark",
+  },
+  doc: {
+    exportPathLabel: "Import",
+    paginationLabel: "Adjacent entries",
+    previousLabel: "Previous",
+    nextLabel: "Next",
+  },
+  fonts: {
+    triggerLabel: "Global font settings",
+    title: "Fonts",
+    description:
+      "Independent font channels applied globally across the workbench and apps/web.",
+    sansLabel: "Interface & Prose (Sans)",
+    sansHint:
+      "Applies to UI controls, headings, conversation copy, and Markdown prose.",
+    monoLabel: "Code & Terminal (Mono)",
+    monoHint:
+      "Applies to code blocks, diffs, lightweight editors, terminals, and metrics.",
+    ligaturesLabel: "Code ligatures",
+    ligaturesHint:
+      "Terminals always disable ligatures via data-terminal-surface.",
+    restoreDefaults: "Restore defaults",
+    statusLoading: "Loading",
+    statusError: "Load failed",
+    toastReset: "Restored default fonts (Inter + JetBrains Mono)",
+  },
+  themeControls: {
+    triggerLabel: "Global theme settings",
+    buttonText: "Theme",
+    title: "Theme & Code Palette",
+    description:
+      "Interface surfaces and code/terminal palettes switch independently in place.",
+    uiPackLabel: "Interface Theme Pack",
+    draftBadge: "Live draft",
+    codeThemeLabel: "Code & Terminal Palette",
+    codeThemeHint:
+      "Drives syntax tokens, diff highlights, and xterm ANSI 16 colors while inheriting UI surfaces.",
+    customizeAction: "Customize Theme…",
+  },
+  customizer: {
+    title: "Theme Customizer",
+    description:
+      "Adjust OKLCH tokens live without leaving the current page. Drafts stay transient until saved.",
+    tabs: {
+      visual: "Visual",
+      json: "JSON & Packs",
     },
+    nameLabel: "Pack name",
+    idLabel: "Pack ID",
+    radiusLabel: "Base radius",
+    tokensHeading: "Core OKLCH tokens ({{mode}})",
+    contrastHeading: "WCAG contrast check",
+    contrastPass: "All core text (4.5:1) and focus (3:1) checks pass.",
+    cancelDraft: "Cancel draft",
+    savePack: "Save custom pack",
+    savedToast: "Saved and activated custom theme pack",
+    saveFailed: "Unable to save theme pack",
+  },
+  packs: {
+    customHeading: "Saved custom packs",
+    noCustomPacks:
+      "No custom packs saved yet. Save a visual draft or import JSON below.",
+    active: "Active",
+    apply: "Apply",
+    removePack: "Remove custom theme pack",
+    resetDefault: "Reset to Neutral",
+    jsonLabel: "ThemePack JSON",
+    jsonPlaceholder:
+      "Paste a MaltorThemePack JSON payload with oklch(...) tokens…",
+    jsonHint:
+      "Only whitelisted keys and single-line oklch(...) colors are accepted.",
+    loadSponsorSample: "Load sample",
+    copyCurrentJson: "Copy active JSON",
+    validateAndImport: "Validate & import",
+    copiedToast: "Copied ThemePack JSON to clipboard",
+    importedToast: "Imported and activated custom theme pack",
+    removedToast: "Removed custom theme pack",
+    contrastWarningDescription:
+      "{{count}} contrast warning(s) detected (non-blocking).",
+  },
+  deletePackDialog: {
+    title: "Delete custom theme pack",
+    description:
+      'Permanently delete "{{name}}"? If active, appearance falls back to Pure Neutral.',
+    cancel: "Cancel",
+    confirm: "Delete theme pack",
   },
   catalog: {
-    previousItem: "Previous: {{name}}",
-    nextItem: "Next: {{name}}",
     layers: {
       foundations: "Foundations",
-      primitives: "Primitives",
+      components: "Components",
       blocks: "Blocks",
       layouts: "Layouts",
+      scenarios: "Scenarios",
+    },
+    categories: {
+      primitive: "Primitive",
+      composite: "Composite",
     },
     items: {
-      surfaces: {
-        nav: "Surfaces & Hairlines",
-        title: "Surfaces & Hairlines",
+      introduction: {
+        nav: "Introduction",
+        title: "Maltor Design System",
         description:
-          "Three neutral elevation layers (S0 recessed tray, S1 canvas, S2 interactive overlay) paired with concentric radii and 7% / 8% hairline borders.",
+          "Pure presentational foundations, Base UI components, product blocks, and spatial layouts shared 1:1 with apps/web.",
       },
-      statuses: {
-        nav: "Status Colors",
-        title: "Status Colors",
+      colors: {
+        nav: "Colors",
+        title: "Colors & Surfaces",
         description:
-          "Four semantic status families (Info, Success, Warning, Danger) with complete solid, subtle, border, and foreground slots.",
+          "Pure OKLCH three-step neutral surface hierarchy, semantic interactive roles, and WCAG contrast guardrails.",
+      },
+      codeTerminal: {
+        nav: "Code & Terminal",
+        title: "Code, Diff & Terminal Themes",
+        description:
+          "Unified OKLCH syntax, diff, and ANSI 16-color tokens bridging xterm.js, Shiki v4, and CodeMirror 6.",
       },
       typography: {
-        nav: "Typography Scale",
-        title: "Typography Scale",
+        nav: "Typography",
+        title: "Typography",
         description:
-          "UI Sans, 65ch Prose reading flow, and Monospace metrics with tabular-nums to prevent horizontal layout jitter.",
+          "Interface & Prose Sans track, Code & Terminal Mono track, bilingual CJK rendering, tabular numerals, and CLI glyph alignment.",
+      },
+      sizing: {
+        nav: "Sizing & Space",
+        title: "Sizing & Space",
+        description:
+          "4px spacing grid, desktop 32px control heights, mobile 44px touch guidance, and concentric border radius.",
+      },
+      materials: {
+        nav: "Materials",
+        title: "Materials & Radius",
+        description:
+          "Translucent hairline borders, surface contrast steps, and proportional radius tokens.",
+      },
+      statuses: {
+        nav: "Statuses",
+        title: "Status Semantics",
+        description:
+          "Four semantic status families (Info, Success, Warning, Danger) with solid, subtle, border, and foreground slots.",
       },
       button: {
         nav: "Button",
         title: "Button",
         description:
-          "Core action trigger across five semantic variants, four sizes, and all eight micro interaction states.",
+          "Primary action trigger with six visual variants, four height sizes (24–36px), icon buttons, and full interaction states.",
       },
       badge: {
         nav: "Badge",
         title: "Badge",
         description:
-          "Compact status and metadata indicators built on semantic surface tokens.",
+          "Compact metadata and status pill indicators built on semantic surface tokens.",
+      },
+      card: {
+        nav: "Card",
+        title: "Card",
+        description:
+          "Elevated S1 surface container with structured header, action, content, and footer slots.",
       },
       input: {
         nav: "Input & Field",
-        title: "Input & Field",
+        title: "Input, Field & Label",
         description:
-          "Mobile-safe text fields (16px on small viewports to prevent iOS Safari auto-zoom) with accessible error associations.",
+          "Single-line text input paired with accessible Field layout, descriptions, labels, and inline error messaging.",
       },
       dialog: {
         nav: "Dialog",
         title: "Dialog",
         description:
-          "Accessible Base UI modal dialogs supporting standard informational prompts and destructive confirmations with safe long-string wrapping.",
+          "Modal dialog primitive for structured confirmations and irreversible destructive actions.",
+      },
+      popover: {
+        nav: "Popover",
+        title: "Popover",
+        description:
+          "Anchored floating panel for lightweight inline settings and contextual controls.",
+      },
+      select: {
+        nav: "Select",
+        title: "Select",
+        description:
+          "Accessible single-option dropdown selector supporting grouped items and compact sizes.",
+      },
+      sheet: {
+        nav: "Sheet",
+        title: "Sheet",
+        description:
+          "Edge-anchored side drawer supporting both modal mobile panels and non-modal desktop inspectors.",
+      },
+      switch: {
+        nav: "Switch",
+        title: "Switch",
+        description:
+          "Binary toggle control for instant boolean settings with default and compact sizes.",
+      },
+      tabs: {
+        nav: "Tabs",
+        title: "Tabs",
+        description:
+          "Segmented pill and underline tab panels for switching related views in place.",
+      },
+      toggle: {
+        nav: "Toggle",
+        title: "Toggle",
+        description:
+          "Two-state pressable toolbar button supporting ghost and outlined surfaces.",
+      },
+      toggleGroup: {
+        nav: "Toggle Group",
+        title: "Toggle Group",
+        description:
+          "Single or multi-select segmented toggle bar used for appearance and viewport switchers.",
+      },
+      tooltip: {
+        nav: "Tooltip",
+        title: "Tooltip",
+        description:
+          "Directional hover and focus hint for icon buttons and compact toolbar controls.",
+      },
+      separator: {
+        nav: "Separator",
+        title: "Separator",
+        description:
+          "1px horizontal and vertical hairline dividers separating structural groups.",
+      },
+      scrollArea: {
+        nav: "Scroll Area",
+        title: "Scroll Area",
+        description:
+          "Custom scrollbar container preserving layout geometry inside sidebars and drawers.",
       },
       toast: {
         nav: "Toast",
         title: "Toast",
         description:
-          "Stacked transient notifications with semantic status icons and swipe/keyboard dismissal.",
+          "Transient non-blocking status feedback anchored at the viewport edge.",
       },
       composer: {
         nav: "Composer",
-        title: "Composer",
+        title: "TrayWell Composer",
         description:
-          "Recessed tray and elevated prompt well across ready, streaming, approval, long-prompt, and error states.",
+          "Two-tier pure-Props agent prompt composer verified across desktop, tablet, and mobile viewports.",
       },
       appShell: {
-        nav: "AppShell",
-        title: "AppShell",
+        nav: "App Shell",
+        title: "App Shell",
         description:
-          "Pure-slot responsive workspace shell with collapsible desktop sidebar, titlebar drag regions, and mobile header controls.",
+          "Responsive desktop and mobile application frame with collapsible sidebar and inset workspace canvas.",
       },
     },
   },
+  intro: {
+    cards: {
+      colorsTitle: "Colors & Surfaces",
+      colorsDesc:
+        "Three-step OKLCH neutral surfaces, hairlines, and status roles.",
+      codeTerminalTitle: "Code & Terminal Themes",
+      codeTerminalDesc:
+        "Unified syntax, diff, and ANSI 16-color tokens across 4 palettes.",
+      typographyTitle: "Typography",
+      typographyDesc:
+        "Independent Sans & Mono channels, Prose rhythm, and CLI glyph alignment.",
+      componentsTitle: "Components",
+      componentsDesc:
+        "All 18 Base UI primitives tested live on active global theme and fonts.",
+      blocksTitle: "Blocks",
+      blocksDesc:
+        "Multi-surface product blocks verified across Desktop, Tablet, and Mobile 390px.",
+      layoutsTitle: "Layouts",
+      layoutsDesc:
+        "Edge-to-edge spatial shells tested inside real responsive viewport frames.",
+    },
+  },
+  colorsDoc: {
+    elevationTitle: "Surface Elevation",
+    elevationDesc:
+      "Three neutral lightness tiers establish hierarchy without heavy drop shadows.",
+    semanticTitle: "Semantic Color Roles",
+    semanticDesc:
+      "All surfaces, actions, and focus rings respond immediately to active ThemePacks.",
+    contrastTitle: "WCAG Guardrails",
+    contrastDesc:
+      "Automated OKLCH contrast verification protects readable text and focus rings.",
+    table: {
+      pair: "Token Pair",
+      minimum: "Minimum",
+      rule: "Policy",
+      textRule: "Body text and headings on primary surfaces",
+      mutedRule: "Secondary labels over interactive accent rows",
+      focusRule: "Keyboard focus ring anchored by 1px core border",
+      hairlineRule:
+        "Structural framing exempt from 3:1 interactive boundary gate",
+    },
+  },
+  codeTerminalDoc: {
+    syntaxTitle: "Syntax Highlighting",
+    syntaxDesc:
+      "12 semantic --code-* roles adapt automatically while inheriting --card from the active UI ThemePack.",
+    diffTitle: "Diff Surface",
+    diffDesc:
+      "6 --diff-* tokens highlight added and removed lines plus inline word-level changes.",
+    terminalTitle: "Terminal ANSI 16 & Selection",
+    terminalDesc:
+      "Live output of resolveTerminalTheme() shared directly with apps/web @xterm/xterm (selection preserves alpha).",
+    bridgesTitle: "Engine Integration Maps",
+    bridgesDesc:
+      "Zero-dependency variable contracts ready for Shiki v4 (streamdown / @pierre/diffs) and CodeMirror 6.",
+  },
+  typographyDoc: {
+    scaleTitle: "Type Scale",
+    scaleDesc:
+      "Three weights (400 / 500 / 600) across UI Sans, Prose, and Mono tracks.",
+    proseTitle: "Markdown Prose",
+    proseDesc:
+      "65ch reading measure, 1.65 line-height, CJK synthetic-italic prevention, and monospace inline code.",
+    monoTitle: "Tabular Metrics & CLI Alignment",
+    monoDesc:
+      "Verify zero width jitter with tabular-nums and inspect box-drawing alignment with terminal ligatures disabled.",
+    cliGlyphHeading:
+      "Terminal surface (data-terminal-surface=true, ligatures off)",
+  },
+  sizingDoc: {
+    controlsTitle: "Control Height Scale",
+    controlsDesc:
+      "4px grid with compact 32px desktop default heights from shadcn base-nova.",
+    concentricTitle: "Concentric Border Radius",
+    concentricDesc:
+      "Nested rounded containers follow outerRadius = innerRadius + padding.",
+    table: {
+      variant: "Variant",
+      utility: "Tailwind Utility",
+      height: "Height",
+      usage: "Typical Use",
+      xsUsage: "Compact inline tags, dense toolbar chips",
+      smUsage: "Secondary toolbar actions, table rows",
+      defaultUsage: "Standard desktop buttons and text inputs",
+      lgUsage:
+        "Prominent dialog or hero actions (mobile touch >= 44px via padding/target)",
+    },
+  },
+  materialsDoc: {
+    hairlinesTitle: "Hairline Borders",
+    hairlinesDesc:
+      "Translucent OKLCH borders keep framing crisp across both light and dark surfaces.",
+    hairlineNote:
+      "7% light / 8% dark — subtle architectural dividers and card outlines.",
+    hairlineStrongNote:
+      "18% light / 20% dark — hover emphasis and focused composer border.",
+    radiusTitle: "Radius Scale",
+    radiusDesc:
+      "All radii derive proportionally from --radius so ThemePack edits scale smoothly.",
+  },
+  statusesDoc: {
+    familiesTitle: "Status Families",
+    familiesDesc:
+      "Each family pairs icon + label with solid, subtle, border, and foreground tokens.",
+  },
+  buttonDoc: {
+    variantsTitle: "Variants",
+    variantsDesc:
+      "Six semantic button variants for primary, secondary, subtle, and destructive flows.",
+    sizesTitle: "Sizes",
+    sizesDesc:
+      "Four height tiers (24px, 28px, 32px, 36px) plus matching square icon buttons.",
+    statesTitle: "Micro Interaction States",
+    statesDesc:
+      "Toggle selected, loading, and disabled states directly on the live surface.",
+  },
+  inputDoc: {
+    statesTitle: "Field & Validation States",
+    statesDesc:
+      "Mobile inputs use 16px (text-base) to prevent iOS auto-zoom, scaling to 14px on desktop.",
+    labelTitle: "Disabled & Label Pairing",
+    labelDesc: "Standalone Label and disabled Input presentation.",
+  },
+  componentsDoc: {
+    variantsTitle: "Variants",
+    variantsDesc: "Live component variants rendered directly from @maltor/ui.",
+    compositionTitle: "Composition",
+    compositionDesc: "Structured slot usage matching apps/web conventions.",
+    interactiveTitle: "Interactive Preview",
+    interactiveDesc:
+      "Test keyboard navigation, focus rings, and floating alignment directly.",
+  },
+  composerDoc: {
+    sandboxTitle: "Multi-Surface Viewport Sandbox",
+    sandboxDesc:
+      "Switch Desktop, Tablet, and Mobile 390px orthogonally with state branches and hostile break inputs.",
+    surfacesTitle: "Desktop vs. Mobile Surface Contract",
+    surfacesDesc:
+      "Blocks may adopt distinct mobile layout and touch interaction models; verify both surfaces here.",
+    table: {
+      axis: "Dimension",
+      desktop: "Desktop / Web",
+      mobile: "Mobile (390×844)",
+      inputAxis: "Input typography",
+      toolbarAxis: "Controls & density",
+      toolbarDesktop:
+        "Full inline toolbar with hover feedback and compact 32px controls",
+      toolbarMobile:
+        "Touch-first targets, narrower action bar, non-critical controls fold cleanly",
+      imeAxis: "Submission & IME",
+    },
+  },
+  appShellDoc: {
+    sandboxTitle: "Responsive Shell Sandbox",
+    sandboxDesc:
+      "Edge-to-edge iframe preview validating collapsible desktop sidebar and mobile header layout.",
+  },
   preview: {
-    label: "Preview",
-    viewportGroupLabel: "Preview viewport width",
+    viewportGroupLabel: "Preview viewport",
     viewports: {
-      desktop: "Desktop 100%",
-      tablet: "Tablet 768px",
-      mobile: "Mobile 390px",
+      desktop: "Desktop",
+      tablet: "Tablet",
+      mobile: "Mobile",
     },
     reset: "Reset preview",
-    openStandalone: "Open preview in new tab",
-    scenarioLabel: "Scenario",
-  },
-  sections: {
-    themeDeck: "Theme Studio",
-    themeDeckDesc:
-      "Switch System / Light / Dark appearance, activate built-in OKLCH theme packs, or import and export validated JSON theme packs.",
-  },
-  fonts: {
-    title: "Fonts",
-    description:
-      "Official V1 typography presets with Inter + JetBrains Mono bundled by default, on-demand loading for Geist and IBM Plex, and an OS-native System option.",
-    restoreDefaults: "Restore Defaults",
-    pairsHeading: "Official Font Pairs",
-    pairsDesc:
-      "Select a curated interface and code font pairing. Non-default families load on demand without bloating initial paint.",
-    customMixBadge: "Custom Mix",
-    pairs: {
-      interRole: "Default · Balanced neutral sans paired with developer mono",
-      geistRole: "Tech · Crisp geometric precision for dense interfaces",
-      ibmPlexRole:
-        "Engineering · Technical clarity with structured proportions",
-      systemRole: "Native · Follows operating system UI and monospace fonts",
-    },
-    advancedHeading: "Independent Font Controls",
-    advancedDesc:
-      "Mix interface and code fonts independently. Changing one channel never overwrites the other.",
-    interfaceFontLabel: "Interface Font",
-    interfaceFontHint:
-      "Applies to font-sans across headings, body copy, and Chinese system fallback.",
-    codeFontLabel: "Code / Terminal Font",
-    codeFontHint:
-      "Applies to font-mono across code blocks, metrics, file paths, and CLI output.",
-    statusLoading: "Loading",
-    statusError: "Load failed",
-    ligaturesLabel: "Code Ligatures",
-    ligaturesHint:
-      "Enables programming ligatures on code surfaces only. Terminal surfaces always keep ligatures OFF to preserve literal CLI characters.",
-    ligaturesOn: "On",
-    ligaturesOff: "Off",
-    previewsHeading: "Live Bilingual & CLI Previews",
-    previewsDesc:
-      "Rendered strictly with semantic font-sans and font-mono classes so every change reflects real application styling.",
-    uiPreviewLabel: "Interface Preview",
-    uiPreviewBody:
-      "Maltor coordinates multi-host agent sessions, isolated Git worktrees, and approval gates. 在高密度多任务工作流中保持清晰的中文与英文混排节奏，同时确保动态指标数字不发生横向抖动。",
-    metricContext: "Context Window",
-    metricRuns: "Verified Runs",
-    metricTimestamp: "Updated At",
-    tabularCheckLabel: "tabular-nums width check:",
-    codePreviewLabel: "Code & Terminal Preview",
-    codeFilePathLabel: "File Path",
-    codeBranchLabel: "Git Branch",
-    codeCommandLabel: "CLI Command",
-    codeStatsLabel: "Token / Cost Stats",
-    disambiguationLabel: "Character Disambiguation & Code Ligatures",
-    terminalSnippetLabel: "Terminal Surface (CJK System Fallback)",
-    terminalLigaturesOff: "Terminal ligatures OFF",
-    cliGlyphMatrixLabel: "CLI Glyph Alignment Matrix",
-    cliGlyphMatrixHint:
-      "Inspects box-drawing, arrow, check, warning, status dot, and braille spinner alignment against ASCII cells.",
-    toastPairApplied: "Font pair applied",
-    toastReset: "Restored default fonts",
-  },
-  appearance: {
-    label: "Appearance",
-    resolvedLabel: "Resolved",
-    light: "Light",
-    dark: "Dark",
-    system: "System",
-  },
-  packs: {
-    label: "Theme Packs",
-    colorSchemeLight: "Light Only",
-    colorSchemeDark: "Dark Only",
-    tierBuiltin: "Built-in",
-    tierCommunity: "Community",
-    tierSponsor: "Sponsor",
-    active: "Active",
-    apply: "Apply",
-    resetButton: "Reset to Neutral",
-    importExportButton: "Import / Export JSON",
-    removePack: "Remove custom theme pack",
-    toastApplied: "Theme pack applied",
-    toastReset: "Reset to Pure Neutral",
-    toastRemoved: "Custom theme pack removed",
-    toastCopied: "Theme pack JSON copied",
-    toastCopyError: "Could not copy JSON to clipboard",
-    toastImported: "Custom theme pack imported",
-    toastContrast: "{{name}} applied · Contrast warnings: {{count}}",
-    contrastPair:
-      "{{appearance}} · {{foreground}} / {{background}}: {{ratio}}:1 < {{minimum}}:1",
-    decorationsReserved: "Optional decoration slot reserved",
-  },
-  packDialog: {
-    title: "Theme Pack JSON",
-    description:
-      "Export the active pack or paste a custom MaltorThemePack JSON. Only whitelisted semantic keys and pure oklch(...) values are accepted.",
-    jsonLabel: "Theme Pack JSON Payload",
-    jsonHint:
-      "Syntax and security errors block import. Contrast warnings let you apply the theme and review the affected colors.",
-    loadSample: "Load Sponsor Sample",
-    copyJson: "Copy Current JSON",
-    importApply: "Validate & Import",
-    cancel: "Close",
-  },
-  deletePackDialog: {
-    title: "Delete Theme Pack",
-    description:
-      'Permanently delete custom theme pack "{{name}}"? If it is currently active, the workbench will revert to Pure Neutral. This action cannot be undone.',
-    cancel: "Cancel",
-    confirm: "Delete Theme Pack",
+    openStandalone: "Open standalone preview",
+    scenarioLabel: "State",
+    breakModeLabel: "Break stress",
   },
   surfaceCards: {
-    recessedTitle: "S0 Recessed Tray",
+    recessedTitle: "S0 Recessed",
     recessedToken: "bg-muted / bg-sidebar",
-    canvasTitle: "S1 Canvas & Elevated Well",
-    canvasToken: "bg-card border-hairline",
-    interactiveTitle: "S2 Interactive Overlay",
-    interactiveToken: "bg-accent text-accent-foreground",
+    canvasTitle: "S1 Canvas & Card",
+    canvasToken: "bg-background / bg-card + border-hairline",
+    interactiveTitle: "S2 Interactive",
+    interactiveToken: "bg-accent + border-hairline-strong",
   },
   statusCards: {
-    infoTitle: "In Progress",
-    infoLabel: "Info",
-    infoDesc: "Background agent run streaming events normally.",
-    successTitle: "Verified",
-    successLabel: "Success",
-    successDesc: "Machine checks passed and awaiting human sign-off.",
-    warningTitle: "Pending Approval",
-    warningLabel: "Warning",
-    warningDesc: "Command execution paused until you approve or deny.",
-    dangerTitle: "Action Failed",
-    dangerLabel: "Danger",
-    dangerDesc: "Daemon rejected the request or dropped the connection.",
+    infoTitle: "Info",
+    infoLabel: "Syncing",
+    infoDesc: "Background stream or neutral system telemetry.",
+    successTitle: "Success",
+    successLabel: "Healthy",
+    successDesc: "Verified gate pass or connected host state.",
+    warningTitle: "Warning",
+    warningLabel: "Approval",
+    warningDesc: "Pending human decision or elevated permission.",
+    dangerTitle: "Danger",
+    dangerLabel: "Failed",
+    dangerDesc: "Unreachable daemon, error, or destructive action.",
   },
   typeSpecimen: {
-    proseTitle: "Prose & Markdown",
-    summary: "Build summary",
-    result: "All checks passed.",
-    details: "Verification details",
-    command: "Local command",
-    output: "Output",
-    duration: "Duration",
-    note: "Environment",
-    emphasis: "Local run · 本地运行",
-    h1Sample: "Heading 1 · Workspace Overview",
-    h2Sample: "Heading 2 · Semantic Foundations",
-    h3Sample: "Heading 3 · Card Section Header",
-    bodySample:
-      "UI body copy stays crisp at 14px with unitless line-height and neutral weights (400 / 500 / 600).",
+    h1Sample: "H1 Page Title · 页面主标题",
+    h2Sample: "H2 Section Heading · 章节标题",
+    h3Sample: "H3 Card Title · 卡片标题",
+    bodySample: "Body SM · Standard workspace list row and form helper copy.",
     proseSample:
-      "Prose reading flow caps line measure around 65 characters so long engineering decisions, architecture notes, and agent summaries remain effortless to scan across desktop and mobile viewports.",
-    labelSample: "UI Label · Active Host Scope",
-    monoLabel: "Live Context Usage (tabular-nums)",
-    simulateTick: "Simulate +17%",
-    resetCounter: "Reset Metrics",
+      "Prose · Designed for comfortable long-form bilingual reading at 65ch line length.",
+    labelSample: "Label XS · METADATA & BADGE",
+    proseTitle: "Verification Summary",
+    summary: "Key Findings",
+    result: "All automated checks passed.",
+    details: "Inspect detailed evidence",
+    command: "Executed Command",
+    emphasis: "Italic emphasis stays upright for CJK glyphs",
+    output: "Console Output",
+    note: "Footnote",
+    duration: "Elapsed",
+    monoLabel: "Tabular Mono Telemetry",
     elapsedLabel: "Elapsed",
     tokensLabel: "Tokens",
-  },
-  badgeSpecimen: {
-    metadataLabel: "Metadata & Status Pairings",
-    verified: "Verified",
-    worktree: "worktree/feat-01",
-  },
-  dialogSpecimen: {
-    openStandard: "Open Standard Dialog",
-    standardTitle: "Host Connection Summary",
-    standardDesc:
-      "Loopback daemon is connected and streaming session snapshots without dropped frames.",
-    openDestructive: "Open Destructive Confirmation",
-    destructiveTitle: "Disconnect Remote Host",
-    destructiveDesc:
-      'Disconnect "{{name}}" and clear cached session state? Long identifiers wrap safely on narrow 390px viewports.',
-    confirmAction: "Disconnect Host",
-    confirmedToast: "Host disconnected (demo)",
-    note: "Press Escape or click outside to dismiss. Destructive descriptions enforce break-all wrapping for long identifiers.",
-  },
-  toastSpecimen: {
-    note: "Trigger notifications to verify stacking, icons, contrast, and swipe/button dismissal inside the isolated viewport.",
-  },
-  appShellSpecimen: {
-    brand: "Maltor",
-    workspaceTitle: "Active Sessions",
-    localHost: "Local Daemon",
-    remoteHost: "Staging Host",
-    canvasHeading: "Responsive Workspace Canvas",
-    canvasBody:
-      "Switch the stage pill between Desktop, Tablet, and Mobile to inspect sidebar collapse, header wrapping, and content scrolling inside AppShell.",
+    simulateTick: "Simulate tick",
+    resetCounter: "Reset",
   },
   primitivesMatrix: {
-    statesSummaryLabel: "8 Micro Interaction States",
+    selectedButton: "Toggle selected",
+    loadingButton: "Sync host",
+    toggleLoading: "Toggle loading",
+    disabledButton: "Disabled",
     states: {
       default: "Default",
       hover: "Hover",
-      active: "Active / Pressed",
+      active: "Active",
       focusVisible: "Focus-Visible",
       selected: "Selected",
-      loading: "Loading (Width-Locked)",
+      loading: "Loading",
       disabled: "Disabled",
-      error: "Error / Invalid",
+      error: "Error",
     },
-    buttonsLabel: "Button Variants",
-    sizesLabel: "Sizes & Interactive States",
-    selectedButton: "Selected Filter",
-    loadingButton: "Syncing Host",
-    disabledButton: "Disabled Action",
-    toggleLoading: "Toggle Loading",
-    badgesLabel: "Badge Variants",
-    inputLabel: "Mobile-Safe Input (16px on mobile)",
-    inputPlaceholder: "Type a host label...",
-    inputHint: "Uses text-base md:text-sm to prevent iOS Safari auto-zoom.",
-    invalidInputLabel: "Error / Invalid State (aria-describedby)",
-    invalidInputValue: "ftp://invalid-host",
-    invalidInputError: "Base URL must begin with http:// or https://.",
-    triggerInfoToast: "Info Toast",
-    triggerSuccessToast: "Success Toast",
-    triggerErrorToast: "Error Toast",
-    toastSampleInfo: "Snapshot synchronized",
-    toastSampleSuccess: "Verification checks passed",
-    toastSampleError: "Host refused connection",
+    inputLabel: "Host endpoint",
+    inputPlaceholder: "http://127.0.0.1:14310",
+    inputHint: "Uses 16px font on mobile to prevent Safari zoom.",
+    invalidInputLabel: "Invalid token",
+    invalidInputValue: "not-a-valid-url",
+    invalidInputError: "Must start with http://127.0.0.1 or https://.",
+    toastSampleInfo: "Synchronizing host metadata",
+    toastSampleSuccess: "Theme pack saved cleanly",
+    toastSampleError: "Daemon unreachable on port 14310",
+    triggerInfoToast: "Info toast",
+    triggerSuccessToast: "Success toast",
+    triggerErrorToast: "Error toast",
+  },
+  dialogSpecimen: {
+    openStandard: "Open standard dialog",
+    openDestructive: "Open destructive confirmation",
+    standardTitle: "Workspace configuration",
+    standardDesc:
+      "Dialogs enforce focus trapping, Escape dismissal, and semantic surface elevation.",
+    destructiveTitle: "Remove remote host",
+    destructiveDesc:
+      'Disconnect and delete "{{name}}"? Active agent sessions on that host will detach.',
+    confirmAction: "Remove host",
+    confirmedToast: "Confirmed destructive dialog action",
+    note: "Irreversible actions always require explicit verb + object confirmation.",
+  },
+  toastSpecimen: {
+    note: "Toasts mount once at the root Toaster boundary and respect reduced motion.",
   },
   composerScenarios: {
-    placeholder: "Describe a task… (Enter to send, Shift+Enter for newline)",
-    textareaAriaLabel: "Task prompt",
-    attachLabel: "Attach files",
-    modeLabel: "Agent",
-    modelLabel: "Claude Sonnet",
-    sendLabel: "Send prompt",
-    stopLabel: "Stop generation",
-    hostBadgeLabel: "Local",
-    contextLabel: "Context",
-    approvalBanner: "Tool execution is waiting for approval.",
-    errorBanner: "The request failed. Review your prompt and try again.",
-    streamingBanner: "The agent is generating a response…",
-    longPrompt:
-      "Review keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\nReview keyboard navigation, responsive layout, and semantic tokens. 检查中英文长文本换行、输入法与移动端布局。\n",
-    imeHint: "IME-safe Enter guard active, including WebKit keyCode 229.",
-    attachToast: "Files attached (demo)",
-    submittedToast: "Prompt submitted (demo)",
-    stoppedToast: "Generation stopped (demo)",
     states: {
       ready: "Ready",
       streaming: "Streaming",
       approval: "Approval",
-      longPrompt: "Long Prompt",
+      longPrompt: "Long prompt",
       error: "Error",
     },
+    placeholder: "Ask Maltor to plan, inspect, or edit…",
+    longPrompt:
+      "请对比 packages/ui 与 apps/web 的主题令牌同步链路，确认暗色模式、Warm Parchment 主题包以及 xterm ANSI 16 色在 390px 移动端和 1280px 桌面端都能无抖动热切换。",
+    textareaAriaLabel: "Agent prompt input",
+    attachLabel: "Attach context",
+    modeLabel: "Code",
+    modelLabel: "Gemini Neon",
+    sendLabel: "Send prompt",
+    stopLabel: "Stop run",
+    hostBadgeLabel: "Local",
+    contextLabel: "Context",
+    approvalBanner: "Pending approval: run pnpm check in worktree",
+    errorBanner: "Last turn timed out; retry or inspect daemon logs",
+    streamingBanner: "Streaming response from agent…",
+    attachToast: "Attachment menu triggered",
+    stoppedToast: "Stopped active run",
+    submittedToast: "Prompt submitted",
+    imeHint: "Supports Safari/WebKit CJK IME keyCode 229 composition guard.",
   },
-} as const;
+  appShellSpecimen: {
+    brand: "Maltor",
+    workspaceTitle: "MaltorAI / Maltor",
+    localHost: "Local Daemon",
+    remoteHost: "Staging VPS",
+    canvasHeading: "Inset Workspace Canvas",
+    canvasBody:
+      "Resize between Desktop, Tablet, and Mobile viewports above to verify sidebar collapse and mobile header ergonomics.",
+  },
+};
 
 export type TranslationResource = typeof en;

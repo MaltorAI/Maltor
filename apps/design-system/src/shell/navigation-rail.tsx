@@ -1,113 +1,83 @@
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 
-import { CATALOG_ITEMS, CATALOG_LAYERS } from "../catalog/registry";
-import type { WorkbenchRoute } from "../routing/navigation";
+import {
+  getEntriesForLayer,
+  getVisibleCatalogLayers,
+} from "../catalog/registry";
+import type { CatalogSlug } from "../catalog/schema";
 import { navigateTo } from "../routing/navigation";
 
 interface NavigationRailProps {
-  route: WorkbenchRoute;
-  includeStudioLinks?: boolean;
-  onNavigate?: () => void;
+  readonly activeSlug: CatalogSlug;
+  readonly onNavigate?: () => void;
 }
 
-/** Borderless layered catalog navigation used in the desktop left rail and mobile drawer. */
+const handleLinkClick = (
+  event: React.MouseEvent<HTMLAnchorElement>,
+  path: string,
+  onNavigate?: () => void
+) => {
+  if (
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey ||
+    event.button !== 0
+  ) {
+    return;
+  }
+  event.preventDefault();
+  navigateTo(path);
+  onNavigate?.();
+};
+
+/** Formal Geist-style left navigation rail (empty reserved layers such as Scenarios stay hidden). */
 export const NavigationRail = ({
-  route,
-  includeStudioLinks = false,
+  activeSlug,
   onNavigate,
 }: NavigationRailProps) => {
   const { t } = useTranslation();
-
-  const handleNavClick = (
-    event: React.MouseEvent<HTMLAnchorElement>,
-    path: string
-  ) => {
-    if (
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey ||
-      event.button !== 0
-    ) {
-      return;
-    }
-    event.preventDefault();
-    navigateTo(path);
-    onNavigate?.();
-  };
+  const visibleLayers = getVisibleCatalogLayers();
 
   return (
-    <nav aria-label={t("shell.navHeading")} className="flex flex-col gap-6">
-      {includeStudioLinks ? (
-        <div className="flex flex-col gap-1">
-          <span className="text-muted-foreground px-2.5 pb-1 text-xs font-medium">
-            {t("shell.studioGroup")}
-          </span>
-          <a
-            aria-current={route.kind === "themes" ? "page" : undefined}
-            className={cn(
-              "focus-visible:ring-ring rounded-lg px-2.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
-              route.kind === "themes"
-                ? "bg-muted text-foreground font-medium"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-            href="/themes"
-            onClick={(event) => {
-              handleNavClick(event, "/themes");
-            }}
-          >
-            {t("shell.studioLinks.themes")}
-          </a>
-          <a
-            aria-current={route.kind === "fonts" ? "page" : undefined}
-            className={cn(
-              "focus-visible:ring-ring rounded-lg px-2.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
-              route.kind === "fonts"
-                ? "bg-muted text-foreground font-medium"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-            href="/fonts"
-            onClick={(event) => {
-              handleNavClick(event, "/fonts");
-            }}
-          >
-            {t("shell.studioLinks.fonts")}
-          </a>
-        </div>
-      ) : null}
-
-      {CATALOG_LAYERS.map((layer) => {
-        const layerItems = CATALOG_ITEMS.filter(
-          (item) => item.layer === layer.id
-        );
+    <nav
+      aria-label={t("shell.catalogNav")}
+      className="flex flex-col gap-6 px-4 py-6"
+    >
+      {visibleLayers.map((layer) => {
+        const entries = getEntriesForLayer(layer.id);
         return (
-          <div className="flex flex-col gap-0.5" key={layer.id}>
-            <span className="text-muted-foreground px-2.5 pb-1 text-xs font-medium">
+          <div className="flex flex-col gap-1" key={layer.id}>
+            <p className="text-foreground px-2.5 pb-1 text-xs font-semibold tracking-wide">
               {t(layer.labelKey)}
-            </span>
-            {layerItems.map((item) => {
-              const isActive =
-                route.kind === "catalog" && route.slug === item.slug;
-              return (
-                <a
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "focus-visible:ring-ring rounded-lg px-2.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
-                    isActive
-                      ? "bg-muted text-foreground font-medium"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                  href={item.path}
-                  key={item.slug}
-                  onClick={(event) => {
-                    handleNavClick(event, item.path);
-                  }}
-                >
-                  {t(item.navLabelKey)}
-                </a>
-              );
-            })}
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {entries.map((entry) => {
+                const isActive = activeSlug === entry.slug;
+                return (
+                  <li key={entry.slug}>
+                    <a
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "focus-visible:ring-ring flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-2",
+                        isActive
+                          ? "bg-accent text-accent-foreground font-medium"
+                          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                      )}
+                      href={entry.path}
+                      onClick={(event) => {
+                        handleLinkClick(event, entry.path, onNavigate);
+                      }}
+                    >
+                      <span className="truncate">
+                        {t(`catalog.items.${entry.i18nKey}.nav`)}
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         );
       })}

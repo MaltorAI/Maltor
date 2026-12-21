@@ -1,41 +1,46 @@
-import { resolveCatalogItem } from "../catalog/registry";
-import { CatalogPage } from "../pages/catalog/page";
-import { FontsPage } from "../pages/fonts/page";
-import { ThemesPage } from "../pages/themes/page";
+import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
+import { useState } from "react";
+
+import { resolveCatalogEntry } from "../catalog/registry";
+import { EntryRenderer } from "../entries/renderer";
 import type { WorkbenchRoute } from "../routing/navigation";
+import { ThemeCustomizer } from "../workbench/theme-customizer";
 import { WorkbenchHeader } from "./header";
 import { NavigationRail } from "./navigation-rail";
 
 interface WorkbenchShellProps {
-  route: Exclude<WorkbenchRoute, { kind: "preview" }>;
+  readonly route: Exclude<WorkbenchRoute, { kind: "preview" }>;
 }
 
-/** Borderless documentation shell (`bg-background`, sticky header, and divider-free 2-column docs grid). */
+/** Geist-style 1220px 1px hairline-framed documentation shell with 260px sticky rail and non-blocking customizer. */
 export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
-  const renderMainContent = () => {
-    if (route.kind === "themes") {
-      return <ThemesPage />;
-    }
-    if (route.kind === "fonts") {
-      return <FontsPage />;
-    }
-    const item = resolveCatalogItem(route.slug);
-    return <CatalogPage item={item} />;
-  };
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const entry = resolveCatalogEntry(route.slug);
 
   return (
     <div className="bg-background text-foreground min-h-dvh">
-      <WorkbenchHeader route={route} />
-      <div className="mx-auto max-w-360 px-4 md:px-8">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[216px_minmax(0,1fr)] xl:gap-12">
-          <aside className="sticky top-14 hidden max-h-[calc(100dvh-3.5rem)] overflow-y-auto overscroll-contain bg-transparent py-6 lg:block">
-            <NavigationRail route={route} />
+      <WorkbenchHeader
+        activeSlug={entry.slug}
+        onOpenCustomizer={() => {
+          setCustomizerOpen(true);
+        }}
+      />
+
+      <div className="border-hairline mx-auto min-h-[calc(100dvh-4rem)] max-w-305 border-x">
+        <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)]">
+          <aside className="border-hairline sticky top-16 hidden h-[calc(100dvh-4rem)] border-r lg:block">
+            <ScrollArea className="h-full">
+              <NavigationRail activeSlug={entry.slug} />
+            </ScrollArea>
           </aside>
-          <main className="max-w-4xl min-w-0 scroll-pt-16 py-6 pb-16 md:py-8">
-            {renderMainContent()}
+
+          <main className="min-w-0">
+            <EntryRenderer entry={entry} query={route.query} />
           </main>
         </div>
       </div>
+
+      <ThemeCustomizer onOpenChange={setCustomizerOpen} open={customizerOpen} />
     </div>
   );
 };

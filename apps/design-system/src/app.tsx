@@ -1,4 +1,5 @@
 import { Toaster } from "@maltor/ui/components/ui/toast";
+import { TooltipProvider } from "@maltor/ui/components/ui/tooltip";
 import { I18nextProvider } from "react-i18next";
 
 import { i18n } from "./i18n";
@@ -10,7 +11,7 @@ const RoutedApp = () => {
   const route = useWorkbenchRoute();
 
   if (route.kind === "preview") {
-    return <PreviewFrame initialState={route.initialState} slug={route.slug} />;
+    return <PreviewFrame query={route.query} slug={route.slug} />;
   }
 
   return <WorkbenchShell route={route} />;
@@ -18,8 +19,10 @@ const RoutedApp = () => {
 
 export const App = () => (
   <I18nextProvider i18n={i18n}>
-    <Toaster>
-      <RoutedApp />
-    </Toaster>
+    <TooltipProvider>
+      <Toaster>
+        <RoutedApp />
+      </Toaster>
+    </TooltipProvider>
   </I18nextProvider>
 );

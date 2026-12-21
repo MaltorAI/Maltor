@@ -3,43 +3,35 @@ import { themeStore } from "@maltor/ui/theme";
 import { cn } from "cn";
 import { useEffect, useState } from "react";
 
-import type { CatalogSlug } from "../catalog/registry";
-import { findCatalogItemBySlug } from "../catalog/registry";
-import { i18n, setDesignLanguage } from "../i18n";
+import { findCatalogEntryBySlug } from "../catalog/registry";
+import type { CatalogSlug } from "../catalog/schema";
 import {
-  ComposerSpecimen,
+  ComposerPreview,
   isComposerScenarioState,
-} from "../specimens/blocks/composer-specimen";
-import { StatusesSpecimen } from "../specimens/foundations/statuses";
-import { SurfacesSpecimen } from "../specimens/foundations/surfaces";
-import { TypographySpecimen } from "../specimens/foundations/typography";
-import { AppShellSpecimen } from "../specimens/layouts/app-shell-specimen";
-import { BadgeSpecimen } from "../specimens/primitives/badge-specimen";
-import { ButtonSpecimen } from "../specimens/primitives/button-specimen";
-import { DialogSpecimen } from "../specimens/primitives/dialog-specimen";
-import { InputSpecimen } from "../specimens/primitives/input-specimen";
-import { ToastSpecimen } from "../specimens/primitives/toast-specimen";
+} from "../entries/blocks/composer";
+import { AppShellPreview } from "../entries/layouts/app-shell";
+import { i18n, setDesignLanguage } from "../i18n";
+import type { PreviewQueryState } from "../routing/query";
 import type { PreviewSyncPayload } from "./sync";
 import { isPreviewSyncPayload, PREVIEW_READY_MESSAGE_TYPE } from "./sync";
 
-const applySyncPayload = (payload: PreviewSyncPayload): void => {
-  const themeSnapshot = themeStore.getSnapshot();
-  for (const pack of payload.customPacks) {
-    if (
-      !themeSnapshot.customPacks.some((existing) => existing.id === pack.id)
-    ) {
-      themeStore.importCustomPack(JSON.stringify(pack));
-    }
-  }
-  if (themeSnapshot.theme !== payload.theme) {
-    themeStore.setTheme(payload.theme);
-  }
-  if (themeStore.getSnapshot().activePackId !== payload.activePackId) {
-    themeStore.setActivePack(payload.activePackId);
-  }
+const THEME_STORAGE_KEYS = new Set([
+  "maltor.web.theme",
+  "maltor.web.theme.pack",
+  "maltor.web.theme.custom",
+  "maltor.web.theme.code",
+]);
 
-  // Apply parent postMessage font state transiently so a preview iframe never
-  // writes back to localStorage and clobbers another tab's persisted preferences.
+const applySyncPayloadTransiently = (payload: PreviewSyncPayload): void => {
+  // Embedded preview iframes apply parent state transiently so they NEVER mutate localStorage.
+  themeStore.applyTransientThemeState({
+    theme: payload.theme,
+    activePackId: payload.activePackId,
+    customPacks: payload.customPacks,
+    previewPack: payload.previewPack ?? null,
+    codeThemeId: payload.codeThemeId,
+  });
+
   fontStore.applyTransientPreferences({
     sansPresetId: payload.sansPresetId,
     monoPresetId: payload.monoPresetId,
@@ -51,61 +43,45 @@ const applySyncPayload = (payload: PreviewSyncPayload): void => {
   }
 };
 
-const renderSpecimen = (slug: CatalogSlug, scenarioState: string | null) => {
-  switch (slug) {
-    case "foundations/surfaces": {
-      return <SurfacesSpecimen />;
-    }
-    case "foundations/statuses": {
-      return <StatusesSpecimen />;
-    }
-    case "foundations/typography": {
-      return <TypographySpecimen />;
-    }
-    case "primitives/button": {
-      return <ButtonSpecimen />;
-    }
-    case "primitives/badge": {
-      return <BadgeSpecimen />;
-    }
-    case "primitives/input": {
-      return <InputSpecimen />;
-    }
-    case "primitives/dialog": {
-      return <DialogSpecimen />;
-    }
-    case "primitives/toast": {
-      return <ToastSpecimen />;
-    }
-    case "blocks/composer": {
-      const resolvedState = isComposerScenarioState(scenarioState)
-        ? scenarioState
-        : "ready";
-      return (
-        <ComposerSpecimen initialState={resolvedState} key={resolvedState} />
-      );
-    }
-    case "layouts/app-shell": {
-      return <AppShellSpecimen />;
-    }
-    default: {
-      return null;
-    }
+const renderIsolatedSpecimen = (
+  slug: CatalogSlug,
+  state: string | null,
+  breakMode: boolean
+) => {
+  if (slug === "blocks/composer") {
+    const resolvedState = isComposerScenarioState(state) ? state : "ready";
+    return (
+      <ComposerPreview
+        breakMode={breakMode}
+        initialState={resolvedState}
+        key={`${resolvedState}-${breakMode ? "break" : "std"}`}
+      />
+    );
   }
+  if (slug === "layouts/app-shell") {
+    return <AppShellPreview />;
+  }
+  return null;
 };
 
 interface PreviewFrameProps {
-  slug: string;
-  initialState: string | null;
+  readonly slug: string;
+  readonly query: PreviewQueryState;
 }
 
-/** Isolated `/preview/<slug>` document rendered inside the workbench iframe or standalone tab. */
-export const PreviewFrame = ({ slug, initialState }: PreviewFrameProps) => {
-  const item = findCatalogItemBySlug(slug);
-  const [syncedScenarioState, setSyncedScenarioState] = useState<string | null>(
-    null
-  );
-  const activeScenarioState = syncedScenarioState ?? initialState;
+/**
+ * Isolated `/preview/<slug>` document.
+ * - Embedded inside `ViewportSandbox`: parent `postMessage` wins via transient stores (zero storage writes).
+ * - Opened standalone: reads persisted storage baseline + reacts to `storage` via `reloadFromStorage()`,
+ *   while URL `?__state`, `?__variant`, `?__break` drive scenario state.
+ */
+export const PreviewFrame = ({ slug, query }: PreviewFrameProps) => {
+  const entry = findCatalogEntryBySlug(slug);
+  const [syncedState, setSyncedState] = useState<string | null>(null);
+  const [syncedBreakMode, setSyncedBreakMode] = useState<boolean | null>(null);
+
+  const activeState = syncedState ?? query.state;
+  const activeBreakMode = syncedBreakMode ?? query.breakMode;
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent): void => {
@@ -115,23 +91,18 @@ export const PreviewFrame = ({ slug, initialState }: PreviewFrameProps) => {
       if (!isPreviewSyncPayload(event.data)) {
         return;
       }
-      applySyncPayload(event.data);
-      if (event.data.scenarioState !== undefined) {
-        setSyncedScenarioState(event.data.scenarioState);
+      applySyncPayloadTransiently(event.data);
+      if (event.data.state !== undefined) {
+        setSyncedState(event.data.state);
+      }
+      if (event.data.breakMode !== undefined) {
+        setSyncedBreakMode(event.data.breakMode);
       }
     };
 
     const handleStorage = (event: StorageEvent): void => {
-      if (
-        event.key === "maltor.web.theme" &&
-        (event.newValue === "system" ||
-          event.newValue === "light" ||
-          event.newValue === "dark")
-      ) {
-        themeStore.setTheme(event.newValue);
-      }
-      if (event.key === "maltor.web.theme.pack" && event.newValue !== null) {
-        themeStore.setActivePack(event.newValue);
+      if (event.key !== null && THEME_STORAGE_KEYS.has(event.key)) {
+        themeStore.reloadFromStorage();
       }
       if (
         event.key === "maltor.design-system.language" &&
@@ -154,13 +125,14 @@ export const PreviewFrame = ({ slug, initialState }: PreviewFrameProps) => {
     return () => {
       globalThis.window.removeEventListener("message", handleMessage);
       globalThis.window.removeEventListener("storage", handleStorage);
+      themeStore.clearTransientThemeState();
     };
   }, []);
 
-  if (item === null) {
+  if (entry === null) {
     return (
       <div className="bg-background text-foreground flex min-h-dvh items-center justify-center p-6 text-sm">
-        Unknown preview specimen: {slug}
+        Unknown preview entry: {slug}
       </div>
     );
   }
@@ -169,12 +141,12 @@ export const PreviewFrame = ({ slug, initialState }: PreviewFrameProps) => {
     <div
       className={cn(
         "bg-background text-foreground min-h-dvh",
-        item.edgeToEdge === true
+        entry.edgeToEdge === true
           ? "p-0"
           : "flex flex-col justify-center p-5 md:p-8"
       )}
     >
-      {renderSpecimen(item.slug, activeScenarioState)}
+      {renderIsolatedSpecimen(entry.slug, activeState, activeBreakMode)}
     </div>
   );
 };
