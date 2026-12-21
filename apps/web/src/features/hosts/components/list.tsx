@@ -1,14 +1,14 @@
 import { Delete02Icon, ServerStack01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
+import { Badge } from "@maltor/ui/components/ui/badge";
+import { Button } from "@maltor/ui/components/ui/button";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { useHostLiveState } from "../pool-context";
-import { ConnectionStatusBadge } from "./connection-status-badge";
+import { ConnectionStatusBadge } from "./status-badge";
 
 interface HostListItemProps {
   hostId: HostId;

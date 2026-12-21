@@ -6,13 +6,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId, SystemInfoOutput } from "@maltor/contract";
 import { IdempotencyKeySchema } from "@maltor/contract";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import type { SyntheticEvent } from "react";
-import { useId, useState } from "react";
-import { useTranslation } from "react-i18next";
-
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@maltor/ui/components/ui/badge";
+import { Button } from "@maltor/ui/components/ui/button";
 import {
   Card,
   CardAction,
@@ -20,15 +15,20 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@maltor/ui/components/ui/card";
 import {
   Field,
   FieldDescription,
   FieldGroup,
   FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast";
+} from "@maltor/ui/components/ui/field";
+import { Input } from "@maltor/ui/components/ui/input";
+import { toast } from "@maltor/ui/components/ui/toast";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { SyntheticEvent } from "react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+
 import type { HostLiveState } from "@/features/hosts";
 import {
   AddHostDialog,
@@ -39,7 +39,7 @@ import {
   useHostPoolSnapshot,
 } from "@/features/hosts";
 
-import { DiagnosticTerminal } from "./diagnostic-terminal";
+import { DiagnosticTerminal } from "./terminal";
 
 const createIdempotencyKey = () =>
   IdempotencyKeySchema.parse(

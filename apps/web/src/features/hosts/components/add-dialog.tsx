@@ -1,11 +1,7 @@
 import { PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { HostIdSchema } from "@maltor/contract";
-import type { SyntheticEvent } from "react";
-import { useId, useState } from "react";
-import { useTranslation } from "react-i18next";
-
-import { Button } from "@/components/ui/button";
+import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -15,15 +11,19 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog";
+} from "@maltor/ui/components/ui/dialog";
 import {
   Field,
   FieldError,
   FieldGroup,
   FieldLabel,
-} from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast";
+} from "@maltor/ui/components/ui/field";
+import { Input } from "@maltor/ui/components/ui/input";
+import { toast } from "@maltor/ui/components/ui/toast";
+import type { SyntheticEvent } from "react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+
 import { useFocusScope } from "@/hooks/use-focus-scope";
 
 import { useHostPool } from "../pool-context";

@@ -1,6 +1,6 @@
-export { AddHostDialog } from "./components/add-host-dialog";
-export { ConnectionStatusBadge } from "./components/connection-status-badge";
-export { HostList } from "./components/host-list";
+export { AddHostDialog } from "./components/add-dialog";
+export { ConnectionStatusBadge } from "./components/status-badge";
+export { HostList } from "./components/list";
 export { HostConnection } from "./connection";
 export { bootstrapInitialHosts, HostConnectionPool } from "./connection-pool";
 export {

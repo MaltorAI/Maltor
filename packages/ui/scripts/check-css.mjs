@@ -465,13 +465,17 @@ const isDirectExecution = () => {
 
 const runCli = () => {
   const defaultTargetDir = path.resolve(import.meta.dirname, "..", "src");
-  const [rawArg] = process.argv.slice(2);
-  const targetDir =
-    rawArg !== undefined && rawArg.length > 0
-      ? path.resolve(rawArg)
-      : defaultTargetDir;
+  const rawArgs = process.argv.slice(2).filter((arg) => arg.length > 0);
+  const targetDirs =
+    rawArgs.length > 0
+      ? rawArgs.map((arg) => path.resolve(arg))
+      : [defaultTargetDir];
 
-  const violations = checkCssDirectory(targetDir);
+  /** @type {CssColorViolation[]} */
+  const violations = [];
+  for (const targetDir of targetDirs) {
+    violations.push(...checkCssDirectory(targetDir));
+  }
   if (violations.length > 0) {
     for (const violation of violations) {
       process.stderr.write(

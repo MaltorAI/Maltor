@@ -1,0 +1,118 @@
+export type ThemePreference = "system" | "light" | "dark";
+export type ThemePackColorScheme = "light dark" | "light" | "dark";
+export type ThemePackTier = "builtin" | "community" | "sponsor";
+
+/**
+ * Whitelisted semantic CSS custom property keys accepted inside a `MaltorThemePack`.
+ * Restricting overrides to this list prevents arbitrary style or variable injection.
+ */
+export const ALLOWED_THEME_TOKEN_KEYS = [
+  "background",
+  "foreground",
+  "card",
+  "card-foreground",
+  "popover",
+  "popover-foreground",
+  "primary",
+  "primary-foreground",
+  "secondary",
+  "secondary-foreground",
+  "muted",
+  "muted-foreground",
+  "accent",
+  "accent-foreground",
+  "destructive",
+  "border",
+  "input",
+  "ring",
+  "hairline",
+  "hairline-strong",
+  "sidebar",
+  "sidebar-foreground",
+  "sidebar-primary",
+  "sidebar-primary-foreground",
+  "sidebar-accent",
+  "sidebar-accent-foreground",
+  "sidebar-border",
+  "sidebar-ring",
+  "status-info",
+  "status-info-subtle",
+  "status-info-border",
+  "status-info-foreground",
+  "status-success",
+  "status-success-subtle",
+  "status-success-border",
+  "status-success-foreground",
+  "status-warning",
+  "status-warning-subtle",
+  "status-warning-border",
+  "status-warning-foreground",
+  "status-danger",
+  "status-danger-subtle",
+  "status-danger-border",
+  "status-danger-foreground",
+] as const;
+
+export type ThemeTokenKey = (typeof ALLOWED_THEME_TOKEN_KEYS)[number];
+export type ThemeTokenMap = Partial<Record<ThemeTokenKey, string>>;
+
+/** Optional decorative asset slots reserved for future themed illustrations or companions. */
+export interface ThemePackDecorations {
+  previewTone?: string;
+  emptyStateIllustration?: string;
+  composerCompanion?: string;
+}
+
+/** Declarative theme pack definition using pure `oklch(...)` semantic tokens. */
+export interface MaltorThemePack {
+  id: string;
+  name: string;
+  colorScheme?: ThemePackColorScheme;
+  tier?: ThemePackTier;
+  radius?: string;
+  tokens: {
+    light?: ThemeTokenMap;
+    dark?: ThemeTokenMap;
+  };
+  decorations?: ThemePackDecorations;
+}
+
+export interface ThemeSnapshot {
+  theme: ThemePreference;
+  resolvedTheme: "light" | "dark";
+  activePackId: string;
+  activePack: MaltorThemePack;
+  builtinPacks: readonly MaltorThemePack[];
+  customPacks: readonly MaltorThemePack[];
+}
+
+export type ThemePackParseResult =
+  | { ok: true; pack: MaltorThemePack }
+  | { ok: false; error: string };
+
+export interface StorageLike {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+}
+
+export interface MediaQueryLike {
+  readonly matches: boolean;
+  addEventListener: (type: "change", listener: () => void) => void;
+}
+
+export interface RootElementLike {
+  classList: {
+    toggle: (className: string, force?: boolean) => boolean;
+  };
+  style: {
+    setProperty: (name: string, value: string) => void;
+    removeProperty: (name: string) => string;
+  };
+}
+
+export interface ThemeEnvironment {
+  storage?: StorageLike | null;
+  matchMedia?: ((query: string) => MediaQueryLike) | null;
+  rootElement?: RootElementLike | null;
+  syncDesktopThemeSource?: (theme: ThemePreference) => Promise<void>;
+}

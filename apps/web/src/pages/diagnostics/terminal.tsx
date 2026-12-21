@@ -1,6 +1,20 @@
 import { Delete02Icon, TerminalIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
+import { Badge } from "@maltor/ui/components/ui/badge";
+import { Button } from "@maltor/ui/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@maltor/ui/components/ui/card";
+import { OFFICIAL_MONO_PRESETS } from "@maltor/ui/fonts/presets";
+import { fontStore } from "@maltor/ui/fonts/store";
+import type { OfficialMonoFontPresetId } from "@maltor/ui/fonts/types";
+import { themeStore } from "@maltor/ui/theme";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 
@@ -10,19 +24,8 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { useHostPool } from "@/features/hosts";
 import { focusScopeManager } from "@/lib/focus-scope";
-import { themeStore } from "@/lib/theme";
 
 const resolveCssColorToHex = (cssColor: string): string | undefined => {
   if (cssColor.length === 0 || globalThis.document === undefined) {
@@ -70,6 +73,32 @@ const readTerminalTheme = () => {
   };
 };
 
+const SYSTEM_MONO_FALLBACK =
+  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", monospace';
+
+const resolveMonoPresetStack = (presetId: OfficialMonoFontPresetId): string => {
+  const preset = OFFICIAL_MONO_PRESETS.find((entry) => entry.id === presetId);
+  if (preset === undefined || preset.id === "system") {
+    return SYSTEM_MONO_FALLBACK;
+  }
+  return `"${preset.family}", "${preset.name}", ${SYSTEM_MONO_FALLBACK}`;
+};
+
+const readTerminalFontFamily = (): string => {
+  if (globalThis.document !== undefined) {
+    const computed = globalThis
+      .getComputedStyle(globalThis.document.documentElement)
+      .getPropertyValue("--app-font-mono")
+      .trim();
+    if (computed.length > 0 && !computed.includes("var(")) {
+      return computed;
+    }
+  }
+  return resolveMonoPresetStack(
+    fontStore.getSnapshot().preferences.monoPresetId
+  );
+};
+
 export interface DiagnosticTerminalProps {
   hostId: HostId;
 }
@@ -93,12 +122,13 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       };
     }
 
+    let disposed = false;
+
     const terminal = new Terminal({
       allowProposedApi: true,
       convertEol: true,
       cursorBlink: true,
-      fontFamily:
-        "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+      fontFamily: readTerminalFontFamily(),
       fontSize: 13,
       theme: readTerminalTheme(),
     });
@@ -107,12 +137,52 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
     const unicodeAddon = new Unicode11Addon();
     const webLinksAddon = new WebLinksAddon();
 
+    const fitSafely = () => {
+      if (disposed) {
+        return;
+      }
+      try {
+        fitAddon.fit();
+      } catch {
+        // Ignore transient resize errors while hidden.
+      }
+    };
+
+    const syncTerminalFont = () => {
+      if (disposed) {
+        return;
+      }
+      const nextFontFamily = readTerminalFontFamily();
+      if (terminal.options.fontFamily !== nextFontFamily) {
+        terminal.options.fontFamily = nextFontFamily;
+      }
+      terminal.clearTextureAtlas();
+      fitSafely();
+    };
+
+    const syncAfterDocumentFontsReady = async (): Promise<void> => {
+      const fontSet = globalThis.document?.fonts;
+      if (fontSet === undefined) {
+        return;
+      }
+      await fontSet.ready;
+      if (!disposed) {
+        syncTerminalFont();
+      }
+    };
+
+    const syncTerminalFontWhenReady = () => {
+      syncTerminalFont();
+      void syncAfterDocumentFontsReady();
+    };
+
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(unicodeAddon);
     terminal.loadAddon(webLinksAddon);
     terminal.unicode.activeVersion = "11";
     terminal.open(container);
-    fitAddon.fit();
+    fitSafely();
+    void syncAfterDocumentFontsReady();
 
     terminal.writeln(
       `maltor: attached ref-piped PTY stream for host [${hostId}]`
@@ -126,15 +196,27 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       terminal.options.theme = readTerminalTheme();
     });
 
+    const initialFontSnapshot = fontStore.getSnapshot();
+    let lastMonoPresetId = initialFontSnapshot.preferences.monoPresetId;
+    let lastMonoStatus = initialFontSnapshot.monoStatus;
+    const unsubscribeFont = fontStore.subscribe(() => {
+      const nextSnapshot = fontStore.getSnapshot();
+      const presetChanged =
+        nextSnapshot.preferences.monoPresetId !== lastMonoPresetId;
+      const monoBecameReady =
+        nextSnapshot.monoStatus === "ready" && lastMonoStatus !== "ready";
+      lastMonoPresetId = nextSnapshot.preferences.monoPresetId;
+      lastMonoStatus = nextSnapshot.monoStatus;
+      if (presetChanged || monoBecameReady) {
+        syncTerminalFontWhenReady();
+      }
+    });
+
     const resizeObserver =
       globalThis.ResizeObserver === undefined
         ? null
         : new globalThis.ResizeObserver(() => {
-            try {
-              fitAddon.fit();
-            } catch {
-              // Ignore transient resize errors while hidden.
-            }
+            fitSafely();
           });
     resizeObserver?.observe(container);
 
@@ -157,6 +239,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
     container.addEventListener("focusout", handleFocusOut);
 
     return () => {
+      disposed = true;
       container.removeEventListener("focusin", handleFocusIn);
       container.removeEventListener("focusout", handleFocusOut);
       if (scopeTokenRef.current !== null) {
@@ -164,6 +247,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
         scopeTokenRef.current = null;
       }
       resizeObserver?.disconnect();
+      unsubscribeFont();
       unsubscribeTheme();
       unsubscribePty();
       terminal.dispose();
@@ -228,6 +312,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
         <div className="flex flex-col gap-2">
           <div
             className="border-border bg-card h-64 w-full overflow-hidden rounded-lg border p-2"
+            data-terminal-surface="true"
             ref={containerRef}
           />
           <p className="text-muted-foreground text-xs">

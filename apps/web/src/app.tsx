@@ -1,3 +1,5 @@
+import { Button } from "@maltor/ui/components/ui/button";
+import { Toaster } from "@maltor/ui/components/ui/toast";
 import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
@@ -6,8 +8,6 @@ import type { FallbackProps } from "react-error-boundary";
 import { ErrorBoundary } from "react-error-boundary";
 import { I18nextProvider, useTranslation } from "react-i18next";
 
-import { Button } from "@/components/ui/button";
-import { Toaster } from "@/components/ui/toast";
 import type { HostConnectionPool } from "@/features/hosts";
 import { HostPoolProvider } from "@/features/hosts";
 import { i18n } from "@/i18n";

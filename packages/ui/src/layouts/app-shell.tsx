@@ -5,14 +5,16 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Button } from "../components/ui/button";
+import { cn } from "../lib/utils";
 
-const isMacDesktopShell = (): boolean =>
+// Structural check avoids coupling @maltor/ui to @maltor/contract's global Window augmentation.
+const detectMacDesktopShell = (): boolean =>
   globalThis.window !== undefined &&
-  globalThis.window.__MALTOR_DESKTOP__ !== undefined &&
+  Reflect.get(globalThis.window, "__MALTOR_DESKTOP__") !== undefined &&
   /mac/iu.test(globalThis.navigator.userAgent);
 
+/** Props for the pure-slot `AppShell` L4 spatial layout. */
 export interface AppShellProps {
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
@@ -22,9 +24,11 @@ export interface AppShellProps {
   mobileLeadingAction?: ReactNode;
   headerTitle: ReactNode;
   headerActions?: ReactNode;
+  isMacDesktop?: boolean;
   children: ReactNode;
 }
 
+/** Pure-slot responsive application shell with desktop sidebar and titlebar drag regions. */
 export const AppShell = ({
   sidebarOpen,
   onToggleSidebar,
@@ -34,9 +38,10 @@ export const AppShell = ({
   mobileLeadingAction,
   headerTitle,
   headerActions,
+  isMacDesktop,
   children,
 }: AppShellProps) => {
-  const isMacDesktop = isMacDesktopShell();
+  const resolvedMacDesktop = isMacDesktop ?? detectMacDesktopShell();
 
   return (
     <div className="bg-background text-foreground flex min-h-dvh">
@@ -45,7 +50,7 @@ export const AppShell = ({
           <div
             className={cn(
               "border-sidebar-border shell-titlebar-drag flex min-h-11 items-center justify-between gap-2 border-b pr-3 md:h-11",
-              isMacDesktop ? "pl-21" : "pl-3"
+              resolvedMacDesktop ? "pl-21" : "pl-3"
             )}
           >
             {sidebarHeader}
@@ -60,7 +65,7 @@ export const AppShell = ({
         <header
           className={cn(
             "border-border bg-card shell-titlebar-drag shell-titlebar-wco-right flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b py-1.5 pl-4 md:h-11 md:flex-nowrap md:py-0",
-            isMacDesktop && !sidebarOpen ? "md:pl-21" : undefined
+            resolvedMacDesktop && !sidebarOpen ? "md:pl-21" : undefined
           )}
         >
           <div className="flex min-w-0 items-center gap-2">

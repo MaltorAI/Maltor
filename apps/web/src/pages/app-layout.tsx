@@ -6,13 +6,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
-import { Outlet } from "@tanstack/react-router";
-import { useState, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
-
-import { AppShell } from "@/components/layout/app-shell";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@maltor/ui/components/ui/badge";
+import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -22,7 +17,14 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/components/ui/dialog";
+} from "@maltor/ui/components/ui/dialog";
+import { AppShell } from "@maltor/ui/layouts/app-shell";
+import type { ThemePreference } from "@maltor/ui/theme";
+import { themeStore } from "@maltor/ui/theme";
+import { Outlet } from "@tanstack/react-router";
+import { useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+
 import {
   AddHostDialog,
   HostList,
@@ -34,8 +36,6 @@ import { useFocusScope } from "@/hooks/use-focus-scope";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
 import { focusScopeManager } from "@/lib/focus-scope";
-import type { ThemePreference } from "@/lib/theme";
-import { themeStore } from "@/lib/theme";
 
 const NEXT_THEME: Record<ThemePreference, ThemePreference> = {
   system: "light",

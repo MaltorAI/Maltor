@@ -9,8 +9,8 @@ import {
   checkCssDirectory,
 } from "../../scripts/check-css.mjs";
 
-const webRoot = path.resolve(import.meta.dirname, "../..");
-const realIndexCssPath = path.join(webRoot, "src", "index.css");
+const uiRoot = path.resolve(import.meta.dirname, "../..");
+const realGlobalsCssPath = path.join(uiRoot, "src", "styles", "globals.css");
 
 const tempDirs: string[] = [];
 
@@ -112,11 +112,11 @@ describe("checkCssContent (pure oklch CSS gate)", () => {
     ]);
   });
 
-  it("passes on the real apps/web/src/index.css without any ignore directives", () => {
-    const realCss = fs.readFileSync(realIndexCssPath, "utf-8");
+  it("passes on the real packages/ui/src/styles/globals.css without any ignore directives", () => {
+    const realCss = fs.readFileSync(realGlobalsCssPath, "utf-8");
 
     expect(realCss).not.toContain("css-oklch-ignore");
-    expect(checkCssContent(realIndexCssPath, realCss)).toStrictEqual([]);
+    expect(checkCssContent(realGlobalsCssPath, realCss)).toStrictEqual([]);
   });
 });
 

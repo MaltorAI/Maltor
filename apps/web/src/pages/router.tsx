@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 
 import { AppLayout } from "@/pages/app-layout";
-import { DiagnosticsPage } from "@/pages/diagnostics/diagnostics-page";
+import { DiagnosticsPage } from "@/pages/diagnostics/page";
 
 const rootRoute = createRootRoute({
   component: AppLayout,

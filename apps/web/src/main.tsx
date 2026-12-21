@@ -1,3 +1,4 @@
+import { fontStore } from "@maltor/ui/fonts/store";
 import { QueryClient } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,6 +8,9 @@ import { bootstrapInitialHosts, HostConnectionPool } from "./features/hosts";
 import "./i18n";
 
 import "./index.css";
+
+// Apply saved font attributes synchronously before first render without inline HTML scripts (CSP safe).
+fontStore.initialize();
 
 const boot = async (): Promise<void> => {
   if (import.meta.env.DEV && import.meta.env.VITE_MSW === "true") {

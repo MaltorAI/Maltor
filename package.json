@@ -8,10 +8,11 @@
     "dev:daemon": "pnpm --filter @maltor/daemon dev",
     "dev:web": "pnpm --filter @maltor/web dev",
     "dev:web:mock": "pnpm --filter @maltor/web dev:mock",
+    "dev:design": "pnpm --filter @maltor/design-system dev",
     "db:generate": "pnpm --filter @maltor/daemon db:generate",
     "db:check": "pnpm --filter @maltor/daemon db:check",
     "db:studio": "pnpm --filter @maltor/daemon db:studio",
-    "css:check": "pnpm --filter @maltor/web css:check",
+    "css:check": "node packages/ui/scripts/check-css.mjs packages/ui/src apps/web/src apps/design-system/src",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
@@ -85,6 +86,20 @@
           "test/**/*.ts"
         ]
       },
+      "packages/ui": {
+        "entry": [
+          "src/components/ui/*.tsx",
+          "src/blocks/**/*.tsx",
+          "src/layouts/*.tsx",
+          "scripts/*.mjs"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx,css}",
+          "src/**/*.test.{ts,tsx}",
+          "test/**/*.{ts,tsx}",
+          "scripts/*.mjs"
+        ]
+      },
       "apps/daemon": {
         "entry": [
           "scripts/*.mjs"
@@ -102,18 +117,24 @@
       },
       "apps/web": {
         "entry": [
-          "src/main.tsx",
-          "src/components/ui/*.tsx",
-          "scripts/*.mjs"
+          "src/main.tsx"
         ],
         "project": [
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}",
-          "test/**/*.{ts,tsx}",
-          "scripts/*.mjs"
+          "test/**/*.{ts,tsx}"
         ],
         "ignoreDependencies": [
           "@orpc/tanstack-query"
+        ]
+      },
+      "apps/design-system": {
+        "entry": [
+          "src/main.tsx"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx,css}",
+          "src/**/*.test.{ts,tsx}"
         ]
       },
       "apps/desktop": {

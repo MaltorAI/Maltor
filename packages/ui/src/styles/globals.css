@@ -1,0 +1,317 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--app-font-sans);
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+  --color-status-info-foreground: var(--status-info-foreground);
+  --color-status-info-border: var(--status-info-border);
+  --color-status-info-subtle: var(--status-info-subtle);
+  --color-status-info: var(--status-info);
+  --color-status-success-foreground: var(--status-success-foreground);
+  --color-status-success-border: var(--status-success-border);
+  --color-status-success-subtle: var(--status-success-subtle);
+  --color-status-success: var(--status-success);
+  --color-status-warning-foreground: var(--status-warning-foreground);
+  --color-status-warning-border: var(--status-warning-border);
+  --color-status-warning-subtle: var(--status-warning-subtle);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger-foreground: var(--status-danger-foreground);
+  --color-status-danger-border: var(--status-danger-border);
+  --color-status-danger-subtle: var(--status-danger-subtle);
+  --color-status-danger: var(--status-danger);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-hairline: var(--hairline);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --font-cjk-sans-fallback:
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC",
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif,
+    system-ui, sans-serif;
+  --font-code-mono-fallback:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+    "Noto Sans Mono CJK SC", monospace;
+  --app-font-sans: "Inter Variable", "Inter", var(--font-cjk-sans-fallback);
+  --app-font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", var(--font-code-mono-fallback);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.9702 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.9702 0 0);
+  --muted-foreground: oklch(0.46 0 0);
+  --accent: oklch(0.9249 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.52 0.18 25);
+  --border: oklch(0.91 0 0);
+  --input: oklch(0.91 0 0);
+  --ring: oklch(0.58 0 0);
+  --hairline: oklch(0 0 0 / 7%);
+  --hairline-strong: oklch(0 0 0 / 18%);
+  --status-info: oklch(0.5 0.14 252);
+  --status-info-subtle: oklch(0.96 0.016 252);
+  --status-info-border: oklch(0.86 0.055 252);
+  --status-info-foreground: oklch(0.4 0.115 252);
+  --status-success: oklch(0.48 0.12 152);
+  --status-success-subtle: oklch(0.96 0.02 152);
+  --status-success-border: oklch(0.86 0.055 152);
+  --status-success-foreground: oklch(0.36 0.09 152);
+  --status-warning: oklch(0.5 0.105 68);
+  --status-warning-subtle: oklch(0.965 0.026 84);
+  --status-warning-border: oklch(0.87 0.07 82);
+  --status-warning-foreground: oklch(0.42 0.09 68);
+  --status-danger: oklch(0.52 0.18 25);
+  --status-danger-subtle: oklch(0.96 0.018 22);
+  --status-danger-border: oklch(0.86 0.055 24);
+  --status-danger-foreground: oklch(0.43 0.16 25);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.9702 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.9249 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.91 0 0);
+  --sidebar-ring: oklch(0.62 0 0);
+}
+
+.dark {
+  /* Dark elevation rises slightly from recessed tray (0.16) to canvas (0.195) to card (0.23). */
+  --background: oklch(0.195 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.23 0 0);
+  --card-foreground: oklch(0.97 0 0);
+  --popover: oklch(0.235 0 0);
+  --popover-foreground: oklch(0.97 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.275 0 0);
+  --secondary-foreground: oklch(0.97 0 0);
+  --muted: oklch(0.16 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --accent: oklch(0.275 0 0);
+  --accent-foreground: oklch(0.97 0 0);
+  --destructive: oklch(0.73 0.145 22);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.58 0 0);
+  --hairline: oklch(1 0 0 / 8%);
+  --hairline-strong: oklch(1 0 0 / 20%);
+  --status-info: oklch(0.74 0.11 250);
+  --status-info-subtle: oklch(0.255 0.035 250);
+  --status-info-border: oklch(0.38 0.065 250);
+  --status-info-foreground: oklch(0.82 0.09 248);
+  --status-success: oklch(0.75 0.115 160);
+  --status-success-subtle: oklch(0.25 0.035 152);
+  --status-success-border: oklch(0.38 0.07 152);
+  --status-success-foreground: oklch(0.83 0.11 152);
+  --status-warning: oklch(0.78 0.13 78);
+  --status-warning-subtle: oklch(0.265 0.038 72);
+  --status-warning-border: oklch(0.42 0.075 76);
+  --status-warning-foreground: oklch(0.86 0.11 82);
+  --status-danger: oklch(0.73 0.145 22);
+  --status-danger-subtle: oklch(0.26 0.045 22);
+  --status-danger-border: oklch(0.4 0.09 22);
+  --status-danger-foreground: oklch(0.82 0.095 22);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.16 0 0);
+  --sidebar-foreground: oklch(0.97 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.275 0 0);
+  --sidebar-accent-foreground: oklch(0.97 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.58 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+}
+
+html[data-font-sans="inter"] {
+  --app-font-sans: "Inter Variable", "Inter", var(--font-cjk-sans-fallback);
+}
+
+html[data-font-sans="geist"] {
+  --app-font-sans: "Geist Variable", "Geist", var(--font-cjk-sans-fallback);
+}
+
+html[data-font-sans="ibm-plex-sans"] {
+  --app-font-sans:
+    "IBM Plex Sans Variable", "IBM Plex Sans", var(--font-cjk-sans-fallback);
+}
+
+html[data-font-sans="system"] {
+  --app-font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    var(--font-cjk-sans-fallback);
+}
+
+html[data-font-mono="jetbrains-mono"] {
+  --app-font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", var(--font-code-mono-fallback);
+}
+
+html[data-font-mono="geist-mono"] {
+  --app-font-mono:
+    "Geist Mono Variable", "Geist Mono", var(--font-code-mono-fallback);
+}
+
+html[data-font-mono="ibm-plex-mono"] {
+  --app-font-mono: "IBM Plex Mono", var(--font-code-mono-fallback);
+}
+
+html[data-font-mono="system"] {
+  --app-font-mono: var(--font-code-mono-fallback);
+}
+
+html[data-font-sans="inter"],
+html:not([data-font-sans]) {
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Keep monospace surfaces isolated from Inter character variants and default ligatures off. */
+code,
+pre,
+kbd,
+samp,
+.font-mono {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-variant-ligatures: none;
+}
+
+html[data-code-ligatures="off"] code,
+html[data-code-ligatures="off"] pre,
+html[data-code-ligatures="off"] .font-mono,
+html:not([data-code-ligatures]) code,
+html:not([data-code-ligatures]) pre,
+html:not([data-code-ligatures]) .font-mono {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-variant-ligatures: none;
+}
+
+html[data-code-ligatures="on"] code,
+html[data-code-ligatures="on"] pre,
+html[data-code-ligatures="on"] .font-mono {
+  font-feature-settings:
+    "liga" 1,
+    "calt" 1;
+  font-variant-ligatures: common-ligatures contextual;
+}
+
+/* Terminal surfaces always disable ligatures even when code ligatures are enabled. */
+[data-terminal-surface="true"],
+html[data-code-ligatures="on"] [data-terminal-surface="true"],
+html[data-code-ligatures="on"] [data-terminal-surface="true"] code,
+html[data-code-ligatures="on"] [data-terminal-surface="true"] pre,
+html[data-code-ligatures="on"] [data-terminal-surface="true"] .font-mono {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-variant-ligatures: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.shell-titlebar-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+  user-select: none;
+}
+
+.shell-titlebar-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.shell-titlebar-wco-right {
+  padding-right: max(
+    1rem,
+    calc(
+      100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) +
+        0.5rem
+    )
+  );
+}

@@ -20,21 +20,34 @@ const OUTTRUE_RECOMMENDED_RULES: DummyRuleMap = Object.fromEntries(
   ])
 );
 
+const REACT_BASE_PLUGINS = [
+  "eslint",
+  "typescript",
+  "unicorn",
+  "oxc",
+  "import",
+  "jsdoc",
+  "node",
+  "promise",
+  ...(react.plugins ?? []),
+] as const;
+
 const BAN_CROSS_APPS_PATHS = [
   {
     name: "@maltor/daemon",
-    message:
-      "Cross-app imports are forbidden. Depend only on @maltor/contract.",
+    message: "Cross-app imports are forbidden.",
   },
   {
     name: "@maltor/web",
-    message:
-      "Cross-app imports are forbidden. Depend only on @maltor/contract.",
+    message: "Cross-app imports are forbidden.",
   },
   {
     name: "@maltor/desktop",
-    message:
-      "Cross-app imports are forbidden. Depend only on @maltor/contract.",
+    message: "Cross-app imports are forbidden.",
+  },
+  {
+    name: "@maltor/design-system",
+    message: "Cross-app imports are forbidden.",
   },
 ];
 
@@ -44,12 +57,13 @@ const BAN_CROSS_APPS_PATTERNS = [
       "**/apps/daemon/**",
       "**/apps/web/**",
       "**/apps/desktop/**",
+      "**/apps/design-system/**",
       "@maltor/daemon/*",
       "@maltor/web/*",
       "@maltor/desktop/*",
+      "@maltor/design-system/*",
     ],
-    message:
-      "Cross-app imports are forbidden. Depend only on @maltor/contract.",
+    message: "Cross-app imports are forbidden.",
   },
 ];
 
@@ -216,11 +230,63 @@ const BAN_PROCESS_PACKAGE_PATTERNS: RestrictedPatternRule[] = [
   },
 ];
 
+const BAN_UI_PACKAGE_PATHS: RestrictedPathRule[] = [
+  {
+    name: "@maltor/ui",
+    message:
+      "Only UI apps (@maltor/web, @maltor/design-system) may depend on @maltor/ui.",
+  },
+];
+
+const BAN_UI_PACKAGE_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@maltor/ui/*"],
+    message:
+      "Only UI apps (@maltor/web, @maltor/design-system) may depend on @maltor/ui.",
+  },
+];
+
 const BAN_ALL_MALTOR_PACKAGES_PATTERNS: RestrictedPatternRule[] = [
   {
     group: ["@maltor/*", "@maltor/*/*"],
     message:
-      "@maltor/process must use Node.js built-ins only and must not depend on workspace packages.",
+      "This capability package is parallel-decoupled and must not depend on workspace packages.",
+  },
+];
+
+const BAN_UI_APP_RUNTIME_PATHS: RestrictedPathRule[] = [
+  {
+    name: "i18next",
+    message:
+      "@maltor/ui must stay pure presentational; pass localized strings via props.",
+  },
+  {
+    name: "react-i18next",
+    message:
+      "@maltor/ui must stay pure presentational; pass localized strings via props.",
+  },
+  {
+    name: "zustand",
+    message: "@maltor/ui must stay pure presentational; do not import zustand.",
+  },
+  {
+    name: "msw",
+    message: "@maltor/ui must not import msw.",
+  },
+];
+
+const BAN_UI_APP_RUNTIME_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: [
+      "i18next/*",
+      "react-i18next/*",
+      "zustand/*",
+      "@tanstack/*",
+      "@orpc/*",
+      "msw/*",
+    ],
+    message:
+      "@maltor/ui must stay pure presentational (zero i18n, zustand, router/query, oRPC, or msw imports).",
   },
 ];
 
@@ -255,66 +321,11 @@ const BAN_WEB_MOCK_IMPORTS_PATTERNS = [
   },
 ];
 
-const BAN_WEB_UI_IMPURE_PATHS = [
-  {
-    name: "@maltor/contract",
-    message:
-      "UI primitives under src/components/ui/** must stay domain-agnostic; do not import @maltor/contract.",
-  },
-  {
-    name: "@/i18n",
-    message:
-      "UI primitives under src/components/ui/** must stay domain-agnostic; pass localized labels via props.",
-  },
-  {
-    name: "@/lib/theme",
-    message:
-      "UI primitives under src/components/ui/** must stay pure; do not import @/lib/theme.",
-  },
-  {
-    name: "@/lib/focus-scope",
-    message:
-      "UI primitives under src/components/ui/** must stay pure; do not import @/lib/focus-scope.",
-  },
-  {
-    name: "@/lib/viewport",
-    message:
-      "UI primitives under src/components/ui/** must stay pure; do not import @/lib/viewport.",
-  },
-];
-
-const BAN_WEB_UI_IMPURE_PATTERNS = [
-  {
-    group: [
-      "@maltor/contract/*",
-      "@/features",
-      "@/features/*",
-      "@/features/**",
-      "@/pages",
-      "@/pages/*",
-      "@/pages/**",
-      "@/components/layout",
-      "@/components/layout/*",
-      "@/components/layout/**",
-      "@/i18n/*",
-      "@/i18n/**",
-      "@/mocks",
-      "@/mocks/*",
-      "@/mocks/**",
-      "@/hooks",
-      "@/hooks/*",
-      "@/hooks/**",
-    ],
-    message:
-      "UI primitives under src/components/ui/** may only import @/lib/utils, sibling ./ primitives, and external UI/icon/React packages.",
-  },
-];
-
-const BAN_WEB_SCRIPT_NODE_BUILTINS_PATTERNS = [
+const BAN_UI_SCRIPT_NODE_BUILTINS_PATTERNS = [
   {
     group: ["node:*", "!node:fs", "!node:path", "!node:process", "!node:url"],
     message:
-      "apps/web/scripts/** may only use node:fs, node:path, node:process, and node:url.",
+      "packages/ui/scripts/** may only use node:fs, node:path, node:process, and node:url.",
   },
 ];
 
@@ -335,8 +346,9 @@ interface ImportRestrictionOptions {
   allowNodeChildProcessMessage?: string;
   allowNodeChildProcessTypeOnly?: boolean;
   allowRawAcpSdk?: boolean;
+  allowUiPackage?: boolean;
   banNodeBuiltins?: boolean;
-  allowWebScriptNodeBuiltinsOnly?: boolean;
+  allowUiScriptNodeBuiltinsOnly?: boolean;
   banNodeSqlite?: boolean;
   banElectronAndDrizzle?: boolean;
   banDaemonRuntimeLibs?: boolean;
@@ -344,11 +356,107 @@ interface ImportRestrictionOptions {
   banAgentsPackage?: boolean;
   banProcessPackage?: boolean;
   banAllMaltorPackages?: boolean;
+  banUiAppRuntime?: boolean;
   banCrossFeaturePrivate?: boolean;
   banWebFeaturePrivate?: boolean;
   banWebMocks?: boolean;
-  banWebUiImpure?: boolean;
 }
+
+const appendProcessApiRestrictions = (
+  options: ImportRestrictionOptions,
+  paths: RestrictedPathRule[]
+): void => {
+  if (options.allowProcessApis === true) {
+    return;
+  }
+  if (options.allowNodeChildProcessTypeOnly === true) {
+    paths.push(
+      {
+        name: "node:child_process",
+        message:
+          "Runtime node:child_process imports are forbidden in @maltor/agents; inject ProcessSpawner and use type-only imports only.",
+        allowTypeImports: true,
+      },
+      {
+        name: "child_process",
+        message:
+          "Process spawning is allowed only in packages/process/src/** and apps/daemon/src/infrastructure/{git,process}/**.",
+      },
+      {
+        name: "execa",
+        message:
+          "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
+      }
+    );
+    return;
+  }
+  if (options.allowNodeChildProcessMessage === undefined) {
+    paths.push(...BAN_PROCESS_APIS_PATHS);
+    return;
+  }
+  paths.push(
+    {
+      name: "child_process",
+      message: options.allowNodeChildProcessMessage,
+    },
+    {
+      name: "execa",
+      message:
+        "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
+    }
+  );
+};
+
+interface BooleanRestrictionEntry {
+  key: keyof ImportRestrictionOptions;
+  paths?: readonly RestrictedPathRule[];
+  patterns?: readonly RestrictedPatternRule[];
+}
+
+const BOOLEAN_RESTRICTION_ENTRIES: readonly BooleanRestrictionEntry[] = [
+  { key: "banNodeSqlite", paths: BAN_NODE_SQLITE_PATHS },
+  {
+    key: "banElectronAndDrizzle",
+    paths: BAN_ELECTRON_AND_DRIZZLE_PATHS,
+    patterns: BAN_ELECTRON_AND_DRIZZLE_PATTERNS,
+  },
+  {
+    key: "banDaemonRuntimeLibs",
+    paths: BAN_DAEMON_RUNTIME_LIBS_PATHS,
+    patterns: BAN_DAEMON_RUNTIME_LIBS_PATTERNS,
+  },
+  {
+    key: "banContractPackage",
+    paths: BAN_CONTRACT_PACKAGE_PATHS,
+    patterns: BAN_CONTRACT_PACKAGE_PATTERNS,
+  },
+  {
+    key: "banAgentsPackage",
+    paths: BAN_AGENTS_PACKAGE_PATHS,
+    patterns: BAN_AGENTS_PACKAGE_PATTERNS,
+  },
+  {
+    key: "banProcessPackage",
+    paths: BAN_PROCESS_PACKAGE_PATHS,
+    patterns: BAN_PROCESS_PACKAGE_PATTERNS,
+  },
+  { key: "banAllMaltorPackages", patterns: BAN_ALL_MALTOR_PACKAGES_PATTERNS },
+  {
+    key: "banUiAppRuntime",
+    paths: BAN_UI_APP_RUNTIME_PATHS,
+    patterns: BAN_UI_APP_RUNTIME_PATTERNS,
+  },
+  {
+    key: "banCrossFeaturePrivate",
+    patterns: BAN_CROSS_FEATURE_PRIVATE_PATTERNS,
+  },
+  { key: "banWebFeaturePrivate", patterns: BAN_WEB_FEATURE_PRIVATE_PATTERNS },
+  {
+    key: "banWebMocks",
+    paths: BAN_WEB_MOCK_IMPORTS_PATHS,
+    patterns: BAN_WEB_MOCK_IMPORTS_PATTERNS,
+  },
+];
 
 const createImportRestrictions = (
   options: ImportRestrictionOptions = {}
@@ -363,90 +471,30 @@ const createImportRestrictions = (
     paths.push(...BAN_NODE_PTY_PATHS);
     patterns.push(...BAN_NODE_PTY_PATTERNS);
   }
-  if (options.allowProcessApis !== true) {
-    if (options.allowNodeChildProcessTypeOnly === true) {
-      paths.push(
-        {
-          name: "node:child_process",
-          message:
-            "Runtime node:child_process imports are forbidden in @maltor/agents; inject ProcessSpawner and use type-only imports only.",
-          allowTypeImports: true,
-        },
-        {
-          name: "child_process",
-          message:
-            "Process spawning is allowed only in packages/process/src/** and apps/daemon/src/infrastructure/{git,process}/**.",
-        },
-        {
-          name: "execa",
-          message:
-            "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
-        }
-      );
-    } else if (options.allowNodeChildProcessMessage === undefined) {
-      paths.push(...BAN_PROCESS_APIS_PATHS);
-    } else {
-      paths.push(
-        {
-          name: "child_process",
-          message: options.allowNodeChildProcessMessage,
-        },
-        {
-          name: "execa",
-          message:
-            "execa is allowed only in apps/daemon/src/infrastructure/{git,process}/**.",
-        }
-      );
-    }
-  }
+  appendProcessApiRestrictions(options, paths);
   if (options.allowRawAcpSdk !== true) {
     paths.push(...BAN_RAW_ACP_SDK_PATHS);
     patterns.push(...BAN_RAW_ACP_SDK_PATTERNS);
   }
+  if (options.allowUiPackage !== true) {
+    paths.push(...BAN_UI_PACKAGE_PATHS);
+    patterns.push(...BAN_UI_PACKAGE_PATTERNS);
+  }
   if (options.banNodeBuiltins === true) {
     patterns.push(...BAN_NODE_BUILTINS_PATTERNS);
-  } else if (options.allowWebScriptNodeBuiltinsOnly === true) {
-    patterns.push(...BAN_WEB_SCRIPT_NODE_BUILTINS_PATTERNS);
+  } else if (options.allowUiScriptNodeBuiltinsOnly === true) {
+    patterns.push(...BAN_UI_SCRIPT_NODE_BUILTINS_PATTERNS);
   }
-  if (options.banNodeSqlite === true) {
-    paths.push(...BAN_NODE_SQLITE_PATHS);
-  }
-  if (options.banElectronAndDrizzle === true) {
-    paths.push(...BAN_ELECTRON_AND_DRIZZLE_PATHS);
-    patterns.push(...BAN_ELECTRON_AND_DRIZZLE_PATTERNS);
-  }
-  if (options.banDaemonRuntimeLibs === true) {
-    paths.push(...BAN_DAEMON_RUNTIME_LIBS_PATHS);
-    patterns.push(...BAN_DAEMON_RUNTIME_LIBS_PATTERNS);
-  }
-  if (options.banContractPackage === true) {
-    paths.push(...BAN_CONTRACT_PACKAGE_PATHS);
-    patterns.push(...BAN_CONTRACT_PACKAGE_PATTERNS);
-  }
-  if (options.banAgentsPackage === true) {
-    paths.push(...BAN_AGENTS_PACKAGE_PATHS);
-    patterns.push(...BAN_AGENTS_PACKAGE_PATTERNS);
-  }
-  if (options.banProcessPackage === true) {
-    paths.push(...BAN_PROCESS_PACKAGE_PATHS);
-    patterns.push(...BAN_PROCESS_PACKAGE_PATTERNS);
-  }
-  if (options.banAllMaltorPackages === true) {
-    patterns.push(...BAN_ALL_MALTOR_PACKAGES_PATTERNS);
-  }
-  if (options.banCrossFeaturePrivate === true) {
-    patterns.push(...BAN_CROSS_FEATURE_PRIVATE_PATTERNS);
-  }
-  if (options.banWebFeaturePrivate === true) {
-    patterns.push(...BAN_WEB_FEATURE_PRIVATE_PATTERNS);
-  }
-  if (options.banWebMocks === true) {
-    paths.push(...BAN_WEB_MOCK_IMPORTS_PATHS);
-    patterns.push(...BAN_WEB_MOCK_IMPORTS_PATTERNS);
-  }
-  if (options.banWebUiImpure === true) {
-    paths.push(...BAN_WEB_UI_IMPURE_PATHS);
-    patterns.push(...BAN_WEB_UI_IMPURE_PATTERNS);
+
+  for (const entry of BOOLEAN_RESTRICTION_ENTRIES) {
+    if (options[entry.key] === true) {
+      if (entry.paths !== undefined) {
+        paths.push(...entry.paths);
+      }
+      if (entry.patterns !== undefined) {
+        patterns.push(...entry.patterns);
+      }
+    }
   }
 
   return ["error", { paths, patterns }];
@@ -469,10 +517,32 @@ const AGENTS_PACKAGE_RESTRICTIONS: ImportRestrictionOptions = {
   banDaemonRuntimeLibs: true,
 };
 
+const UI_PACKAGE_RESTRICTIONS: ImportRestrictionOptions = {
+  banAllMaltorPackages: true,
+  banContractPackage: true,
+  banAgentsPackage: true,
+  banProcessPackage: true,
+  banNodeSqlite: true,
+  banElectronAndDrizzle: true,
+  banDaemonRuntimeLibs: true,
+  banUiAppRuntime: true,
+};
+
 const WEB_BASE_RESTRICTIONS: ImportRestrictionOptions = {
+  allowUiPackage: true,
   banElectronAndDrizzle: true,
   banAgentsPackage: true,
   banProcessPackage: true,
+};
+
+const DESIGN_SYSTEM_BASE_RESTRICTIONS: ImportRestrictionOptions = {
+  allowUiPackage: true,
+  banContractPackage: true,
+  banElectronAndDrizzle: true,
+  banDaemonRuntimeLibs: true,
+  banAgentsPackage: true,
+  banProcessPackage: true,
+  banWebMocks: true,
 };
 
 const DESKTOP_BASE_RESTRICTIONS: ImportRestrictionOptions = {
@@ -489,11 +559,11 @@ export default defineConfig({
   },
   settings: {
     outtrue: {
-      primitives: "src/components/ui",
+      primitives: "@maltor/ui/components/ui",
       alias: {
         "@/": "src/",
       },
-      theme: ["src/index.css"],
+      theme: ["src/styles/globals.css", "src/index.css"],
     },
   },
   rules: {
@@ -576,8 +646,129 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/ui/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...UI_PACKAGE_RESTRICTIONS,
+          banNodeBuiltins: true,
+        }),
+      },
+    },
+    {
+      files: ["packages/ui/**/*.{ts,tsx,js,jsx}"],
+      plugins: [...REACT_BASE_PLUGINS],
+      jsPlugins: outtrueRecommended.jsPlugins,
+      rules: {
+        ...react.rules,
+        ...OUTTRUE_RECOMMENDED_RULES,
+        "outtrue/semantic-tokens-only": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/no-theme-overrides": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/classname-passthrough": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/closed-variants": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/layout-only-classname": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/no-duplicate-primitives": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/no-reach-in-selectors": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/no-rebuilt-primitives": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/primitive-naming": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/wrapped-libraries": [
+          "error",
+          { primitives: "src/components/ui" },
+        ],
+        "outtrue/one-way-imports": [
+          "error",
+          {
+            layers: [
+              "src/components/ui",
+              "src/components",
+              "src/blocks",
+              "src/layouts",
+            ],
+          },
+        ],
+        "no-restricted-imports": createImportRestrictions({
+          ...UI_PACKAGE_RESTRICTIONS,
+          banNodeBuiltins: true,
+        }),
+      },
+    },
+    {
+      files: ["packages/ui/src/components/ui/*.tsx"],
+      plugins: ["react", "jsx-a11y"],
+      rules: {
+        "eslint/eqeqeq": "off",
+        "eslint/func-style": "off",
+        "eslint/prefer-destructuring": "off",
+        "import/consistent-type-specifier-style": "off",
+        "jsx-a11y/label-has-associated-control": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "outtrue/layout-only-classname": "off",
+        "outtrue/no-important": "off",
+        "outtrue/no-raw-values": "off",
+        "outtrue/no-reach-in-selectors": "off",
+        "outtrue/text-contrast": "off",
+        "react/no-object-type-as-default-prop": "off",
+        "react/todo": "off",
+        "typescript/array-type": "off",
+        "typescript/promise-function-async": "off",
+        "typescript/strict-boolean-expressions": "off",
+      },
+    },
+    {
+      files: ["packages/ui/scripts/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...UI_PACKAGE_RESTRICTIONS,
+          allowUiScriptNodeBuiltinsOnly: true,
+        }),
+      },
+    },
+    {
+      files: ["packages/ui/test/conformance/check-css.test.ts"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...UI_PACKAGE_RESTRICTIONS,
+        }),
+      },
+    },
+    {
+      files: ["packages/ui/*.config.ts"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...UI_PACKAGE_RESTRICTIONS,
+        }),
+      },
+    },
+    {
       files: [
         "packages/contract/src/index.ts",
+        "packages/ui/src/theme/index.ts",
         "apps/daemon/src/index.ts",
         "apps/web/src/features/*/index.ts",
       ],
@@ -596,17 +787,7 @@ export default defineConfig({
     },
     {
       files: ["apps/web/**/*.{ts,tsx,js,jsx}"],
-      plugins: [
-        "eslint",
-        "typescript",
-        "unicorn",
-        "oxc",
-        "import",
-        "jsdoc",
-        "node",
-        "promise",
-        ...(react.plugins ?? []),
-      ],
+      plugins: [...REACT_BASE_PLUGINS],
       jsPlugins: outtrueRecommended.jsPlugins,
       rules: {
         ...react.rules,
@@ -629,12 +810,7 @@ export default defineConfig({
         "outtrue/one-way-imports": [
           "error",
           {
-            layers: [
-              "src/components/ui",
-              "src/components",
-              "src/features",
-              "src/pages",
-            ],
+            layers: ["src/features", "src/pages"],
           },
         ],
         "no-restricted-imports": createImportRestrictions({
@@ -662,63 +838,48 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/components/ui/**"],
-      rules: {
-        "no-restricted-imports": createImportRestrictions({
-          ...WEB_BASE_RESTRICTIONS,
-          banNodeBuiltins: true,
-          banWebFeaturePrivate: true,
-          banWebMocks: true,
-          banWebUiImpure: true,
-        }),
-      },
-    },
-    {
-      files: ["apps/web/src/components/ui/*.tsx"],
-      plugins: ["react", "jsx-a11y"],
-      rules: {
-        "eslint/eqeqeq": "off",
-        "eslint/func-style": "off",
-        "eslint/prefer-destructuring": "off",
-        "import/consistent-type-specifier-style": "off",
-        "jsx-a11y/label-has-associated-control": "off",
-        "jsx-a11y/prefer-tag-over-role": "off",
-        "outtrue/layout-only-classname": "off",
-        "outtrue/no-important": "off",
-        "outtrue/no-raw-values": "off",
-        "outtrue/no-reach-in-selectors": "off",
-        "outtrue/text-contrast": "off",
-        "react/no-object-type-as-default-prop": "off",
-        "react/todo": "off",
-        "typescript/array-type": "off",
-        "typescript/promise-function-async": "off",
-        "typescript/strict-boolean-expressions": "off",
-      },
-    },
-    {
-      files: ["apps/web/scripts/**"],
-      rules: {
-        "no-restricted-imports": createImportRestrictions({
-          ...WEB_BASE_RESTRICTIONS,
-          allowWebScriptNodeBuiltinsOnly: true,
-        }),
-      },
-    },
-    {
-      files: ["apps/web/test/conformance/check-css.test.ts"],
-      rules: {
-        "no-restricted-imports": createImportRestrictions({
-          ...WEB_BASE_RESTRICTIONS,
-          banWebFeaturePrivate: true,
-          banWebMocks: true,
-        }),
-      },
-    },
-    {
       files: ["apps/web/*.config.ts"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
           ...WEB_BASE_RESTRICTIONS,
+        }),
+      },
+    },
+    {
+      files: ["apps/design-system/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...DESIGN_SYSTEM_BASE_RESTRICTIONS,
+          banNodeBuiltins: true,
+        }),
+      },
+    },
+    {
+      files: ["apps/design-system/**/*.{ts,tsx,js,jsx}"],
+      plugins: [...REACT_BASE_PLUGINS],
+      jsPlugins: outtrueRecommended.jsPlugins,
+      rules: {
+        ...react.rules,
+        ...OUTTRUE_RECOMMENDED_RULES,
+        "outtrue/semantic-tokens-only": "error",
+        "outtrue/no-theme-overrides": "error",
+        "no-restricted-imports": createImportRestrictions({
+          ...DESIGN_SYSTEM_BASE_RESTRICTIONS,
+          banNodeBuiltins: true,
+        }),
+      },
+    },
+    {
+      files: ["apps/design-system/src/i18n/resources/*.ts"],
+      rules: {
+        "unicorn/filename-case": "off",
+      },
+    },
+    {
+      files: ["apps/design-system/*.config.ts"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...DESIGN_SYSTEM_BASE_RESTRICTIONS,
         }),
       },
     },
