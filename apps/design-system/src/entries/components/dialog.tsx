@@ -32,7 +32,7 @@ export const DialogEntry = ({ entry }: DialogEntryProps) => {
     <DocPage entry={entry}>
       <DocSection
         description={t("dialogSpecimen.note")}
-        title={t("componentsDoc.interactiveTitle")}
+        title={t("dialogDoc.interactiveTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-wrap items-center gap-3">

@@ -6,10 +6,12 @@ import { ComposerEntry } from "./blocks/composer";
 import { BadgeEntry } from "./components/badge";
 import { ButtonEntry } from "./components/button";
 import { CardEntry } from "./components/card";
+import { ColorChipEntry } from "./components/color-chip";
 import { DialogEntry } from "./components/dialog";
 import { InputEntry } from "./components/input";
 import { PopoverEntry } from "./components/popover";
 import { ScrollAreaEntry } from "./components/scroll-area";
+import { SegmentedControlEntry } from "./components/segmented-control";
 import { SelectEntry } from "./components/select";
 import { SeparatorEntry } from "./components/separator";
 import { SheetEntry } from "./components/sheet";
@@ -23,6 +25,7 @@ import { CodeTerminalEntry } from "./foundations/code-terminal";
 import { ColorsEntry } from "./foundations/colors";
 import { IntroductionEntry } from "./foundations/introduction";
 import { MaterialsEntry } from "./foundations/materials";
+import { MotionEntry } from "./foundations/motion";
 import { SizingEntry } from "./foundations/sizing";
 import { StatusesEntry } from "./foundations/statuses";
 import { TypographyEntry } from "./foundations/typography";
@@ -46,6 +49,7 @@ const ENTRY_COMPONENTS: Record<CatalogSlug, EntryComponent> = {
   "foundations/sizing": SizingEntry,
   "foundations/materials": MaterialsEntry,
   "foundations/statuses": StatusesEntry,
+  "foundations/motion": MotionEntry,
   "components/button": ButtonEntry,
   "components/badge": BadgeEntry,
   "components/card": CardEntry,
@@ -62,6 +66,8 @@ const ENTRY_COMPONENTS: Record<CatalogSlug, EntryComponent> = {
   "components/separator": SeparatorEntry,
   "components/scroll-area": ScrollAreaEntry,
   "components/toast": ToastEntry,
+  "components/segmented-control": SegmentedControlEntry,
+  "components/color-chip": ColorChipEntry,
   "blocks/composer": ComposerEntry,
   "layouts/app-shell": AppShellEntry,
 };

@@ -8,6 +8,7 @@ import {
   Upload01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { ColorChip } from "@maltor/ui/components/color-chip";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -62,7 +63,6 @@ import {
   parseThemePack,
   themeStore,
 } from "@maltor/ui/theme";
-import { cn } from "cn";
 import {
   useEffect,
   useId,
@@ -511,48 +511,34 @@ export const ThemeCustomizer = ({
                       const valid = isValidOklchColor(tokenValue);
 
                       return (
-                        <div className="flex items-center gap-2.5" key={key}>
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              swatchClass,
-                              "border-hairline-strong size-6 shrink-0 rounded-md border"
-                            )}
+                        <div className="flex flex-col gap-1" key={key}>
+                          <span className="text-muted-foreground font-mono text-xs">
+                            --{key}
+                          </span>
+                          <ColorChip
+                            ariaLabel={`--${key}`}
+                            hexValue={hexForPicker}
+                            invalid={!valid}
+                            onHexChange={(nextHex) => {
+                              const existingAlpha =
+                                parsedColor !== null && parsedColor.alpha < 1
+                                  ? parsedColor.alpha
+                                  : undefined;
+                              const converted = hexToOklch(
+                                nextHex,
+                                existingAlpha
+                              );
+                              if (converted !== null) {
+                                handleTokenChange(key, converted);
+                              }
+                            }}
+                            onValueChange={(nextValue) => {
+                              handleTokenChange(key, nextValue);
+                            }}
+                            pickerAriaLabel={`${key} color`}
+                            swatchClassName={swatchClass}
+                            value={tokenValue}
                           />
-                          <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            <span className="text-muted-foreground font-mono text-xs">
-                              --{key}
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                aria-label={`${key} color`}
-                                className="border-input bg-background h-8 w-9 shrink-0 cursor-pointer rounded-md border p-0.5"
-                                onChange={(event) => {
-                                  const existingAlpha =
-                                    parsedColor !== null &&
-                                    parsedColor.alpha < 1
-                                      ? parsedColor.alpha
-                                      : undefined;
-                                  const converted = hexToOklch(
-                                    event.target.value,
-                                    existingAlpha
-                                  );
-                                  if (converted !== null) {
-                                    handleTokenChange(key, converted);
-                                  }
-                                }}
-                                type="color"
-                                value={hexForPicker}
-                              />
-                              <Input
-                                aria-invalid={!valid}
-                                onChange={(event) => {
-                                  handleTokenChange(key, event.target.value);
-                                }}
-                                value={tokenValue}
-                              />
-                            </div>
-                          </div>
                         </div>
                       );
                     })}
@@ -715,7 +701,7 @@ export const ThemeCustomizer = ({
                         jsonError === null ? undefined : jsonErrorId
                       }
                       aria-invalid={jsonError !== null}
-                      className="border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-48 w-full resize-y rounded-lg border p-3 font-mono text-base leading-relaxed outline-none focus-visible:ring-3 sm:text-xs"
+                      className="border-input bg-card text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-48 w-full resize-y rounded-lg border p-3 font-mono text-base leading-relaxed outline-none focus-visible:ring-3 md:text-xs"
                       id={jsonInputId}
                       onChange={(event) => {
                         setJsonText(event.target.value);

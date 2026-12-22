@@ -19,90 +19,80 @@ export const SizingEntry = ({ entry }: SizingEntryProps) => {
         description={t("sizingDoc.controlsDesc")}
         title={t("sizingDoc.controlsTitle")}
       >
-        <div className="flex flex-col gap-5">
-          <LiveCanvas>
-            <div className="flex flex-wrap items-end gap-3">
-              <Button size="xs" type="button" variant="outline">
-                xs (24px)
-              </Button>
-              <Button size="sm" type="button" variant="outline">
-                sm (28px)
-              </Button>
-              <Button size="default" type="button" variant="outline">
-                default (32px)
-              </Button>
-              <Button size="lg" type="button" variant="outline">
-                lg (36px)
-              </Button>
-              <div className="w-48">
-                <Input placeholder="Input default (32px)" />
-              </div>
-            </div>
-          </LiveCanvas>
-
-          <SpecTable
-            headers={[
-              t("sizingDoc.table.variant"),
-              t("sizingDoc.table.utility"),
-              t("sizingDoc.table.height"),
-              t("sizingDoc.table.usage"),
-            ]}
-            rows={[
-              {
-                key: "xs",
-                cells: [
-                  <code className="font-mono" key="variant">
-                    xs / icon-xs
-                  </code>,
-                  <code className="font-mono" key="utility">
-                    h-6 / size-6
-                  </code>,
-                  "24px",
-                  t("sizingDoc.table.xsUsage"),
-                ],
-              },
-              {
-                key: "sm",
-                cells: [
-                  <code className="font-mono" key="variant">
-                    sm / icon-sm
-                  </code>,
-                  <code className="font-mono" key="utility">
-                    h-7 / size-7
-                  </code>,
-                  "28px",
-                  t("sizingDoc.table.smUsage"),
-                ],
-              },
-              {
-                key: "default",
-                cells: [
-                  <code className="font-mono" key="variant">
-                    default / icon / Input
-                  </code>,
-                  <code className="font-mono" key="utility">
-                    h-8 / size-8
-                  </code>,
-                  "32px",
-                  t("sizingDoc.table.defaultUsage"),
-                ],
-              },
-              {
-                key: "lg",
-                cells: [
-                  <code className="font-mono" key="variant">
-                    lg / icon-lg
-                  </code>,
-                  <code className="font-mono" key="utility">
-                    h-9 / size-9
-                  </code>,
-                  "36px",
-                  t("sizingDoc.table.lgUsage"),
-                ],
-              },
-            ]}
-          />
-        </div>
+        <SpecTable
+          headers={[
+            t("doc.tableHeaders.example"),
+            t("doc.tableHeaders.token"),
+            t("doc.tableHeaders.usage"),
+          ]}
+          rows={[
+            {
+              key: "xs",
+              cells: [
+                <Button key="ex" size="xs" type="button" variant="outline">
+                  xs (24px)
+                </Button>,
+                <div className="flex flex-col gap-0.5 font-mono" key="tok">
+                  <code>size=&quot;xs&quot; / icon-xs</code>
+                  <span className="text-muted-foreground">
+                    h-6 / size-6 · 24px
+                  </span>
+                </div>,
+                t("sizingDoc.table.xsUsage"),
+              ],
+            },
+            {
+              key: "sm",
+              cells: [
+                <Button key="ex" size="sm" type="button" variant="outline">
+                  sm (28px)
+                </Button>,
+                <div className="flex flex-col gap-0.5 font-mono" key="tok">
+                  <code>size=&quot;sm&quot; / icon-sm</code>
+                  <span className="text-muted-foreground">
+                    h-7 / size-7 · 28px
+                  </span>
+                </div>,
+                t("sizingDoc.table.smUsage"),
+              ],
+            },
+            {
+              key: "default",
+              cells: [
+                <div className="flex flex-wrap items-center gap-2" key="ex">
+                  <Button size="default" type="button" variant="outline">
+                    default (32px)
+                  </Button>
+                  <div className="w-36">
+                    <Input placeholder="Input (32px)" />
+                  </div>
+                </div>,
+                <div className="flex flex-col gap-0.5 font-mono" key="tok">
+                  <code>size=&quot;default&quot; / Input</code>
+                  <span className="text-muted-foreground">
+                    h-8 / size-8 · 32px
+                  </span>
+                </div>,
+                t("sizingDoc.table.defaultUsage"),
+              ],
+            },
+            {
+              key: "lg",
+              cells: [
+                <Button key="ex" size="lg" type="button" variant="outline">
+                  lg (36px)
+                </Button>,
+                <div className="flex flex-col gap-0.5 font-mono" key="tok">
+                  <code>size=&quot;lg&quot; / icon-lg</code>
+                  <span className="text-muted-foreground">
+                    h-9 / size-9 · 36px
+                  </span>
+                </div>,
+                t("sizingDoc.table.lgUsage"),
+              ],
+            },
+          ]}
+        />
       </DocSection>
 
       <DocSection

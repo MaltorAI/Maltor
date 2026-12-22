@@ -17,7 +17,7 @@ export const ToastEntry = ({ entry }: ToastEntryProps) => {
     <DocPage entry={entry}>
       <DocSection
         description={t("toastSpecimen.note")}
-        title={t("componentsDoc.interactiveTitle")}
+        title={t("toastDoc.interactiveTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-wrap items-center gap-2.5">

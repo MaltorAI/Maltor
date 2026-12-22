@@ -1,5 +1,6 @@
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Switch } from "@maltor/ui/components/ui/switch";
@@ -35,6 +36,7 @@ interface IntroductionEntryProps {
 export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
   const { t } = useTranslation();
   const [miniChecked, setMiniChecked] = useState(true);
+  const [miniTiming, setMiniTiming] = useState("fast");
 
   return (
     <DocPage entry={entry} hideHero>
@@ -42,7 +44,7 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">@maltor/ui</Badge>
           <Badge variant="secondary">OKLCH</Badge>
-          <Badge variant="secondary">Base UI</Badge>
+          <Badge variant="secondary">shadcn base-rhea</Badge>
         </div>
         <h1 className="text-foreground text-3xl leading-tight font-semibold tracking-tight md:text-4xl">
           {t("catalog.items.introduction.title")}
@@ -147,7 +149,7 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         >
           <div className="bg-card border-hairline flex flex-col gap-1.5 rounded-xl border p-4">
             <span className="text-foreground text-xl font-semibold tracking-tight">
-              Aa · 字阶与混排
+              Aa · 字阶与 GFM
             </span>
             <span className="text-muted-foreground font-mono text-xs tabular-nums">
               0123456789 · Inter / Geist / IBM Plex
@@ -172,6 +174,46 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         </a>
 
         <div className="border-hairline flex flex-col justify-between gap-6 border-b p-6 md:p-8">
+          <div className="bg-card border-hairline flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-4">
+            <SegmentedControl
+              ariaLabel="Motion speed sample"
+              layoutId="intro-motion-pill"
+              onValueChange={setMiniTiming}
+              options={[
+                { value: "instant", label: "100ms" },
+                { value: "fast", label: "150ms" },
+                { value: "base", label: "250ms" },
+              ]}
+              size="sm"
+              value={miniTiming}
+            />
+            <Badge variant="outline">bounce: 0</Badge>
+          </div>
+          <a
+            className="focus-visible:ring-ring group flex items-end justify-between gap-3 rounded-md outline-none focus-visible:ring-2"
+            href="/foundations/motion"
+            onClick={(event) => {
+              handleCardNavigate(event, "/foundations/motion");
+            }}
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="text-foreground text-base font-semibold">
+                {t("intro.cards.motionTitle")}
+              </h2>
+              <p className="text-muted-foreground text-xs leading-relaxed">
+                {t("intro.cards.motionDesc")}
+              </p>
+            </div>
+            <HugeiconsIcon
+              aria-hidden="true"
+              className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
+              icon={ArrowRight02Icon}
+              strokeWidth={1.75}
+            />
+          </a>
+        </div>
+
+        <div className="border-hairline flex flex-col justify-between gap-6 border-b p-6 md:border-r md:p-8">
           <div className="bg-card border-hairline flex flex-wrap items-center gap-2.5 rounded-xl border p-4">
             <Button
               onClick={() => {
@@ -188,11 +230,11 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
               }}
               size="sm"
               type="button"
-              variant="outline"
+              variant="secondary"
             >
-              Outline
+              Secondary
             </Button>
-            <Badge variant="secondary">18 Primitives</Badge>
+            <Badge variant="secondary">18 + 2</Badge>
             <Switch
               aria-label="Live switch preview"
               checked={miniChecked}
@@ -224,7 +266,7 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         </div>
 
         <a
-          className="border-hairline hover:bg-muted/40 focus-visible:ring-ring group flex flex-col justify-between gap-6 border-b p-6 transition-colors outline-none focus-visible:ring-2 md:border-r md:border-b-0 md:p-8"
+          className="border-hairline hover:bg-muted/40 focus-visible:ring-ring group flex flex-col justify-between gap-6 border-b p-6 transition-colors outline-none focus-visible:ring-2 md:p-8"
           href="/blocks/composer"
           onClick={(event) => {
             handleCardNavigate(event, "/blocks/composer");
@@ -232,7 +274,7 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         >
           <div className="bg-muted rounded-2xl p-1.5">
             <div className="bg-card border-hairline flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs">
-              <span className="text-muted-foreground">
+              <span className="text-muted-foreground truncate">
                 {t("composerScenarios.placeholder")}
               </span>
               <Badge variant="outline">390px ↔ 1280px</Badge>
@@ -257,13 +299,13 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         </a>
 
         <a
-          className="hover:bg-muted/40 focus-visible:ring-ring group flex flex-col justify-between gap-6 p-6 transition-colors outline-none focus-visible:ring-2 md:p-8"
+          className="hover:bg-muted/40 focus-visible:ring-ring group flex flex-col justify-between gap-6 p-6 transition-colors outline-none focus-visible:ring-2 md:col-span-2 md:p-8"
           href="/layouts/app-shell"
           onClick={(event) => {
             handleCardNavigate(event, "/layouts/app-shell");
           }}
         >
-          <div className="bg-muted border-hairline grid h-20 grid-cols-[64px_minmax(0,1fr)] gap-1.5 rounded-xl border p-1.5">
+          <div className="bg-muted border-hairline grid h-20 grid-cols-[72px_minmax(0,1fr)] gap-1.5 rounded-xl border p-1.5">
             <div className="bg-sidebar border-hairline rounded-lg border" />
             <div className="bg-card border-hairline rounded-lg border" />
           </div>

@@ -27,8 +27,8 @@ export const PopoverEntry = ({ entry }: PopoverEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.interactiveDesc")}
-        title={t("componentsDoc.interactiveTitle")}
+        description={t("popoverDoc.interactiveDesc")}
+        title={t("popoverDoc.interactiveTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-wrap items-center gap-3">

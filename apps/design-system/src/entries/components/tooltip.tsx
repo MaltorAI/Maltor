@@ -20,8 +20,8 @@ export const TooltipEntry = ({ entry }: TooltipEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.interactiveDesc")}
-        title={t("componentsDoc.interactiveTitle")}
+        description={t("tooltipDoc.interactiveDesc")}
+        title={t("tooltipDoc.interactiveTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-wrap items-center gap-3">

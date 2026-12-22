@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import type { CatalogEntry } from "../../catalog/schema";
 import { DocPage } from "../../doc/page";
-import { DocSection, LiveCanvas } from "../../doc/section";
+import { DocSection, LiveCanvas, SpecTable } from "../../doc/section";
 
 interface TabsEntryProps {
   readonly entry: CatalogEntry;
@@ -20,8 +20,8 @@ export const TabsEntry = ({ entry }: TabsEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.variantsDesc")}
-        title={t("componentsDoc.variantsTitle")}
+        description={t("tabsDoc.variantsDesc")}
+        title={t("tabsDoc.variantsTitle")}
       >
         <div className="flex flex-col gap-4">
           <LiveCanvas>
@@ -33,8 +33,8 @@ export const TabsEntry = ({ entry }: TabsEntryProps) => {
               </TabsList>
               <TabsContent value="overview">
                 <p className="text-muted-foreground pt-3 text-xs">
-                  Default segmented pill tabs for inspector drawers and compact
-                  panels.
+                  Default pill track with Base UI native sliding Tabs.Indicator
+                  for inspector panels and view switchers.
                 </p>
               </TabsContent>
               <TabsContent value="changes">
@@ -61,8 +61,8 @@ export const TabsEntry = ({ entry }: TabsEntryProps) => {
               </TabsList>
               <TabsContent value="visual">
                 <p className="text-muted-foreground pt-3 text-xs">
-                  Underline tabs (`variant=&quot;line&quot;`) for editorial
-                  headers and sub-views.
+                  Underline tabs (`variant=&quot;line&quot;`) with sliding
+                  bottom indicator for editorial headers and sub-views.
                 </p>
               </TabsContent>
               <TabsContent value="json">
@@ -72,6 +72,30 @@ export const TabsEntry = ({ entry }: TabsEntryProps) => {
               </TabsContent>
             </Tabs>
           </LiveCanvas>
+
+          <SpecTable
+            headers={[t("sizingDoc.table.variant"), t("sizingDoc.table.usage")]}
+            rows={[
+              {
+                key: "default",
+                cells: [
+                  <code className="font-mono" key="v">
+                    variant=&quot;default&quot;
+                  </code>,
+                  t("tabsDoc.table.defaultUsage"),
+                ],
+              },
+              {
+                key: "line",
+                cells: [
+                  <code className="font-mono" key="v">
+                    variant=&quot;line&quot;
+                  </code>,
+                  t("tabsDoc.table.lineUsage"),
+                ],
+              },
+            ]}
+          />
         </div>
       </DocSection>
     </DocPage>

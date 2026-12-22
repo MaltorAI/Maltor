@@ -36,6 +36,8 @@ const applySyncPayloadTransiently = (payload: PreviewSyncPayload): void => {
     sansPresetId: payload.sansPresetId,
     monoPresetId: payload.monoPresetId,
     codeLigatures: payload.codeLigatures,
+    proseFontSize: payload.proseFontSize,
+    codeFontSize: payload.codeFontSize,
   });
 
   if (i18n.language !== payload.language) {

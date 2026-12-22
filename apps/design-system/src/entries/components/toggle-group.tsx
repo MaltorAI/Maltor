@@ -23,8 +23,8 @@ export const ToggleGroupEntry = ({ entry }: ToggleGroupEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.interactiveDesc")}
-        title={t("componentsDoc.interactiveTitle")}
+        description={t("toggleGroupDoc.interactiveDesc")}
+        title={t("toggleGroupDoc.interactiveTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-col gap-4">

@@ -15,8 +15,8 @@ export const SeparatorEntry = ({ entry }: SeparatorEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.compositionDesc")}
-        title={t("componentsDoc.compositionTitle")}
+        description={t("separatorDoc.orientationDesc")}
+        title={t("separatorDoc.orientationTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-col gap-4">

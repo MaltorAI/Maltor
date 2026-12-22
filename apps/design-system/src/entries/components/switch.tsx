@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import type { CatalogEntry } from "../../catalog/schema";
 import { DocPage } from "../../doc/page";
-import { DocSection, LiveCanvas } from "../../doc/section";
+import { DocSection, LiveCanvas, SpecTable } from "../../doc/section";
 
 interface SwitchEntryProps {
   readonly entry: CatalogEntry;
@@ -22,38 +22,64 @@ export const SwitchEntry = ({ entry }: SwitchEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.interactiveDesc")}
-        title={t("componentsDoc.interactiveTitle")}
+        description={t("switchDoc.interactiveDesc")}
+        title={t("switchDoc.interactiveTitle")}
       >
-        <LiveCanvas>
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <Switch
-                checked={enabled}
-                id={defaultId}
-                onCheckedChange={setEnabled}
-              />
-              <Label htmlFor={defaultId}>Code ligatures (default)</Label>
+        <div className="flex flex-col gap-4">
+          <LiveCanvas>
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <Switch
+                  checked={enabled}
+                  id={defaultId}
+                  onCheckedChange={setEnabled}
+                />
+                <Label htmlFor={defaultId}>Code ligatures (default)</Label>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch
+                  checked={compact}
+                  id={compactId}
+                  onCheckedChange={setCompact}
+                  size="sm"
+                />
+                <Label htmlFor={compactId}>
+                  Auto-collapse completed tree (sm)
+                </Label>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch checked disabled id={disabledId} />
+                <Label htmlFor={disabledId}>
+                  Loopback origin guard (disabled)
+                </Label>
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <Switch
-                checked={compact}
-                id={compactId}
-                onCheckedChange={setCompact}
-                size="sm"
-              />
-              <Label htmlFor={compactId}>
-                Auto-collapse completed tree (sm)
-              </Label>
-            </div>
-            <div className="flex items-center gap-3">
-              <Switch checked disabled id={disabledId} />
-              <Label htmlFor={disabledId}>
-                Loopback origin guard (disabled)
-              </Label>
-            </div>
-          </div>
-        </LiveCanvas>
+          </LiveCanvas>
+
+          <SpecTable
+            headers={[t("sizingDoc.table.variant"), t("sizingDoc.table.usage")]}
+            rows={[
+              {
+                key: "default",
+                cells: [
+                  <code className="font-mono" key="s">
+                    size=&quot;default&quot;
+                  </code>,
+                  t("switchDoc.table.defaultUsage"),
+                ],
+              },
+              {
+                key: "sm",
+                cells: [
+                  <code className="font-mono" key="s">
+                    size=&quot;sm&quot;
+                  </code>,
+                  t("switchDoc.table.smUsage"),
+                ],
+              },
+            ]}
+          />
+        </div>
       </DocSection>
     </DocPage>
   );

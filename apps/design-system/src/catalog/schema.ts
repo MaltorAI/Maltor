@@ -7,6 +7,22 @@ export type CatalogLayerId =
 
 export type ComponentCategory = "primitive" | "composite";
 
+export type CatalogOrigin =
+  | "shadcn-rhea"
+  | "maltor-composite"
+  | "maltor-block"
+  | "maltor-layout";
+
+export type MaltorExtensionSummaryKey =
+  | "extensions.nonModalOverlayToggle"
+  | "extensions.slidingTabsIndicator";
+
+export interface MaltorExtensionDoc {
+  /** Must match `// @maltor-extension <id>:` in `packages/ui/src/components/ui/*.tsx`. */
+  readonly id: string;
+  readonly summaryKey: MaltorExtensionSummaryKey;
+}
+
 export type CatalogItemI18nKey =
   | "introduction"
   | "colors"
@@ -15,6 +31,7 @@ export type CatalogItemI18nKey =
   | "sizing"
   | "materials"
   | "statuses"
+  | "motion"
   | "button"
   | "badge"
   | "card"
@@ -31,6 +48,8 @@ export type CatalogItemI18nKey =
   | "separator"
   | "scrollArea"
   | "toast"
+  | "segmentedControl"
+  | "colorChip"
   | "composer"
   | "appShell";
 
@@ -42,6 +61,7 @@ export type CatalogSlug =
   | "foundations/sizing"
   | "foundations/materials"
   | "foundations/statuses"
+  | "foundations/motion"
   | "components/button"
   | "components/badge"
   | "components/card"
@@ -58,6 +78,8 @@ export type CatalogSlug =
   | "components/separator"
   | "components/scroll-area"
   | "components/toast"
+  | "components/segmented-control"
+  | "components/color-chip"
   | "blocks/composer"
   | "layouts/app-shell";
 
@@ -67,10 +89,15 @@ export interface CatalogEntry {
   readonly previewPath?: `/preview/${CatalogSlug}`;
   readonly layer: CatalogLayerId;
   readonly category?: ComponentCategory;
+  readonly origin?: CatalogOrigin;
   /** Formal read-only `@maltor/ui` module export path displayed in the page hero. */
   readonly exportPath: string;
   /** Covered `@maltor/ui/components/ui/*.tsx` files when one entry documents multiple related primitives. */
   readonly coveredPrimitives?: readonly string[];
+  /** Explicit documented project extensions over upstream `shadcn` primitives (enforced 1:1 by CI). */
+  readonly maltorExtensions?: readonly MaltorExtensionDoc[];
+  /** Primary semantic tokens consumed by this component, surfaced directly in the hero. */
+  readonly tokens?: readonly string[];
   readonly i18nKey: CatalogItemI18nKey;
   readonly stageHeightClass?: string;
   readonly edgeToEdge?: boolean;

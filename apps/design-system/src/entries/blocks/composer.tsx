@@ -1,7 +1,13 @@
 import type { ComposerScenarioState } from "@maltor/ui/blocks/composer/tray-well";
 import { TrayWellComposer } from "@maltor/ui/blocks/composer/tray-well";
-import { Button } from "@maltor/ui/components/ui/button";
 import { Label } from "@maltor/ui/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@maltor/ui/components/ui/select";
 import { Switch } from "@maltor/ui/components/ui/switch";
 import { toast } from "@maltor/ui/components/ui/toast";
 import { useId, useState } from "react";
@@ -173,29 +179,36 @@ export const ComposerEntry = ({ entry, query }: ComposerEntryProps) => {
         <ViewportSandbox
           breakMode={breakMode}
           controls={
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-muted-foreground mr-1 text-xs font-medium">
-                  {t("preview.scenarioLabel")}
-                </span>
-                {COMPOSER_SCENARIOS.map((item) => (
-                  <Button
-                    aria-pressed={scenario === item}
-                    key={item}
-                    onClick={() => {
-                      setScenario(item);
-                      syncUrl(item, breakMode);
-                    }}
-                    size="xs"
-                    type="button"
-                    variant={scenario === item ? "default" : "outline"}
-                  >
-                    {t(COMPOSER_SCENARIO_KEYS[item])}
-                  </Button>
-                ))}
-              </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Select
+                onValueChange={(nextValue) => {
+                  if (isComposerScenarioState(nextValue)) {
+                    setScenario(nextValue);
+                    syncUrl(nextValue, breakMode);
+                  }
+                }}
+                value={scenario}
+              >
+                <SelectTrigger
+                  aria-label={t("preview.scenarioLabel")}
+                  className="w-36"
+                  data-testid="composer-state-select"
+                  size="sm"
+                >
+                  <SelectValue>
+                    {t(COMPOSER_SCENARIO_KEYS[scenario])}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {COMPOSER_SCENARIOS.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {t(COMPOSER_SCENARIO_KEYS[item])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Switch
                   checked={breakMode}
                   data-testid="break-mode-toggle"

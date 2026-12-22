@@ -62,7 +62,7 @@ describe("design-system catalog registry", () => {
       coveredPrimitives: covered,
     }).toStrictEqual({
       uniqueCount: slugs.length,
-      totalCount: 25,
+      totalCount: 28,
       pathsAligned: true,
       coveredPrimitives: [...EXPECTED_PACKAGE_PRIMITIVES],
     });

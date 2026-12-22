@@ -9,15 +9,15 @@ import { DocSection, LiveCanvas } from "../../doc/section";
 const SAMPLE_FILES = [
   "packages/ui/src/styles/globals.css",
   "packages/ui/src/styles/code-themes.css",
+  "packages/ui/src/styles/prose.css",
+  "packages/ui/src/motion/presets.ts",
   "packages/ui/src/theme/color-math.ts",
   "packages/ui/src/theme/code-themes.ts",
   "packages/ui/src/theme/terminal.ts",
   "packages/ui/src/theme/store.ts",
   "packages/ui/src/fonts/store.ts",
-  "packages/ui/src/blocks/composer/tray-well.tsx",
-  "packages/ui/src/layouts/app-shell.tsx",
-  "apps/web/src/pages/diagnostics/terminal.tsx",
-  "apps/design-system/src/shell/workbench.tsx",
+  "packages/ui/src/components/segmented-control.tsx",
+  "packages/ui/src/components/color-chip.tsx",
 ] as const;
 
 interface ScrollAreaEntryProps {
@@ -30,8 +30,8 @@ export const ScrollAreaEntry = ({ entry }: ScrollAreaEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.compositionDesc")}
-        title={t("componentsDoc.compositionTitle")}
+        description={t("scrollAreaDoc.previewDesc")}
+        title={t("scrollAreaDoc.previewTitle")}
       >
         <LiveCanvas>
           <div className="border-hairline w-full max-w-md overflow-hidden rounded-lg border">

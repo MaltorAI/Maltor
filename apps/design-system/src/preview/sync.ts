@@ -1,5 +1,7 @@
 import type {
+  OfficialCodeFontSize,
   OfficialMonoFontPresetId,
+  OfficialProseFontSize,
   OfficialSansFontPresetId,
 } from "@maltor/ui/fonts/types";
 import type {
@@ -24,6 +26,8 @@ export interface PreviewSyncPayload {
   sansPresetId: OfficialSansFontPresetId;
   monoPresetId: OfficialMonoFontPresetId;
   codeLigatures: boolean;
+  proseFontSize: OfficialProseFontSize;
+  codeFontSize: OfficialCodeFontSize;
   language: SupportedLanguage;
   state?: string | null;
   variant?: string | null;
@@ -53,6 +57,8 @@ export const isPreviewSyncPayload = (
     typeof value.sansPresetId === "string" &&
     typeof value.monoPresetId === "string" &&
     typeof value.codeLigatures === "boolean" &&
+    typeof value.proseFontSize === "number" &&
+    typeof value.codeFontSize === "number" &&
     (value.language === "en" || value.language === "zh-CN")
   );
 };

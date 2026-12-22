@@ -23,8 +23,8 @@ export const ToggleEntry = ({ entry }: ToggleEntryProps) => {
   return (
     <DocPage entry={entry}>
       <DocSection
-        description={t("componentsDoc.variantsDesc")}
-        title={t("componentsDoc.variantsTitle")}
+        description={t("toggleDoc.variantsDesc")}
+        title={t("toggleDoc.variantsTitle")}
       >
         <LiveCanvas>
           <div className="flex flex-wrap items-center gap-3">

@@ -26,11 +26,15 @@ import { Separator } from "@maltor/ui/components/ui/separator";
 import { Switch } from "@maltor/ui/components/ui/switch";
 import { toast } from "@maltor/ui/components/ui/toast";
 import {
+  CODE_FONT_SIZE_OPTIONS,
+  DEFAULT_CODE_FONT_SIZE,
   DEFAULT_CODE_LIGATURES,
   DEFAULT_MONO_PRESET_ID,
+  DEFAULT_PROSE_FONT_SIZE,
   DEFAULT_SANS_PRESET_ID,
   OFFICIAL_MONO_PRESETS,
   OFFICIAL_SANS_PRESETS,
+  PROSE_FONT_SIZE_OPTIONS,
 } from "@maltor/ui/fonts/presets";
 import { fontStore } from "@maltor/ui/fonts/store";
 import type { FontLoadStatus } from "@maltor/ui/fonts/types";
@@ -62,7 +66,7 @@ const renderStatusBadge = (
   return null;
 };
 
-/** Global font settings popover with independent UI & Prose (`Sans`) and Code & Terminal (`Mono`) dropdowns. */
+/** Global font settings popover with independent Sans/Mono presets, Prose/Code font sizes, and ligatures toggle. */
 export const FontPopover = () => {
   const { t } = useTranslation();
   const ligaturesId = useId();
@@ -75,7 +79,9 @@ export const FontPopover = () => {
   const isDefault =
     preferences.sansPresetId === DEFAULT_SANS_PRESET_ID &&
     preferences.monoPresetId === DEFAULT_MONO_PRESET_ID &&
-    preferences.codeLigatures === DEFAULT_CODE_LIGATURES;
+    preferences.codeLigatures === DEFAULT_CODE_LIGATURES &&
+    preferences.proseFontSize === DEFAULT_PROSE_FONT_SIZE &&
+    preferences.codeFontSize === DEFAULT_CODE_FONT_SIZE;
 
   const activeSansName =
     OFFICIAL_SANS_PRESETS.find(
@@ -116,8 +122,8 @@ export const FontPopover = () => {
         <span className="hidden sm:inline">{activeSansName}</span>
       </PopoverTrigger>
 
-      <PopoverContent align="end" className="w-80">
-        <div className="flex flex-col gap-3.5 p-1.5">
+      <PopoverContent align="end" className="w-84">
+        <div className="flex flex-col gap-3.5">
           <PopoverHeader>
             <PopoverTitle>{t("fonts.title")}</PopoverTitle>
             <PopoverDescription>{t("fonts.description")}</PopoverDescription>
@@ -204,6 +210,74 @@ export const FontPopover = () => {
               <p className="text-muted-foreground text-xs">
                 {t("fonts.monoHint")}
               </p>
+            </div>
+
+            <Separator />
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label>{t("fonts.proseSizeLabel")}</Label>
+                <Select
+                  onValueChange={(nextValue) => {
+                    if (typeof nextValue === "string") {
+                      fontStore.setProseFontSize(Number(nextValue));
+                    }
+                  }}
+                  value={String(preferences.proseFontSize)}
+                >
+                  <SelectTrigger
+                    aria-label={t("fonts.proseSizeLabel")}
+                    className="w-full"
+                    data-testid="font-prose-size-select"
+                    size="sm"
+                  >
+                    <SelectValue>{`${preferences.proseFontSize}px`}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROSE_FONT_SIZE_OPTIONS.map((size) => (
+                      <SelectItem
+                        data-testid={`font-prose-size-${size}`}
+                        key={size}
+                        value={String(size)}
+                      >
+                        {`${size}px`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label>{t("fonts.codeSizeLabel")}</Label>
+                <Select
+                  onValueChange={(nextValue) => {
+                    if (typeof nextValue === "string") {
+                      fontStore.setCodeFontSize(Number(nextValue));
+                    }
+                  }}
+                  value={String(preferences.codeFontSize)}
+                >
+                  <SelectTrigger
+                    aria-label={t("fonts.codeSizeLabel")}
+                    className="w-full"
+                    data-testid="font-code-size-select"
+                    size="sm"
+                  >
+                    <SelectValue>{`${preferences.codeFontSize}px`}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CODE_FONT_SIZE_OPTIONS.map((size) => (
+                      <SelectItem
+                        data-testid={`font-code-size-${size}`}
+                        key={size}
+                        value={String(size)}
+                      >
+                        {`${size}px`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <Separator />

@@ -102,7 +102,7 @@ export const WorkbenchHeader = ({
           </div>
 
           <a
-            className="text-foreground focus-visible:ring-ring inline-flex min-w-0 items-center gap-2.5 rounded-md text-sm font-semibold tracking-tight outline-none focus-visible:ring-2"
+            className="text-foreground focus-visible:ring-ring inline-flex min-w-0 items-center gap-2.5 rounded-md text-base font-semibold tracking-tight outline-none focus-visible:ring-2"
             href={DEFAULT_ROUTE_PATH}
             onClick={handleBrandClick}
           >
@@ -110,8 +110,8 @@ export const WorkbenchHeader = ({
               aria-hidden="true"
               className="inline-flex shrink-0 items-center gap-0.5"
             >
-              <span className="bg-foreground block h-4 w-1 rounded-xs" />
-              <span className="bg-foreground/70 block h-4 w-1 rounded-xs" />
+              <span className="bg-foreground block h-4.5 w-1 rounded-xs" />
+              <span className="bg-foreground/70 block h-4.5 w-1 rounded-xs" />
             </span>
             <span className="truncate sm:hidden">Maltor</span>
             <span className="hidden truncate sm:inline">

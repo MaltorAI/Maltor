@@ -6,11 +6,9 @@ import {
   Tablet01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Button } from "@maltor/ui/components/ui/button";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@maltor/ui/components/ui/toggle-group";
+import { Separator } from "@maltor/ui/components/ui/separator";
 import {
   Tooltip,
   TooltipContent,
@@ -45,41 +43,43 @@ interface ViewportSandboxProps {
   readonly controls?: ReactNode;
 }
 
-const VIEWPORT_OPTIONS: readonly {
-  readonly id: PreviewViewportMode;
-  readonly icon: typeof ComputerIcon;
-  readonly labelKey:
-    | "preview.viewports.desktop"
-    | "preview.viewports.tablet"
-    | "preview.viewports.mobile";
-  readonly widthHint: string;
-}[] = [
+const VIEWPORT_META: Record<
+  PreviewViewportMode,
   {
-    id: "desktop",
+    readonly icon: typeof ComputerIcon;
+    readonly labelKey:
+      | "preview.viewports.desktop"
+      | "preview.viewports.tablet"
+      | "preview.viewports.mobile";
+    readonly widthHint: string;
+  }
+> = {
+  desktop: {
     icon: ComputerIcon,
     labelKey: "preview.viewports.desktop",
     widthHint: "100%",
   },
-  {
-    id: "tablet",
+  tablet: {
     icon: Tablet01Icon,
     labelKey: "preview.viewports.tablet",
     widthHint: "768px",
   },
-  {
-    id: "mobile",
+  mobile: {
     icon: SmartPhone01Icon,
     labelKey: "preview.viewports.mobile",
     widthHint: "390×844",
   },
+};
+
+const VIEWPORT_ORDER: readonly PreviewViewportMode[] = [
+  "desktop",
+  "tablet",
+  "mobile",
 ];
 
-const isViewportMode = (value: string): value is PreviewViewportMode =>
-  value === "desktop" || value === "tablet" || value === "mobile";
-
 /**
- * First-class multi-surface real `iframe` sandbox (`Desktop | Tablet 768px | Mobile 390×844`)
- * synchronized orthogonally with `?__state`, `?__variant`, `?__break`, and live transient themes.
+ * Unified single-frame multi-surface real `iframe` playground (`Desktop | Tablet 768px | Mobile 390×844`)
+ * synchronized orthogonally with `?__state`, `?__variant`, `?__break`, font sizes, and live transient themes.
  */
 export const ViewportSandbox = ({
   entry,
@@ -125,6 +125,8 @@ export const ViewportSandbox = ({
       sansPresetId: fontSnapshot.preferences.sansPresetId,
       monoPresetId: fontSnapshot.preferences.monoPresetId,
       codeLigatures: fontSnapshot.preferences.codeLigatures,
+      proseFontSize: fontSnapshot.preferences.proseFontSize,
+      codeFontSize: fontSnapshot.preferences.codeFontSize,
       language: activeLanguage,
       state,
       variant,
@@ -141,6 +143,8 @@ export const ViewportSandbox = ({
     fontSnapshot.preferences.sansPresetId,
     fontSnapshot.preferences.monoPresetId,
     fontSnapshot.preferences.codeLigatures,
+    fontSnapshot.preferences.proseFontSize,
+    fontSnapshot.preferences.codeFontSize,
     activeLanguage,
     state,
     variant,
@@ -177,123 +181,119 @@ export const ViewportSandbox = ({
     viewport,
   })}`;
   const isFramedDevice = viewport !== "desktop";
-  const activeOption =
-    VIEWPORT_OPTIONS.find((item) => item.id === viewport) ??
-    VIEWPORT_OPTIONS[0];
+  const activeMeta = VIEWPORT_META[viewport];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup
-            aria-label={t("preview.viewportGroupLabel")}
-            onValueChange={(values) => {
-              const [picked] = values;
-              if (picked !== undefined && isViewportMode(picked)) {
-                setViewport(picked);
-              }
-            }}
+    <div className="border-hairline bg-background overflow-hidden rounded-2xl border">
+      <div className="border-hairline bg-muted/40 flex flex-wrap items-center justify-between gap-2.5 border-b px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <SegmentedControl<PreviewViewportMode>
+            ariaLabel={t("preview.viewportGroupLabel")}
+            layoutId={`viewport-${entry.slug}`}
+            onValueChange={setViewport}
+            options={VIEWPORT_ORDER.map((id) => {
+              const meta = VIEWPORT_META[id];
+              return {
+                value: id,
+                label: t(meta.labelKey),
+                testId: `viewport-${id}`,
+                icon: (
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    className="size-3.5"
+                    icon={meta.icon}
+                    strokeWidth={1.75}
+                  />
+                ),
+              };
+            })}
             size="sm"
-            spacing={0}
-            value={[viewport]}
-            variant="outline"
-          >
-            {VIEWPORT_OPTIONS.map((option) => (
-              <ToggleGroupItem
-                aria-label={t(option.labelKey)}
-                data-testid={`viewport-${option.id}`}
-                key={option.id}
-                value={option.id}
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  className="size-3.5"
-                  icon={option.icon}
-                  strokeWidth={1.75}
-                />
-                <span className="hidden sm:inline">{t(option.labelKey)}</span>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+            value={viewport}
+          />
           <span className="text-muted-foreground font-mono text-xs tabular-nums">
-            {activeOption?.widthHint}
+            {activeMeta.widthHint}
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={t("preview.reset")}
-                  onClick={() => {
-                    setResetCounter((count) => count + 1);
-                  }}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                />
-              }
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                className="size-4"
-                icon={RefreshIcon}
-                strokeWidth={1.75}
-              />
-            </TooltipTrigger>
-            <TooltipContent>{t("preview.reset")}</TooltipContent>
-          </Tooltip>
+        <div className="flex flex-wrap items-center gap-2">
+          {controls === undefined ? null : (
+            <>
+              {controls}
+              <div className="hidden h-4 sm:block">
+                <Separator orientation="vertical" />
+              </div>
+            </>
+          )}
 
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={t("preview.openStandalone")}
-                  nativeButton={false}
-                  render={
-                    <a
-                      aria-label={t("preview.openStandalone")}
-                      href={standaloneHref}
-                      rel="noreferrer"
-                      target="_blank"
-                    />
-                  }
-                  size="icon-sm"
-                  variant="ghost"
+          <div className="flex items-center gap-0.5">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label={t("preview.reset")}
+                    onClick={() => {
+                      setResetCounter((count) => count + 1);
+                    }}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                  />
+                }
+              >
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  className="size-4"
+                  icon={RefreshIcon}
+                  strokeWidth={1.75}
                 />
-              }
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                className="size-4"
-                icon={ArrowUpRight01Icon}
-                strokeWidth={1.75}
-              />
-            </TooltipTrigger>
-            <TooltipContent>{t("preview.openStandalone")}</TooltipContent>
-          </Tooltip>
+              </TooltipTrigger>
+              <TooltipContent>{t("preview.reset")}</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label={t("preview.openStandalone")}
+                    nativeButton={false}
+                    render={
+                      <a
+                        aria-label={t("preview.openStandalone")}
+                        href={standaloneHref}
+                        rel="noreferrer"
+                        target="_blank"
+                      />
+                    }
+                    size="icon-sm"
+                    variant="ghost"
+                  />
+                }
+              >
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  className="size-4"
+                  icon={ArrowUpRight01Icon}
+                  strokeWidth={1.75}
+                />
+              </TooltipTrigger>
+              <TooltipContent>{t("preview.openStandalone")}</TooltipContent>
+            </Tooltip>
+          </div>
         </div>
       </div>
 
-      {controls === undefined ? null : (
-        <div className="border-hairline bg-muted/40 flex flex-col gap-2.5 rounded-xl border p-3">
-          {controls}
-        </div>
-      )}
-
       <div
         className={cn(
-          "border-hairline rounded-xl border transition-colors",
+          "transition-colors",
           isFramedDevice
-            ? "bg-muted/35 flex overflow-x-auto p-4 md:p-6"
+            ? "bg-muted/25 flex overflow-x-auto p-4 md:p-6"
             : "bg-background overflow-hidden"
         )}
       >
         <div
           className={cn(
             isFramedDevice
-              ? "border-hairline bg-background mx-auto shrink-0 overflow-hidden rounded-lg border shadow-2xs"
+              ? "border-hairline bg-background mx-auto shrink-0 overflow-hidden rounded-xl border shadow-xs"
               : "w-full"
           )}
         >

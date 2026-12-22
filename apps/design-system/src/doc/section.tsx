@@ -96,7 +96,7 @@ export const SpecTable = ({ headers, rows }: SpecTableProps) => (
           >
             {row.cells.map((cell, index) => (
               <td
-                className="text-foreground px-4 py-2.5 align-top text-xs leading-relaxed"
+                className="text-foreground px-4 py-3 align-middle text-xs leading-relaxed"
                 key={`${row.key}-${index}`}
               >
                 {cell}

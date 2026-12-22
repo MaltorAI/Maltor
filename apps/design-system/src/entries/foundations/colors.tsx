@@ -9,51 +9,87 @@ interface ColorsEntryProps {
   readonly entry: CatalogEntry;
 }
 
-const SURFACE_SWATCHES = [
+const SEMANTIC_ROLE_ROWS = [
   {
+    key: "background",
     token: "--background",
-    className: "bg-background",
-    role: "Primary canvas",
+    utility: "bg-background / text-foreground",
+    previewClass: "bg-background text-foreground border-hairline-strong border",
+    sample: "Canvas",
+    usageKey: "colorsDoc.roles.background",
   },
   {
+    key: "card",
     token: "--card",
-    className: "bg-card",
-    role: "Floating surface & code/terminal backdrop",
+    utility: "bg-card / text-card-foreground",
+    previewClass: "bg-card text-card-foreground border-hairline-strong border",
+    sample: "Card / Code",
+    usageKey: "colorsDoc.roles.card",
   },
   {
+    key: "popover",
     token: "--popover",
-    className: "bg-popover",
-    role: "Overlay popovers & menus",
+    utility: "bg-popover / text-popover-foreground",
+    previewClass:
+      "bg-popover text-popover-foreground border-hairline-strong border shadow-xs",
+    sample: "Menu / Sheet",
+    usageKey: "colorsDoc.roles.popover",
   },
   {
+    key: "muted",
     token: "--muted",
-    className: "bg-muted",
-    role: "Recessed tray, sidebar, subtle bands",
+    utility: "bg-muted / text-muted-foreground",
+    previewClass: "bg-muted text-muted-foreground border-hairline border",
+    sample: "Recessed S0",
+    usageKey: "colorsDoc.roles.muted",
   },
   {
+    key: "input",
+    token: "--input",
+    utility: "bg-input/50 (base-rhea pill)",
+    previewClass: "bg-input/50 text-foreground rounded-full",
+    sample: "Select / Input",
+    usageKey: "colorsDoc.roles.input",
+  },
+  {
+    key: "accent",
     token: "--accent",
-    className: "bg-accent",
-    role: "Active selection & hover highlight",
+    utility: "bg-accent / text-accent-foreground",
+    previewClass: "bg-accent text-accent-foreground",
+    sample: "Hover / Active",
+    usageKey: "colorsDoc.roles.accent",
   },
   {
+    key: "secondary",
     token: "--secondary",
-    className: "bg-secondary",
-    role: "Interactive secondary control fill",
+    utility: "bg-secondary / text-secondary-foreground",
+    previewClass: "bg-secondary text-secondary-foreground",
+    sample: "Secondary",
+    usageKey: "colorsDoc.roles.secondary",
   },
   {
+    key: "primary",
     token: "--primary",
-    className: "bg-primary",
-    role: "Primary action & cursor",
+    utility: "bg-primary / text-primary-foreground",
+    previewClass: "bg-primary text-primary-foreground",
+    sample: "Primary",
+    usageKey: "colorsDoc.roles.primary",
   },
   {
+    key: "destructive",
     token: "--destructive",
-    className: "bg-destructive",
-    role: "Irreversible or danger action",
+    utility: "bg-destructive/10 / text-destructive",
+    previewClass: "bg-destructive/10 text-destructive",
+    sample: "Destructive",
+    usageKey: "colorsDoc.roles.destructive",
   },
   {
+    key: "ring",
     token: "--ring",
-    className: "bg-ring",
-    role: "Keyboard focus ring (>= 3:1)",
+    utility: "ring-ring / focus-visible:ring-3",
+    previewClass: "bg-card text-foreground ring-ring ring-2",
+    sample: "Focus Ring",
+    usageKey: "colorsDoc.roles.ring",
   },
 ] as const;
 
@@ -102,30 +138,35 @@ export const ColorsEntry = ({ entry }: ColorsEntryProps) => {
         description={t("colorsDoc.semanticDesc")}
         title={t("colorsDoc.semanticTitle")}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {SURFACE_SWATCHES.map((swatch) => (
-            <div
-              className="border-hairline bg-card flex items-center gap-3 rounded-xl border p-3"
-              key={swatch.token}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  swatch.className,
-                  "border-hairline-strong size-9 shrink-0 rounded-lg border"
-                )}
-              />
-              <div className="min-w-0">
-                <p className="text-foreground truncate font-mono text-xs font-medium">
-                  {swatch.token}
-                </p>
-                <p className="text-muted-foreground truncate text-xs">
-                  {swatch.role}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
+        <SpecTable
+          headers={[
+            t("doc.tableHeaders.example"),
+            t("doc.tableHeaders.token"),
+            t("doc.tableHeaders.usage"),
+          ]}
+          rows={SEMANTIC_ROLE_ROWS.map((role) => ({
+            key: role.key,
+            cells: [
+              <div className="flex items-center" key="preview">
+                <span
+                  className={cn(
+                    "inline-flex h-8 min-w-28 items-center justify-center rounded-lg px-3 text-xs font-medium",
+                    role.previewClass
+                  )}
+                >
+                  {role.sample}
+                </span>
+              </div>,
+              <div className="flex flex-col gap-0.5 font-mono" key="token">
+                <code className="text-foreground font-medium">
+                  {role.token}
+                </code>
+                <span className="text-muted-foreground">{role.utility}</span>
+              </div>,
+              t(role.usageKey),
+            ],
+          }))}
+        />
       </DocSection>
 
       <DocSection
@@ -143,10 +184,20 @@ export const ColorsEntry = ({ entry }: ColorsEntryProps) => {
               key: "text",
               cells: [
                 <code className="font-mono" key="pair">
-                  foreground / background
+                  foreground / background, card
                 </code>,
                 "4.5:1",
                 t("colorsDoc.table.textRule"),
+              ],
+            },
+            {
+              key: "input-soft",
+              cells: [
+                <code className="font-mono" key="pair">
+                  foreground, muted-foreground / bg-input/50
+                </code>,
+                "4.5:1",
+                t("colorsDoc.table.inputSoftRule"),
               ],
             },
             {

@@ -17,24 +17,45 @@ export const zhCN = {
   },
   doc: {
     exportPathLabel: "导出路径",
+    tokensLabel: "消费令牌",
+    maltorExtensionsHeading: "相对上游的 Maltor 项目扩展",
     paginationLabel: "上下页导航",
     previousLabel: "上一项",
     nextLabel: "下一项",
+    origins: {
+      shadcnRhea: "shadcn base-rhea (Base UI)",
+      maltorComposite: "Maltor 复合组件",
+      maltorBlock: "Maltor 业务区块",
+      maltorLayout: "Maltor 空间布局",
+    },
+    tableHeaders: {
+      example: "实物示例",
+      token: "令牌 / 类名",
+      usage: "用途说明",
+    },
+  },
+  extensions: {
+    nonModalOverlayToggle:
+      "在 SheetContent 新增 showOverlay?: boolean，使桌面端 modal={false} 非模态侧栏在保持左侧画布可点击的同时不叠加暗色遮罩。",
+    slidingTabsIndicator:
+      "在 TabsList 内启用 Base UI 原生 Tabs.Indicator，使胶囊与下划线页签切换具备平滑的 GPU 滑动过渡。",
   },
   fonts: {
     triggerLabel: "全局字体设置",
-    title: "字体",
-    description: "两条独立字体通道，原地热生效并同源于 apps/web。",
+    title: "字体与字号",
+    description: "独立调节字体与内容字号，原地热生效并同源于 apps/web。",
     sansLabel: "界面与正文（Sans）",
     sansHint: "作用于导航、控件、标题、对话正文与 Markdown 长文。",
     monoLabel: "代码与终端（Mono）",
     monoHint: "作用于代码块、Diff、轻量编辑器、终端与动态指标。",
+    proseSizeLabel: "正文字号",
+    codeSizeLabel: "代码 / 终端字号",
     ligaturesLabel: "代码连字",
     ligaturesHint: "终端通过 data-terminal-surface 永远强制关闭连字。",
     restoreDefaults: "恢复默认",
     statusLoading: "加载中",
     statusError: "加载失败",
-    toastReset: "已恢复默认字体（Inter + JetBrains Mono）",
+    toastReset: "已恢复默认字体与字号（Inter + JetBrains Mono）",
   },
   themeControls: {
     triggerLabel: "全局主题设置",
@@ -109,13 +130,13 @@ export const zhCN = {
         nav: "概览",
         title: "Maltor 设计系统",
         description:
-          "与 apps/web 1:1 共用的纯展示基础规范、Base UI 组件、业务区块与空间布局工作台。",
+          "与 apps/web 1:1 共用的纯展示基础规范、shadcn base-rhea 原语、Maltor 复合组件、业务区块与空间布局工作台。",
       },
       colors: {
         nav: "色彩与表面",
         title: "色彩与表面海拔",
         description:
-          "纯 OKLCH 三级中性表面层级、语义交互角色与 WCAG 对比度护栏。",
+          "纯 OKLCH 三级中性表面层级、base-rhea 软填充控件表面、语义角色与 WCAG 对比度护栏。",
       },
       codeTerminal: {
         nav: "代码与终端",
@@ -127,13 +148,13 @@ export const zhCN = {
         nav: "排版与字阶",
         title: "排版与字阶",
         description:
-          "界面与正文 Sans 轨道、代码与终端 Mono 轨道、中英混排、等宽数字与 CLI 字符对齐。",
+          "7 级清晰字阶对照表、完整 GFM Markdown 长文（联动 --app-prose-size）与拆分清晰的等宽数字/连字/CLI 探针。",
       },
       sizing: {
         nav: "尺寸与间距",
         title: "尺寸与间距",
         description:
-          "4px 基础网格、桌面 32px 紧凑控件高度、移动端 44px 触控建议与同心圆角。",
+          "4px 基础网格、shadcn base-rhea 桌面 32px 紧凑控件高度、移动端 44px 触控建议与同心圆角。",
       },
       materials: {
         nav: "材质与圆角",
@@ -146,11 +167,17 @@ export const zhCN = {
         description:
           "Info / Success / Warning / Danger 四组状态色，每组含实底、柔底、边框与前景四槽位。",
       },
+      motion: {
+        nav: "动效规范",
+        title: "动效与交互编排",
+        description:
+          "CSS 时长/缓动令牌、无回弹 motion/react 弹簧、减少动态偏好兜底与主题切换 1 帧防糊抑制。",
+      },
       button: {
         nav: "按钮 Button",
         title: "按钮 Button",
         description:
-          "六种语义变体、四档高度（24–36px）、方形图标按钮及完整 8 种微观交互态。",
+          "六种语义变体、四档高度（24–36px）、方形图标按钮及完整微观交互态。",
       },
       badge: {
         nav: "徽标 Badge",
@@ -165,7 +192,8 @@ export const zhCN = {
       input: {
         nav: "输入框 Input & Field",
         title: "输入框 Input、Field 与 Label",
-        description: "单行文本输入与无障碍字段标签、说明文案和错误校验联动。",
+        description:
+          "base-rhea 软填充无框单行输入，搭配无障碍字段标签、说明文案和错误校验联动。",
       },
       dialog: {
         nav: "弹窗 Dialog",
@@ -180,13 +208,14 @@ export const zhCN = {
       select: {
         nav: "选择器 Select",
         title: "选择器 Select",
-        description: "支持分组标签与紧凑尺寸的无障碍单选下拉组件。",
+        description:
+          "base-rhea 软填充胶囊单选下拉选择器，支持分组标签与紧凑尺寸。",
       },
       sheet: {
         nav: "抽屉 Sheet",
         title: "抽屉 Sheet",
         description:
-          "支持移动端模态遮罩与桌面端非阻塞停靠（modal=false）的边缘抽屉。",
+          "支持移动端模态遮罩与桌面端非阻塞停靠（modal=false, showOverlay=false）的边缘抽屉。",
       },
       switch: {
         nav: "开关 Switch",
@@ -196,7 +225,8 @@ export const zhCN = {
       tabs: {
         nav: "页签 Tabs",
         title: "页签 Tabs",
-        description: "提供胶囊分段与下划线两种形态的原地视图切换页签。",
+        description:
+          "内置 Base UI 原生平滑滑动指示器的胶囊与下划线页签，用于原地切换关联内容面板。",
       },
       toggle: {
         nav: "切换按钮 Toggle",
@@ -206,7 +236,8 @@ export const zhCN = {
       toggleGroup: {
         nav: "切换组 Toggle Group",
         title: "切换组 Toggle Group",
-        description: "用于外观三态与端视口切换的单选/多选分段切换组。",
+        description:
+          "支持单选与多选的分组切换栏；纯单选设置开关优先使用分段控制器 SegmentedControl。",
       },
       tooltip: {
         nav: "提示 Tooltip",
@@ -228,6 +259,18 @@ export const zhCN = {
         title: "轻提示 Toast",
         description: "停靠于视口边缘的非阻塞瞬时状态通知。",
       },
+      segmentedControl: {
+        nav: "分段控制器 Segmented Control",
+        title: "分段控制器 Segmented Control",
+        description:
+          "无回弹弹簧滑块的胶囊轨道单选切换器，用于外观模式、预览视口等设置切换。",
+      },
+      colorChip: {
+        nav: "颜色芯片 Color Chip",
+        title: "颜色芯片 Color Chip",
+        description:
+          "将色块原生拾色器与 base-rhea 软填充输入框融为一体的 OKLCH 颜色编辑胶囊。",
+      },
       composer: {
         nav: "输入托盘 Composer",
         title: "双层输入托盘 TrayWellComposer",
@@ -244,14 +287,17 @@ export const zhCN = {
   intro: {
     cards: {
       colorsTitle: "色彩与表面",
-      colorsDesc: "纯 OKLCH 三级中性表面、微发丝边与四组状态语义。",
+      colorsDesc: "纯 OKLCH 三级中性表面、base-rhea 软填充控件与 WCAG 护栏。",
       codeTerminalTitle: "代码与终端主题",
       codeTerminalDesc: "4 套内置亮/暗配色统一驱动语法、Diff 与 ANSI 16 色。",
-      typographyTitle: "排版与字阶",
-      typographyDesc: "独立界面/代码字体通道、Prose 长文节奏与 CLI 字符对齐。",
-      componentsTitle: "基础组件",
+      typographyTitle: "排版与 GFM 长文",
+      typographyDesc:
+        "独立字体与正文/代码字号调节、完整 GFM 排版与独立 CLI 探针。",
+      motionTitle: "动效与编排",
+      motionDesc: "无回弹弹簧、四档时长令牌与主题切换 1 帧防糊机制。",
+      componentsTitle: "基础与复合组件",
       componentsDesc:
-        "全部 18 个 Base UI 原语在当前全局主题与字体下原地实时验收。",
+        "全部 18 个 shadcn base-rhea 原语外加 SegmentedControl 与 ColorChip。",
       blocksTitle: "业务区块",
       blocksDesc: "面向桌面、平板与 390px 手机端差异的多形态状态机压测。",
       layoutsTitle: "空间布局",
@@ -262,14 +308,31 @@ export const zhCN = {
     elevationTitle: "表面海拔层级",
     elevationDesc: "通过三级中性明度差建立空间层次，减少厚重阴影。",
     semanticTitle: "语义色彩角色",
-    semanticDesc: "所有表面、交互填充与聚焦环均实时响应当前主题包。",
+    semanticDesc:
+      "用 Geist 三栏规格表直观对照「实物效果 | 令牌与类名 | 白话用途」，实时随主题包联动。",
+    roles: {
+      background: "页面与工作区最底层主画布背景。",
+      card: "S1 浮卡容器表面，同时作为代码块与终端的统一底板。",
+      popover: "下拉菜单、浮层、弹窗与检查器抽屉的抬升表面。",
+      muted: "S0 凹槽层：侧边栏底板、输入托盘外槽与分段控制器轨道。",
+      input:
+        "base-rhea 软填充无框控件底色（bg-input/50），用于输入框与选择器。",
+      accent: "列表项、菜单项与导航悬停/选中高亮表面。",
+      secondary: "次级操作按钮与中性徽标的柔和填充。",
+      primary: "主操作按钮、开启态开关与终端光标强调色。",
+      destructive: "不可逆删除/停止操作与表单校验错误态。",
+      ring: "键盘聚焦轮廓环（与 background / card / accent 对比度均 >= 3:1）。",
+    },
     contrastTitle: "WCAG 对比度护栏",
-    contrastDesc: "自动化 OKLCH 对比度测试持续守护正文与聚焦环可读性。",
+    contrastDesc:
+      "自动化 OKLCH 对比度测试持续守护正文、软填充输入框与聚焦环可读性。",
     table: {
       pair: "令牌组合",
       minimum: "下限",
       rule: "说明",
-      textRule: "主画布上的正文与标题文本",
+      textRule: "主画布与浮卡上的正文与标题文本",
+      inputSoftRule:
+        "base-rhea 半透明 bg-input/50 叠在主画布/浮卡之上时的前景与占位符文本",
       mutedRule: "选中/悬停交互行上的次要说明文本",
       focusRule: "1px 不透明核心边框锚定的键盘聚焦环",
       hairlineRule: "大面积静态框架装饰线豁免 3:1 交互边界门槛",
@@ -291,18 +354,39 @@ export const zhCN = {
   typographyDoc: {
     scaleTitle: "字阶体系",
     scaleDesc:
-      "界面 Sans、Prose 长文与 Mono 三轨统一收敛于 400 / 500 / 600 三档字重。",
-    proseTitle: "Markdown 长文排版",
+      "7 级字阶统一收敛于 400 / 500 / 600 三档字重；点击顶栏「字体」菜单可实时调节正文与代码字号。",
+    scaleUsage: {
+      h1: "页面主标题，用于文档顶部 Hero 与工作区主视图标题。",
+      h2: "大章节标题，用来划分文档区块或设置大类。",
+      h3: "卡片标题、弹窗标题与检查器子分节标题。",
+      body: "常规界面行、设置标签、表单说明与简短描述文案。",
+      prose: "Agent 长文回复与 Markdown 文档正文，随全局「正文字号」动态缩放。",
+      label: "徽标、时间戳、表格表头与紧凑辅助标注。",
+      code: "行内代码、代码块、Diff 与终端字号，随全局「代码 / 终端字号」动态缩放。",
+    },
+    proseTitle: "完整 GFM Markdown 长文排版",
     proseDesc:
-      "65ch 舒适行宽、1.65 行高、禁用中文伪斜体，行内代码自动切至 Mono。",
-    monoTitle: "等宽数字与 CLI 字符对齐",
+      "完整覆盖 H1–H6 标题、嵌套列表、GFM 任务清单、嵌套引用、删除线、多列表格、分隔线与代码块，全部受 .maltor-prose 控制。",
+    monoTitle: "等宽轨道：动态数字、连字与 CLI 字符",
     monoDesc:
-      "通过 tabular-nums 验证动态指标零抖动，并在终端关闭连字下核对框线字符对齐。",
-    cliGlyphHeading: "终端表面（data-terminal-surface=true，连字强制关闭）",
+      "将「等宽数字防抖」「字符辨识与代码连字」「终端框线对齐」拆为三张独立验证卡，职责一目了然。",
+    tabularHint:
+      "启用 tabular-nums 后每个数字等宽，进度百分比、计时器与 Token 计数跳动时绝不左右晃动。",
+    ligaturesCardTitle: "易混字符辨识与代码连字",
+    ligaturesCardHint:
+      "在右上角「字体」菜单中切换「代码连字」开关，可实时观察 =>、!== 等操作符是否合并连字。",
+    ligaturesActive: "代码连字：已开启",
+    ligaturesInactive: "代码连字：已关闭",
+    disambiguationLabel: "易混字形对照（数字 0/字母 O、1/I/l）",
+    codeLigaturesSampleLabel: "代码操作符（受「代码连字」开关控制）",
+    cliCardTitle: "终端 CLI 框线字符对齐",
+    cliGlyphHeading:
+      "终端表面固定标记 data-terminal-surface=true，永远强制关闭连字以保证框线列对齐。",
   },
   sizingDoc: {
     controlsTitle: "控件高度阶梯",
-    controlsDesc: "基于 4px 网格与 shadcn base-nova 桌面 32px 紧凑默认高度。",
+    controlsDesc:
+      "基于 4px 网格与 shadcn base-rhea 桌面 32px（h-8）紧凑默认高度。",
     concentricTitle: "同心圆角公式",
     concentricDesc: "嵌套圆角容器遵循 outerRadius = innerRadius + padding。",
     table: {
@@ -311,8 +395,8 @@ export const zhCN = {
       height: "高度",
       usage: "典型用途",
       xsUsage: "紧凑行内标签与密集工具栏芯片",
-      smUsage: "次级工具栏操作与表格行内按钮",
-      defaultUsage: "桌面标准按钮与单行表单输入框",
+      smUsage: "次级工具栏操作、表格行内按钮与紧凑下拉框",
+      defaultUsage: "桌面标准按钮、单行输入框与选择器",
       lgUsage: "主操作或弹窗强调按钮（移动端通过热区保障 >= 44px）",
     },
   },
@@ -320,37 +404,227 @@ export const zhCN = {
     hairlinesTitle: "微发丝边框",
     hairlinesDesc: "半透明 OKLCH 描边在浅色与深色表面均保持克制清晰。",
     hairlineNote: "浅色 7% / 深色 8% — 建筑网格分隔线与卡片默认轮廓。",
-    hairlineStrongNote: "浅色 18% / 深色 20% — 悬停强调与输入框聚焦提亮。",
+    hairlineStrongNote:
+      "浅色 18% / 深色 20% — 悬停强调、色块外环与输入框聚焦提亮。",
     radiusTitle: "圆角阶梯",
-    radiusDesc: "全部圆角均由 --radius 按比例派生，修改主题包圆角可全局联动。",
+    radiusDesc:
+      "全部圆角由 --radius（默认 10px / 0.625rem）按比例派生，调节主题包圆角可全局联动。",
+    radiusUsage: {
+      sm: "行内代码底块、Diff 词级高亮与迷你标签。",
+      md: "菜单选项、表格外框与小型内嵌控件。",
+      lg: "标准卡片、代码块容器与表单分组框。",
+      xl: "文档画布、状态提示条与托盘内层圆角。",
+      xxl: "输入托盘外槽、沙箱容器与 base-rhea 软填充输入框。",
+      full: "分段控制器轨道、胶囊徽标、色块圆点与头像。",
+    },
   },
   statusesDoc: {
     familiesTitle: "四组状态族",
     familiesDesc: "每组状态均同时提供图标与文字标签，禁止仅靠颜色区分状态。",
+  },
+  motionDoc: {
+    racerTitle: "时长与缓动对比赛道",
+    racerDesc:
+      "直观对比 Maltor 四档语义时长在同一条 cubic-bezier(0.2, 0, 0, 1) 减速曲线下的节奏。",
+    replayRace: "重播赛道",
+    reducedMotionOn: "系统已开启减少动态效果",
+    reducedMotionOff: "完整动效模式",
+    springTitle: "无回弹弹簧与非对称进退场",
+    springDesc:
+      "滑动指示器采用 bounce: 0 无回弹弹簧；按压反馈使用 0.96 缩放；浮层进场利落（150ms）、退场更快（100ms）。",
+    slidingPillLabel: "滑动胶囊（MOTION_SPRING_TAB）",
+    slidingPillHint:
+      "基于 layoutId 的可中断弹簧在选项间平滑滑动，无橡胶回弹抖动。",
+    segmentOverview: "概览",
+    segmentDiff: "变更",
+    segmentLogs: "日志",
+    tactileLabel: "按压缩放与非对称展开",
+    pressMeButton: "按下体验",
+    hideDisclosure: "收起面板",
+    showDisclosure: "展开面板",
+    disclosureBody:
+      "展开耗时 150ms（上浮 4px 淡入），收起缩短为 100ms（上移 2px 淡出），让关闭操作绝不拖泥带水。",
+    tokensTitle: "动效令牌规格表",
+    tokensDesc:
+      "globals.css 中的 CSS 变量与 @maltor/ui/motion/presets 导出常量保持 1:1 同步。",
+    tokenUsage: {
+      instant: "微反馈、悬停变色与快速退场关闭。",
+      fast: "浮层 Popover、下拉菜单展开、提示与轻量折叠面板。",
+      base: "模态弹窗 Dialog 与中等尺寸状态切换。",
+      slow: "边缘抽屉 Sheet 与侧边栏空间折展。",
+      springTab: "SegmentedControl 胶囊滑块与同级方向切换。",
+      springDrawer: "大尺寸弹簧检查器抽屉与折展面板。",
+      pressScale: "高权重交互按钮按选启用（opt-in）的按压微缩反馈。",
+    },
+    antiPatternsTitle: "哪些场景禁止加动效",
+    antiPatternsDesc: "克制动画是高频多 Agent 工具保持跟手和清晰的关键。",
+    antiTable: {
+      surface: "场景 / 事件",
+      policy: "策略",
+      rationale: "原因",
+      themeSwitchSurface: "浅色 / 深色与主题包切换",
+      themeSwitchReason:
+        "themeStore 切换瞬间挂载 1 帧抑制标记，防止全屏各元素配色过渡速率不一致导致画面发糊。",
+      streamingSurface: "Agent 文本流式输出与终端 PTY 日志",
+      noTransition: "零过渡动画",
+      streamingReason:
+        "高频数据块需 60fps 瞬时落屏，动画会引入延迟和视觉疲劳。",
+      layoutSurface: "盒模型几何属性（width / height / top / left）",
+      layoutReason:
+        "仅动画 GPU 合成属性（transform / translate / opacity），避免触发布局重排。",
+      reducedSurface: "系统「减弱动态效果」偏好",
+      reducedReason:
+        "根部 MotionProvider 统一启用 reducedMotion='user'，自动尊重用户无障碍设置。",
+    },
   },
   buttonDoc: {
     variantsTitle: "语义变体",
     variantsDesc: "覆盖主操作、次操作、描边、幽灵、高危与链接六种语义形态。",
     sizesTitle: "尺寸规格",
     sizesDesc: "四档高度（24px、28px、32px、36px）与对应方形图标按钮。",
-    statesTitle: "8 种微观交互态",
+    statesTitle: "微观交互态",
     statesDesc: "直接在画布上切换选中、加载锁宽与禁用态进行交互验收。",
+  },
+  badgeDoc: {
+    variantsTitle: "变体与适用场景",
+    variantsDesc: "按信息权重选择实底、中性、描边或警示徽标。",
+    usage: {
+      default: "高权重激活状态或主计数标签。",
+      secondary: "中性技术元数据（如组件来源、预设标签）。",
+      outline: "卡片或文档头部低干扰辅助标注。",
+      destructive: "报错状态、加载失败或阻断警告。",
+      ghost: "高密度列表或工具栏内的轻量行内标签。",
+    },
+  },
+  cardDoc: {
+    compositionTitle: "卡片结构与密度",
+    compositionDesc:
+      "提供标准与紧凑（size='sm'）两种内边距，并划分页头、正文与页脚语义槽位。",
+    table: {
+      slot: "槽位",
+      role: "职责",
+      headerRole: "承载标题、描述以及右上角 CardAction 状态徽标或按钮。",
+      contentRole: "主内容区，自动继承卡片前景对比度。",
+      footerRole: "底部操作按钮栏或汇总条，与卡片内边距对齐。",
+    },
   },
   inputDoc: {
     statesTitle: "字段与校验态",
     statesDesc:
-      "移动端输入框固定 16px（text-base）防止 iOS Safari 聚焦自动缩放，桌面收敛为 14px。",
+      "base-rhea 软填充输入框在移动端固定 16px（text-base）防 iOS 自动缩放，桌面收敛为 14px。",
     labelTitle: "标签与禁用态",
     labelDesc: "独立 Label 与禁用输入框呈现效果。",
   },
-  componentsDoc: {
-    variantsTitle: "变体展示",
-    variantsDesc: "直接渲染自 @maltor/ui 的真实组件变体。",
-    compositionTitle: "组合用法",
-    compositionDesc: "遵循 apps/web 一致的插槽与层级结构。",
-    interactiveTitle: "交互演示",
+  dialogDoc: {
+    interactiveTitle: "标准弹窗与高危二次确认",
+  },
+  popoverDoc: {
+    interactiveTitle: "锚定上下文浮层",
+    interactiveDesc: "点击触发器测试焦点管理、Escape 关闭与贴边自动避让定位。",
+  },
+  selectDoc: {
+    interactiveTitle: "软填充胶囊单选器",
     interactiveDesc:
-      "直接在当前全局主题与字体下测试键盘导航、聚焦环与浮层定位。",
+      "base-rhea 无框软填充胶囊触发器，支持选项分组、键盘检索与紧凑高度。",
+    table: {
+      defaultUsage: "常规表单与设置弹窗内的下拉选择器（32px）。",
+      smUsage: "紧凑工具栏、沙箱顶栏与双列字号下拉框（28px）。",
+    },
+  },
+  sheetDoc: {
+    interactiveTitle: "模态抽屉与桌面非模态检查器",
+    interactiveDesc:
+      "既可测试常规三向模态抽屉，也可直接体验 Maltor 扩展的桌面非阻塞检查器（modal=false, showOverlay=false）。",
+    openNonModal: "打开非模态检查器",
+    table: {
+      mode: "模式",
+      props: "核心属性",
+      usage: "适用场景",
+      modalMode: "模态抽屉",
+      modalUsage: "移动端导航菜单与需要遮罩聚焦的表单面板。",
+      nonModalMode: "桌面检查器",
+      nonModalUsage: "实时侧边调节器（如主题定制器），保持左侧画布可继续交互。",
+    },
+  },
+  switchDoc: {
+    interactiveTitle: "即时布尔开关",
+    interactiveDesc: "用于无需点击「提交」即可立刻生效的开关型偏好设置。",
+    table: {
+      defaultUsage: "标准设置行与字体/主题设置浮层。",
+      smUsage: "沙箱工具栏等紧凑区域的开关（如极端压测开关）。",
+    },
+  },
+  tabsDoc: {
+    variantsTitle: "胶囊与下划线页签（原生滑动指示器）",
+    variantsDesc:
+      "由 Base UI 原生 Tabs.Indicator 驱动平滑滑动。切换下方内容面板时使用 Tabs；纯单选设置值切换请使用 SegmentedControl。",
+    table: {
+      defaultUsage: "适合抽屉与浮层内紧凑切换（如主题定制器的可视化 / JSON）。",
+      lineUsage: "适合文档头部与宽屏二级视图导航的极简下划线页签。",
+    },
+  },
+  toggleDoc: {
+    variantsTitle: "双态工具栏按压按钮",
+    variantsDesc: "用于工具栏中独立的开关状态按钮（例如自动换行、固定面板）。",
+  },
+  toggleGroupDoc: {
+    interactiveTitle: "单选与多选工具栏切换组",
+    interactiveDesc:
+      "支持多选筛选条件与连体工具栏按钮；若需要带弹簧滑块的单选设置切换器，优先使用 SegmentedControl。",
+  },
+  tooltipDoc: {
+    interactiveTitle: "四向悬停与聚焦提示",
+    interactiveDesc: "鼠标悬停或键盘 Tab 聚焦以验证四方向锚定与轻延迟浮现。",
+  },
+  separatorDoc: {
+    orientationTitle: "水平与垂直 1px 分隔线",
+    orientationDesc: "用于划分纵向内容分节与横向工具栏分组的语义微发丝线。",
+  },
+  scrollAreaDoc: {
+    previewTitle: "防抖动自定义滚动容器",
+    previewDesc: "在限定高度的文件列表内滚动，检验滚动条不挤压内容宽度。",
+  },
+  toastDoc: {
+    interactiveTitle: "非阻塞瞬时状态轻提示",
+  },
+  segmentedControlDoc: {
+    variantsTitle: "纯文字、图标+文字与纯图标形态",
+    variantsDesc:
+      "基于 Base UI ToggleGroup 组合无回弹弹簧滑块；纯图标模式自动挂载无障碍 Tooltip。",
+    comparisonTitle: "SegmentedControl、Tabs 与 ToggleGroup 如何选型",
+    comparisonDesc: "按语义选择对应组件，确保键盘导航与 ARIA 角色准确。",
+    table: {
+      component: "组件",
+      semantics: "语义与动效",
+      whenToUse: "适用场景",
+      segmentedSemantics: "单选胶囊轨道 + motion/react 弹簧滑块（layoutId）",
+      segmentedUse: "不带内容面板的纯设置值切换（外观模式、视口尺寸、密度）。",
+      tabsSemantics: "WAI-ARIA tablist + tabpanel + Base UI 原生滑动指示器",
+      tabsUse: "切换紧跟其后的多块内容面板（如概览 / 变更 / 终端）。",
+      toggleGroupSemantics: "支持单选或多选的按压按钮组",
+      toggleGroupUse:
+        "多选筛选标签（如 Lint + Test + Build）或富文本格式工具栏。",
+    },
+  },
+  colorChipDoc: {
+    interactiveTitle: "一体化 OKLCH 颜色编辑胶囊",
+    interactiveDesc:
+      "点击左侧色块可直接唤起系统原生拾色器，也可在右侧直接输入 OKLCH 色值。",
+    contractTitle: "无障碍与移动端触控契约",
+    contractDesc: "兼顾桌面主题定制精度与 Safari / iOS 触控可用性。",
+    table: {
+      aspect: "关注点",
+      implementation: "实现保障",
+      surfaceLabel: "一体化软胶囊外壳",
+      surfaceValue:
+        "复用 base-rhea 软填充 Input（bg-input/50），通过 indent-6 为左侧色块留出视觉嵌套空间。",
+      pickerLabel: "原生拾色器聚焦与点击",
+      pickerValue:
+        "透明 <input type='color'> 直接覆于色块之上（非 sr-only），并用 has-focus-visible:ring-2 呈现清晰键盘焦点环。",
+      mobileLabel: "iOS 防自动缩放",
+      mobileValue:
+        "继承 Input 移动端 16px（text-base md:text-sm）字号，聚焦不触发 Safari 页面缩放。",
+    },
   },
   composerDoc: {
     sandboxTitle: "多端形态真视口沙箱",
@@ -421,6 +695,23 @@ export const zhCN = {
     details: "查看详细验证证据",
     command: "执行命令",
     emphasis: "英文斜体生效且中文禁止伪斜体倾斜",
+    strikethrough: "已废弃的旧版行内脚本",
+    bulletOne: "统一 OKLCH 界面表面与代码/终端配色",
+    bulletNested: "零运行时 CDN 请求，字体全部本地随包按需加载",
+    bulletTwo: "正文字号与代码字号支持按比例独立缩放",
+    orderedHeading: "验证步骤",
+    stepOne: "运行全量类型检查、oxlint 门禁与 Vitest 契约测试",
+    stepTwo: "在浅色与深色模式下分别检查桌面 1280px 与手机 390px 视图",
+    checklistHeading: "GFM 任务清单",
+    taskDone: "切换全部原语至 shadcn base-rhea 并通过 WCAG AA 对比度门禁",
+    taskTodo: "完成独立只读审计后再合并主分支",
+    quotePrimary:
+      "设计令牌作为唯一真实来源，在 apps/web 与 apps/design-system 之间 1:1 共享。",
+    quoteNested: "嵌套引用通过柔和的 3px 左侧竖线清晰区分层级。",
+    tableHeading: "各表面字号与渲染耗时",
+    tableColSurface: "渲染表面",
+    tableColToken: "字号令牌",
+    tableColLatency: "耗时",
     output: "控制台输出",
     note: "附注",
     duration: "耗时",
