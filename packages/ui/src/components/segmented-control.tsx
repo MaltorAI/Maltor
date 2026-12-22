@@ -50,7 +50,7 @@ export const SegmentedControl = <T extends string = string>({
 }: SegmentedControlProps<T>) => (
   <div
     className={cn(
-      "bg-muted border-hairline inline-flex w-fit items-center rounded-full border p-0.5 select-none",
+      "bg-muted inline-flex w-fit items-center rounded-full p-0.5 select-none",
       size === "sm" ? "h-7" : "h-8",
       className
     )}
@@ -82,8 +82,8 @@ export const SegmentedControl = <T extends string = string>({
               aria-label={iconOnly ? option.label : undefined}
               className={cn(
                 "relative",
-                size === "sm" ? "h-5.5 min-w-5.5" : "h-6.5 min-w-6.5",
-                iconOnly && (size === "sm" ? "w-5.5" : "w-6.5")
+                size === "sm" ? "h-6 min-w-6" : "h-7 min-w-7",
+                iconOnly && (size === "sm" ? "w-6" : "w-7")
               )}
               data-active={isActive || undefined}
               data-testid={option.testId}
