@@ -30,6 +30,7 @@ export const en = {
       example: "Example",
       token: "Token / Class",
       usage: "Usage",
+      variant: "Variant",
     },
   },
   extensions: {

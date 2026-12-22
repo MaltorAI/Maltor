@@ -61,8 +61,8 @@ export const WorkbenchHeader = ({
 
   return (
     <header className="border-hairline bg-background/95 sticky top-0 z-30 h-16 border-b backdrop-blur-sm">
-      <div className="border-hairline mx-auto flex h-16 max-w-305 items-center justify-between gap-3 border-x px-4 md:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="border-hairline mx-auto flex h-16 max-w-305 items-center justify-between gap-2 border-x px-3 sm:gap-3 sm:px-4 md:px-6">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <div className="lg:hidden">
             <Sheet onOpenChange={setMobileNavOpen} open={mobileNavOpen}>
               <SheetTrigger
@@ -102,7 +102,7 @@ export const WorkbenchHeader = ({
           </div>
 
           <a
-            className="text-foreground focus-visible:ring-ring inline-flex min-w-0 items-center gap-2.5 rounded-md text-base font-semibold tracking-tight outline-none focus-visible:ring-2"
+            className="text-foreground focus-visible:ring-ring inline-flex min-w-0 items-center gap-2 rounded-md text-sm font-semibold tracking-tight outline-none focus-visible:ring-2 sm:gap-2.5 sm:text-base"
             href={DEFAULT_ROUTE_PATH}
             onClick={handleBrandClick}
           >
@@ -110,17 +110,17 @@ export const WorkbenchHeader = ({
               aria-hidden="true"
               className="inline-flex shrink-0 items-center gap-0.5"
             >
-              <span className="bg-foreground block h-4.5 w-1 rounded-xs" />
-              <span className="bg-foreground/70 block h-4.5 w-1 rounded-xs" />
+              <span className="bg-foreground block h-4 w-1 rounded-xs sm:h-4.5" />
+              <span className="bg-foreground/70 block h-4 w-1 rounded-xs sm:h-4.5" />
             </span>
-            <span className="truncate sm:hidden">Maltor</span>
+            <span className="whitespace-nowrap sm:hidden">Maltor</span>
             <span className="hidden truncate sm:inline">
               {t("shell.brand")}
             </span>
           </a>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <AppearanceToggle />
           <FontPopover />
           <ThemePopover onOpenCustomizer={onOpenCustomizer} />

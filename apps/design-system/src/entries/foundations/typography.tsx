@@ -399,16 +399,16 @@ export const TypographyEntry = ({ entry }: TypographyEntryProps) => {
                 {t("typographyDoc.cliGlyphHeading")}
               </p>
               <div
-                className="bg-muted text-foreground rounded-xl p-4 font-mono text-xs"
+                className="bg-muted text-foreground rounded-xl p-3 font-mono text-xs"
                 data-terminal-surface="true"
               >
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {CLI_GLYPH_ROWS.map((row) => (
                     <div
-                      className="flex items-center justify-between gap-2"
+                      className="bg-card border-hairline flex items-center justify-between gap-3 rounded-lg border px-2.5 py-1.5"
                       key={row.id}
                     >
-                      <span>
+                      <span className="shrink-0 font-medium">
                         {row.code} {row.glyph}
                       </span>
                       <span className="text-muted-foreground truncate">

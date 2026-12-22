@@ -81,6 +81,7 @@ export const navigateTo = (
     globalThis.window.history.replaceState(null, "", path);
   } else {
     globalThis.window.history.pushState(null, "", path);
+    globalThis.window.scrollTo(0, 0);
   }
   globalThis.window.dispatchEvent(new Event(NAVIGATE_EVENT));
 };

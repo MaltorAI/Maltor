@@ -32,6 +32,7 @@ export const zhCN = {
       example: "实物示例",
       token: "令牌 / 类名",
       usage: "用途说明",
+      variant: "变体",
     },
   },
   extensions: {

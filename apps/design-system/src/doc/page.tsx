@@ -95,7 +95,7 @@ export const DocPage = ({
               <span className="text-muted-foreground text-xs">
                 {t("doc.exportPathLabel")}
               </span>
-              <code className="bg-muted text-foreground border-hairline rounded-md border px-2 py-0.5 font-mono text-xs">
+              <code className="bg-muted text-foreground border-hairline rounded-md border px-2 py-0.5 font-mono text-xs break-all">
                 {entry.exportPath}
               </code>
             </div>
@@ -147,11 +147,12 @@ export const DocPage = ({
 
       <nav
         aria-label={t("doc.paginationLabel")}
-        className="flex items-center justify-between gap-4 px-6 py-8 md:px-10"
+        className="flex flex-wrap items-center justify-between gap-3 px-6 py-8 md:px-10"
       >
-        <div className="min-w-0">
+        <div className="max-w-full min-w-0">
           {previous === null ? null : (
             <Button
+              className="max-w-full"
               nativeButton={false}
               render={
                 <a
@@ -171,11 +172,11 @@ export const DocPage = ({
                 icon={ArrowLeft02Icon}
                 strokeWidth={1.75}
               />
-              <span className="flex flex-col items-start text-left">
+              <span className="flex min-w-0 flex-col items-start text-left">
                 <span className="text-muted-foreground text-xs font-normal">
                   {t("doc.previousLabel")}
                 </span>
-                <span className="text-foreground text-sm font-medium">
+                <span className="text-foreground max-w-full truncate text-sm font-medium">
                   {t(`catalog.items.${previous.i18nKey}.nav`)}
                 </span>
               </span>
@@ -183,9 +184,10 @@ export const DocPage = ({
           )}
         </div>
 
-        <div className="min-w-0">
+        <div className="ml-auto max-w-full min-w-0">
           {next === null ? null : (
             <Button
+              className="max-w-full"
               nativeButton={false}
               render={
                 <a
@@ -199,11 +201,11 @@ export const DocPage = ({
               size="sm"
               variant="ghost"
             >
-              <span className="flex flex-col items-end text-right">
+              <span className="flex min-w-0 flex-col items-end text-right">
                 <span className="text-muted-foreground text-xs font-normal">
                   {t("doc.nextLabel")}
                 </span>
-                <span className="text-foreground text-sm font-medium">
+                <span className="text-foreground max-w-full truncate text-sm font-medium">
                   {t(`catalog.items.${next.i18nKey}.nav`)}
                 </span>
               </span>

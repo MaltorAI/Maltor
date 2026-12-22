@@ -9,7 +9,7 @@ import {
 } from "@maltor/ui/components/ui/tooltip";
 import { MOTION_SPRING_TAB } from "@maltor/ui/motion/presets";
 import { cn } from "cn";
-import { m } from "motion/react";
+import { LayoutGroup, m } from "motion/react";
 import type { ReactNode } from "react";
 
 export interface SegmentedOption<T extends string = string> {
@@ -55,70 +55,73 @@ export const SegmentedControl = <T extends string = string>({
     )}
     data-slot="segmented-control"
   >
-    <ToggleGroup
-      aria-label={ariaLabel}
-      data-testid={testId}
-      onValueChange={(values) => {
-        const [picked] = values;
-        if (picked !== undefined) {
-          const matched = options.find((item) => item.value === picked);
-          if (matched !== undefined) {
-            onValueChange(matched.value);
+    <LayoutGroup id={layoutId}>
+      <ToggleGroup
+        aria-label={ariaLabel}
+        data-testid={testId}
+        onValueChange={(values) => {
+          const [picked] = values;
+          if (picked !== undefined) {
+            const matched = options.find((item) => item.value === picked);
+            if (matched !== undefined) {
+              onValueChange(matched.value);
+            }
           }
-        }
-      }}
-      size={size}
-      spacing={0.5}
-      value={[value]}
-      variant="default"
-    >
-      {options.map((option) => {
-        const isActive = option.value === value;
-        const itemElement = (
-          <ToggleGroupItem
-            aria-label={iconOnly ? option.label : undefined}
-            className={cn(
-              "relative",
-              iconOnly && size === "sm" && "size-7 min-w-7",
-              iconOnly && size === "default" && "size-8 min-w-8"
-            )}
-            data-active={isActive || undefined}
-            data-testid={option.testId}
-            disabled={option.disabled}
-            key={option.value}
-            value={option.value}
-          >
-            {isActive ? (
-              <m.span
-                aria-hidden="true"
-                className="bg-card border-hairline pointer-events-none absolute inset-0 rounded-full border shadow-2xs"
-                layoutId={layoutId}
-                transition={MOTION_SPRING_TAB}
-              />
-            ) : null}
-            <span
+        }}
+        size={size}
+        spacing={0.5}
+        value={[value]}
+        variant="default"
+      >
+        {options.map((option) => {
+          const isActive = option.value === value;
+          const itemElement = (
+            <ToggleGroupItem
+              aria-label={iconOnly ? option.label : undefined}
               className={cn(
-                "relative z-10 inline-flex items-center justify-center gap-1.5",
-                isActive ? "text-foreground" : "text-muted-foreground"
+                "relative",
+                iconOnly && size === "sm" && "size-7 min-w-7",
+                iconOnly && size === "default" && "size-8 min-w-8"
               )}
+              data-active={isActive || undefined}
+              data-testid={option.testId}
+              disabled={option.disabled}
+              key={option.value}
+              value={option.value}
             >
-              {option.icon}
-              {iconOnly ? null : <span>{option.label}</span>}
-            </span>
-          </ToggleGroupItem>
-        );
-
-        if (iconOnly) {
-          return (
-            <Tooltip key={option.value}>
-              <TooltipTrigger render={itemElement} />
-              <TooltipContent>{option.label}</TooltipContent>
-            </Tooltip>
+              {isActive ? (
+                <m.span
+                  aria-hidden="true"
+                  className="bg-card border-hairline pointer-events-none absolute inset-0 rounded-full border shadow-2xs"
+                  layoutDependency={value}
+                  layoutId={layoutId}
+                  transition={MOTION_SPRING_TAB}
+                />
+              ) : null}
+              <span
+                className={cn(
+                  "relative z-10 inline-flex items-center justify-center gap-1.5",
+                  isActive ? "text-foreground" : "text-muted-foreground"
+                )}
+              >
+                {option.icon}
+                {iconOnly ? null : <span>{option.label}</span>}
+              </span>
+            </ToggleGroupItem>
           );
-        }
 
-        return itemElement;
-      })}
-    </ToggleGroup>
+          if (iconOnly) {
+            return (
+              <Tooltip key={option.value}>
+                <TooltipTrigger render={itemElement} />
+                <TooltipContent>{option.label}</TooltipContent>
+              </Tooltip>
+            );
+          }
+
+          return itemElement;
+        })}
+      </ToggleGroup>
+    </LayoutGroup>
   </div>
 );

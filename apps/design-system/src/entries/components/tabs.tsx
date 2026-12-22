@@ -61,8 +61,10 @@ export const TabsEntry = ({ entry }: TabsEntryProps) => {
               </TabsList>
               <TabsContent value="visual">
                 <p className="text-muted-foreground pt-3 text-xs">
-                  Underline tabs (`variant=&quot;line&quot;`) with sliding
-                  bottom indicator for editorial headers and sub-views.
+                  Underline tabs (
+                  <code className="font-mono">variant=&quot;line&quot;</code>)
+                  with sliding bottom indicator for editorial headers and
+                  sub-views.
                 </p>
               </TabsContent>
               <TabsContent value="json">
@@ -74,7 +76,10 @@ export const TabsEntry = ({ entry }: TabsEntryProps) => {
           </LiveCanvas>
 
           <SpecTable
-            headers={[t("sizingDoc.table.variant"), t("sizingDoc.table.usage")]}
+            headers={[
+              t("doc.tableHeaders.variant"),
+              t("doc.tableHeaders.usage"),
+            ]}
             rows={[
               {
                 key: "default",
