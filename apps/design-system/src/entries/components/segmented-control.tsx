@@ -8,6 +8,8 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
+import { Button } from "@maltor/ui/components/ui/button";
+import { Separator } from "@maltor/ui/components/ui/separator";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -26,6 +28,7 @@ export const SegmentedControlEntry = ({
   const [textValue, setTextValue] = useState("all");
   const [viewportValue, setViewportValue] = useState("desktop");
   const [iconValue, setIconValue] = useState("system");
+  const [defaultSizeValue, setDefaultSizeValue] = useState("code");
 
   return (
     <DocPage entry={entry}>
@@ -35,7 +38,7 @@ export const SegmentedControlEntry = ({
       >
         <LiveCanvas>
           <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <SegmentedControl
                 ariaLabel="Filter mode"
                 layoutId="doc-segmented-text"
@@ -45,7 +48,7 @@ export const SegmentedControlEntry = ({
                   { value: "active", label: "Active" },
                   { value: "archived", label: "Archived", disabled: true },
                 ]}
-                size="default"
+                size="sm"
                 value={textValue}
               />
 
@@ -141,6 +144,49 @@ export const SegmentedControlEntry = ({
                 size="sm"
                 value={iconValue}
               />
+            </div>
+
+            <Separator />
+
+            <div className="flex flex-col gap-3">
+              <p className="text-muted-foreground text-xs">
+                {t("segmentedControlDoc.heightParityHint")}
+              </p>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-2">
+                  <SegmentedControl
+                    ariaLabel="Small size parity"
+                    layoutId="doc-segmented-parity-sm"
+                    onValueChange={setTextValue}
+                    options={[
+                      { value: "all", label: "sm (28px)" },
+                      { value: "active", label: "Active" },
+                    ]}
+                    size="sm"
+                    value={textValue}
+                  />
+                  <Button size="sm" type="button" variant="outline">
+                    Button sm (28px)
+                  </Button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <SegmentedControl
+                    ariaLabel="Default size parity"
+                    layoutId="doc-segmented-parity-default"
+                    onValueChange={setDefaultSizeValue}
+                    options={[
+                      { value: "code", label: "default (32px)" },
+                      { value: "plan", label: "Plan" },
+                    ]}
+                    size="default"
+                    value={defaultSizeValue}
+                  />
+                  <Button size="default" type="button" variant="outline">
+                    Button default (32px)
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         </LiveCanvas>

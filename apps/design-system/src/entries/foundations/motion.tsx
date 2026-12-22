@@ -105,13 +105,19 @@ export const MotionEntry = ({ entry }: MotionEntryProps) => {
                   <div className="bg-muted border-hairline relative h-7 overflow-hidden rounded-full border p-1">
                     <m.div
                       animate={{ x: raced ? "calc(100% - 2.5rem)" : "0%" }}
-                      className="bg-primary h-full w-10 rounded-full"
+                      className="flex size-full items-center"
+                      data-testid={`motion-racer-${track.id}`}
                       initial={false}
                       transition={{
                         duration: prefersReduced ? 0 : track.duration,
                         ease: MOTION_EASE_OUT,
                       }}
-                    />
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="bg-primary block h-full w-10 shrink-0 rounded-full"
+                      />
+                    </m.div>
                   </div>
                 </div>
               ))}

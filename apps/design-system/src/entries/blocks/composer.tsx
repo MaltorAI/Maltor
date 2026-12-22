@@ -4,6 +4,7 @@ import { Label } from "@maltor/ui/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -200,11 +201,13 @@ export const ComposerEntry = ({ entry, query }: ComposerEntryProps) => {
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {COMPOSER_SCENARIOS.map((item) => (
-                    <SelectItem key={item} value={item}>
-                      {t(COMPOSER_SCENARIO_KEYS[item])}
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    {COMPOSER_SCENARIOS.map((item) => (
+                      <SelectItem key={item} value={item}>
+                        {t(COMPOSER_SCENARIO_KEYS[item])}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
 

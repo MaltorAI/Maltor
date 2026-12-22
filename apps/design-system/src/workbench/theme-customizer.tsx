@@ -32,6 +32,7 @@ import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -567,11 +568,13 @@ export const ThemeCustomizer = ({
                         <SelectValue>{activeCodeThemeName}</SelectValue>
                       </SelectTrigger>
                       <SelectContent>
-                        {snapshot.codeThemes.map((preset) => (
-                          <SelectItem key={preset.id} value={preset.id}>
-                            {preset.name}
-                          </SelectItem>
-                        ))}
+                        <SelectGroup>
+                          {snapshot.codeThemes.map((preset) => (
+                            <SelectItem key={preset.id} value={preset.id}>
+                              {preset.name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
                       </SelectContent>
                     </Select>
                     <p className="text-muted-foreground text-xs">

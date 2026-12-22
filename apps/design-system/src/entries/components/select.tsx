@@ -77,9 +77,11 @@ export const SelectEntry = ({ entry }: SelectEntryProps) => {
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="acp">ACP v1 Driver</SelectItem>
-                  <SelectItem value="codex">Codex Native Driver</SelectItem>
-                  <SelectItem value="claude">Claude Native Driver</SelectItem>
+                  <SelectGroup>
+                    <SelectItem value="acp">ACP v1 Driver</SelectItem>
+                    <SelectItem value="codex">Codex Native Driver</SelectItem>
+                    <SelectItem value="claude">Claude Native Driver</SelectItem>
+                  </SelectGroup>
                 </SelectContent>
               </Select>
 
@@ -92,7 +94,9 @@ export const SelectEntry = ({ entry }: SelectEntryProps) => {
                   <SelectValue>Disabled (sm)</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="acp">Disabled (sm)</SelectItem>
+                  <SelectGroup>
+                    <SelectItem value="acp">Disabled (sm)</SelectItem>
+                  </SelectGroup>
                 </SelectContent>
               </Select>
             </div>

@@ -40,6 +40,8 @@ export const zhCN = {
       "在 SheetContent 新增 showOverlay?: boolean，使桌面端 modal={false} 非模态侧栏在保持左侧画布可点击的同时不叠加暗色遮罩。",
     slidingTabsIndicator:
       "在 TabsList 内启用 Base UI 原生 Tabs.Indicator，使胶囊与下划线页签切换具备平滑的 GPU 滑动过渡。",
+    semanticStatusToastIcons:
+      "将 info / success / warning / error 四种轻提示图标映射到 Maltor 语义状态前景色令牌（--status-*-foreground）。",
   },
   fonts: {
     triggerLabel: "全局字体设置",
@@ -526,7 +528,7 @@ export const zhCN = {
   selectDoc: {
     interactiveTitle: "软填充胶囊单选器",
     interactiveDesc:
-      "base-rhea 无框软填充胶囊触发器，支持选项分组、键盘检索与紧凑高度。",
+      "base-rhea 无框软填充胶囊触发器，支持键盘检索与紧凑高度。在 SelectContent 内请始终用 SelectGroup 包裹 SelectItem，以承接上游 p-1 同心留白。",
     table: {
       defaultUsage: "常规表单与设置弹窗内的下拉选择器（32px）。",
       smUsage: "紧凑工具栏、沙箱顶栏与双列字号下拉框（28px）。",
@@ -591,7 +593,9 @@ export const zhCN = {
   segmentedControlDoc: {
     variantsTitle: "纯文字、图标+文字与纯图标形态",
     variantsDesc:
-      "基于 Base UI ToggleGroup 组合无回弹弹簧滑块；纯图标模式自动挂载无障碍 Tooltip。",
+      "基于 Base UI ToggleGroup 组合无回弹弹簧滑块；外轨总高严格对齐 Button 的 sm（28px）与 default（32px）。",
+    heightParityHint:
+      "外轨总高与同档 Button（sm 28px / default 32px）1:1 齐平，混排工具栏不高低错落。",
     comparisonTitle: "SegmentedControl、Tabs 与 ToggleGroup 如何选型",
     comparisonDesc: "按语义选择对应组件，确保键盘导航与 ARIA 角色准确。",
     table: {
@@ -745,10 +749,19 @@ export const zhCN = {
     invalidInputError: "必须以 http://127.0.0.1 或 https:// 开头。",
     toastSampleInfo: "正在同步主机元数据",
     toastSampleSuccess: "主题包已保存并生效",
+    toastSampleWarning: "工作区任务等待人工审批",
     toastSampleError: "14310 端口守护进程不可达",
+    toastSampleLoading: "正在执行工作区校验…",
+    toastSampleUndoTitle: "已归档 Agent 会话",
+    toastSampleUndoDesc: "5 秒内可点击撤销恢复该会话。",
+    toastUndoAction: "撤销",
+    toastUndoneResult: "已恢复 Agent 会话",
     triggerInfoToast: "信息提示",
     triggerSuccessToast: "成功提示",
+    triggerWarningToast: "警告提示",
     triggerErrorToast: "错误提示",
+    triggerUndoToast: "撤销操作",
+    triggerAsyncToast: "异步 Promise",
   },
   dialogSpecimen: {
     openStandard: "打开标准弹窗",
@@ -763,7 +776,7 @@ export const zhCN = {
     note: "所有不可逆破坏性操作均必须提供动词 + 宾语二次确认。",
   },
   toastSpecimen: {
-    note: "Toast 仅在应用根部挂载唯一 Toaster 边界，并遵守减少动态效果偏好。",
+    note: "Toast 在应用根部挂载唯一 Toaster，图标按 4 组状态语义色自动着色，原生支持 Undo 操作按钮与 toast.promise() 异步流转。",
   },
   composerScenarios: {
     states: {

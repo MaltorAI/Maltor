@@ -38,6 +38,8 @@ export const en = {
       "Adds showOverlay?: boolean on SheetContent so desktop modal={false} drawers can keep the left canvas interactive without a dim backdrop.",
     slidingTabsIndicator:
       "Renders Base UI native Tabs.Indicator inside TabsList so active pill and underline tabs slide smoothly on GPU translate/size transitions.",
+    semanticStatusToastIcons:
+      "Maps info, success, warning, and error toast icons to Maltor semantic status foreground tokens (--status-*-foreground).",
   },
   fonts: {
     triggerLabel: "Global font settings",
@@ -575,7 +577,7 @@ export const en = {
   selectDoc: {
     interactiveTitle: "Soft-Filled Pill Selector",
     interactiveDesc:
-      "Base-rhea borderless soft-filled trigger with grouped options, keyboard typeahead, and compact size support.",
+      "Base-rhea borderless soft-filled trigger with keyboard typeahead and compact sizes. Always wrap SelectItem rows in SelectGroup inside SelectContent so upstream p-1 concentric padding applies.",
     table: {
       defaultUsage: "Standard forms and settings popovers (32px).",
       smUsage:
@@ -651,7 +653,9 @@ export const en = {
   segmentedControlDoc: {
     variantsTitle: "Text, Icon + Text & Icon-Only Switchers",
     variantsDesc:
-      "Composes Base UI ToggleGroup with a zero-bounce spring thumb. Icon-only mode automatically attaches accessible Tooltips.",
+      "Composes Base UI ToggleGroup with a zero-bounce spring thumb. Outer track height matches Button sm (28px) and default (32px) exactly.",
+    heightParityHint:
+      "Outer track height aligns 1:1 with Button sm (28px) and default (32px) so mixed toolbars stay level.",
     comparisonTitle: "SegmentedControl vs. Tabs vs. ToggleGroup",
     comparisonDesc:
       "Pick the right primitive by semantics so keyboard behavior and ARIA roles stay accurate.",
@@ -815,10 +819,19 @@ export const en = {
     invalidInputError: "Must start with http://127.0.0.1 or https://.",
     toastSampleInfo: "Synchronizing host metadata",
     toastSampleSuccess: "Theme pack saved cleanly",
+    toastSampleWarning: "Pending approval on worktree task",
     toastSampleError: "Daemon unreachable on port 14310",
+    toastSampleLoading: "Running workspace verification…",
+    toastSampleUndoTitle: "Archived agent session",
+    toastSampleUndoDesc: "You can restore it within 5 seconds.",
+    toastUndoAction: "Undo",
+    toastUndoneResult: "Session restored",
     triggerInfoToast: "Info toast",
     triggerSuccessToast: "Success toast",
+    triggerWarningToast: "Warning toast",
     triggerErrorToast: "Error toast",
+    triggerUndoToast: "Undo action",
+    triggerAsyncToast: "Async promise",
   },
   dialogSpecimen: {
     openStandard: "Open standard dialog",
@@ -834,7 +847,7 @@ export const en = {
     note: "Irreversible actions always require explicit verb + object confirmation.",
   },
   toastSpecimen: {
-    note: "Toasts mount once at the root Toaster boundary and respect reduced motion.",
+    note: "Toasts mount once at the root Toaster boundary, map icon colors to semantic status tokens, and natively support Undo actions and toast.promise() async states.",
   },
   composerScenarios: {
     states: {

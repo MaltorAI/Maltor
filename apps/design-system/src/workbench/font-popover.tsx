@@ -18,6 +18,7 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -155,15 +156,17 @@ export const FontPopover = () => {
                   <SelectValue>{activeSansName}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {OFFICIAL_SANS_PRESETS.map((preset) => (
-                    <SelectItem
-                      data-testid={`font-sans-${preset.id}`}
-                      key={preset.id}
-                      value={preset.id}
-                    >
-                      {preset.name}
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    {OFFICIAL_SANS_PRESETS.map((preset) => (
+                      <SelectItem
+                        data-testid={`font-sans-${preset.id}`}
+                        key={preset.id}
+                        value={preset.id}
+                      >
+                        {preset.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
               <p className="text-muted-foreground text-xs">
@@ -196,15 +199,17 @@ export const FontPopover = () => {
                   <SelectValue>{activeMonoName}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {OFFICIAL_MONO_PRESETS.map((preset) => (
-                    <SelectItem
-                      data-testid={`font-mono-${preset.id}`}
-                      key={preset.id}
-                      value={preset.id}
-                    >
-                      {preset.name}
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    {OFFICIAL_MONO_PRESETS.map((preset) => (
+                      <SelectItem
+                        data-testid={`font-mono-${preset.id}`}
+                        key={preset.id}
+                        value={preset.id}
+                      >
+                        {preset.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
               <p className="text-muted-foreground text-xs">
@@ -234,15 +239,17 @@ export const FontPopover = () => {
                     <SelectValue>{`${preferences.proseFontSize}px`}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {PROSE_FONT_SIZE_OPTIONS.map((size) => (
-                      <SelectItem
-                        data-testid={`font-prose-size-${size}`}
-                        key={size}
-                        value={String(size)}
-                      >
-                        {`${size}px`}
-                      </SelectItem>
-                    ))}
+                    <SelectGroup>
+                      {PROSE_FONT_SIZE_OPTIONS.map((size) => (
+                        <SelectItem
+                          data-testid={`font-prose-size-${size}`}
+                          key={size}
+                          value={String(size)}
+                        >
+                          {`${size}px`}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>
@@ -266,15 +273,17 @@ export const FontPopover = () => {
                     <SelectValue>{`${preferences.codeFontSize}px`}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {CODE_FONT_SIZE_OPTIONS.map((size) => (
-                      <SelectItem
-                        data-testid={`font-code-size-${size}`}
-                        key={size}
-                        value={String(size)}
-                      >
-                        {`${size}px`}
-                      </SelectItem>
-                    ))}
+                    <SelectGroup>
+                      {CODE_FONT_SIZE_OPTIONS.map((size) => (
+                        <SelectItem
+                          data-testid={`font-code-size-${size}`}
+                          key={size}
+                          value={String(size)}
+                        >
+                          {`${size}px`}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>

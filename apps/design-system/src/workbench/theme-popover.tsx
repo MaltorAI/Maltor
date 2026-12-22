@@ -18,6 +18,7 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -139,15 +140,17 @@ export const ThemePopover = ({ onOpenCustomizer }: ThemePopoverProps) => {
                   <SelectValue>{activeCodeThemeName}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {snapshot.codeThemes.map((preset) => (
-                    <SelectItem
-                      data-testid={`code-theme-${preset.id}`}
-                      key={preset.id}
-                      value={preset.id}
-                    >
-                      {preset.name}
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    {snapshot.codeThemes.map((preset) => (
+                      <SelectItem
+                        data-testid={`code-theme-${preset.id}`}
+                        key={preset.id}
+                        value={preset.id}
+                      >
+                        {preset.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
               <p className="text-muted-foreground text-xs">

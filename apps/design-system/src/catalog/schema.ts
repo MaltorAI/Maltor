@@ -15,7 +15,8 @@ export type CatalogOrigin =
 
 export type MaltorExtensionSummaryKey =
   | "extensions.nonModalOverlayToggle"
-  | "extensions.slidingTabsIndicator";
+  | "extensions.slidingTabsIndicator"
+  | "extensions.semanticStatusToastIcons";
 
 export interface MaltorExtensionDoc {
   /** Must match `// @maltor-extension <id>:` in `packages/ui/src/components/ui/*.tsx`. */

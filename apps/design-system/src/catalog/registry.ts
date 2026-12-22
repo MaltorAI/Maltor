@@ -274,7 +274,20 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     origin: "shadcn-rhea",
     exportPath: "@maltor/ui/components/ui/toast",
     coveredPrimitives: ["toast"],
-    tokens: ["--popover", "--popover-foreground", "--border"],
+    maltorExtensions: [
+      {
+        id: "semantic-status-toast-icons",
+        summaryKey: "extensions.semanticStatusToastIcons",
+      },
+    ],
+    tokens: [
+      "--popover",
+      "--popover-foreground",
+      "--status-info-foreground",
+      "--status-success-foreground",
+      "--status-warning-foreground",
+      "--status-danger-foreground",
+    ],
     i18nKey: "toast",
   },
   {
