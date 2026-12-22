@@ -51,7 +51,7 @@ export const zhCN = {
     slidingTabsIndicator:
       "在 TabsList 内启用 Base UI 原生 Tabs.Indicator，使胶囊与下划线页签切换具备平滑的 GPU 滑动过渡。",
     semanticStatusToastIcons:
-      "将 info / success / warning / error 四种轻提示图标映射到 Maltor 语义状态前景色令牌（--status-*-foreground）。",
+      "将 info / success / warning / error 四种轻提示图标映射到 Maltor 语义状态实色令牌（--status-*）。",
   },
   fonts: {
     triggerLabel: "全局字体设置",

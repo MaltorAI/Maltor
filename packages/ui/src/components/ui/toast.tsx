@@ -139,7 +139,7 @@ function ToastClose({
   );
 }
 
-// @maltor-extension semantic-status-toast-icons: Map info/success/warning/error toast icons to Maltor status foreground tokens.
+// @maltor-extension semantic-status-toast-icons: Map info/success/warning/error toast icons to Maltor status solid tokens.
 function ToastIcon({ type }: { type: string | undefined }) {
   let icon: React.ReactNode = null;
 
@@ -148,7 +148,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
       <HugeiconsIcon
         icon={CheckmarkCircle02Icon}
         strokeWidth={2}
-        className="text-status-success-foreground"
+        className="text-status-success"
         aria-hidden="true"
       />
     );
@@ -159,7 +159,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
       <HugeiconsIcon
         icon={InformationCircleIcon}
         strokeWidth={2}
-        className="text-status-info-foreground"
+        className="text-status-info"
         aria-hidden="true"
       />
     );
@@ -170,7 +170,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
       <HugeiconsIcon
         icon={Alert02Icon}
         strokeWidth={2}
-        className="text-status-warning-foreground"
+        className="text-status-warning"
         aria-hidden="true"
       />
     );
@@ -181,7 +181,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
       <HugeiconsIcon
         icon={MultiplicationSignCircleIcon}
         strokeWidth={2}
-        className="text-status-danger-foreground"
+        className="text-status-danger"
         aria-hidden="true"
       />
     );

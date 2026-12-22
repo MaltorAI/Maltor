@@ -1,5 +1,13 @@
 # Maltor UI · 设计决策与接续
 
+## 语义状态色 Option A（已确认）
+
+- **决定**：四个状态族统一使用固定 hue 的 `solid` / `subtle` / `border` / `foreground` 四槽位。`solid` 只用于图形标记和图标，`foreground` 用于 `subtle`、中性与半透明表面上的文字，`border` 用于边界。`--destructive` 默认级联到 `var(--status-danger-foreground)`，让破坏性文字和边界沿用可读性角色。
+- **理由**：同一状态族保持色相一致，同时把实底图形与文本对比度职责分开。Toast、状态卡片、Composer 托盘和 S0 侧栏的真实渲染表面都纳入 WCAG 2.2 对比度检查。
+- **否决 Option B**：让 `solid` 同时承担实底和白色文字配对，会把图形色强行当作文本背景，并与实际组件渲染不符，增加主题包的对比度缺口。
+- **验证**：Default、Parchment、Pine Mist 三个内置主题包在亮色和暗色下均为 0 条 WCAG 违规。
+- **下一步检查**：随状态组件和主题包变更继续运行 `pnpm check`、`pnpm spec:check`，并复核 Toast、状态卡片、Composer 托盘与侧栏的浅深色截图。
+
 ## 回到这里
 
 **交付模式：纯 Code-First。** 仓库代码是 `L0–L4` 的唯一事实来源（纯展示包 `packages/ui`，`@maltor/ui`），视觉与令牌规范见 [设计系统宪章](./DESIGN.md)；L1/L2「控件 8 种微观交互态」与 L3 动态区块验证（`state-machine` `?__state` + `variant` `?__variant` + `break` 极端压测）统一在独立画廊应用 `apps/design-system`（`pnpm dev:design`，默认 `127.0.0.1:14311`）验收；L5–L6 默认在 `apps/web` 的 `dev:mock` 里用 `?__variant` 临时切换比较，确认后立即删除未选分支。质量由 4 门基线把关：架构不变量与 `pnpm check` → 纯 Props `packages/ui` 组件 + 独立 `apps/design-system` 工作台 → `better-*` 七域自检修复 HIGH/MEDIUM → 1280×800 / 390×844 × 浅深真实浏览器截图与独立只读视觉评审。

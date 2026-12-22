@@ -16,8 +16,8 @@ import {
 import {
   DEFAULT_LIGHT_TOKENS,
   DEFAULT_DARK_TOKENS,
-  CORE_CONTRAST_PAIRS,
 } from "../../src/theme/contrast";
+import { ALLOWED_THEME_TOKEN_KEYS } from "../../src/theme/types";
 
 const uiRoot = path.resolve(import.meta.dirname, "../..");
 const realGlobalsCssPath = path.join(uiRoot, "src", "styles", "globals.css");
@@ -30,6 +30,27 @@ const realCodeThemesCssPath = path.join(
 
 const tempDirs: string[] = [];
 
+const resolveAliases = (declarations: Record<string, string>) => {
+  const resolving = new Set<string>();
+  const resolve = (key: string): string => {
+    const value = declarations[key];
+    if (value === undefined || resolving.has(key)) {
+      return value ?? "";
+    }
+    const alias = /^var\(--(?<key>[a-z-]+)\)$/u.exec(value.trim())?.groups?.key;
+    if (alias === undefined) {
+      return value.trim();
+    }
+    resolving.add(key);
+    const resolved = resolve(alias);
+    resolving.delete(key);
+    return resolved;
+  };
+  return Object.fromEntries(
+    Object.keys(declarations).map((key) => [key, resolve(key)])
+  );
+};
+
 const createTempDir = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-check-css-"));
   tempDirs.push(dir);
@@ -40,31 +61,37 @@ describe("theme token contrast defaults", () => {
   it.each([
     [":root", DEFAULT_LIGHT_TOKENS],
     [".dark", DEFAULT_DARK_TOKENS],
-  ] as const)("mirrors %s core tokens from globals.css", (selector, tokens) => {
-    const block =
-      fs
-        .readFileSync(realGlobalsCssPath, "utf-8")
-        .split(`${selector} {`)[1]
-        ?.split("}")[0] ?? "";
-    const declarations: Record<string, string> = {};
-    for (const match of block.matchAll(
-      /--(?<key>[a-z-]+):\s*(?<value>[^;]+);/gu
-    )) {
-      if (match.groups?.key !== undefined && match.groups.value !== undefined) {
-        declarations[match.groups.key] = match.groups.value;
+  ] as const)(
+    "mirrors every whitelisted theme token from globals.css %s",
+    (selector, tokens) => {
+      const block =
+        fs
+          .readFileSync(realGlobalsCssPath, "utf-8")
+          .split(`${selector} {`)[1]
+          ?.split("}")[0] ?? "";
+      const declarations: Record<string, string> = {};
+      for (const match of block.matchAll(
+        /--(?<key>[a-z-]+):\s*(?<value>[^;]+);/gu
+      )) {
+        if (
+          match.groups?.key !== undefined &&
+          match.groups.value !== undefined
+        ) {
+          declarations[match.groups.key] = match.groups.value;
+        }
       }
+      expect(Object.keys(tokens).toSorted()).toStrictEqual(
+        [...ALLOWED_THEME_TOKEN_KEYS].toSorted()
+      );
+      const resolved = resolveAliases(declarations);
+      expect(tokens).toStrictEqual(
+        Object.fromEntries(
+          ALLOWED_THEME_TOKEN_KEYS.map((key) => [key, resolved[key]])
+        )
+      );
+      expect(declarations.destructive).toBe("var(--status-danger-foreground)");
     }
-    const keys = new Set([
-      ...CORE_CONTRAST_PAIRS.flatMap((pair) => [
-        pair.foregroundToken,
-        pair.backgroundToken,
-      ]),
-      "input",
-    ]);
-    expect(tokens).toStrictEqual(
-      Object.fromEntries([...keys].map((key) => [key, declarations[key]]))
-    );
-  });
+  );
 
   it("mirrors all 4 code/terminal theme presets and Shiki v4 aliases 1:1 with code-themes.css", () => {
     const cssText = fs.readFileSync(realCodeThemesCssPath, "utf-8");

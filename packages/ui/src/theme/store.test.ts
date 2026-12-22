@@ -140,7 +140,7 @@ describe("ThemePack JSON validation", () => {
           light: {
             background: "oklch(0.99 0.005 75)",
             primary: "oklch(0.42 0.09 55)",
-            "status-warning": "oklch(0.62 0.14 70)",
+            "status-warning": "oklch(0.9 0.08 85)",
           },
           dark: {
             background: "oklch(0.2 0.012 70)",
@@ -155,37 +155,42 @@ describe("ThemePack JSON validation", () => {
       })
     );
 
-    expect(result).toStrictEqual({
-      ok: true,
-      warnings: [
-        expect.objectContaining({
-          foregroundToken: "primary-foreground",
-          backgroundToken: "status-warning",
-        }),
-      ],
-      pack: {
-        id: "studio-amber",
-        name: "Studio Amber",
-        colorScheme: "light dark",
-        tier: "community",
-        radius: "0.75rem",
-        tokens: {
-          light: {
-            background: "oklch(0.99 0.005 75)",
-            primary: "oklch(0.42 0.09 55)",
-            "status-warning": "oklch(0.62 0.14 70)",
-          },
-          dark: {
-            background: "oklch(0.2 0.012 70)",
-            primary: "oklch(0.84 0.07 75)",
-          },
+    expect(result.ok).toBeTruthy();
+    if (!result.ok) {
+      throw new Error("Expected pack to parse");
+    }
+    expect(result.pack).toStrictEqual({
+      id: "studio-amber",
+      name: "Studio Amber",
+      colorScheme: "light dark",
+      tier: "community",
+      radius: "0.75rem",
+      tokens: {
+        light: {
+          background: "oklch(0.99 0.005 75)",
+          primary: "oklch(0.42 0.09 55)",
+          "status-warning": "oklch(0.9 0.08 85)",
         },
-        decorations: {
-          previewTone: "oklch(0.94 0.02 75)",
-          emptyStateIllustration: "amber-desk-v1",
-          composerCompanion: "amber-cat-idle",
+        dark: {
+          background: "oklch(0.2 0.012 70)",
+          primary: "oklch(0.84 0.07 75)",
         },
       },
+      decorations: {
+        previewTone: "oklch(0.94 0.02 75)",
+        emptyStateIllustration: "amber-desk-v1",
+        composerCompanion: "amber-cat-idle",
+      },
+    });
+    expect(
+      result.warnings.find(
+        (warning) => warning.pairId === "status-warning-on-background"
+      )
+    ).toMatchObject({
+      appearance: "light",
+      sc: "1.4.11",
+      kind: "non-text",
+      minimum: 3,
     });
   });
 
@@ -200,17 +205,17 @@ describe("ThemePack JSON validation", () => {
       })
     );
 
-    expect(result).toStrictEqual({
-      ok: true,
-      warnings: [],
-      pack: {
-        id: "minimal-neutral",
-        name: "Minimal Neutral",
-        colorScheme: "light dark",
-        tier: "community",
-        tokens: {
-          light: { background: "oklch(0.99 0 0)" },
-        },
+    expect(result.ok).toBeTruthy();
+    if (!result.ok) {
+      throw new Error("Expected pack to parse");
+    }
+    expect(result.pack).toStrictEqual({
+      id: "minimal-neutral",
+      name: "Minimal Neutral",
+      colorScheme: "light dark",
+      tier: "community",
+      tokens: {
+        light: { background: "oklch(0.99 0 0)" },
       },
     });
   });

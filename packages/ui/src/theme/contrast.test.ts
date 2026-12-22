@@ -1,50 +1,110 @@
 import { describe, expect, it } from "vitest";
 
 import { BUILTIN_THEME_PACKS } from "./catalog";
-import { compositeOklchEncoded } from "./color-math";
+import { isOklchInSrgbGamut, parseOklch } from "./color-math";
 import {
+  CONTRAST_REQUIREMENTS,
   contrastRatio,
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
   evaluateThemePackContrast,
-  parseOklch,
+  RENDERED_CONTRAST_PAIRS,
 } from "./contrast";
 import { parseThemePack } from "./schema";
 
-const scaleAlpha = (color: string, factor: number): string => {
-  const parsed = parseOklch(color);
-  if (parsed === null) {
-    throw new Error(`Invalid OKLCH token: ${color}`);
+const parseOrThrow = (pack: unknown) => {
+  const result = parseThemePack(pack);
+  if (!result.ok) {
+    throw new Error(result.error);
   }
-  return `oklch(${parsed.lightness} ${parsed.chroma} ${parsed.hue} / ${Number((parsed.alpha * factor).toFixed(4))})`;
+  return result;
 };
 
 describe("theme contrast guards", () => {
-  it("accepts low-contrast overrides with warnings for the supported appearance", () => {
-    const result = parseThemePack({
+  it("tags each registered pair with its WCAG criterion and minimum by content kind", () => {
+    expect(CONTRAST_REQUIREMENTS).toStrictEqual({
+      text: { sc: "1.4.3", kind: "text", minimum: 4.5 },
+      "large-text": { sc: "1.4.3", kind: "large-text", minimum: 3 },
+      "non-text": { sc: "1.4.11", kind: "non-text", minimum: 3 },
+    });
+
+    const ids = RENDERED_CONTRAST_PAIRS.map((pair) => pair.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const pair of RENDERED_CONTRAST_PAIRS) {
+      expect(pair.requirement).toBe(
+        CONTRAST_REQUIREMENTS[pair.requirement.kind]
+      );
+      expect(DEFAULT_LIGHT_TOKENS[pair.surface]).toBeDefined();
+      expect(DEFAULT_DARK_TOKENS[pair.surface]).toBeDefined();
+      expect(DEFAULT_LIGHT_TOKENS[pair.foreground.token]).toBeDefined();
+      for (const layer of pair.behind ?? []) {
+        expect(DEFAULT_LIGHT_TOKENS[layer.token]).toBeDefined();
+      }
+    }
+  });
+
+  it("gates only rendered pairs, including translucent fill and border stacks", () => {
+    const ids = new Set(RENDERED_CONTRAST_PAIRS.map((pair) => pair.id));
+
+    expect(
+      [
+        // The unrendered white-text-on-status-solid pair is gone.
+        "primary-foreground-on-status-warning",
+        "primary-foreground-on-destructive",
+        // Rendered pairings previously missing from the matrix.
+        "destructive-on-destructive-20-over-card",
+        "destructive-50-border-on-card",
+        "status-success-foreground-on-popover",
+        "status-success-on-popover",
+        "status-success-on-status-success-subtle",
+        "foreground-on-input-50-over-card",
+      ].map((id) => ids.has(id))
+    ).toStrictEqual([false, false, true, true, true, true, true, true]);
+
+    // Only the real primary button pairs `primary-foreground` with `primary`.
+    expect(
+      RENDERED_CONTRAST_PAIRS.filter(
+        (pair) => pair.foreground.token === "primary-foreground"
+      ).map((pair) => pair.surface)
+    ).toStrictEqual(["primary"]);
+  });
+
+  it("accepts low-contrast ring overrides with 1.4.11 warnings per rendered ring surface", () => {
+    const result = parseOrThrow({
       id: "faint",
       name: "Faint",
       colorScheme: "light",
       tokens: {
         light: { ring: "oklch(1 0 0)" },
-        dark: { ring: "oklch(0 0 0)" },
       },
     });
-    expect(result).toMatchObject({
-      ok: true,
-    });
-    if (!result.ok) {
-      throw new Error("Valid pack was rejected");
-    }
     expect(result.warnings).toContainEqual({
       appearance: "light",
-      foregroundToken: "ring",
-      backgroundToken: "background",
+      pairId: "ring-on-background",
+      sc: "1.4.11",
+      kind: "non-text",
       minimum: 3,
-      kind: "focus",
       ratio: 1,
     });
-    expect(result.ok && result.warnings).toHaveLength(4);
+    expect(
+      result.warnings.filter((warning) => warning.pairId.startsWith("ring-on-"))
+    ).toHaveLength(4);
+  });
+
+  it("gates status solid as a 1.4.11 non-text graphic instead of white text on a fill", () => {
+    const result = parseOrThrow({
+      id: "pale-status",
+      name: "Pale Status",
+      colorScheme: "light",
+      tokens: {
+        light: { "status-warning": "oklch(0.97 0.05 80)" },
+      },
+    });
+    expect(
+      result.warnings.filter((warning) =>
+        warning.pairId.startsWith("status-warning-on-")
+      )
+    ).toHaveLength(6);
   });
 
   it.each([
@@ -57,53 +117,102 @@ describe("theme contrast guards", () => {
   });
 
   it.each(BUILTIN_THEME_PACKS)(
-    "meets core contrast thresholds in both modes for $id",
+    "reports zero contrast shortfalls for $id",
     (pack) => {
       expect(evaluateThemePackContrast(pack)).toStrictEqual([]);
     }
   );
 
-  it("meets WCAG AA contrast on base-rhea bg-input/50 surfaces across all built-in packs", () => {
-    const failures: string[] = [];
+  it("inherits destructive from a danger foreground override unless explicitly overridden", () => {
+    const inherited = parseOrThrow({
+      id: "danger",
+      name: "Danger",
+      tokens: { light: { "status-danger-foreground": "oklch(1 0 0)" } },
+    });
+    expect(
+      evaluateThemePackContrast(inherited.pack).some((v) =>
+        v.pairId.includes("destructive")
+      )
+    ).toBeTruthy();
+    const explicit = parseOrThrow({
+      id: "danger-explicit",
+      name: "Danger Explicit",
+      tokens: {
+        light: {
+          "status-danger-foreground": "oklch(1 0 0)",
+          destructive: "oklch(0.2 0 0)",
+        },
+      },
+    });
+    expect(
+      evaluateThemePackContrast(explicit.pack).some(
+        (v) => v.pairId === "destructive-on-background"
+      )
+    ).toBeFalsy();
+  });
 
-    for (const pack of BUILTIN_THEME_PACKS) {
-      for (const appearance of ["light", "dark"] as const) {
-        const defaults =
-          appearance === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
-        const tokens = { ...defaults, ...pack.tokens[appearance] };
-        const baseCanvas = compositeOklchEncoded(
-          defaults.background,
-          [1, 1, 1]
-        );
-        const bgCanvas = compositeOklchEncoded(tokens.background, baseCanvas);
-        const cardCanvas = compositeOklchEncoded(tokens.card, bgCanvas);
-        const inputHalf = scaleAlpha(tokens.input, 0.5);
-
-        for (const [surfaceName, canvas] of [
-          ["background", bgCanvas],
-          ["card", cardCanvas],
-        ] as const) {
-          const fgRatio = contrastRatio(tokens.foreground, inputHalf, canvas);
-          const mutedRatio = contrastRatio(
-            tokens["muted-foreground"],
-            inputHalf,
-            canvas
-          );
-          if (fgRatio < 4.5) {
-            failures.push(
-              `${pack.id}/${appearance}/fg-on-input50(${surfaceName})=${fgRatio.toFixed(2)}`
-            );
+  it("keeps status family hues uniform and colors in sRGB gamut", () => {
+    for (const defaults of [DEFAULT_LIGHT_TOKENS, DEFAULT_DARK_TOKENS]) {
+      for (const family of ["info", "success", "warning", "danger"] as const) {
+        const colors = ["solid", "subtle", "border", "foreground"] as const;
+        const tokenFor = (slot: (typeof colors)[number]) =>
+          defaults[
+            (
+              {
+                solid: `status-${family}`,
+                subtle: `status-${family}-subtle`,
+                border: `status-${family}-border`,
+                foreground: `status-${family}-foreground`,
+              } as const
+            )[slot] as keyof typeof defaults
+          ];
+        const hues = colors.map((slot) => parseOklch(tokenFor(slot))?.hue);
+        expect(new Set(hues).size).toBe(1);
+        for (const slot of colors) {
+          const parsed = parseOklch(tokenFor(slot));
+          expect(parsed).toBeTruthy();
+          if (parsed === null) {
+            continue;
           }
-          if (mutedRatio < 4.5) {
-            failures.push(
-              `${pack.id}/${appearance}/muted-on-input50(${surfaceName})=${mutedRatio.toFixed(2)}`
-            );
-          }
+          expect(
+            isOklchInSrgbGamut(parsed.lightness, parsed.chroma, parsed.hue)
+          ).toBeTruthy();
         }
       }
+      const destructive = parseOklch(defaults.destructive);
+      expect(destructive).toBeTruthy();
+      if (destructive === null) {
+        continue;
+      }
+      expect(
+        isOklchInSrgbGamut(
+          destructive.lightness,
+          destructive.chroma,
+          destructive.hue
+        )
+      ).toBeTruthy();
     }
+    expect(isOklchInSrgbGamut(0.58, 0.45, 252)).toBeFalsy();
+  });
 
-    expect(failures).toStrictEqual([]);
+  it("composites translucent surfaces over overridden pack background", () => {
+    const parsed = parseOrThrow({
+      id: "dark-bg-translucent-card",
+      name: "Dark Background Translucent Card",
+      tokens: {
+        light: {
+          background: "oklch(0.2 0 0)",
+          card: "oklch(1 0 0 / 20%)",
+          "card-foreground": "oklch(0.145 0 0)",
+        },
+      },
+    });
+    expect(
+      evaluateThemePackContrast(parsed.pack).some(
+        (v) =>
+          v.appearance === "light" && v.pairId === "card-foreground-on-card"
+      )
+    ).toBeTruthy();
   });
 
   it.each([

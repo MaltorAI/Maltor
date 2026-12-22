@@ -384,12 +384,10 @@ export const ThemeCustomizer = ({
         </span>
         <ul className="flex flex-col gap-1 font-mono">
           {contrastWarnings.slice(0, 5).map((warning) => (
-            <li
-              key={`${warning.appearance}-${warning.foregroundToken}-${warning.backgroundToken}`}
-            >
-              {warning.appearance}: {warning.foregroundToken} /{" "}
-              {warning.backgroundToken} = {warning.ratio.toFixed(2)}:1 (&lt;
-              {warning.minimum}:1)
+            <li key={`${warning.appearance}-${warning.pairId}`}>
+              {warning.appearance}: {warning.pairId} ={" "}
+              {warning.ratio.toFixed(2)}:1 (&lt;{warning.minimum}:1, WCAG{" "}
+              {warning.sc})
             </li>
           ))}
         </ul>

@@ -108,6 +108,13 @@ const rawOklchToLinearSrgb = (
 const isInSrgbGamut = ([r, g, b]: RgbTuple): boolean =>
   r >= 0 && r <= 1 && g >= 0 && g <= 1 && b >= 0 && b <= 1;
 
+/** Returns true when an OKLCH color converts directly into linear sRGB [0, 1] without gamut clipping. */
+export const isOklchInSrgbGamut = (
+  lightness: number,
+  chroma: number,
+  hue: number
+): boolean => isInSrgbGamut(rawOklchToLinearSrgb(lightness, chroma, hue));
+
 /**
  * Converts OKLCH into in-gamut linear sRGB via constant-lightness/hue chroma
  * binary search (CSS Color 4 gamut reduction), avoiding hue shifts from

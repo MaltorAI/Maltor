@@ -55,6 +55,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
   - `--hairline-strong`：Light `oklch(0 0 0 / 18%)` · Dark `oklch(1 0 0 / 20%)` — 用于一般 hover、激活容器轮廓及主舞台常驻输入器（`TrayWellComposer`）输入态微提亮；多字段表单聚焦仍由不透明核心边框承载。
   - 外托盘容器保留 `border border-transparent` 以兼容 Forced Colors 模式。
 - **纯 OKLCH CSS 约束**：`packages/ui/src`、`apps/web/src` 与 `apps/design-system/src` 下所有 `.css` 文件禁止 `#hex`、`rgb()`、`rgba()`、`hsl()`、`hsla()`、`hwb()`、`lab()`、`lch()`，由 `pnpm css:check` 校验。
+- **默认无色系（No Brand Hue）**：默认主题为纯黑白中性色系，`--primary` 与 `--accent` 均为 chroma 0 的中性明度阶；项目不设品牌 hue 或 accent 色阶，交互强调由中性明度与状态色承担。
 
 ### 3.2 状态语义色（Status Semantic Colors）
 
@@ -65,19 +66,21 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | **Info** | 进行中、同步中、只读提示 | `--status-info` / `--status-info-subtle` / `--status-info-border` / `--status-info-foreground` |
 | **Success** | 已完成、校验通过、健康在线 | `--status-success` / `--status-success-subtle` / `--status-success-border` / `--status-success-foreground` |
 | **Warning** | 待审批、待用户确认、连接降级 | `--status-warning` / `--status-warning-subtle` / `--status-warning-border` / `--status-warning-foreground` |
-| **Danger** | 失败、不可达、破坏性操作（与 `--destructive` 对齐） | `--status-danger` / `--status-danger-subtle` / `--status-danger-border` / `--status-danger-foreground` |
+| **Danger** | 失败、不可达、破坏性操作（`--destructive` 默认继承 `var(--status-danger-foreground)`，承担中性与半透明填充上的文本/边界角色；`--status-danger` 是鲜明实底图形色，两者为独立角色） | `--status-danger` / `--status-danger-subtle` / `--status-danger-border` / `--status-danger-foreground` |
 
-- **对比度基线**：常规正文、次要文本、`readonly` 字段正文及状态前景色（配 `*-subtle` / `--background` / `--card`，含实底 `status-*` 配 `primary-foreground`）至少 `4.5:1`；大字号与关键非文本边界至少 `3:1`。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。聚焦环 `--ring` 与 `--sidebar-ring` 对其核心表面至少 `3:1`（默认 Light 与 Dark `--ring` 均为 `oklch(0.58 0 0)`）。
-- **实测核心矩阵**：默认令牌使用 OKLCH 转线性 sRGB、透明度合成及 WCAG 2.1 相对亮度测量（由 `packages/ui/src/theme/contrast.ts` 与 CI 单测守卫），单位 `:1`。
+- **对比度基线**：按 WCAG 2.2 的内容类别分档，只校验真实渲染的配对。文本类按 **1.4.3**（正文 `≥ 4.5:1`，大文本 `≥ 3:1`）：常规正文、次要文本、`readonly` 字段正文与状态 `foreground` 在 `*-subtle` / `--background` / `--card` / `--popover` / `--muted` 上；`--destructive` 作为文本色需在 `--background` / `--card` 及 `bg-destructive/10..30` 半透明填充上达标。Toast 图标在 `popover` 上使用 `status-*` 实底图形色，状态卡片与提示条图标在 `*-subtle` 上使用 `status-*`，文字使用 `status-*-foreground`。非文本图形、控件边界与聚焦环按 **1.4.11**（`≥ 3:1`）：状态 `solid` 对中性表面、`aria-invalid` 边框（亮色实底、暗色 `/50`）以及 `--ring` / `--sidebar-ring`。状态 `solid` 不再承担“实底配 `primary-foreground` 达 `4.5:1`”的伪契约（产品无该渲染）。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。
+- **实测核心矩阵**：默认令牌在编码 sRGB 中合成半透明叠层后计算 WCAG 相对亮度比（由 `packages/ui/src/theme/contrast.ts` 与 CI 单测守卫），单位 `:1`。
 
-| 对比对                             | Default Light | Default Dark |
-| ---------------------------------- | ------------: | -----------: |
-| `foreground / background`          |         19.79 |        16.77 |
-| `muted-foreground / accent`        |          5.71 |         5.98 |
-| `primary-foreground / status-info` |          5.77 |         7.81 |
-| `ring / background`                |          4.28 |         4.27 |
-| `ring / accent`                    |          3.43 |         3.46 |
-| `sidebar-ring / sidebar-accent`    |          3.43 |         3.46 |
+| 对比对（适用准则） | Default Light | Default Dark |
+| --- | --: | --: |
+| `foreground / background`（1.4.3） | 19.79 | 16.77 |
+| `muted-foreground / accent`（1.4.3） | 5.71 | 5.98 |
+| `status-warning-foreground / status-warning-subtle`（1.4.3） | 6.15 | 9.02 |
+| `status-success / background`（1.4.11） | 3.84 | 8.41 |
+| `destructive / destructive-10-over-card`（1.4.3） | 6.29 | 7.61 |
+| `ring / background`（1.4.11） | 4.28 | 4.27 |
+| `ring / accent`（1.4.11） | 3.43 | 3.46 |
+| `sidebar-ring / sidebar-accent`（1.4.11） | 3.43 | 3.46 |
 
 - **非纯色传达**：状态徽标、提示条与错误反馈必须同时提供图标与文字标签，禁止仅靠颜色区分状态。
 

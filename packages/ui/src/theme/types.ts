@@ -104,14 +104,21 @@ export interface TransientThemePatch {
   codeThemeId?: CodeThemeId;
 }
 
+/** WCAG 2.2 success criterion a measured pair is evaluated against. */
+export type WcagCriterion = "1.4.3" | "1.4.11";
+
+/** Content class that decides which criterion and minimum applies. */
+export type ContrastKind = "text" | "large-text" | "non-text";
+
 /** A measured shortfall that does not block theme activation. */
 export interface ThemeContrastViolation {
   appearance: "light" | "dark";
-  foregroundToken: ThemeTokenKey;
-  backgroundToken: ThemeTokenKey;
+  /** Stable id of the rendered pair, e.g. `destructive-on-destructive-20-over-card`. */
+  pairId: string;
+  sc: WcagCriterion;
+  kind: ContrastKind;
   ratio: number;
   minimum: number;
-  kind: "text" | "focus";
 }
 
 export type ThemePackParseResult =

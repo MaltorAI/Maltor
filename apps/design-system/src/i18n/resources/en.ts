@@ -49,7 +49,7 @@ export const en = {
     slidingTabsIndicator:
       "Renders Base UI native Tabs.Indicator inside TabsList so active pill and underline tabs slide smoothly on GPU translate/size transitions.",
     semanticStatusToastIcons:
-      "Maps info, success, warning, and error toast icons to Maltor semantic status foreground tokens (--status-*-foreground).",
+      "Maps info, success, warning, and error toast icons to Maltor semantic status solid tokens (--status-*).",
   },
   fonts: {
     triggerLabel: "Global font settings",
