@@ -21,7 +21,7 @@ export const en = {
     previousLabel: "Previous",
     nextLabel: "Next",
     origins: {
-      shadcnRhea: "shadcn base-rhea (Base UI)",
+      shadcnNova: "shadcn base-nova (Base UI)",
       maltorComposite: "Maltor Composite",
       maltorBlock: "Maltor Block",
       maltorLayout: "Maltor Layout",
@@ -35,9 +35,11 @@ export const en = {
   },
   extensions: {
     sidebarItemVariant:
-      "Adds variant='sidebar' and sidebar / sidebar-touch (32px / 44px) sizes on Button so SidebarRail items render 8px-radius rows without violating layout-only className gates.",
+      "Adds variant='sidebar' (with unified focus-ring) and sidebar / sidebar-touch (32px / 44px) sizes on Button so SidebarRail items render borderless 8px-radius rows without violating layout-only className gates.",
     edgeFadeAndViewportRef:
       "Adds edgeFade='vertical' (driven by Base UI native --scroll-area-overflow-y-* variables with pure-OKLCH mask), viewportRef forwarding, and floating trackless hover/scroll scrollbar styling.",
+    insetFocusRing:
+      "Applies focus-ring with data-focus-ring='inset' on ScrollArea viewport so the 1px opaque --ring core and 3px halo stay completely unclipped inside the overflow-hidden root.",
     expandedHitTarget:
       "Expands the 1px ResizableHandle hairline hit target from 4px to 10px centered on both axes with semantic hover/active token feedback.",
     seamlessHandleAppearance:
@@ -48,6 +50,8 @@ export const en = {
       "Adds showOverlay?: boolean on SheetContent so desktop modal={false} drawers can keep the left canvas interactive without a dim backdrop.",
     slidingTabsIndicator:
       "Renders Base UI native Tabs.Indicator inside TabsList so active pill and underline tabs slide smoothly on GPU translate/size transitions.",
+    unifiedFocusRing:
+      "Applies the unified focus-ring utility (1px opaque --ring core + 3px halo) to borderless default Toggle items (and ToggleGroup / SegmentedControl) without adding a resting border.",
     semanticStatusToastIcons:
       "Maps info, success, warning, and error toast icons to Maltor semantic status solid tokens (--status-*).",
   },
@@ -150,13 +154,13 @@ export const en = {
         nav: "Introduction",
         title: "Maltor Design System",
         description:
-          "Pure presentational foundations, shadcn base-rhea primitives, Maltor composites, product blocks, and spatial layouts shared 1:1 with apps/web.",
+          "Pure presentational foundations, shadcn base-nova primitives, Maltor composites, product blocks, and spatial layouts shared 1:1 with apps/web.",
       },
       colors: {
         nav: "Colors",
         title: "Colors & Surfaces",
         description:
-          "Pure OKLCH three-step neutral surface hierarchy, soft-filled base-rhea controls, semantic roles, and WCAG contrast guardrails.",
+          "Pure OKLCH three-step neutral surface hierarchy, crisp base-nova controls, semantic roles, and WCAG contrast guardrails.",
       },
       codeTerminal: {
         nav: "Code & Terminal",
@@ -174,7 +178,7 @@ export const en = {
         nav: "Sizing & Space",
         title: "Sizing & Space",
         description:
-          "4px spacing grid, compact 32px desktop heights from shadcn base-rhea, mobile 44px touch guidance, and concentric border radius.",
+          "4px spacing grid, compact 32px desktop heights from shadcn base-nova, mobile 44px touch guidance, and concentric border radius.",
       },
       materials: {
         nav: "Materials",
@@ -216,7 +220,7 @@ export const en = {
         nav: "Input & Field",
         title: "Input, Field & Label",
         description:
-          "Soft-filled single-line text input paired with accessible Field layout, descriptions, labels, and inline error messaging.",
+          "Bordered single-line text input paired with accessible Field layout, descriptions, labels, and inline error messaging.",
       },
       dialog: {
         nav: "Dialog",
@@ -234,7 +238,7 @@ export const en = {
         nav: "Select",
         title: "Select",
         description:
-          "Soft-filled pill single-option dropdown selector supporting grouped items and compact sizes.",
+          "Bordered single-option dropdown selector supporting grouped items and compact sizes.",
       },
       sheet: {
         nav: "Sheet",
@@ -306,7 +310,7 @@ export const en = {
         nav: "Color Chip",
         title: "Color Chip",
         description:
-          "Integrated soft-filled OKLCH color pill combining an inline native color swatch picker with base-rhea Input.",
+          "Integrated OKLCH color input combining an inline native color swatch picker with base-nova Input.",
       },
       composer: {
         nav: "Composer",
@@ -338,7 +342,7 @@ export const en = {
     cards: {
       colorsTitle: "Colors & Surfaces",
       colorsDesc:
-        "Three-step OKLCH neutral surfaces, soft-filled input pills, and WCAG guardrails.",
+        "Three-step OKLCH neutral surfaces, crisp base-nova controls, and WCAG guardrails.",
       codeTerminalTitle: "Code & Terminal Themes",
       codeTerminalDesc:
         "Unified syntax, diff, and ANSI 16-color tokens across 4 palettes.",
@@ -350,7 +354,7 @@ export const en = {
         "Zero-bounce springs, duration tokens, and 1-frame theme-switch suppression.",
       componentsTitle: "Components",
       componentsDesc:
-        "19 shadcn base-rhea primitives plus SegmentedControl and ColorChip composites.",
+        "19 shadcn base-nova primitives plus SegmentedControl and ColorChip composites.",
       blocksTitle: "Blocks",
       blocksDesc:
         "Multi-surface product blocks verified across Desktop, Tablet, and Mobile 390px.",
@@ -375,7 +379,7 @@ export const en = {
       muted:
         "Subtle control hover/pressed fill, tray wells, and segmented tracks (0.945 Light / 0.255 Dark, cleanly separated from --sidebar).",
       input:
-        "Soft-filled borderless pill background (bg-input/50) for base-rhea inputs and selects.",
+        "Border token (border-input) and dark translucent surface (dark:bg-input/30, dark:hover:bg-input/50) for base-nova inputs and selects.",
       accent:
         "Hover and active selection highlight in lists, menus, and navigation.",
       secondary:
@@ -383,20 +387,21 @@ export const en = {
       primary:
         "Primary CTA buttons, active toggles, and terminal cursor accent.",
       destructive: "Irreversible delete/stop actions and invalid form states.",
-      ring: "Keyboard focus outline (>= 3:1 contrast against background, card, and accent).",
+      ring: "Keyboard focus outline (>= 3:1 contrast against background, card, popover, muted, accent, and sidebar).",
     },
     contrastTitle: "WCAG Guardrails",
     contrastDesc:
-      "Automated OKLCH contrast verification protects readable text, soft inputs, and focus rings.",
+      "Automated OKLCH contrast verification protects readable text, dark translucent inputs, and focus rings.",
     table: {
       pair: "Token Pair",
       minimum: "Minimum",
       rule: "Policy",
       textRule: "Body text and headings on primary and card surfaces",
       inputSoftRule:
-        "Foreground and placeholder text over base-rhea bg-input/50 composited on background/card",
+        "Foreground and placeholder text over base-nova dark:bg-input/30 and dark:hover:bg-input/50 on background/card",
       mutedRule: "Secondary labels over interactive accent rows",
-      focusRule: "Keyboard focus ring anchored by 1px core border",
+      focusRule:
+        "1px opaque --ring core + 3px 50% halo across all 6 bearing surfaces (bordered upstream + focus-ring for borderless controls)",
       hairlineRule:
         "Structural framing exempt from 3:1 interactive boundary gate",
     },
@@ -452,7 +457,7 @@ export const en = {
   sizingDoc: {
     controlsTitle: "Control Height Scale",
     controlsDesc:
-      "4px grid preserving shadcn base-rhea compact 32px (h-8) desktop defaults.",
+      "4px grid preserving shadcn base-nova compact 32px (h-8) desktop defaults.",
     concentricTitle: "Concentric Border Radius",
     concentricDesc:
       "Nested rounded containers follow outerRadius = innerRadius + padding.",
@@ -484,7 +489,7 @@ export const en = {
       md: "Menu items, table frames, inner compact controls.",
       lg: "Standard cards, code blocks, form containers.",
       xl: "Doc canvases, banners, inner concentric tray panels.",
-      xxl: "Outer composer trays, sandbox frames, base-rhea soft inputs.",
+      xxl: "Outer composer trays, sandbox frames, and stacked Toast cards.",
       full: "Segmented controls, pill badges, color swatches, avatar badges.",
     },
   },
@@ -592,7 +597,7 @@ export const en = {
   inputDoc: {
     statesTitle: "Field & Validation States",
     statesDesc:
-      "Soft-filled base-rhea input keeps 16px (text-base) on mobile to prevent iOS auto-zoom, scaling to 14px on desktop.",
+      "Base-nova input keeps 16px (text-base) on mobile to prevent iOS auto-zoom, scaling to 14px on desktop.",
     labelTitle: "Disabled & Label Pairing",
     labelDesc: "Standalone Label and disabled Input presentation.",
   },
@@ -605,9 +610,9 @@ export const en = {
       "Click the trigger to inspect focus handling, Escape dismissal, and viewport-aware positioning.",
   },
   selectDoc: {
-    interactiveTitle: "Soft-Filled Pill Selector",
+    interactiveTitle: "Grouped Dropdown Selector",
     interactiveDesc:
-      "Base-rhea borderless soft-filled trigger with keyboard typeahead and compact sizes. Always wrap SelectItem rows in SelectGroup inside SelectContent so upstream p-1 concentric padding applies.",
+      "Base-nova bordered trigger with keyboard typeahead and compact sizes. Always wrap SelectItem rows in SelectGroup inside SelectContent so upstream p-1 concentric padding applies.",
     table: {
       defaultUsage: "Standard forms and settings popovers (32px).",
       smUsage:
@@ -748,9 +753,9 @@ export const en = {
     table: {
       aspect: "Aspect",
       implementation: "Guarantee",
-      surfaceLabel: "Unified pill frame",
+      surfaceLabel: "Unified input frame",
       surfaceValue:
-        "Composes base-rhea soft-filled Input (bg-input/50) with left swatch inset via indent-6.",
+        "Composes base-nova Input (border-input, dark:bg-input/30) with left swatch inset via indent-6.",
       pickerLabel: "Native swatch focus & touch",
       pickerValue:
         "Visible native <input type='color'> renders hexValue directly as a clipped circle (zero inline styles) with has-focus-visible:ring-2.",
@@ -943,7 +948,7 @@ export const en = {
     stepOne: "Run full typecheck, oxlint, and Vitest conformance suites",
     stepTwo: "Inspect Desktop 1280px and Mobile 390px in both Light and Dark",
     checklistHeading: "GFM Task Checklist",
-    taskDone: "Migrate primitives to shadcn base-rhea with WCAG AA contrast",
+    taskDone: "Migrate primitives to shadcn base-nova with WCAG AA contrast",
     taskTodo: "Complete independent read-only audit before merging",
     quotePrimary:
       "Design tokens form a single source of truth shared 1:1 between apps/web and apps/design-system.",

@@ -48,18 +48,49 @@ describe("theme contrast guards", () => {
 
     expect(
       [
-        // The unrendered white-text-on-status-solid pair is gone.
+        // The unrendered white-text-on-status-solid and unused sidebar-ring pairs are gone.
         "primary-foreground-on-status-warning",
         "primary-foreground-on-destructive",
-        // Rendered pairings previously missing from the matrix.
+        "sidebar-ring-on-sidebar",
+        "sidebar-ring-on-sidebar-accent",
+        // Rendered pairings covered by the matrix.
         "destructive-on-destructive-20-over-card",
         "destructive-50-border-on-card",
         "status-success-foreground-on-popover",
         "status-success-on-popover",
         "status-success-on-status-success-subtle",
+        "foreground-on-input-30-over-card",
+        "muted-foreground-on-input-30-over-card",
         "foreground-on-input-50-over-card",
+        "ring-on-popover",
+        "ring-on-sidebar",
       ].map((id) => ids.has(id))
-    ).toStrictEqual([false, false, true, true, true, true, true, true]);
+    ).toStrictEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+
+    const inputFillPairs = RENDERED_CONTRAST_PAIRS.filter((pair) =>
+      pair.id.includes("-on-input-")
+    );
+    expect(
+      inputFillPairs.every(
+        (pair) =>
+          pair.appearances?.length === 1 && pair.appearances[0] === "dark"
+      )
+    ).toBeTruthy();
 
     // Only the real primary button pairs `primary-foreground` with `primary`.
     expect(
@@ -87,8 +118,18 @@ describe("theme contrast guards", () => {
       ratio: 1,
     });
     expect(
-      result.warnings.filter((warning) => warning.pairId.startsWith("ring-on-"))
-    ).toHaveLength(4);
+      result.warnings
+        .filter((warning) => warning.pairId.startsWith("ring-on-"))
+        .map((warning) => warning.pairId)
+        .toSorted()
+    ).toStrictEqual([
+      "ring-on-accent",
+      "ring-on-background",
+      "ring-on-card",
+      "ring-on-muted",
+      "ring-on-popover",
+      "ring-on-sidebar",
+    ]);
   });
 
   it("gates status solid as a 1.4.11 non-text graphic instead of white text on a fill", () => {

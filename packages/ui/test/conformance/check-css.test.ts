@@ -8,6 +8,8 @@ import {
   checkCssContent,
   checkCssDirectory,
 } from "../../scripts/check-css.mjs";
+import { buttonVariants } from "../../src/components/ui/button";
+import { toggleVariants } from "../../src/components/ui/toggle";
 import {
   CODE_THEME_PRESETS,
   CODE_THEME_TOKEN_KEYS,
@@ -29,6 +31,12 @@ const realCodeThemesCssPath = path.join(
 );
 
 const tempDirs: string[] = [];
+
+const hasAll = (classes: readonly string[], expected: readonly string[]) =>
+  expected.every((token) => classes.includes(token));
+
+const hasNone = (classes: readonly string[], forbidden: readonly string[]) =>
+  forbidden.every((token) => !classes.includes(token));
 
 const resolveAliases = (declarations: Record<string, string>) => {
   const resolving = new Set<string>();
@@ -258,6 +266,77 @@ describe("checkCssContent (pure oklch CSS gate)", () => {
 
     expect(realCss).not.toContain("css-oklch-ignore");
     expect(checkCssContent(realGlobalsCssPath, realCss)).toStrictEqual([]);
+  });
+
+  it("defines a single unified @utility focus-ring with inset variant and applies it only to borderless focusables", () => {
+    const realCss = fs.readFileSync(realGlobalsCssPath, "utf-8");
+    const utilityNames = [
+      ...realCss.matchAll(/@utility\s+(?<name>[a-z0-9-]+)/gu),
+    ].map((match) => match.groups?.name);
+
+    const focusRingBlock =
+      /@utility\s+focus-ring\s*\{(?<body>[\s\S]*?)\n\}/u.exec(realCss)?.groups
+        ?.body ?? "";
+
+    const toggleDefaultClasses = toggleVariants({ variant: "default" }).split(
+      /\s+/u
+    );
+    const toggleOutlineClasses = toggleVariants({ variant: "outline" }).split(
+      /\s+/u
+    );
+    const buttonSidebarClasses = buttonVariants({ variant: "sidebar" }).split(
+      /\s+/u
+    );
+    const buttonDefaultClasses = buttonVariants({ variant: "default" }).split(
+      /\s+/u
+    );
+    const buttonOutlineClasses = buttonVariants({ variant: "outline" }).split(
+      /\s+/u
+    );
+
+    const requiredFocusRingTokens = [
+      "&:focus-visible",
+      '&[data-focus-ring="inset"]:focus-visible',
+      "outline-solid",
+      "outline-ring",
+      "outline-offset-0",
+      "-outline-offset-1",
+      "ring-ring/50",
+      "ring-4",
+      "ring-inset",
+    ];
+
+    expect({
+      buttonDefaultUsesUpstreamBorderRing:
+        hasNone(buttonDefaultClasses, ["focus-ring"]) &&
+        hasAll(buttonDefaultClasses, ["focus-visible:border-ring"]),
+      buttonOutlineUsesUpstreamBorderRing:
+        hasNone(buttonOutlineClasses, ["focus-ring"]) &&
+        hasAll(buttonOutlineClasses, ["focus-visible:border-ring"]),
+      buttonSidebarUsesFocusRingWithoutRestingBorder: hasAll(
+        buttonSidebarClasses,
+        ["focus-ring", "focus-visible:ring-4", "border-0"]
+      ),
+      focusRingComposesTailwindRingVariables:
+        requiredFocusRingTokens.every((token) =>
+          focusRingBlock.includes(token)
+        ) && !focusRingBlock.includes("box-shadow:"),
+      toggleDefaultUsesFocusRingWithoutRestingBorder:
+        hasAll(toggleDefaultClasses, ["focus-ring", "focus-visible:ring-4"]) &&
+        hasNone(toggleDefaultClasses, ["border", "border-input"]),
+      toggleOutlineUsesUpstreamBorderRing:
+        hasNone(toggleOutlineClasses, ["focus-ring"]) &&
+        hasAll(toggleOutlineClasses, ["border", "focus-visible:border-ring"]),
+      utilityNames,
+    }).toStrictEqual({
+      buttonDefaultUsesUpstreamBorderRing: true,
+      buttonOutlineUsesUpstreamBorderRing: true,
+      buttonSidebarUsesFocusRingWithoutRestingBorder: true,
+      focusRingComposesTailwindRingVariables: true,
+      toggleDefaultUsesFocusRingWithoutRestingBorder: true,
+      toggleOutlineUsesUpstreamBorderRing: true,
+      utilityNames: ["focus-ring"],
+    });
   });
 });
 

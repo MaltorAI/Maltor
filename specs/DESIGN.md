@@ -12,7 +12,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | 层级 | 包与路径 | 职责与边界 |
 | --- | --- | --- |
 | **L0 Foundations** | `packages/ui/src/styles/`、`packages/ui/src/theme/`、`packages/ui/src/fonts/`、`packages/ui/src/motion/` | 全局 Tailwind v4 `@theme inline` 语义令牌（纯 `oklch`）、字体栈与内容字号、`prose.css` 全量 GFM 排版、动效令牌与 `MotionProvider`、`MaltorThemePack` 与代码/终端配色引擎。 |
-| **L1 Primitives** | `packages/ui/src/components/ui/` | `shadcn`（Base UI / `base-rhea`，不开启 `--pointer`）原子原语；通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，仅允许带 `// @maltor-extension <id>:` 注释的显式项目扩展并由 `scripts/ui-primitives-sync.test.ts` 与工作台目录 1:1 守卫。 |
+| **L1 Primitives** | `packages/ui/src/components/ui/` | `shadcn`（Base UI / `base-nova`，不开启 `--pointer`）原子原语；通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，仅允许带 `// @maltor-extension <id>:` 注释的显式项目扩展并由 `scripts/ui-primitives-sync.test.ts` 与工作台目录 1:1 守卫。 |
 | **L2 Components** | `packages/ui/src/components/` | 领域无关的复合组件（如 `SegmentedControl`、`ColorChip`），严格基于 L1 Primitives 组合。 |
 | **L3 Blocks** | `packages/ui/src/blocks/{slice}/` | 纯 Props 产品能力块（如 `blocks/composer/tray-well.tsx`）；所有文案通过 typed props 传入，零 `i18next` 或状态库耦合。 |
 | **L4 Layouts** | `packages/ui/src/layouts/` | 三个正交纯插槽布局模块：`app-shell.tsx`、`workspace-panes.tsx`、`sidebar-rail.tsx`，负责顶栏、侧栏折展、移动端抽屉与多面板舞台。 |
@@ -68,7 +68,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | **Warning** | 待审批、待用户确认、连接降级 | `--status-warning` / `--status-warning-subtle` / `--status-warning-border` / `--status-warning-foreground` |
 | **Danger** | 失败、不可达、破坏性操作（`--destructive` 默认继承 `var(--status-danger-foreground)`，承担中性与半透明填充上的文本/边界角色；`--status-danger` 是鲜明实底图形色，两者为独立角色） | `--status-danger` / `--status-danger-subtle` / `--status-danger-border` / `--status-danger-foreground` |
 
-- **对比度基线**：按 WCAG 2.2 的内容类别分档，只校验真实渲染的配对。文本类按 **1.4.3**（正文 `≥ 4.5:1`，大文本 `≥ 3:1`）：常规正文、次要文本、`readonly` 字段正文与状态 `foreground` 在 `*-subtle` / `--background` / `--card` / `--popover` / `--muted` 上；`--destructive` 作为文本色需在 `--background` / `--card` 及 `bg-destructive/10..30` 半透明填充上达标。Toast 图标在 `popover` 上使用 `status-*` 实底图形色，状态卡片与提示条图标在 `*-subtle` 上使用 `status-*`，文字使用 `status-*-foreground`。非文本图形、控件边界与聚焦环按 **1.4.11**（`≥ 3:1`）：状态 `solid` 对中性表面、`aria-invalid` 边框（亮色实底、暗色 `/50`）以及 `--ring` / `--sidebar-ring`。状态 `solid` 不再承担“实底配 `primary-foreground` 达 `4.5:1`”的伪契约（产品无该渲染）。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。
+- **对比度基线**：按 WCAG 2.2 的内容类别分档，只校验真实渲染的配对。文本类按 **1.4.3**（正文 `≥ 4.5:1`，大文本 `≥ 3:1`）：常规正文、次要文本、`readonly` 字段正文与状态 `foreground` 在 `*-subtle` / `--background` / `--card` / `--popover` / `--muted` 上（含 `base-nova` 深色输入框 `dark:bg-input/30` 与悬停 `dark:hover:bg-input/50` 叠层）；`--destructive` 作为文本色需在 `--background` / `--card` 及 `bg-destructive/10..30` 半透明填充上达标。Toast 图标在 `popover` 上使用 `status-*` 实底图形色，状态卡片与提示条图标在 `*-subtle` 上使用 `status-*`，文字使用 `status-*-foreground`。非文本图形、控件边界与聚焦环按 **1.4.11**（`≥ 3:1`）：状态 `solid` 对中性表面、`aria-invalid` 边框（亮色实底、暗色 `/50`）以及焦点核心 `--ring` 对 `background` / `card` / `popover` / `muted` / `accent` / `sidebar` 六个真实承载面（不再为无消费方的 `sidebar-ring` 设门禁）。状态 `solid` 不再承担“实底配 `primary-foreground` 达 `4.5:1`”的伪契约（产品无该渲染）。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。
 - **实测核心矩阵**：默认令牌在编码 sRGB 中合成半透明叠层后计算 WCAG 相对亮度比（由 `packages/ui/src/theme/contrast.ts` 与 CI 单测守卫），单位 `:1`。
 
 | 对比对（适用准则） | Default Light | Default Dark |
@@ -80,7 +80,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | `destructive / destructive-10-over-card`（1.4.3） | 6.29 | 7.61 |
 | `ring / background`（1.4.11） | 4.28 | 4.27 |
 | `ring / accent`（1.4.11） | 3.43 | 3.46 |
-| `sidebar-ring / sidebar-accent`（1.4.11） | 3.43 | 3.46 |
+| `ring / sidebar`（1.4.11） | 3.93 | 4.53 |
 
 - **非纯色传达**：状态徽标、提示条与错误反馈必须同时提供图标与文字标签，禁止仅靠颜色区分状态。
 
@@ -150,7 +150,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 | `z-40` | 抽屉与下拉菜单 | 设置 `overscroll-behavior: contain` 防止滚动穿透 |
 | `z-50` | Dialog 与 Toast 顶层浮层 | 设置是覆盖整个 Γ 形外壳的 Global Modal Dialog（桌面居中大弹窗，移动端全屏/高位 Sheet 并遵守 safe-area），底层工作区保持挂载；由 `shadcn`（Base UI）原语统一托管，不使用硬编码 `z-[999]` |
 
-`packages/ui/src/components/ui/resizable.tsx`（含 `appearance="seamless"` 无缝 Γ 形边句柄）与 `packages/ui/src/components/ui/scroll-area.tsx`（含 Base UI 原生 `--scroll-area-overflow-y-*` 边缘渐隐 `edgeFade="vertical"` 与无轨悬浮滚动条）作为官方 shadcn（`base-rhea` / Base UI）L1 原语供上述三模块组合使用。
+`packages/ui/src/components/ui/resizable.tsx`（含 `appearance="seamless"` 无缝 Γ 形边句柄）与 `packages/ui/src/components/ui/scroll-area.tsx`（含 Base UI 原生 `--scroll-area-overflow-y-*` 边缘渐隐 `edgeFade="vertical"`、内嵌 `focus-ring` 与无轨悬浮滚动条）作为官方 shadcn（`base-nova` / Base UI）L1 原语供上述三模块组合使用。
 
 ### 3.6 图标规范（Iconography）
 
@@ -259,7 +259,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 | **Default** | 语义表面与前景令牌对比清晰，边界明确 |
 | **Hover** | 仅在指针设备（`@media (hover: hover)`）生效，避免触屏粘滞悬停 |
 | **Active** | 按压产生明确反馈（微位移或明度压暗） |
-| **Focus-Visible** | 双层环以 `focus-visible:border-ring` 1px 不透明核心达到 `≥ 3:1`，配合 `ring-ring/50 ring-3` 柔晕；无边框控件使用不透明 `ring-ring` 或 `outline-ring`，禁止无替代移除 `outline` |
+| **Focus-Visible** | 有边框控件沿用 `base-nova` 上游 `focus-visible:border-ring`（`1px` 不透明 `--ring` 核心，≥ 3:1）+ `focus-visible:ring-3 focus-visible:ring-ring/50`（`3px` 50% 柔晕）；无边框可聚焦控件（Toggle `default` 及其 ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）统一使用 `globals.css` 唯一定义的 `@utility focus-ring`（默认 `outline-1 outline-offset-0 outline-ring` 外缘 1px 不透明核心 + `ring-4 ring-ring/50` 完整 3px 柔晕，彻底避免 `SegmentedControl` `absolute inset-0` 滑块遮挡；`overflow-hidden` 容器附加 `data-focus-ring="inset"` 切换内嵌 `-outline-offset-1 ring-4 ring-inset` 防止裁切），静止态不新增边框；禁止无替代移除 `outline` |
 | **Selected** | S2 `bg-accent` 或 `primary` 实底，与未选中项有清晰视觉区分 |
 | **Loading** | 锁定控件宽度防止布局跳动，同时禁用重复提交，尊重 `motion-reduce` |
 | **Disabled** | `opacity-50`、`pointer-events-none` 与原生 `disabled` 属性，键盘不可误触 |
@@ -277,7 +277,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 
 `packages/ui/src/blocks/composer/`（主入口 `tray-well.tsx`，辅以 `menus.tsx`、`dictation.tsx`、`directory-scope.tsx`、`context-telemetry.tsx`、`triggers.ts`）为纯 Props 双层输入框基线实现：
 
-- **单一白卡法则（Rule of One White Card）与融合托盘 `Composer Dock`（`dockSlot`）**：外托盘（Tray）使用 `rounded-2xl bg-muted p-1 border border-transparent`；整个 Composer 内**仅可编辑内输入槽（Well）使用 `#FFFFFF`（`bg-card`）浮卡**（`rounded-xl border border-hairline shadow-2xs`，输入文本时仅做 `1px` 微描边提亮 `has-[>textarea:focus]:border-hairline-strong`，不叠加外扩 `ring` 以保住 `4px` 托盘缝隙并避免聚焦内部按钮时出现双层套环，内部按钮各自保留独立 `focus-visible` 焦点环，拖放附件时呈现高对比度拖放提示）。顶部 `dockSlot` 与底部环境栏均直接融合于外层 `#F5F5F5`（`bg-muted`）凹槽托盘表面，禁止额外套白卡或高饱和彩色横幅。`dockSlot` 按优先级承载单一停靠态——**阻塞审批 / 提问（Blocking Approval / Ask-Question） > 待发排队消息（Queued Messages） > 单行 `m/n` 任务进度条（Tasks bar）**，空闲时占 `0px`；审批或提问场景直接复用唯一主编辑框（动态切换 `placeholder`），严禁“框上叠框”；`Streaming` 流式进度与单轮 `Error` 报错归属对话流（Chat Stream），不作为 Composer 顶部彩色横幅渲染。
+- **单一白卡法则（Rule of One White Card）与融合托盘 `Composer Dock`（`dockSlot`）**：外托盘（Tray）使用 `rounded-2xl bg-muted p-1 border border-transparent`；整个 Composer 内**仅可编辑内输入槽（Well）使用 `#FFFFFF`（`bg-card`）浮卡**（`rounded-xl border border-hairline shadow-2xs`，输入文本时仅做 `1px` 微描边提亮 `has-[>textarea:focus]:border-hairline-strong`，不叠加外扩 `ring` 以保住 `4px` 托盘缝隙并避免聚焦内部按钮时出现双层套环，内部按钮各自保留独立 `focus-visible` 焦点环，拖放附件时呈现高对比度拖放提示）。顶部 `dockSlot` 与底部环境栏均直接融合于外层 `#EDEDED`（`bg-muted`，Light `oklch(0.945 0 0)`；与 `#F5F5F5` 的 `--sidebar` `0.9702` 分离）凹槽托盘表面，禁止额外套白卡或高饱和彩色横幅。`dockSlot` 按优先级承载单一停靠态——**阻塞审批 / 提问（Blocking Approval / Ask-Question） > 待发排队消息（Queued Messages） > 单行 `m/n` 任务进度条（Tasks bar）**，空闲时占 `0px`；审批或提问场景直接复用唯一主编辑框（动态切换 `placeholder`），严禁“框上叠框”；`Streaming` 流式进度与单轮 `Error` 报错归属对话流（Chat Stream），不作为 Composer 顶部彩色横幅渲染。
 - **输入安全与键盘意图**：自动增高 `<textarea>` 采用 `text-base md:text-sm`（移动端 `16px`），同时检查 `compositionstart` / `compositionend`、`nativeEvent.isComposing`、`key === "Process"` 与 `nativeEvent.keyCode === 229`，防止 Safari / WebKit 中文候选词回车误提交。空闲态下 `Enter` / `Cmd+Enter` / `Ctrl+Enter` 调用 `onSubmit("send")`；运行态（`isRunning`）下有草稿或附件时，`Enter` 调用 `onSubmit("queue")` 入队，`Cmd/Ctrl+Enter` 调用 `onSubmit("steer")` 即时纠偏，`Shift+Enter` 始终换行。
 - **附件与行内触发菜单**：支持拖拽、剪贴板图片/文件粘贴与文件选择器，在输入域上方渲染可移除附件芯片条；支持 `+` 多功能下拉菜单（添加图片与文件、添加目录 `--add-dir`、引用文件或上下文 `@`、运行技能或命令 `/`），以及键盘可导航（`ArrowUp` / `ArrowDown` / `Enter` / `Escape`）的行内分组 `/`（Maltor 内置 `/compact`、`/handoff` · Skills · CLI 命令）与 `@`（文件与文档）建议浮层。
 - **防误触工具栏（Anti-Mistap Toolbar）**：
@@ -305,6 +305,18 @@ WCAG AA 是工程护栏，不取代观感判断；静态边框保持轻盈，关
 - 浮层与滚动容器保持 `overscroll-behavior: contain` 与焦点管理。
 - `apps/web` 与 `apps/design-system` 各自维护 1:1 键对齐的 EN 与 `zh-CN` 词条资源。
 
+#### 已登记偏差（Accepted Below-3:1 Deviations）
+
+以下视觉项经产品与设计审慎权衡后接受低于 `3:1`，不引入代码层豁免白名单，仅在此显式登记理由并由对应交互态/高对比线索兜底：
+
+| 偏差项 | 实测约值 | 接受理由与兜底方式 |
+| --- | --: | --- |
+| **Switch 关闭态**（轨道与滑块 `bg-input` / `bg-background`） | `≈ 1.27:1` | 保持 `base-nova` 轻盈中性开关静息态；开启态切换至高对比 `bg-primary` 且聚焦态由 `focus-visible:border-ring` 达 `≥ 3:1`。 |
+| **输入框静息边界**（`border-input` 叠于画布/浮卡） | `≈ 1.31:1` | 静态输入框外框保持轻量不抢眼；聚焦态由 `focus-visible:border-ring`（`≈ 4.28:1`）、错误态由 `aria-invalid:border-destructive` 满足 `≥ 3:1`。 |
+| **SelectItem 焦点填充**（`focus:bg-accent` 叠于 `bg-popover`） | `≈ 1.25:1` | 下拉菜单内采用低干扰中性底色高亮，配合高对比前景文字与右侧勾选图标清晰辨识。 |
+| **选中态填充**（`bg-accent` / `bg-sidebar-accent` / `bg-muted` 叠于背景/侧栏） | `≈ 1.14–1.17:1` | 通过柔和底色叠加字重抬升（`font-medium`）、状态标记或内嵌滑块协同传达选中语义，避免厚重色块割裂长列表阅读。 |
+| **Composer `<textarea>` 聚焦**（`has-[>textarea:focus]:border-hairline-strong`） | `≈ 1.53:1` | 主舞台常驻输入器豁免外扩 `ring` 以保住 `4px` 托盘缝隙并避免与内部按钮双层套环；内部所有可交互按钮保留独立 `≥ 3:1` 焦点环。 |
+
 ### 6.3 自动化校验门禁
 
 变更合并前须通过 `pnpm check`，覆盖以下门禁：
@@ -313,5 +325,5 @@ WCAG AA 是工程护栏，不取代观感判断；静态边框保持轻盈，关
 - **CSS 纯度**：`pnpm css:check`（扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，确保零非 `oklch` 色值）。
 - **静态分析与架构规则**：`oxlint --type-aware --type-check` 与 `outtrue` 规则集（包边界、`semantic-tokens-only`、`no-theme-overrides`、`one-way-imports`、`no-cross-surface-imports`、`dark-variant-matches-theme`、`no-duplicate-primitives`、移动端 `16px` 输入框）。`outtrue/text-contrast` 是 warn 级静态 JSX 检查；`contrast.test.ts` 执行 CI 默认令牌矩阵门禁，内置主题应无违规，自定义主题对比问题由非阻塞警告呈现。
 - **死代码、测试、原语防漂移与构建**：`knip`、`vitest run`（含跨包原语/扩展 1:1 校验测试 `scripts/ui-primitives-sync.test.ts`）与全工作区生产构建。
-- **独立画廊布局**：`apps/design-system` 采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻 `SegmentedControl` 外观切换、字体与正文/代码字号浮层、主题浮层（含基于 `ColorChip` 的非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations`（含 `Motion`）/ `Components`（18 个 `base-rhea` 原语 + `SegmentedControl` / `ColorChip`）/ `Blocks` / `Layouts`。Foundations 采用 Geist 三栏规范表（`实物 | 令牌/类名 | 用途`），Components 保持画布为主并在页头明示上游来源与 `Maltor Extensions`；Blocks/Layouts 通过一体化单框隔离 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
-- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换防拖影、非阻塞主题定制器草稿预览与取消回退、正文/代码双字号实时联动、全量 GFM 排版、代码与终端 4 套配色、`Motion`、18 个 `base-rhea` 原语与 2 个复合组件，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 多端形态动态验证工作台。
+- **独立画廊布局**：`apps/design-system` 采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻 `SegmentedControl` 外观切换、字体与正文/代码字号浮层、主题浮层（含基于 `ColorChip` 的非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations`（含 `Motion`）/ `Components`（19 个 `base-nova` 原语 + `SegmentedControl` / `ColorChip`）/ `Blocks` / `Layouts`。Foundations 采用 Geist 三栏规范表（`实物 | 令牌/类名 | 用途`），Components 保持画布为主并在页头明示上游来源与 `Maltor Extensions`；Blocks/Layouts 通过一体化单框隔离 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
+- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换防拖影、非阻塞主题定制器草稿预览与取消回退、正文/代码双字号实时联动、全量 GFM 排版、代码与终端 4 套配色、`Motion`、19 个 `base-nova` 原语与 2 个复合组件，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 多端形态动态验证工作台。

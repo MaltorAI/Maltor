@@ -208,7 +208,7 @@ const WorkspacePersistenceProbe = ({
         </Badge>
       </div>
       <textarea
-        className="border-hairline bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/30 min-h-22 w-full resize-y rounded-lg border px-3 py-2 text-base outline-none focus-visible:ring-3 sm:text-sm"
+        className="border-hairline bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-22 w-full resize-y rounded-lg border px-3 py-2 text-base outline-none focus-visible:ring-3 sm:text-sm"
         data-testid="app-shell-workspace-draft"
         defaultValue={
           breakMode

@@ -246,6 +246,12 @@ describe("sidebar-rail", () => {
         .split(/\s+/u)
         .includes("overflow-y-auto"),
       viewportEdgeFade: scrollViewport.dataset.edgeFade,
+      viewportFocusRingInset:
+        scrollViewport.className.split(/\s+/u).includes("focus-ring") &&
+        scrollViewport.dataset.focusRing === "inset" &&
+        !scrollViewport.className
+          .split(/\s+/u)
+          .includes("focus-visible:ring-[3px]"),
       viewportHasEdgeFadeClass: scrollViewport.className
         .split(/\s+/u)
         .includes("scroll-area-edge-fade-y"),
@@ -264,6 +270,7 @@ describe("sidebar-rail", () => {
       initialCompactTop: "false",
       scrollZoneUsesRawOverflow: false,
       viewportEdgeFade: "vertical",
+      viewportFocusRingInset: true,
       viewportHasEdgeFadeClass: true,
       viewportOverscroll: true,
     });
@@ -567,6 +574,7 @@ describe("sidebar-rail", () => {
       activeAttr: triggerButton.dataset.active,
       badgeRendered:
         buttonItem.querySelector('[data-slot="sidebar-item-badge"]') !== null,
+      buttonUsesUnifiedFocusRing: triggerButtonClasses.includes("focus-ring"),
       buttonZeroBorderAndFullPillClip:
         triggerButtonClasses.includes("border-0") &&
         !triggerButtonClasses.includes("border") &&
@@ -581,6 +589,9 @@ describe("sidebar-rail", () => {
         labelSlot.className.split(/\s+/u).includes("truncate"),
       linkHref: linkTrigger.getAttribute("href"),
       linkTagName: linkTrigger.tagName,
+      linkUsesUnifiedFocusRing:
+        linkTriggerClasses.includes("focus-ring") &&
+        !linkTriggerClasses.includes("focus-visible:ring-ring/30"),
       linkZeroBorderOffset:
         linkTriggerClasses.includes("border-0") &&
         !linkTriggerClasses.includes("border"),
@@ -602,6 +613,7 @@ describe("sidebar-rail", () => {
       activeAriaCurrent: "page",
       activeAttr: "true",
       badgeRendered: true,
+      buttonUsesUnifiedFocusRing: true,
       buttonZeroBorderAndFullPillClip: true,
       groupHasPx4: true,
       iconHasSize4: true,
@@ -610,6 +622,7 @@ describe("sidebar-rail", () => {
       labelHasMinW0AndTruncate: true,
       linkHref: "/settings",
       linkTagName: "A",
+      linkUsesUnifiedFocusRing: true,
       linkZeroBorderOffset: true,
       listHasGap05: true,
       moreButtonNotNestedInTrigger: true,

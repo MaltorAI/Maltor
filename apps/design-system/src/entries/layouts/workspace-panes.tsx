@@ -191,7 +191,7 @@ const PanePersistenceProbe = ({
         </Label>
         <textarea
           className={cn(
-            "border-hairline bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/30 h-16 w-full resize-none rounded-lg border px-2.5 py-1.5 text-base outline-none focus-visible:ring-3 sm:text-xs",
+            "border-hairline bg-background text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 h-16 w-full resize-none rounded-lg border px-2.5 py-1.5 text-base outline-none focus-visible:ring-3 sm:text-xs",
             isTerminal && "font-mono"
           )}
           data-testid={`probe-draft-${paneKey}`}

@@ -15,12 +15,12 @@ import { navigateTo } from "../routing/navigation";
 
 const ORIGIN_LABEL_KEYS: Record<
   CatalogOrigin,
-  | "doc.origins.shadcnRhea"
+  | "doc.origins.shadcnNova"
   | "doc.origins.maltorComposite"
   | "doc.origins.maltorBlock"
   | "doc.origins.maltorLayout"
 > = {
-  "shadcn-rhea": "doc.origins.shadcnRhea",
+  "shadcn-nova": "doc.origins.shadcnNova",
   "maltor-composite": "doc.origins.maltorComposite",
   "maltor-block": "doc.origins.maltorBlock",
   "maltor-layout": "doc.origins.maltorLayout",

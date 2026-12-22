@@ -81,7 +81,7 @@ export const SegmentedControl = <T extends string = string>({
             <ToggleGroupItem
               aria-label={iconOnly ? option.label : undefined}
               className={cn(
-                "relative",
+                "relative rounded-full",
                 size === "sm" ? "h-6 min-w-6" : "h-7 min-w-7",
                 iconOnly && (size === "sm" ? "w-6" : "w-7")
               )}

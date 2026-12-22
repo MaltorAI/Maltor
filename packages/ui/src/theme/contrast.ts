@@ -229,12 +229,20 @@ const STATUS_NEUTRAL_SURFACES: Record<
 const MUTED_TEXT_SURFACES = [
   "background",
   "card",
+  "popover",
   "muted",
   "sidebar",
   "accent",
   "secondary",
 ] as const;
-const FOCUS_RING_SURFACES = ["background", "card", "muted", "accent"] as const;
+const FOCUS_RING_SURFACES = [
+  "background",
+  "card",
+  "popover",
+  "muted",
+  "accent",
+  "sidebar",
+] as const;
 const FIELD_SURFACES = ["background", "card"] as const;
 
 /**
@@ -254,21 +262,36 @@ export const RENDERED_CONTRAST_PAIRS: readonly RenderedContrastPair[] = [
   ...MUTED_TEXT_SURFACES.map((surface) =>
     textPair(surface, "muted-foreground")
   ),
-  // base-rhea field fill: `bg-input/50` with body text and placeholder text.
+  // base-nova dark field fills: `dark:bg-input/30` resting and `dark:hover:bg-input/50` hover over background/card.
+  // Light fields render `bg-transparent` and are covered by the surface text pairs above.
   ...FIELD_SURFACES.flatMap((surface) => [
+    pair(
+      `foreground-on-input-30-over-${surface}`,
+      CONTRAST_REQUIREMENTS.text,
+      surface,
+      { token: "foreground" },
+      { behind: [{ token: "input", alpha: 0.3 }], appearances: ["dark"] }
+    ),
+    pair(
+      `muted-foreground-on-input-30-over-${surface}`,
+      CONTRAST_REQUIREMENTS.text,
+      surface,
+      { token: "muted-foreground" },
+      { behind: [{ token: "input", alpha: 0.3 }], appearances: ["dark"] }
+    ),
     pair(
       `foreground-on-input-50-over-${surface}`,
       CONTRAST_REQUIREMENTS.text,
       surface,
       { token: "foreground" },
-      { behind: [{ token: "input", alpha: 0.5 }] }
+      { behind: [{ token: "input", alpha: 0.5 }], appearances: ["dark"] }
     ),
     pair(
       `muted-foreground-on-input-50-over-${surface}`,
       CONTRAST_REQUIREMENTS.text,
       surface,
       { token: "muted-foreground" },
-      { behind: [{ token: "input", alpha: 0.5 }] }
+      { behind: [{ token: "input", alpha: 0.5 }], appearances: ["dark"] }
     ),
   ]),
   // `--destructive` is a text color on translucent fills (Button/Badge), not a fill under white text.
@@ -339,18 +362,6 @@ export const RENDERED_CONTRAST_PAIRS: readonly RenderedContrastPair[] = [
     pair(`ring-on-${surface}`, CONTRAST_REQUIREMENTS["non-text"], surface, {
       token: "ring",
     })
-  ),
-  pair(
-    "sidebar-ring-on-sidebar",
-    CONTRAST_REQUIREMENTS["non-text"],
-    "sidebar",
-    { token: "sidebar-ring" }
-  ),
-  pair(
-    "sidebar-ring-on-sidebar-accent",
-    CONTRAST_REQUIREMENTS["non-text"],
-    "sidebar-accent",
-    { token: "sidebar-ring" }
   ),
 ];
 

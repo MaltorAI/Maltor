@@ -44,7 +44,7 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline">@maltor/ui</Badge>
           <Badge variant="secondary">OKLCH</Badge>
-          <Badge variant="secondary">shadcn base-rhea</Badge>
+          <Badge variant="secondary">shadcn base-nova</Badge>
         </div>
         <h1 className="text-foreground text-3xl leading-tight font-semibold tracking-tight md:text-4xl">
           {t("catalog.items.introduction.title")}

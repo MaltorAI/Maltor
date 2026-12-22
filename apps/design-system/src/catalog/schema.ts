@@ -8,7 +8,7 @@ export type CatalogLayerId =
 export type ComponentCategory = "primitive" | "composite";
 
 export type CatalogOrigin =
-  | "shadcn-rhea"
+  | "shadcn-nova"
   | "maltor-composite"
   | "maltor-block"
   | "maltor-layout";
@@ -16,11 +16,13 @@ export type CatalogOrigin =
 export type MaltorExtensionSummaryKey =
   | "extensions.sidebarItemVariant"
   | "extensions.edgeFadeAndViewportRef"
+  | "extensions.insetFocusRing"
   | "extensions.expandedHitTarget"
   | "extensions.seamlessHandleAppearance"
   | "extensions.imperativeRefExports"
   | "extensions.nonModalOverlayToggle"
   | "extensions.slidingTabsIndicator"
+  | "extensions.unifiedFocusRing"
   | "extensions.semanticStatusToastIcons";
 
 export interface MaltorExtensionDoc {

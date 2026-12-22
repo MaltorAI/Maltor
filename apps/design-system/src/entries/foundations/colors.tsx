@@ -54,8 +54,9 @@ const SEMANTIC_ROLE_ROWS = [
   {
     key: "input",
     token: "--input",
-    utility: "bg-input/50 (base-rhea pill)",
-    previewClass: "bg-input/50 text-foreground rounded-full",
+    utility: "border-input / dark:bg-input/30 (base-nova)",
+    previewClass:
+      "border-input bg-transparent text-foreground rounded-lg border",
     sample: "Select / Input",
     usageKey: "colorsDoc.roles.input",
   },
@@ -94,7 +95,7 @@ const SEMANTIC_ROLE_ROWS = [
   {
     key: "ring",
     token: "--ring",
-    utility: "ring-ring / focus-visible:ring-3",
+    utility: "focus-visible:border-ring / focus-ring",
     previewClass: "bg-card text-foreground ring-ring ring-2",
     sample: "Focus Ring",
     usageKey: "colorsDoc.roles.ring",
@@ -202,7 +203,7 @@ export const ColorsEntry = ({ entry }: ColorsEntryProps) => {
               key: "input-soft",
               cells: [
                 <code className="font-mono" key="pair">
-                  foreground, muted-foreground / bg-input/50
+                  foreground, muted-foreground / dark:bg-input/30, /50
                 </code>,
                 "4.5:1",
                 t("colorsDoc.table.inputSoftRule"),
@@ -222,7 +223,7 @@ export const ColorsEntry = ({ entry }: ColorsEntryProps) => {
               key: "focus",
               cells: [
                 <code className="font-mono" key="pair">
-                  ring / background, card, accent
+                  ring / background, card, popover, muted, accent, sidebar
                 </code>,
                 "3.0:1",
                 t("colorsDoc.table.focusRule"),

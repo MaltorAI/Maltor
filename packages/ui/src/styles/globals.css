@@ -258,6 +258,20 @@
   }
 }
 
+/* Unified keyboard focus ring for borderless focusables (1px opaque --ring core + 3px 50% halo)
+ * composed through Tailwind outline/ring variables so element box-shadows are preserved.
+ * Default places the 1px core at outline-offset-0 (outside border-box) so absolute inset-0
+ * children (e.g., SegmentedControl's sliding thumb) never occlude it; set
+ * `data-focus-ring="inset"` on overflow-hidden containers (e.g., ScrollArea viewport). */
+@utility focus-ring {
+  &:focus-visible {
+    @apply outline-ring ring-ring/50 ring-4 outline-1 outline-offset-0 outline-solid;
+  }
+  &[data-focus-ring="inset"]:focus-visible {
+    @apply ring-4 -outline-offset-1 ring-inset;
+  }
+}
+
 html[data-font-sans="inter"] {
   --app-font-sans: "Inter Variable", "Inter", var(--font-cjk-sans-fallback);
 }

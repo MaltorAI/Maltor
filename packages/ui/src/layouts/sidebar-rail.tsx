@@ -483,7 +483,7 @@ const SidebarRowTrigger = ({
         aria-expanded={ariaExpanded}
         aria-label={ariaLabel}
         className={cn(
-          "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-ring/30 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground inline-flex min-w-0 flex-1 items-center justify-start gap-2 rounded-md border-0 px-2 text-sm font-normal whitespace-nowrap transition-colors outline-none select-none focus-visible:ring-3 data-[active=true]:font-medium",
+          "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground focus-ring inline-flex min-w-0 flex-1 items-center justify-start gap-2 rounded-md border-0 px-2 text-sm font-normal whitespace-nowrap transition-colors outline-none select-none data-[active=true]:font-medium",
           heightClass,
           disabled ? "pointer-events-none opacity-50" : undefined
         )}

@@ -23,7 +23,7 @@ export const zhCN = {
     previousLabel: "上一项",
     nextLabel: "下一项",
     origins: {
-      shadcnRhea: "shadcn base-rhea (Base UI)",
+      shadcnNova: "shadcn base-nova (Base UI)",
       maltorComposite: "Maltor 复合组件",
       maltorBlock: "Maltor 业务区块",
       maltorLayout: "Maltor 空间布局",
@@ -37,9 +37,11 @@ export const zhCN = {
   },
   extensions: {
     sidebarItemVariant:
-      "在 Button 新增 variant='sidebar' 与 sidebar / sidebar-touch（32px / 44px）尺寸，使 SidebarRail 行原语在不违反 layout-only className 门禁的前提下呈现 8px 圆角导航态。",
+      "在 Button 新增 variant='sidebar'（接入统一 focus-ring）与 sidebar / sidebar-touch（32px / 44px）尺寸，使 SidebarRail 行原语在不违反 layout-only className 门禁的前提下呈现无边框 8px 圆角导航态。",
     edgeFadeAndViewportRef:
       "新增 edgeFade='vertical'（基于 Base UI 原生 --scroll-area-overflow-y-* 变量与纯 OKLCH 渐隐遮罩）、viewportRef 透传以及无白轨悬浮滚动条样式。",
+    insetFocusRing:
+      "在 ScrollArea viewport 上启用 focus-ring 与 data-focus-ring='inset'，使 1px 不透明 --ring 核心与 3px 柔晕完全内嵌且不被 overflow-hidden 父容器裁切。",
     expandedHitTarget:
       "将 1px ResizableHandle 微发丝线的命中热区从 4px 居中扩展至双向 10px，并接入语义化悬停/按压令牌反馈。",
     seamlessHandleAppearance:
@@ -50,6 +52,8 @@ export const zhCN = {
       "在 SheetContent 新增 showOverlay?: boolean，使桌面端 modal={false} 非模态侧栏在保持左侧画布可点击的同时不叠加暗色遮罩。",
     slidingTabsIndicator:
       "在 TabsList 内启用 Base UI 原生 Tabs.Indicator，使胶囊与下划线页签切换具备平滑的 GPU 滑动过渡。",
+    unifiedFocusRing:
+      "在无边框的 Toggle default 变体（含 ToggleGroup 与 SegmentedControl）上应用统一 focus-ring（1px 不透明 --ring 核心 + 3px 柔晕），静止态不新增边框。",
     semanticStatusToastIcons:
       "将 info / success / warning / error 四种轻提示图标映射到 Maltor 语义状态实色令牌（--status-*）。",
   },
@@ -143,13 +147,13 @@ export const zhCN = {
         nav: "概览",
         title: "Maltor 设计系统",
         description:
-          "与 apps/web 1:1 共用的纯展示基础规范、shadcn base-rhea 原语、Maltor 复合组件、业务区块与空间布局工作台。",
+          "与 apps/web 1:1 共用的纯展示基础规范、shadcn base-nova 原语、Maltor 复合组件、业务区块与空间布局工作台。",
       },
       colors: {
         nav: "色彩与表面",
         title: "色彩与表面海拔",
         description:
-          "纯 OKLCH 三级中性表面层级、base-rhea 软填充控件表面、语义角色与 WCAG 对比度护栏。",
+          "纯 OKLCH 三级中性表面层级、base-nova 克制描边控件表面、语义角色与 WCAG 对比度护栏。",
       },
       codeTerminal: {
         nav: "代码与终端",
@@ -167,7 +171,7 @@ export const zhCN = {
         nav: "尺寸与间距",
         title: "尺寸与间距",
         description:
-          "4px 基础网格、shadcn base-rhea 桌面 32px 紧凑控件高度、移动端 44px 触控建议与同心圆角。",
+          "4px 基础网格、shadcn base-nova 桌面 32px 紧凑控件高度、移动端 44px 触控建议与同心圆角。",
       },
       materials: {
         nav: "材质与圆角",
@@ -206,7 +210,7 @@ export const zhCN = {
         nav: "输入框 Input & Field",
         title: "输入框 Input、Field 与 Label",
         description:
-          "base-rhea 软填充无框单行输入，搭配无障碍字段标签、说明文案和错误校验联动。",
+          "base-nova 克制描边单行输入，搭配无障碍字段标签、说明文案和错误校验联动。",
       },
       dialog: {
         nav: "弹窗 Dialog",
@@ -221,8 +225,7 @@ export const zhCN = {
       select: {
         nav: "选择器 Select",
         title: "选择器 Select",
-        description:
-          "base-rhea 软填充胶囊单选下拉选择器，支持分组标签与紧凑尺寸。",
+        description: "base-nova 描边单选下拉选择器，支持分组标签与紧凑尺寸。",
       },
       sheet: {
         nav: "抽屉 Sheet",
@@ -288,7 +291,7 @@ export const zhCN = {
         nav: "颜色芯片 Color Chip",
         title: "颜色芯片 Color Chip",
         description:
-          "将色块原生拾色器与 base-rhea 软填充输入框融为一体的 OKLCH 颜色编辑胶囊。",
+          "将色块原生拾色器与 base-nova 输入框融为一体的 OKLCH 颜色编辑控件。",
       },
       composer: {
         nav: "输入托盘 Composer",
@@ -319,7 +322,7 @@ export const zhCN = {
   intro: {
     cards: {
       colorsTitle: "色彩与表面",
-      colorsDesc: "纯 OKLCH 三级中性表面、base-rhea 软填充控件与 WCAG 护栏。",
+      colorsDesc: "纯 OKLCH 三级中性表面、base-nova 控件表面与 WCAG 护栏。",
       codeTerminalTitle: "代码与终端主题",
       codeTerminalDesc: "4 套内置亮/暗配色统一驱动语法、Diff 与 ANSI 16 色。",
       typographyTitle: "排版与 GFM 长文",
@@ -329,7 +332,7 @@ export const zhCN = {
       motionDesc: "无回弹弹簧、四档时长令牌与主题切换 1 帧防糊机制。",
       componentsTitle: "基础与复合组件",
       componentsDesc:
-        "全部 19 个 shadcn base-rhea 原语外加 SegmentedControl 与 ColorChip。",
+        "全部 19 个 shadcn base-nova 原语外加 SegmentedControl 与 ColorChip。",
       blocksTitle: "业务区块",
       blocksDesc: "面向桌面、平板与 390px 手机端差异的多形态状态机压测。",
       layoutsTitle: "空间布局",
@@ -351,25 +354,26 @@ export const zhCN = {
       muted:
         "轻量控件悬停/按压填充、输入托盘外槽与分段轨道（Light 0.945 / Dark 0.255，与 --sidebar 明确分离）。",
       input:
-        "base-rhea 软填充无框控件底色（bg-input/50），用于输入框与选择器。",
+        "base-nova 输入框与选择器边框令牌（border-input），深色模式下叠加半透明底色（dark:bg-input/30 与 dark:hover:bg-input/50）。",
       accent: "列表项、菜单项与导航悬停/选中高亮表面。",
       secondary: "次级操作按钮与中性徽标的柔和填充。",
       primary: "主操作按钮、开启态开关与终端光标强调色。",
       destructive: "不可逆删除/停止操作与表单校验错误态。",
-      ring: "键盘聚焦轮廓环（与 background / card / accent 对比度均 >= 3:1）。",
+      ring: "键盘聚焦轮廓环（与 background / card / popover / muted / accent / sidebar 对比度均 >= 3:1）。",
     },
     contrastTitle: "WCAG 对比度护栏",
     contrastDesc:
-      "自动化 OKLCH 对比度测试持续守护正文、软填充输入框与聚焦环可读性。",
+      "自动化 OKLCH 对比度测试持续守护正文、深色半透明输入框与聚焦环可读性。",
     table: {
       pair: "令牌组合",
       minimum: "下限",
       rule: "说明",
       textRule: "主画布与浮卡上的正文与标题文本",
       inputSoftRule:
-        "base-rhea 半透明 bg-input/50 叠在主画布/浮卡之上时的前景与占位符文本",
+        "base-nova 深色半透明 dark:bg-input/30 与 dark:hover:bg-input/50 叠在主画布/浮卡之上时的前景与占位符文本",
       mutedRule: "选中/悬停交互行上的次要说明文本",
-      focusRule: "1px 不透明核心边框锚定的键盘聚焦环",
+      focusRule:
+        "1px 不透明 --ring 核心 + 3px 50% 柔晕覆盖六个承载面（有边框控件用上游 border-ring，无边框控件用 focus-ring）",
       hairlineRule: "大面积静态框架装饰线豁免 3:1 交互边界门槛",
     },
   },
@@ -421,7 +425,7 @@ export const zhCN = {
   sizingDoc: {
     controlsTitle: "控件高度阶梯",
     controlsDesc:
-      "基于 4px 网格与 shadcn base-rhea 桌面 32px（h-8）紧凑默认高度。",
+      "基于 4px 网格与 shadcn base-nova 桌面 32px（h-8）紧凑默认高度。",
     concentricTitle: "同心圆角公式",
     concentricDesc: "嵌套圆角容器遵循 outerRadius = innerRadius + padding。",
     table: {
@@ -449,7 +453,7 @@ export const zhCN = {
       md: "菜单选项、表格外框与小型内嵌控件。",
       lg: "标准卡片、代码块容器与表单分组框。",
       xl: "文档画布、状态提示条与托盘内层圆角。",
-      xxl: "输入托盘外槽、沙箱容器与 base-rhea 软填充输入框。",
+      xxl: "输入托盘外槽、沙箱容器与堆叠 Toast 卡片。",
       full: "分段控制器轨道、胶囊徽标、色块圆点与头像。",
     },
   },
@@ -546,7 +550,7 @@ export const zhCN = {
   inputDoc: {
     statesTitle: "字段与校验态",
     statesDesc:
-      "base-rhea 软填充输入框在移动端固定 16px（text-base）防 iOS 自动缩放，桌面收敛为 14px。",
+      "base-nova 输入框在移动端固定 16px（text-base）防 iOS 自动缩放，桌面收敛为 14px。",
     labelTitle: "标签与禁用态",
     labelDesc: "独立 Label 与禁用输入框呈现效果。",
   },
@@ -558,9 +562,9 @@ export const zhCN = {
     interactiveDesc: "点击触发器测试焦点管理、Escape 关闭与贴边自动避让定位。",
   },
   selectDoc: {
-    interactiveTitle: "软填充胶囊单选器",
+    interactiveTitle: "分组下拉单选器",
     interactiveDesc:
-      "base-rhea 无框软填充胶囊触发器，支持键盘检索与紧凑高度。在 SelectContent 内请始终用 SelectGroup 包裹 SelectItem，以承接上游 p-1 同心留白。",
+      "base-nova 描边触发器，支持键盘检索与紧凑高度。在 SelectContent 内请始终用 SelectGroup 包裹 SelectItem，以承接上游 p-1 同心留白。",
     table: {
       defaultUsage: "常规表单与设置弹窗内的下拉选择器（32px）。",
       smUsage: "紧凑工具栏、沙箱顶栏与双列字号下拉框（28px）。",
@@ -683,9 +687,9 @@ export const zhCN = {
     table: {
       aspect: "关注点",
       implementation: "实现保障",
-      surfaceLabel: "一体化软胶囊外壳",
+      surfaceLabel: "一体化输入框外壳",
       surfaceValue:
-        "复用 base-rhea 软填充 Input（bg-input/50），通过 indent-6 为左侧色块留出视觉嵌套空间。",
+        "复用 base-nova Input（border-input，深色 dark:bg-input/30），通过 indent-6 为左侧色块留出视觉嵌套空间。",
       pickerLabel: "原生拾色器聚焦与点击",
       pickerValue:
         "原生 <input type='color'> 直接渲染实时 hexValue 色圆（零内联 style），并用 has-focus-visible:ring-2 呈现清晰键盘焦点环。",
@@ -874,7 +878,7 @@ export const zhCN = {
     stepOne: "运行全量类型检查、oxlint 门禁与 Vitest 契约测试",
     stepTwo: "在浅色与深色模式下分别检查桌面 1280px 与手机 390px 视图",
     checklistHeading: "GFM 任务清单",
-    taskDone: "切换全部原语至 shadcn base-rhea 并通过 WCAG AA 对比度门禁",
+    taskDone: "切换全部原语至 shadcn base-nova 并通过 WCAG AA 对比度门禁",
     taskTodo: "完成独立只读审计后再合并主分支",
     quotePrimary:
       "设计令牌作为唯一真实来源，在 apps/web 与 apps/design-system 之间 1:1 共享。",

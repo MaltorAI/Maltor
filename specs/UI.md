@@ -14,9 +14,9 @@
 
 **Figma 组件扩展已冻结，Code Connect 已移除。** 详见文末归档链接。
 
-**当前已确认、实现中（`FEAT-03`）**：将 `@maltor/ui` 从 `base-nova` 切换至 `base-rhea`（保留 32px 紧凑高度 + 柔底无边框胶囊视觉，不开启 `--pointer`）、补齐 L0 动效令牌与 `motion/react`（`LazyMotion` + `Tabs.Indicator` + `SegmentedControl` + `ColorChip` + 主题切换防拖影）、新增正文/代码双字号偏好（Web 端不做自建界面缩放，交由浏览器原生处理）、完善全量 GFM `prose.css`、升级 `apps/design-system` Geist 三栏查表与一体化预览舞台，并落地 `@maltor-extension` 机械防漂移一致性门禁；前置 `FEAT-02` 已处于 `In Audit`。
+**当前已确认、实现中（`FEAT-06`）**：将 `@maltor/ui` 全部 19 个官方原语从 `base-rhea` **回切至 `base-nova`**（不开启 `--pointer`，完整保留全部 Maltor OKLCH 语义令牌与状态色 Option A），并在 `globals.css` 中建立唯一 `@utility focus-ring`（含 `data-focus-ring="inset"` 内嵌变体）统一补齐无边框可聚焦控件（Toggle `default` / ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）的 `1px` 不透明 `--ring` 核心 + `3px` 柔晕；有边框控件沿用上游 `focus-visible:border-ring`，静止态零变化；`RENDERED_CONTRAST_PAIRS` 对齐 `base-nova` 真实渲染（`dark:bg-input/30` 与 `/50`、焦点 `ring` 覆盖 6 个承载面、删除零消费的 `sidebar-ring`）。前置 `FEAT-02` / `FEAT-03` / `FEAT-04` 已处于 `In Audit`。
 
-**下一项已锁定（`FEAT-04`）**：先在 `packages/ui` + `apps/design-system` 完成 3 模块 0 业务布局骨架（`AppShell`、`WorkspacePanes`、`SidebarRail`，配套 L1 `resizable.tsx`）；Settings 作为覆盖 Γ 形外壳的 Global Modal Dialog（`z-50`）并保持活动工作区保活。设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
+**下一项并行与后续切片**：`FEAT-07`（Shiki 内置主题 + `@pierre/diffs`）与 `BUG-01`（零视觉缺陷批）；设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
 
 **产品下一刀（Slice 1）**：在 `apps/web`（`dev:mock`）里完成 `AppShell + 项目认知恢复概览 + 任务/会话主次互换与双层 Composer`。
 
@@ -58,13 +58,15 @@
   - **否决直接引入原生 `@shikijs/themes` JSON 作为主来源**：会提前向纯展示 `@maltor/ui` 引入大量非 OKLCH hex 依赖，且硬编码背景易与暖色调或自定义 UI `ThemePack` 割裂；未来若需极客级原生 Shiki 主题包仍可作为可选模式叠加。
   - **Language**：`EN / 中文` 即时切换（验收中英混排与 CJK fallback）。
 - **字体加载策略沿用 Option A**：`main.tsx` 首次绘制前同步应用偏好，仅静态导入 `Inter` 与 `JetBrains Mono`，其余预设本地按需动态加载，零 CDN、无内联脚本；V1 不含本地字体枚举/上传或 OpenMono。
-- **`base-rhea` 风格基座、动效、双字号与防漂移门禁（已确认，`FEAT-03` 实施中）**：
-  - 切换 `packages/ui/components.json` 至 **`base-rhea`**（保留 `h-8` 32px 紧凑高度并统一柔底胶囊 `rounded-2xl bg-input/50`、`ring-foreground/5` 与 `ring-ring/30` 柔晕）；不启用 `--pointer` 按钮小手指针；`select.tsx` 保持上游原版不自定义图标；全包 18 个原语仅保留 3 处带 `/** @maltor-extension <id>: ... */` 标记的扩展（`button.tsx` `oklch-secondary-hover`、`sheet.tsx` `non-modal-overlay-toggle`、`tabs.tsx` 原生 `Tabs.Indicator` 滑动指示器），由根级 `scripts/ui-primitives-sync.test.ts` 强制校验 100% 原语覆盖与 1:1 扩展对齐。
+- **回切 `base-nova` 原语基座与无边框统一焦点环（已确认，`FEAT-06`）**：
+  - **决定**：将 `packages/ui/components.json` 切回 **`base-nova`**（Base UI，不开启 `--pointer`），官方 CLI 重新落盘全部 19 个原语，保留 `h-8` 32px 紧凑高度与 Maltor 全部 OKLCH 令牌；通过 `globals.css` 唯一 `@utility focus-ring`（含 `data-focus-ring="inset"` 内嵌变体）统一修复无边框可聚焦控件（Toggle `default` 及 ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）缺少不透明核心的问题，不新增任何静止态边框；全包 19 个原语共保留 10 处带 `// @maltor-extension <id>:` 注释的显式项目扩展（`button.tsx` `sidebar-item-variant`、`toggle.tsx` `unified-focus-ring`、`scroll-area.tsx` `edge-fade-and-viewport-ref` + `inset-focus-ring`、`resizable.tsx` `expanded-hit-target` + `seamless-handle-appearance` + `imperative-ref-exports`、`sheet.tsx` `non-modal-overlay-toggle`、`tabs.tsx` `sliding-tabs-indicator`、`toast.tsx` `semantic-status-toast-icons`），由根级 `scripts/ui-primitives-sync.test.ts` 强制校验 100% 原语覆盖与 1:1 扩展对齐。
+  - **理由**：`base-nova` 的克制描边输入框与紧凑层级更贴合主流 Agent 应用的设置页与侧栏惯例；同时在对话框与对话流场景保持去边框轻盈感，并借助 `1px` 不透明核心 + `3px` 50% 柔晕获得一致的聚焦呼吸感。
+  - **否决 `base-rhea`**：曾于 `FEAT-03` 试用的 `base-rhea` 柔底无框大圆角胶囊（`rounded-2xl bg-input/50`、`ring-ring/30`）在设置页与密集控件区缺乏清晰边界锚点，与主流 Agent 应用桌面惯例割裂，且无边框控件的 `/30` 焦点柔晕对比度仅约 `1.44:1`（不足 3:1），故回切并否决。
   - 引入 L0 动效令牌、`data-theme-switching` 1 帧主题切换防拖影抑制、`motion`（`LazyMotion` + `domMax` + `MotionConfig reducedMotion="user"`）及 L2 纯 Props 组件 `SegmentedControl` 与 `ColorChip`。
   - 在 `@maltor/ui/fonts` 新增正文（`13–16px`，默认 `14px`）与代码/终端（`12–16px`，默认 `13px`）双字号并完善全量 GFM `prose.css`；**否决 Web 端自建 CSS 界面缩放**（浏览器自带 `Cmd +/-/0`，CSS `transform`/`zoom` 会破坏浮层和 xterm 坐标；Electron 整窗缩放归属后续 `apps/desktop` `webFrame.setZoomFactor()`）。
   - `apps/design-system` 按内容分层呈现：Foundations 采用 Geist 三栏查表（视觉实物 | Token/类名 | 白话用途），Components 保持交互画布为主、按需配简洁规格/Token 表并显式展示 `Maltor Extensions`，`ViewportSandbox` 收拢为一体化单框舞台。
-- **Button / 表单高度治理节奏**：`base-rhea` 延续 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
-- **下一步检查**：完成 `FEAT-03` 全部切片原子提交、跑通 `pnpm check` 与 `pnpm spec:check --id FEAT-03`，并做 `1280×800` / `390×844` × 浅/深 4 象限真实浏览器视觉验收。
+- **Button / 表单高度治理节奏**：`base-nova` 延续 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
+- **下一步检查**：完成 `FEAT-06` 门禁（`pnpm check`、`pnpm spec:check --id FEAT-06`）与独立审计，并在 `pnpm dev:design` 中做浅/深色键盘 Tab 焦点与原语外观复核。
 
 ## 侧栏与会话树
 
@@ -84,7 +86,7 @@
 - 入口与导航：点项目名进入项目概览，点会话名进入对话。候选项目页签：`概览 / 想法 / 产品 / 工作 / 知识`；稳定页签与动态「从这里继续」模块的取舍在 Slice 1 验证。
 - 任务视图 ↔ 会话视图可随时互换主次，切换保留阅读位置、草稿、附件、选中项与执行进度。先实现可调分栏（`react-resizable-panels`）；浮窗/独立窗口与 `Dockview` 在证明分栏不足前暂缓。
 - 双层 `Composer` Block（遵循**单一白卡法则**与**防误触工具栏**）：
-  - **单一白卡法则与融合托盘 `Composer Dock`（`dockSlot`）**：仅可编辑输入槽使用 `#FFFFFF`（`bg-card`）；顶部 `dockSlot` 与底部环境栏均直接融合于 `#F5F5F5`（`bg-muted`）凹槽外托盘，取消所有高饱和彩色状态横幅（`Streaming` 与单轮 `Error` 归属对话流）。`dockSlot` 按优先级承载单一停靠态：**阻塞审批 / 提问 > 待发排队消息 > 单行 `m/n` 任务进度条**，空闲占 `0px`，审批/提问直接复用唯一主编辑框（动态切换 `placeholder`），严禁“框上叠框”。
+  - **单一白卡法则与融合托盘 `Composer Dock`（`dockSlot`）**：仅可编辑输入槽使用 `#FFFFFF`（`bg-card`）；顶部 `dockSlot` 与底部环境栏均直接融合于 `#EDEDED`（`bg-muted`，Light `0.945`；区别于 `#F5F5F5` 的 `--sidebar`）凹槽外托盘，取消所有高饱和彩色状态横幅（`Streaming` 与单轮 `Error` 归属对话流）。`dockSlot` 按优先级承载单一停靠态：**阻塞审批 / 提问 > 待发排队消息 > 单行 `m/n` 任务进度条**，空闲占 `0px`，审批/提问直接复用唯一主编辑框（动态切换 `placeholder`），严禁“框上叠框”。
   - **防误触工具栏**：语音听写 `[🎤]`（`idle` / `recording` / `transcribing`）全态常驻；右下角严格单一主操作按钮原地变形（空闲 `Send ↑`、运行中空草稿 `Stop ■`、运行中有草稿/附件 `Queue ↵`，永不并排渲染 `Send/Queue` 与 `Stop`；运行态 `Enter` 入队、`Cmd/Ctrl+Enter` 触发 `steer`）；移动端 `< 640px` 自动将中性权限策略折叠进 `[+]` 菜单底部的 `Permissions` 单选分组，仅 `warning`/`danger`（如 `Full Access`）保持外露警示。
   - 内输入槽支持草稿自动增高、拖放/粘贴与芯片附件、`+` 多功能菜单、行内 `/`（Maltor 内置 `/compact`、`/handoff` · Skills · CLI）与 `@` 引用菜单、模式与数据驱动权限策略及模型选择；外托盘底部栏左侧排布主机选择、目录与 `--add-dir` 作用域浮层（草稿无项目支持零目录纯对话，项目态预填默认 `--add-dir`；活跃会话锁定主目录，并在支持多目录的驱动上通过 `session/resume` 会话重载生效，不支持时展示禁用原因）及分支 / Worktree 隔离控制；右侧对齐 `Context Meter` 触发环与上下文遥测浮层（当前在 `apps/design-system` 中通过 `?__variant` 对照 `compact-gauge` / `segmented-ledger` / `cell-matrix` 三个结构候选）。
   - 三个扩展插槽：`dockSlot` 直接融合于外托盘顶部承载高优停靠态，`wellHeaderSlot` 在附件与编辑器之间承载引用，`editorSlot` 可替换默认文本框。

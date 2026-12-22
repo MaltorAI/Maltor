@@ -215,7 +215,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | **纯 OKLCH CSS** | 扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，禁止 `#hex`、`rgb()`、`hsl()`、`hwb()`、`lab()`、`lch()` | `pnpm css:check` |
 | **感知色域裁切** | 通过二分搜索压低 OKLCH 彩度（`oklchToHex`）直至线性 sRGB 落入 `[0, 1]`，再做 gamma 编码，避免色相偏移 | `theme/color-math.ts` + 单元测试 |
-| **WCAG 对比度守卫** | 仅测量真实渲染的配对，按内容类别套用阈值（1.4.3 正文 `>= 4.5:1`、1.4.3 大文本 `>= 3:1`、1.4.11 非文本图形/边界/聚焦环 `>= 3:1`）；在编码 sRGB 中合成 `bg-destructive/20`、`bg-input/50` 等半透明叠层后再计算相对亮度；`DEFAULT_*` 令牌镜像与 `globals.css` 全部白名单令牌 1:1 断言 | `theme/contrast.ts`、`theme/contrast.test.ts`、`test/conformance/check-css.test.ts`（内置包 CI 阻断；自定义包非阻断提醒） |
+| **WCAG 对比度守卫** | 仅测量真实渲染的配对，按内容类别套用阈值（1.4.3 正文 `>= 4.5:1`、1.4.3 大文本 `>= 3:1`、1.4.11 非文本图形/边界/聚焦环 `>= 3:1`）；在编码 sRGB 中合成 `bg-destructive/20`、暗色 `bg-input/30` / `bg-input/50` 等半透明叠层后再计算相对亮度；焦点核心 `ring` 覆盖 6 个真实承载面（`background`、`card`、`popover`、`muted`、`accent`、`sidebar`）；`DEFAULT_*` 令牌镜像与 `globals.css` 全部白名单令牌 1:1 断言 | `theme/contrast.ts`、`theme/contrast.test.ts`、`test/conformance/check-css.test.ts`（内置包 CI 阻断；自定义包非阻断提醒） |
 
 全部内置主题包在亮色与暗色下均产生零条对比度违规。状态 solid 图标覆盖 `subtle`、`background`、`card`、`popover`、`muted` 与 `sidebar` 表面。CSS 与 `evaluateThemePackContrast` 在未显式覆盖 destructive 时解析 `--destructive: var(--status-danger-foreground)`。WCAG 对比度使用编码 sRGB 合成，线性光转换仅用于色域转换辅助函数。
 

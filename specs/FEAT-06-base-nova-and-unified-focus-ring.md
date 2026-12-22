@@ -1,6 +1,6 @@
 # FEAT-06: 回切 `base-nova` 原语基座与无边框控件统一焦点环
 
-- Status: Spec Ready
+- Status: In Audit
 - Tier: T3
 - Packages: `@maltor/ui`, `@maltor/design-system`, `specs/`
 - Out of Scope: 代码/Diff/终端配色（`FEAT-07`）、零视觉缺陷批（`BUG-01`）、Streamdown/Markdown 渲染组件、`apps/web` 页面迁移（`FEAT-05` 预留）、给静止态原本无边框的控件新增边框、在 `contrast.ts` 中新增任何豁免白名单
@@ -16,11 +16,11 @@
 
 ## Verification Evidence
 
-- **AC-1**: TBD
-- **AC-2**: TBD
-- **AC-3**: TBD
-- **AC-4**: TBD
-- **AC-5**: TBD
-- **AC-6**: TBD
-- **TDD Receipt**: TBD
-- **Compromises / Uncovered**: None
+- **AC-1**: `packages/ui/components.json` `"style"` 已设为 `"base-nova"`；通过官方 `pnpm --filter @maltor/ui exec shadcn add ... --overwrite -y` 重新落盘 `packages/ui/src/components/ui/` 下全部 19 个 Base UI 原语；原有 8 个 `@maltor-extension` 全部在 `base-nova` 上等价重新应用（`button:sidebar-item-variant`、`resizable:expanded-hit-target`、`resizable:seamless-handle-appearance`、`resizable:imperative-ref-exports`、`scroll-area:edge-fade-and-viewport-ref`、`sheet:non-modal-overlay-toggle`、`tabs:sliding-tabs-indicator`、`toast:semantic-status-toast-icons`），并显式新增 2 个无边框焦点环扩展（`toggle:unified-focus-ring`、`scroll-area:inset-focus-ring`），10 项扩展与 `apps/design-system/src/catalog/registry.ts` 1:1 对齐；`scripts/ui-primitives-sync.test.ts` 与 `apps/design-system/src/catalog/registry.test.ts` 在 `pnpm check` 中全绿。
+- **AC-2**: `git diff 785ebd5 -- packages/ui/src/styles/globals.css` 仅新增 `@utility focus-ring` 规则块，Maltor 全部语义令牌（状态 Option A 四槽位、`--sidebar`/`--muted` 阶梯、shell/motion/字体令牌、亮暗取值）与 `785ebd5` 逐值一致且零重复声明；`packages/ui/test/conformance/check-css.test.ts` 验证 `DEFAULT_LIGHT_TOKENS` / `DEFAULT_DARK_TOKENS` 与 `globals.css` 44 键 1:1 镜像且 `pnpm css:check` 零违规；`packages/ui/src/theme/contrast.test.ts` 验证 `default`、`parchment`、`pine-mist` 三个内置主题包亮暗 0 违规。
+- **AC-3**: `packages/ui/src/styles/globals.css` 仅定义一个 `@utility focus-ring`，默认通过 Tailwind `outline-solid outline-1 outline-offset-0 outline-ring ring-4 ring-ring/50` 将 `1px` 不透明 `--ring` 核心画在元素 border-box 外缘（彻底避免 `SegmentedControl` `absolute inset-0 bg-card` 滑块遮挡核心，并在 `segmented-control.tsx` 补齐 `rounded-full` 贴合胶囊外缘、`button.tsx`/`toggle.tsx` 补齐 `focus-visible:ring-4` 使外层保持完整 `3px` 柔晕）；`&[data-focus-ring="inset"]:focus-visible` 切换为 `-outline-offset-1 ring-4 ring-inset` 防止 `overflow-hidden` 裁切且全程保留元素 `--tw-shadow`。仅应用于无边框可聚焦元素：`packages/ui/src/components/ui/toggle.tsx`（`default` 变体，自动覆盖 `ToggleGroup` 与 `SegmentedControl`）、`packages/ui/src/components/ui/button.tsx`（`sidebar` 变体）、`packages/ui/src/layouts/sidebar-rail.tsx`（`<a>` 导航行）与 `packages/ui/src/components/ui/scroll-area.tsx`（`ScrollAreaPrimitive.Viewport` 附 `data-focus-ring="inset"`）；所有有边框控件保留 `base-nova` 上游 `focus-visible:border-ring` 未改。
+- **AC-4**: `toggleVariants({ variant: "default" })`、`buttonVariants({ variant: "sidebar" })`、`SidebarItem` 链接行与 `ScrollArea` viewport 静止态未新增任何边框（由 `packages/ui/test/conformance/check-css.test.ts` 与 `packages/ui/src/layouts/sidebar-rail.test.tsx` 断言）；`packages/ui/src/theme/contrast.ts` `RENDERED_CONTRAST_PAIRS` 更新为 `base-nova` 真实渲染（`dark:bg-input/30` 与 `dark:hover:bg-input/50`、`muted-foreground` 补充 `popover`、焦点核心 `ring` 覆盖 `background`/`card`/`popover`/`muted`/`accent`/`sidebar` 六个承载面、删除零消费的 `sidebar-ring-on-sidebar` 与 `sidebar-ring-on-sidebar-accent`），未新增任何豁免白名单。
+- **AC-5**: `specs/UI.md` 记录回切 `base-nova` 决定及理由、将 `base-rhea` 记为否决方案及原因并修正过时的「仅 3 处扩展」与 `#F5F5F5`/`bg-muted` 漂移；`specs/DESIGN.md` 修正 Focus-Visible 描述、`#EDEDED（bg-muted）`、`ring / sidebar` 实测值（`3.93 / 4.53`）与 19 个 `base-nova` 原语描述并新增「已登记偏差」小节记录 5 项接受但低于 3:1 的项；`docs/tech-stack/README.md` 与 `docs/zh/tech-stack/README.md`（及 `packages/ui/docs/{,zh/}theme.md`、`AGENTS*.md`）1:1 同步至 `base-nova`；`apps/design-system`（`schema.ts`、`registry.ts`、`doc/page.tsx`、`entries/`、`i18n/resources/{en,zh-CN}.ts`）全部同步至 `shadcn-nova`、`base-nova` 文案与 10 项扩展并完成生产构建（`vite build` 零错误）。
+- **AC-6**: `pnpm check`（`oxfmt --check`、`pnpm build`、`oxlint --type-aware --type-check`、`db:check`、`css:check`、`knip`、`vitest run` 31/31 文件 268/268 用例）与 `pnpm spec:check --id FEAT-06` 均零错误通过。
+- **TDD Receipt**: (1) **Red**: 扩展 `packages/ui/src/theme/contrast.test.ts` 先行运行观察到 2 项预期失败（存在已废弃 `sidebar-ring-*`、缺少 `input-30` 与 `ring-on-{popover,sidebar}`）；扩展 `packages/ui/test/conformance/check-css.test.ts` 与 `packages/ui/src/layouts/sidebar-rail.test.tsx` 先行运行观察到预期失败（`@utility focus-ring` 缺失、`viewportFocusRingInset`/`buttonUsesUnifiedFocusRing`/`linkUsesUnifiedFocusRing` 为 `false`）。(2) **Green**: 更新 `contrast.ts` 后 `vitest run src/theme/contrast.test.ts` 17/17 通过；补齐 `globals.css` `@utility focus-ring`、原语扩展与 `sidebar-rail.tsx` 后 `pnpm --filter @maltor/ui test` 11/11 文件 140/140 用例全绿，全仓 `pnpm check` 31/31 文件 268/268 用例全绿。(3) **Hygiene**: 扩展了 `contrast.test.ts` 既有 2 个契约用例与 `sidebar-rail.test.tsx` 既有 2 个 DOM 契约用例，仅在 `check-css.test.ts` 新增 1 个独立不变量用例守卫 `@utility focus-ring` 唯一性与有/无边框控件分流。
+- **Compromises / Uncovered**: 未修改 `packages/ui/src/components/color-chip.tsx` 第 20 行历史注释中的 `base-rhea` 字样（按并行边界规避 `BUG-01` 冲突）；未在无头终端内启动交互浏览器做人工视觉巡检，留待人工验收通过 `pnpm dev:design` 复核。
