@@ -11,13 +11,13 @@ flowchart LR
   subgraph State["浏览器偏好（localStorage + themeStore / fontStore）"]
     A["外观模式 + 界面主题包<br/>（system | light | dark + 44 令牌）"]
     B["代码与终端配色<br/>（default | github | catppuccin | vitesse）"]
-    C["字体通道<br/>（界面与正文 Sans + 代码与终端 Mono）"]
+    C["字体通道与内容字号<br/>（Sans + Mono + 正文/代码 px）"]
   end
 
   subgraph Root["document.documentElement"]
-    R1["class='dark'<br/>内联 --background / --card / ..."]
+    R1["class='dark' + data-theme-switching<br/>内联 --background / --card / ..."]
     R2["data-code-theme='...'<br/>35 个纯 OKLCH CSS 令牌"]
-    R3["data-font-sans / data-font-mono<br/>data-code-ligatures"]
+    R3["data-font-sans / data-font-mono<br/>data-prose-size / data-code-size / data-code-ligatures"]
   end
 
   subgraph Targets["渲染引擎"]
@@ -51,7 +51,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **界面主题包（UI ThemePack）** | 表面海拔（`S0–S2`）、正文、微描边、按钮、聚焦环、状态色（44 令牌）+ `--radius` | `styles/globals.css` + `theme/catalog.ts` | `maltor.theme.v1`、`maltor.themePack.v1`、`maltor.customThemePacks.v1` |
 | **代码与终端配色（Code & Terminal Palette）** | 语法高亮（12）、Diff 差异（6）、终端 ANSI 16 色与选区（17）——共 **35 令牌** | `theme/code-themes.ts` + `styles/code-themes.css` | `maltor.codeTheme.v1` |
-| **字体通道（Font Channels）** | 界面与正文（`Sans`）、代码与终端（`Mono`）、代码连字开关（无默认组合概念） | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
+| **字体通道（Font Channels）** | 界面与正文（`Sans`）、代码与终端（`Mono`）、正文字号（`13–16px`）、代码/终端字号（`12–16px`）、代码连字开关（无默认组合概念） | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
 
 ---
 
@@ -203,6 +203,10 @@ stateDiagram-v2
 | `clearTransientThemeState()` | **否** | 清理草稿内联覆盖，精确恢复到持久化基线 |
 | `reloadFromStorage()` | **否** | 重新读取全部持久化键并刷新 DOM（用于 `storage` 事件与 iframe 沙箱同步） |
 
+### 主题切换 1 帧过渡抑制（防拖影）
+
+切换浅/深外观、界面主题包或代码配色瞬间，`themeStore` 会在根元素挂载 `html[data-theme-switching="true"]`，触发强制样式回流后经双帧 `requestAnimationFrame` 自动卸载。`globals.css` 在该属性存在期间将全站 CSS `transition` 与 `animation` 设为 `none`，确保所有表面在同一帧内利落齐刷切换，避免不同元素过渡速率不一导致的画面发糊。
+
 ---
 
 ## 6. 色彩数学与对比度护栏
@@ -211,7 +215,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | **纯 OKLCH CSS** | 扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，禁止 `#hex`、`rgb()`、`hsl()`、`hwb()`、`lab()`、`lch()` | `pnpm css:check` |
 | **感知色域裁切** | 通过二分搜索压低 OKLCH 彩度（`oklchToHex`）直至线性 sRGB 落入 `[0, 1]`，再做 gamma 编码，避免色相偏移 | `theme/color-math.ts` + 单元测试 |
-| **WCAG 对比度矩阵** | 在线性光空间合成半透明 OKLCH 色并按 WCAG 2.1 计算亮度比（正文 `>= 4.5:1`、聚焦环 `>= 3.0:1`），覆盖全部内置 UI 包与 24 组 UI × 代码 × 亮/暗矩阵 | `theme/contrast.ts`、`theme/code-themes.test.ts`（内置包 CI 阻断；自定义包非阻断提醒） |
+| **WCAG 对比度矩阵** | 在线性光空间合成半透明 OKLCH 色（含 `base-rhea` `bg-input/50` 叠在 `background`/`card` 上）并按 WCAG 2.1 计算亮度比（正文 `>= 4.5:1`、聚焦环 `>= 3.0:1`），覆盖全部内置 UI 包与 24 组 UI × 代码 × 亮/暗矩阵 | `theme/contrast.ts`、`theme/code-themes.test.ts`（内置包 CI 阻断；自定义包非阻断提醒） |
 
 ---
 
@@ -223,11 +227,14 @@ stateDiagram-v2
 | `maltor.themePack.v1` | `localStorage` | `"default"` | 当前界面 `MaltorThemePack.id` |
 | `maltor.customThemePacks.v1` | `localStorage` | `[]` | 已校验的自定义/社区主题包数组 |
 | `maltor.codeTheme.v1` | `localStorage` | `"default"` | `"default" \| "github" \| "catppuccin" \| "vitesse"` |
-| `maltor.fontPreferences.v1` | `localStorage` | `inter` + `jetbrains-mono` | `{ sansPresetId, monoPresetId, codeLigatures }` |
+| `maltor.fontPreferences.v1` | `localStorage` | `inter` + `jetbrains-mono` + `14`/`13` | `{ sansPresetId, monoPresetId, codeLigatures, proseFontSize, codeFontSize }` |
 | `html.dark` | DOM 类名 | 跟随系统媒体查询 | 驱动 Tailwind `@custom-variant dark` 与 `.dark` 令牌块 |
+| `html[data-theme-switching]` | DOM 属性 | 未设置 | 主题切换期间短暂置为 `"true"` 持续 1 帧，消除颜色过渡拖影 |
 | `html[data-code-theme]` | DOM 属性 | `"default"` | 激活对应的 35 令牌代码/Diff/终端配色 |
 | `html[data-font-sans]` | DOM 属性 | `"inter"` | 设置 `--app-font-sans`（界面与长文） |
 | `html[data-font-mono]` | DOM 属性 | `"jetbrains-mono"` | 设置 `--app-font-mono`（代码与终端） |
+| `html[data-prose-size]` | DOM 属性 | `"14"` | 设置 `--app-prose-size`（`13`–`16px`），控制 `.maltor-prose` 长文与标题比例缩放 |
+| `html[data-code-size]` | DOM 属性 | `"13"` | 设置 `--app-code-size`（`12`–`16px`），同步代码块与 `@xterm/xterm` 终端字号 |
 | `html[data-code-ligatures]` | DOM 属性 | `"off"` | `"on" \| "off"`；终端内恒被 `[data-terminal-surface="true"]` 覆盖关闭 |
 
 ## 相关文档

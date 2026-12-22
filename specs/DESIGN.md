@@ -11,9 +11,9 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 
 | 层级 | 包与路径 | 职责与边界 |
 | --- | --- | --- |
-| **L0 Foundations** | `packages/ui/src/styles/`、`packages/ui/src/theme/` | 全局 Tailwind v4 `@theme inline` 语义令牌（纯 `oklch`）、字体栈、动效降级与 `MaltorThemePack` 换肤引擎。 |
-| **L1 Primitives** | `packages/ui/src/components/ui/` | `shadcn`（Base UI / `base-nova`）原子原语；仅通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，不手改原语实现。 |
-| **L2 Components** | `packages/ui/src/components/` | 领域无关的复合组件，严格基于 L1 Primitives 组合。 |
+| **L0 Foundations** | `packages/ui/src/styles/`、`packages/ui/src/theme/`、`packages/ui/src/fonts/`、`packages/ui/src/motion/` | 全局 Tailwind v4 `@theme inline` 语义令牌（纯 `oklch`）、字体栈与内容字号、`prose.css` 全量 GFM 排版、动效令牌与 `MotionProvider`、`MaltorThemePack` 与代码/终端配色引擎。 |
+| **L1 Primitives** | `packages/ui/src/components/ui/` | `shadcn`（Base UI / `base-rhea`，不开启 `--pointer`）原子原语；通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，仅允许带 `// @maltor-extension <id>:` 注释的显式项目扩展并由 `scripts/ui-primitives-sync.test.ts` 与工作台目录 1:1 守卫。 |
+| **L2 Components** | `packages/ui/src/components/` | 领域无关的复合组件（如 `SegmentedControl`、`ColorChip`），严格基于 L1 Primitives 组合。 |
 | **L3 Blocks** | `packages/ui/src/blocks/{slice}/` | 纯 Props 产品能力块（如 `blocks/composer/tray-well.tsx`）；所有文案通过 typed props 传入，零 `i18next` 或状态库耦合。 |
 | **L4 Layouts** | `packages/ui/src/layouts/` | 纯插槽空间外壳（如 `layouts/app-shell.tsx`），负责顶栏、侧栏折展与移动端抽屉结构。 |
 | **Web Shell** | `apps/web/src/features/`、`apps/web/src/pages/` | 消费 `@maltor/ui` 与 `@maltor/contract`；`features/` 负责业务数据适配，`pages/` 负责路由组装，不包含内部设计系统画廊代码。 |
@@ -29,7 +29,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 ## 2. 核心设计原则（Design Principles）
 
 1. **表面明度差与微描边优先于厚重边框**：使用三级中性表面高度（S0 Recessed → S1 Canvas/Card → S2 Interactive）搭配低不透明度微发丝边（`7%` / `8%`）建立层级，减少高饱和装饰与重投影。L0–L4 只表示包架构层级。
-2. **快速确定性过渡**：交互反馈收敛于 `100ms` / `180ms` / `280ms` 三档，不阻塞连续点击与键盘导航；全局尊重 `prefers-reduced-motion: reduce`。
+2. **快速确定性过渡**：CSS 时长收敛于 `100ms` / `150ms` / `250ms` / `350ms` 四档，并配合 `motion/react` 无回弹弹簧（`bounce: 0`）与主题切换 1 帧防拖影抑制；不阻塞连续点击与键盘导航，全局尊重 `prefers-reduced-motion: reduce`。
 3. **双端原生人体工学**：桌面端保持紧凑的指针与键盘密度（`32px` 交互行），移动端独立保障 `44px` 最小触控热区、`16px` 输入框字号下限与安全区留白（safe-area insets）。
 
 ---
@@ -99,9 +99,9 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 - **Sans 必备回退**：所选字体后接 `"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`，保证 CJK 文本回退。
 - **Mono 必备回退**：所选字体后接 `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", monospace`。
 - **加载与启动（Option A）**：初始静态导入仅含 `Inter Variable` 与 `JetBrains Mono Variable`；其余预设按选择动态导入本地资源，Web/Electron 均离线打包，零 CDN。System 不引入字体文件。各应用在 `main.tsx` 首次绘制前同步应用偏好，再异步加载所需字体，不等待字体下载才渲染；遵守 CSP，不使用内联脚本。
-- **独立偏好**：`FontPreferences { sansPresetId: string; monoPresetId: string; codeLigatures?: boolean }` 与颜色主题解耦；未知 ID 静默回退到对应默认预设。保留字符串 ID，未来可在字体目录中引入 `{ kind: "local"; family: string; fallbackPresetId: string }` 描述，无需迁移 V1 偏好。
-- **Markdown 正文**：使用 `400 / 500 / 600` 三档，正文、列表、引用、单元格 `400` 且行高 `1.65`、宽度上限 `65ch`；`strong` / `b` 为 `600` 并覆盖 UA 与 Tailwind Preflight 的 `bolder`。`em` / `i` 为 `400` 斜体并设置 `font-synthesis-style: none`，避免 CJK 伪斜体；CJK 强调保留直立体并使用粗体。链接、表头 `500`，行内代码与代码块 `400`，语法粗体及终端 ANSI bold 均封顶 `600`。
-- **Markdown 标题阶**：H1–H6 字号依次为 `20 / 17 / 15 / 14 / 13 / 13px`，字重均为 `600`，H6 使用 `muted-foreground`。按消息容器语义层级偏移标题：`#` 至少使用 `<h2>`；容器已拥有 `<h2>` 时从 `<h3>` 开始；最多 `<h6>`。用 `.prose-h1`–`.prose-h6` 脱离 HTML 标签级别控制显示阶。
+- **独立偏好与内容字号**：`FontPreferences { sansPresetId: string; monoPresetId: string; codeLigatures?: boolean; proseFontSize?: 13 | 14 | 15 | 16; codeFontSize?: 12 | 13 | 14 | 15 | 16 }` 与颜色主题解耦；默认 `proseFontSize: 14`（`--app-prose-size`）、`codeFontSize: 13`（`--app-code-size`，实时联动 `@xterm/xterm` 终端字号）；未知值静默回退至默认。Web 端不自建 CSS 界面缩放（直接使用浏览器原生 `Cmd +/-/0`）；Electron 原生壳层缩放（`webFrame.setZoomFactor()`）留给后续桌面端切片。
+- **全量 GFM Markdown 正文（`prose.css`）**：使用 `400 / 500 / 600` 三档字重，正文、嵌套有序/无序列表、GFM 任务清单、嵌套引用块、删除线、分隔线与多列表格均继承 `--app-prose-size`（默认 `14px`）、行高 `1.65`、宽度上限 `65ch`；`strong` / `b` 为 `600` 并覆盖 UA 与 Tailwind Preflight 的 `bolder`。`em` / `i` 为 `400` 斜体并设置 `font-synthesis-style: none`，避免 CJK 伪斜体；CJK 强调保留直立体并使用粗体。链接、表头 `500`，行内代码与围栏代码块 `400`（围栏代码块继承 `--app-code-size`），语法粗体及终端 ANSI bold 均封顶 `600`。
+- **Markdown 标题阶**：H1–H6 按 `--app-prose-size` 等比缩放（默认 `14px` 下依次约为 `20 / 17 / 15 / 14 / 13 / 13px`），字重均为 `600`，H6 使用 `muted-foreground`。按消息容器语义层级偏移标题：`#` 至少使用 `<h2>`；容器已拥有 `<h2>` 时从 `<h3>` 开始；最多 `<h6>`。用 `.prose-h1`–`.prose-h6` 脱离 HTML 标签级别控制显示阶。
 - **连字**：代码连字独立开关；终端表面通过 `[data-terminal-surface="true"]` 永远关闭连字，优先于 `codeLigatures`。
 - **V1 边界**：不提供本地字体选择器、手动字体输入、字体上传或本地字体枚举，不修改 Electron preload，不包含 OpenMono。
 
@@ -151,15 +151,19 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 - **供应商与模型标识**：使用 `@lobehub/icons`。
 - **可访问性**：装饰性图标必须声明 `aria-hidden="true"`；同一图标通过 `currentColor` 与透明度适配交互状态，不为状态复制多份 SVG。
 
-### 3.7 动效时序（Motion Timings）
+### 3.7 动效时序与编排（Motion Timings & Choreography）
 
-| 档位 | 时长 | 典型场景 | 缓动策略 |
+| 档位 | CSS 令牌 / JS 常量 | 时长 / 参数 | 典型场景 |
 | --- | --- | --- | --- |
-| 微反馈 | `100ms` | 按钮按压、图标/徽标切换、聚焦环 | 线性或快出 |
-| 浮层与展开 | `180ms` | Popover、Dropdown、Dialog 显现、状态切换 | 入场 ease-out，退场略快（`120–140ms`） |
-| 抽屉与面板 | `280ms` | 侧栏折展、移动端抽屉、终端停靠伸缩 | 平滑减速，避免弹性过冲 |
+| 微反馈与快退 | `--duration-instant` / `MOTION_DURATIONS.instant` | `100ms` | 悬停变色、按压回弹、浮层快速关闭 |
+| 浮层与展开 | `--duration-fast` / `MOTION_DURATIONS.fast` | `150ms` | Popover、Select 展开、Tooltip、轻量折叠 |
+| 弹窗与面板切换 | `--duration-base` / `MOTION_DURATIONS.base` | `250ms` | Dialog 模态显现、中等尺寸状态切换 |
+| 抽屉与侧栏 | `--duration-slow` / `MOTION_DURATIONS.slow` | `350ms` | Sheet 边缘抽屉、侧栏空间折展 |
+| 无回弹弹簧 | `MOTION_SPRING_SNAP` / `MOTION_SPRING_TAB` / `MOTION_SPRING_DRAWER` | `bounce: 0`（`0.30s` / `0.38s` / `0.45s`） | `SegmentedControl` 滑动胶囊、`Tabs` 原生滑块（GPU `translate`）、弹簧抽屉 |
+| 触感按压 | `MOTION_PRESS_SCALE` | `scale: 0.96` | 按需启用（opt-in）的高权重交互按压反馈 |
 
-- 全局 CSS 启用 `@media (prefers-reduced-motion: reduce)` 并将动画与过渡时长收敛为 `0.01ms`；流式文本与终端输出禁止逐字符弹簧动画。
+- **全局运行时与降级**：`apps/web` 与 `apps/design-system` 根部统一挂载 `@maltor/ui/motion/provider`（`LazyMotion features={domMax} strict` + `MotionConfig reducedMotion="user"`）；全局 CSS 同时启用 `@media (prefers-reduced-motion: reduce)` 将过渡收敛为 `0.01ms`。
+- **禁止加动效的场景**：浅/深色与主题包切换瞬间通过 `html[data-theme-switching="true"]` 抑制 1 帧过渡（防止画面发糊）；流式 Agent 文本与终端 PTY 日志零逐字符动画；禁止对 `width`/`height`/`top`/`left` 做布局属性动画（仅限 GPU 合成属性）。
 
 ---
 
@@ -301,6 +305,6 @@ WCAG AA 是工程护栏，不取代观感判断；静态边框保持轻盈，关
 - **格式化**：`oxfmt --check`。
 - **CSS 纯度**：`pnpm css:check`（扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，确保零非 `oklch` 色值）。
 - **静态分析与架构规则**：`oxlint --type-aware --type-check` 与 `outtrue` 规则集（包边界、`semantic-tokens-only`、`no-theme-overrides`、`one-way-imports`、`no-cross-surface-imports`、`dark-variant-matches-theme`、`no-duplicate-primitives`、移动端 `16px` 输入框）。`outtrue/text-contrast` 是 warn 级静态 JSX 检查；`contrast.test.ts` 执行 CI 默认令牌矩阵门禁，内置主题应无违规，自定义主题对比问题由非阻塞警告呈现。
-- **死代码、测试与构建**：`knip`、`vitest run` 与全工作区生产构建。
-- **独立画廊布局**：`apps/design-system` 采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻外观切换、字体浮层、主题浮层（含非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations / Components / Blocks / Layouts`（移除独立 `/themes`、`/fonts` 路由与内部 `L0–L5` 标签）。Blocks/Layouts 通过隔离真实 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
-- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换、非阻塞主题定制器草稿预览与取消回退、代码与终端 4 套配色、`Foundations`、18 个 Base UI 组件 8 种交互态，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 多端形态动态验证工作台。
+- **死代码、测试、原语防漂移与构建**：`knip`、`vitest run`（含跨包原语/扩展 1:1 校验测试 `scripts/ui-primitives-sync.test.ts`）与全工作区生产构建。
+- **独立画廊布局**：`apps/design-system` 采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻 `SegmentedControl` 外观切换、字体与正文/代码字号浮层、主题浮层（含基于 `ColorChip` 的非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations`（含 `Motion`）/ `Components`（18 个 `base-rhea` 原语 + `SegmentedControl` / `ColorChip`）/ `Blocks` / `Layouts`。Foundations 采用 Geist 三栏规范表（`实物 | 令牌/类名 | 用途`），Components 保持画布为主并在页头明示上游来源与 `Maltor Extensions`；Blocks/Layouts 通过一体化单框隔离 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
+- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换防拖影、非阻塞主题定制器草稿预览与取消回退、正文/代码双字号实时联动、全量 GFM 排版、代码与终端 4 套配色、`Motion`、18 个 `base-rhea` 原语与 2 个复合组件，以及基于 `state-machine`（`?__state`）+ `variant`（`?__variant`）+ `break` 的 Block 多端形态动态验证工作台。

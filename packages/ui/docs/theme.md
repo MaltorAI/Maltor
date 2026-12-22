@@ -11,13 +11,13 @@ flowchart LR
   subgraph State["Browser Preferences (localStorage + themeStore / fontStore)"]
     A["Appearance + UI ThemePack<br/>(system | light | dark + 44 tokens)"]
     B["Code & Terminal Palette<br/>(default | github | catppuccin | vitesse)"]
-    C["Font Channels<br/>(UI & Prose Sans + Code & Terminal Mono)"]
+    C["Font Channels & Sizes<br/>(Sans + Mono + Prose/Code px)"]
   end
 
   subgraph Root["document.documentElement"]
-    R1["class='dark'<br/>inline --background / --card / ..."]
+    R1["class='dark' + data-theme-switching<br/>inline --background / --card / ..."]
     R2["data-code-theme='...'<br/>35 pure OKLCH CSS tokens"]
-    R3["data-font-sans / data-font-mono<br/>data-code-ligatures"]
+    R3["data-font-sans / data-font-mono<br/>data-prose-size / data-code-size / data-code-ligatures"]
   end
 
   subgraph Targets["Renderers"]
@@ -51,7 +51,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **UI ThemePack** | Surface elevation (`S0–S2`), text, hairlines, buttons, focus ring, status families (44 tokens) + `--radius` | `styles/globals.css` + `theme/catalog.ts` | `maltor.theme.v1`, `maltor.themePack.v1`, `maltor.customThemePacks.v1` |
 | **Code & Terminal Palette** | Syntax highlighting (12), diff highlights (6), terminal ANSI 16 + selection (17) — **35 tokens** | `theme/code-themes.ts` + `styles/code-themes.css` | `maltor.codeTheme.v1` |
-| **Font Channels** | UI & Prose (`Sans`), Code & Terminal (`Mono`), code ligatures toggle (no preset pairs) | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
+| **Font Channels** | UI & Prose (`Sans`), Code & Terminal (`Mono`), Prose size (`13–16px`), Code/Terminal size (`12–16px`), code ligatures toggle (no preset pairs) | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
 
 ---
 
@@ -203,6 +203,10 @@ stateDiagram-v2
 | `clearTransientThemeState()` | **No** | Removes inline draft overrides and restores the exact persisted baseline |
 | `reloadFromStorage()` | **No** | Re-reads all persisted keys and re-applies DOM state (used by `storage` listeners and iframe sandboxes) |
 
+### 1-Frame Theme-Switch Transition Suppression
+
+When switching appearance (`light`/`dark`), UI ThemePack, or Code & Terminal Palette, `themeStore` temporarily sets `html[data-theme-switching="true"]` and removes it after a double `requestAnimationFrame` tick (with a forced style reflow). `globals.css` disables CSS `transition` and `animation` while that attribute is present so every surface snaps crisply on the exact same frame without mismatched color smear.
+
 ---
 
 ## 6. Color Math & Contrast Guardrails
@@ -211,7 +215,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | **Pure OKLCH CSS** | Rejects `#hex`, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()` across `packages/ui/src`, `apps/web/src`, `apps/design-system/src` | `pnpm css:check` |
 | **Perceptual Gamut Reduction** | Binary-searches OKLCH chroma (`oklchToHex`) until linear sRGB channels fit `[0, 1]` before gamma encoding, preserving hue and lightness | `theme/color-math.ts` + unit tests |
-| **WCAG Contrast Matrix** | Composites translucent OKLCH colors in linear light and checks WCAG 2.1 contrast (`>= 4.5:1` text, `>= 3.0:1` focus ring) across built-in UI packs and all 24 UI × Code × Light/Dark pairs | `theme/contrast.ts`, `theme/code-themes.test.ts` (CI blocking for built-ins; non-blocking warning for custom packs) |
+| **WCAG Contrast Matrix** | Composites translucent OKLCH colors (including `base-rhea` `bg-input/50` over `background`/`card`) in linear light and checks WCAG 2.1 contrast (`>= 4.5:1` text, `>= 3.0:1` focus ring) across built-in UI packs and all 24 UI × Code × Light/Dark pairs | `theme/contrast.ts`, `theme/code-themes.test.ts` (CI blocking for built-ins; non-blocking warning for custom packs) |
 
 ---
 
@@ -223,11 +227,14 @@ stateDiagram-v2
 | `maltor.themePack.v1` | `localStorage` | `"default"` | Active UI `MaltorThemePack.id` |
 | `maltor.customThemePacks.v1` | `localStorage` | `[]` | Array of validated user/community `MaltorThemePack` objects |
 | `maltor.codeTheme.v1` | `localStorage` | `"default"` | `"default" \| "github" \| "catppuccin" \| "vitesse"` |
-| `maltor.fontPreferences.v1` | `localStorage` | `inter` + `jetbrains-mono` | `{ sansPresetId, monoPresetId, codeLigatures }` |
+| `maltor.fontPreferences.v1` | `localStorage` | `inter` + `jetbrains-mono` + `14`/`13` | `{ sansPresetId, monoPresetId, codeLigatures, proseFontSize, codeFontSize }` |
 | `html.dark` | DOM class | System media query | Drives Tailwind `@custom-variant dark` and `.dark` token blocks |
+| `html[data-theme-switching]` | DOM attribute | Unset | Set to `"true"` for 1 paint frame during theme transitions to suppress color smear |
 | `html[data-code-theme]` | DOM attribute | `"default"` | Activates the matching 35-token code/diff/terminal palette |
 | `html[data-font-sans]` | DOM attribute | `"inter"` | Sets `--app-font-sans` (UI + Prose) |
 | `html[data-font-mono]` | DOM attribute | `"jetbrains-mono"` | Sets `--app-font-mono` (Code + Terminal) |
+| `html[data-prose-size]` | DOM attribute | `"14"` | Sets `--app-prose-size` (`13`–`16px`) for `.maltor-prose` Markdown content |
+| `html[data-code-size]` | DOM attribute | `"13"` | Sets `--app-code-size` (`12`–`16px`) for code blocks and `@xterm/xterm` |
 | `html[data-code-ligatures]` | DOM attribute | `"off"` | `"on" \| "off"`; always overridden by `[data-terminal-surface="true"]` |
 
 ## Related References
