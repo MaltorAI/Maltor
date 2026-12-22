@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import { BUILTIN_THEME_PACKS } from "./catalog";
-import { contrastRatio, evaluateThemePackContrast } from "./contrast";
+import { compositeOklchEncoded } from "./color-math";
+import {
+  contrastRatio,
+  DEFAULT_DARK_TOKENS,
+  DEFAULT_LIGHT_TOKENS,
+  evaluateThemePackContrast,
+  parseOklch,
+} from "./contrast";
 import { parseThemePack } from "./schema";
+
+const scaleAlpha = (color: string, factor: number): string => {
+  const parsed = parseOklch(color);
+  if (parsed === null) {
+    throw new Error(`Invalid OKLCH token: ${color}`);
+  }
+  return `oklch(${parsed.lightness} ${parsed.chroma} ${parsed.hue} / ${Number((parsed.alpha * factor).toFixed(4))})`;
+};
 
 describe("theme contrast guards", () => {
   it("accepts low-contrast overrides with warnings for the supported appearance", () => {
@@ -47,6 +62,49 @@ describe("theme contrast guards", () => {
       expect(evaluateThemePackContrast(pack)).toStrictEqual([]);
     }
   );
+
+  it("meets WCAG AA contrast on base-rhea bg-input/50 surfaces across all built-in packs", () => {
+    const failures: string[] = [];
+
+    for (const pack of BUILTIN_THEME_PACKS) {
+      for (const appearance of ["light", "dark"] as const) {
+        const defaults =
+          appearance === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
+        const tokens = { ...defaults, ...pack.tokens[appearance] };
+        const baseCanvas = compositeOklchEncoded(
+          defaults.background,
+          [1, 1, 1]
+        );
+        const bgCanvas = compositeOklchEncoded(tokens.background, baseCanvas);
+        const cardCanvas = compositeOklchEncoded(tokens.card, bgCanvas);
+        const inputHalf = scaleAlpha(tokens.input, 0.5);
+
+        for (const [surfaceName, canvas] of [
+          ["background", bgCanvas],
+          ["card", cardCanvas],
+        ] as const) {
+          const fgRatio = contrastRatio(tokens.foreground, inputHalf, canvas);
+          const mutedRatio = contrastRatio(
+            tokens["muted-foreground"],
+            inputHalf,
+            canvas
+          );
+          if (fgRatio < 4.5) {
+            failures.push(
+              `${pack.id}/${appearance}/fg-on-input50(${surfaceName})=${fgRatio.toFixed(2)}`
+            );
+          }
+          if (mutedRatio < 4.5) {
+            failures.push(
+              `${pack.id}/${appearance}/muted-on-input50(${surfaceName})=${mutedRatio.toFixed(2)}`
+            );
+          }
+        }
+      }
+    }
+
+    expect(failures).toStrictEqual([]);
+  });
 
   it.each([
     { unknown: "oklch(0 0 0)" },

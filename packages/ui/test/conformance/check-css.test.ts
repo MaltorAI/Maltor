@@ -54,12 +54,13 @@ describe("theme token contrast defaults", () => {
         declarations[match.groups.key] = match.groups.value;
       }
     }
-    const keys = new Set(
-      CORE_CONTRAST_PAIRS.flatMap((pair) => [
+    const keys = new Set([
+      ...CORE_CONTRAST_PAIRS.flatMap((pair) => [
         pair.foregroundToken,
         pair.backgroundToken,
-      ])
-    );
+      ]),
+      "input",
+    ]);
     expect(tokens).toStrictEqual(
       Object.fromEntries([...keys].map((key) => [key, declarations[key]]))
     );
