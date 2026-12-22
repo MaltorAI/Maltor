@@ -117,6 +117,8 @@
   --app-font-sans: "Inter Variable", "Inter", var(--font-cjk-sans-fallback);
   --app-font-mono:
     "JetBrains Mono Variable", "JetBrains Mono", var(--font-code-mono-fallback);
+  --app-prose-size: 0.875rem;
+  --app-code-size: 0.8125rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -277,6 +279,42 @@ html[data-font-mono="ibm-plex-mono"] {
 
 html[data-font-mono="system"] {
   --app-font-mono: var(--font-code-mono-fallback);
+}
+
+html[data-prose-size="13"] {
+  --app-prose-size: 0.8125rem;
+}
+
+html[data-prose-size="14"] {
+  --app-prose-size: 0.875rem;
+}
+
+html[data-prose-size="15"] {
+  --app-prose-size: 0.9375rem;
+}
+
+html[data-prose-size="16"] {
+  --app-prose-size: 1rem;
+}
+
+html[data-code-size="12"] {
+  --app-code-size: 0.75rem;
+}
+
+html[data-code-size="13"] {
+  --app-code-size: 0.8125rem;
+}
+
+html[data-code-size="14"] {
+  --app-code-size: 0.875rem;
+}
+
+html[data-code-size="15"] {
+  --app-code-size: 0.9375rem;
+}
+
+html[data-code-size="16"] {
+  --app-code-size: 1rem;
 }
 
 html[data-font-sans="inter"],

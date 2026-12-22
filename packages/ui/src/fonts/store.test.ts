@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createFontLoader } from "./loader";
 import {
+  DEFAULT_CODE_FONT_SIZE,
   DEFAULT_CODE_LIGATURES,
   DEFAULT_MONO_PRESET_ID,
+  DEFAULT_PROSE_FONT_SIZE,
   DEFAULT_SANS_PRESET_ID,
   normalizeFontPreferences,
   OFFICIAL_MONO_PRESETS,
@@ -109,6 +111,8 @@ describe("Font presets catalog and normalization", () => {
         sans: DEFAULT_SANS_PRESET_ID,
         mono: DEFAULT_MONO_PRESET_ID,
         ligatures: DEFAULT_CODE_LIGATURES,
+        proseSize: DEFAULT_PROSE_FONT_SIZE,
+        codeSize: DEFAULT_CODE_FONT_SIZE,
       },
     }).toStrictEqual({
       sans: ["inter", "geist", "ibm-plex-sans", "system"],
@@ -117,6 +121,8 @@ describe("Font presets catalog and normalization", () => {
         sans: "inter",
         mono: "jetbrains-mono",
         ligatures: false,
+        proseSize: 14,
+        codeSize: 13,
       },
     });
   });
@@ -155,6 +161,8 @@ describe("Font presets catalog and normalization", () => {
         sansPresetId: "inter",
         monoPresetId: "geist-mono",
         codeLigatures: true,
+        proseFontSize: 14,
+        codeFontSize: 13,
       },
     });
   });
@@ -171,6 +179,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         sansPresetId: "inter",
         monoPresetId: "jetbrains-mono",
         codeLigatures: false,
+        proseFontSize: 14,
+        codeFontSize: 13,
       },
       sansStatus: "ready",
       monoStatus: "ready",
@@ -179,6 +189,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       fontSans: "inter",
       fontMono: "jetbrains-mono",
       codeLigatures: "off",
+      proseSize: "14",
+      codeSize: "13",
     });
     expect(loadPreset).not.toHaveBeenCalled();
   });
@@ -220,6 +232,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
           sansPresetId: sans,
           monoPresetId: mono,
           codeLigatures: false,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
         sansStatus: "ready",
         monoStatus: "ready",
@@ -228,6 +242,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         fontSans: sans,
         fontMono: mono,
         codeLigatures: "off",
+        proseSize: "14",
+        codeSize: "13",
       });
       expect(loadPreset.mock.calls.map(([id]) => id)).toStrictEqual(
         expectedLoads
@@ -250,6 +266,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         sansPresetId: "geist",
         monoPresetId: "jetbrains-mono",
         codeLigatures: false,
+        proseFontSize: 14,
+        codeFontSize: 13,
       },
       fontSans: "geist",
       fontMono: "jetbrains-mono",
@@ -265,6 +283,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         sansPresetId: "geist",
         monoPresetId: "ibm-plex-mono",
         codeLigatures: false,
+        proseFontSize: 14,
+        codeFontSize: 13,
       },
       fontSans: "geist",
       fontMono: "ibm-plex-mono",
@@ -288,6 +308,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       sansPresetId: "inter",
       monoPresetId: "ibm-plex-mono",
       codeLigatures: true,
+      proseFontSize: 14,
+      codeFontSize: 13,
     });
 
     store.setMonoPreset("non-existent-mono");
@@ -295,6 +317,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       sansPresetId: "inter",
       monoPresetId: "jetbrains-mono",
       codeLigatures: true,
+      proseFontSize: 14,
+      codeFontSize: 13,
     });
   });
 
@@ -317,11 +341,15 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         sansPresetId: "inter",
         monoPresetId: "jetbrains-mono",
         codeLigatures: false,
+        proseFontSize: 14,
+        codeFontSize: 13,
       },
       dataset: {
         fontSans: "inter",
         fontMono: "jetbrains-mono",
         codeLigatures: "off",
+        proseSize: "14",
+        codeSize: "13",
       },
     });
   });
@@ -367,12 +395,16 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         sansPresetId: "ibm-plex-sans",
         monoPresetId: "ibm-plex-mono",
         codeLigatures: true,
+        proseFontSize: 14,
+        codeFontSize: 13,
       },
       snapshotAfterReset: {
         preferences: {
           sansPresetId: "inter",
           monoPresetId: "jetbrains-mono",
           codeLigatures: false,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
         sansStatus: "ready",
         monoStatus: "ready",
@@ -381,27 +413,37 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         fontSans: "inter",
         fontMono: "jetbrains-mono",
         codeLigatures: "off",
+        proseSize: "14",
+        codeSize: "13",
       },
       savedPayloads: [
         {
           sansPresetId: "ibm-plex-sans",
           monoPresetId: "jetbrains-mono",
           codeLigatures: false,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
         {
           sansPresetId: "ibm-plex-sans",
           monoPresetId: "ibm-plex-mono",
           codeLigatures: false,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
         {
           sansPresetId: "ibm-plex-sans",
           monoPresetId: "ibm-plex-mono",
           codeLigatures: true,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
         {
           sansPresetId: "inter",
           monoPresetId: "jetbrains-mono",
           codeLigatures: false,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
       ],
     });
@@ -564,6 +606,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       sansPresetId: "geist",
       monoPresetId: "ibm-plex-mono",
       codeLigatures: true,
+      proseFontSize: 16,
+      codeFontSize: 15,
     });
     storage.data.set(FONT_PREFERENCES_STORAGE_KEY, externalPayload);
     storageEvents.dispatch({
@@ -596,6 +640,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
           sansPresetId: "geist",
           monoPresetId: "ibm-plex-mono",
           codeLigatures: true,
+          proseFontSize: 16,
+          codeFontSize: 15,
         },
         sansStatus: "ready",
         monoStatus: "ready",
@@ -604,12 +650,16 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         fontSans: "geist",
         fontMono: "ibm-plex-mono",
         codeLigatures: "on",
+        proseSize: "16",
+        codeSize: "15",
       },
       snapshotAfterClear: {
         preferences: {
           sansPresetId: "inter",
           monoPresetId: "jetbrains-mono",
           codeLigatures: false,
+          proseFontSize: 14,
+          codeFontSize: 13,
         },
         sansStatus: "ready",
         monoStatus: "ready",
@@ -618,6 +668,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         fontSans: "inter",
         fontMono: "jetbrains-mono",
         codeLigatures: "off",
+        proseSize: "14",
+        codeSize: "13",
       },
       loadedIds: ["geist", "ibm-plex-mono"],
       storageWriteCount: 0,
@@ -647,6 +699,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       sansPresetId: "geist",
       monoPresetId: "geist-mono",
       codeLigatures: true,
+      proseFontSize: 15,
+      codeFontSize: 14,
     });
     await flushMicrotasks();
 
@@ -663,6 +717,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
           sansPresetId: "geist",
           monoPresetId: "geist-mono",
           codeLigatures: true,
+          proseFontSize: 15,
+          codeFontSize: 14,
         },
         sansStatus: "ready",
         monoStatus: "ready",
@@ -671,6 +727,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         fontSans: "geist",
         fontMono: "geist-mono",
         codeLigatures: "on",
+        proseSize: "15",
+        codeSize: "14",
       },
       loadedIds: ["geist", "geist-mono"],
       storageWriteCount: 0,
@@ -680,6 +738,51 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         codeLigatures: false,
       }),
       syncAdapterCalls: 0,
+    });
+  });
+
+  it("preserves proseFontSize and codeFontSize across font/ligature mutations and falls back invalid sizes", () => {
+    const { env, dataset } = createFakeEnvironment();
+    const store = createFontStore(env);
+    store.initialize();
+
+    store.setProseFontSize(16);
+    store.setCodeFontSize(15);
+    store.setSansPreset("geist");
+    store.setMonoPreset("geist-mono");
+    store.setCodeLigatures(true);
+    const afterSiblingMutations = {
+      preferences: store.getSnapshot().preferences,
+      proseSize: dataset.proseSize,
+      codeSize: dataset.codeSize,
+    };
+
+    // Invalid size steps silently fall back to defaults without wiping sibling settings.
+    store.setProseFontSize(99);
+    store.setCodeFontSize(4);
+
+    expect({
+      afterSiblingMutations,
+      afterInvalidSizes: store.getSnapshot().preferences,
+    }).toStrictEqual({
+      afterSiblingMutations: {
+        preferences: {
+          sansPresetId: "geist",
+          monoPresetId: "geist-mono",
+          codeLigatures: true,
+          proseFontSize: 16,
+          codeFontSize: 15,
+        },
+        proseSize: "16",
+        codeSize: "15",
+      },
+      afterInvalidSizes: {
+        sansPresetId: "geist",
+        monoPresetId: "geist-mono",
+        codeLigatures: true,
+        proseFontSize: 14,
+        codeFontSize: 13,
+      },
     });
   });
 });

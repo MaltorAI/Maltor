@@ -1,7 +1,9 @@
 import type {
+  OfficialCodeFontSize,
   OfficialFontPresetId,
   OfficialMonoFontPreset,
   OfficialMonoFontPresetId,
+  OfficialProseFontSize,
   OfficialSansFontPreset,
   OfficialSansFontPresetId,
   ResolvedFontPreferences,
@@ -11,6 +13,14 @@ export const DEFAULT_SANS_PRESET_ID: OfficialSansFontPresetId = "inter";
 export const DEFAULT_MONO_PRESET_ID: OfficialMonoFontPresetId =
   "jetbrains-mono";
 export const DEFAULT_CODE_LIGATURES = false;
+export const PROSE_FONT_SIZE_OPTIONS: readonly OfficialProseFontSize[] = [
+  13, 14, 15, 16,
+];
+export const CODE_FONT_SIZE_OPTIONS: readonly OfficialCodeFontSize[] = [
+  12, 13, 14, 15, 16,
+];
+export const DEFAULT_PROSE_FONT_SIZE: OfficialProseFontSize = 14;
+export const DEFAULT_CODE_FONT_SIZE: OfficialCodeFontSize = 13;
 
 /** Official V1 sans-serif presets supported by `@maltor/ui`. */
 export const OFFICIAL_SANS_PRESETS: readonly OfficialSansFontPreset[] = [
@@ -141,6 +151,28 @@ export const resolveMonoPresetId = (
   return DEFAULT_MONO_PRESET_ID;
 };
 
+/** Resolves an arbitrary prose font size into a supported step (`13–16px`), defaulting to `14`. */
+export const resolveProseFontSize = (input: unknown): OfficialProseFontSize => {
+  if (typeof input === "number") {
+    const matched = PROSE_FONT_SIZE_OPTIONS.find((size) => size === input);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return DEFAULT_PROSE_FONT_SIZE;
+};
+
+/** Resolves an arbitrary code/terminal font size into a supported step (`12–16px`), defaulting to `13`. */
+export const resolveCodeFontSize = (input: unknown): OfficialCodeFontSize => {
+  if (typeof input === "number") {
+    const matched = CODE_FONT_SIZE_OPTIONS.find((size) => size === input);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return DEFAULT_CODE_FONT_SIZE;
+};
+
 /** Normalizes arbitrary persisted/external font preferences without discarding valid sibling fields. */
 export const normalizeFontPreferences = (
   input: unknown
@@ -150,16 +182,22 @@ export const normalizeFontPreferences = (
       sansPresetId: DEFAULT_SANS_PRESET_ID,
       monoPresetId: DEFAULT_MONO_PRESET_ID,
       codeLigatures: DEFAULT_CODE_LIGATURES,
+      proseFontSize: DEFAULT_PROSE_FONT_SIZE,
+      codeFontSize: DEFAULT_CODE_FONT_SIZE,
     };
   }
   const rawSans: unknown = Reflect.get(input, "sansPresetId");
   const rawMono: unknown = Reflect.get(input, "monoPresetId");
   const rawLigatures: unknown = Reflect.get(input, "codeLigatures");
+  const rawProseSize: unknown = Reflect.get(input, "proseFontSize");
+  const rawCodeSize: unknown = Reflect.get(input, "codeFontSize");
   return {
     sansPresetId: resolveSansPresetId(rawSans),
     monoPresetId: resolveMonoPresetId(rawMono),
     codeLigatures:
       typeof rawLigatures === "boolean" ? rawLigatures : DEFAULT_CODE_LIGATURES,
+    proseFontSize: resolveProseFontSize(rawProseSize),
+    codeFontSize: resolveCodeFontSize(rawCodeSize),
   };
 };
 

@@ -83,7 +83,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       convertEol: true,
       cursorBlink: true,
       fontFamily: readTerminalFontFamily(),
-      fontSize: 13,
+      fontSize: fontStore.getSnapshot().preferences.codeFontSize,
       fontWeight: "400",
       fontWeightBold: "600",
       theme: resolveTerminalTheme(),
@@ -109,8 +109,12 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
         return;
       }
       const nextFontFamily = readTerminalFontFamily();
+      const nextFontSize = fontStore.getSnapshot().preferences.codeFontSize;
       if (terminal.options.fontFamily !== nextFontFamily) {
         terminal.options.fontFamily = nextFontFamily;
+      }
+      if (terminal.options.fontSize !== nextFontSize) {
+        terminal.options.fontSize = nextFontSize;
       }
       terminal.clearTextureAtlas();
       fitSafely();
@@ -154,16 +158,20 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
 
     const initialFontSnapshot = fontStore.getSnapshot();
     let lastMonoPresetId = initialFontSnapshot.preferences.monoPresetId;
+    let lastCodeFontSize = initialFontSnapshot.preferences.codeFontSize;
     let lastMonoStatus = initialFontSnapshot.monoStatus;
     const unsubscribeFont = fontStore.subscribe(() => {
       const nextSnapshot = fontStore.getSnapshot();
       const presetChanged =
         nextSnapshot.preferences.monoPresetId !== lastMonoPresetId;
+      const sizeChanged =
+        nextSnapshot.preferences.codeFontSize !== lastCodeFontSize;
       const monoBecameReady =
         nextSnapshot.monoStatus === "ready" && lastMonoStatus !== "ready";
       lastMonoPresetId = nextSnapshot.preferences.monoPresetId;
+      lastCodeFontSize = nextSnapshot.preferences.codeFontSize;
       lastMonoStatus = nextSnapshot.monoStatus;
-      if (presetChanged || monoBecameReady) {
+      if (presetChanged || sizeChanged || monoBecameReady) {
         syncTerminalFontWhenReady();
       }
     });

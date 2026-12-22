@@ -14,6 +14,9 @@ export type OfficialFontPresetId =
   | OfficialSansFontPresetId
   | OfficialMonoFontPresetId;
 
+export type OfficialProseFontSize = 13 | 14 | 15 | 16;
+export type OfficialCodeFontSize = 12 | 13 | 14 | 15 | 16;
+
 /**
  * Persisted font preferences payload.
  * Kept string-typed so future local-font descriptors can be parsed without migrating V1 storage.
@@ -22,13 +25,17 @@ export interface FontPreferences {
   sansPresetId: string;
   monoPresetId: string;
   codeLigatures?: boolean | undefined;
+  proseFontSize?: number | undefined;
+  codeFontSize?: number | undefined;
 }
 
-/** Normalized V1 font preferences guaranteed to resolve to official preset IDs. */
+/** Normalized V1 font preferences guaranteed to resolve to official preset IDs and valid size steps. */
 export interface ResolvedFontPreferences {
   sansPresetId: OfficialSansFontPresetId;
   monoPresetId: OfficialMonoFontPresetId;
   codeLigatures: boolean;
+  proseFontSize: OfficialProseFontSize;
+  codeFontSize: OfficialCodeFontSize;
 }
 
 /** Optional persistence sync hook invoked when font preferences change. */
@@ -82,6 +89,8 @@ export interface FontRootElementLike {
     fontSans?: string | undefined;
     fontMono?: string | undefined;
     codeLigatures?: string | undefined;
+    proseSize?: string | undefined;
+    codeSize?: string | undefined;
   };
 }
 

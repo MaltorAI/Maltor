@@ -1,11 +1,15 @@
 import { loadFontPreset } from "./loader";
 import {
+  DEFAULT_CODE_FONT_SIZE,
   DEFAULT_CODE_LIGATURES,
   DEFAULT_MONO_PRESET_ID,
+  DEFAULT_PROSE_FONT_SIZE,
   DEFAULT_SANS_PRESET_ID,
   normalizeFontPreferences,
   requiresLazyFontLoad,
+  resolveCodeFontSize,
   resolveMonoPresetId,
+  resolveProseFontSize,
   resolveSansPresetId,
 } from "./presets";
 import type {
@@ -108,6 +112,8 @@ const applyAttributesToDocument = (
   rootElement.dataset.fontSans = preferences.sansPresetId;
   rootElement.dataset.fontMono = preferences.monoPresetId;
   rootElement.dataset.codeLigatures = preferences.codeLigatures ? "on" : "off";
+  rootElement.dataset.proseSize = String(preferences.proseFontSize);
+  rootElement.dataset.codeSize = String(preferences.codeFontSize);
 };
 
 const invokeSyncAdapter = async (
@@ -275,6 +281,10 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
       nextPreferences.monoPresetId !== preferences.monoPresetId;
     const ligaturesChanged =
       nextPreferences.codeLigatures !== preferences.codeLigatures;
+    const proseSizeChanged =
+      nextPreferences.proseFontSize !== preferences.proseFontSize;
+    const codeSizeChanged =
+      nextPreferences.codeFontSize !== preferences.codeFontSize;
 
     preferences = nextPreferences;
     applyAttributesToDocument(rootElement, preferences);
@@ -284,7 +294,13 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
     if (monoChanged) {
       ensureChannelLoaded("mono", preferences.monoPresetId);
     }
-    if (sansChanged || monoChanged || ligaturesChanged) {
+    if (
+      sansChanged ||
+      monoChanged ||
+      ligaturesChanged ||
+      proseSizeChanged ||
+      codeSizeChanged
+    ) {
       emitSnapshot();
     }
   };
@@ -348,9 +364,8 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
       const nextSans = resolveSansPresetId(presetId);
       commitMutation(
         {
+          ...preferences,
           sansPresetId: nextSans,
-          monoPresetId: preferences.monoPresetId,
-          codeLigatures: preferences.codeLigatures,
         },
         true,
         false
@@ -360,9 +375,8 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
       const nextMono = resolveMonoPresetId(presetId);
       commitMutation(
         {
-          sansPresetId: preferences.sansPresetId,
+          ...preferences,
           monoPresetId: nextMono,
-          codeLigatures: preferences.codeLigatures,
         },
         false,
         true
@@ -371,9 +385,28 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
     setCodeLigatures: (enabled: boolean): void => {
       commitMutation(
         {
-          sansPresetId: preferences.sansPresetId,
-          monoPresetId: preferences.monoPresetId,
+          ...preferences,
           codeLigatures: enabled,
+        },
+        false,
+        false
+      );
+    },
+    setProseFontSize: (size: number): void => {
+      commitMutation(
+        {
+          ...preferences,
+          proseFontSize: resolveProseFontSize(size),
+        },
+        false,
+        false
+      );
+    },
+    setCodeFontSize: (size: number): void => {
+      commitMutation(
+        {
+          ...preferences,
+          codeFontSize: resolveCodeFontSize(size),
         },
         false,
         false
@@ -385,6 +418,8 @@ export const createFontStore = (environment: FontEnvironment = {}) => {
           sansPresetId: DEFAULT_SANS_PRESET_ID,
           monoPresetId: DEFAULT_MONO_PRESET_ID,
           codeLigatures: DEFAULT_CODE_LIGATURES,
+          proseFontSize: DEFAULT_PROSE_FONT_SIZE,
+          codeFontSize: DEFAULT_CODE_FONT_SIZE,
         },
         true,
         true

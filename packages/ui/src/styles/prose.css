@@ -1,9 +1,19 @@
 @layer components {
-  .maltor-prose,
-  .maltor-prose :where(p, ul, ol, li, blockquote, td, th) {
+  .maltor-prose {
     max-width: 65ch;
+    font-size: var(--app-prose-size, 0.875rem);
     font-weight: 400;
     line-height: 1.65;
+    color: var(--foreground);
+  }
+
+  .maltor-prose :where(p, ul, ol, li, blockquote, td, th) {
+    font-weight: 400;
+    line-height: 1.65;
+  }
+
+  .maltor-prose :where(p, ul, ol, blockquote, pre, table, hr) + * {
+    margin-top: 0.75em;
   }
 
   .maltor-prose :is(strong, b) {
@@ -16,8 +26,83 @@
     font-synthesis-style: none;
   }
 
-  .maltor-prose :is(a, th) {
+  .maltor-prose :is(del, s) {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+    text-decoration-color: var(--hairline-strong);
+  }
+
+  .maltor-prose a {
     font-weight: 500;
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--hairline-strong);
+    transition: text-decoration-color var(--duration-instant, 100ms)
+      var(--ease-out, ease-out);
+  }
+
+  .maltor-prose a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .maltor-prose ul {
+    list-style-type: disc;
+    padding-left: 1.4em;
+  }
+
+  .maltor-prose ul ul {
+    list-style-type: circle;
+    margin-top: 0.25em;
+  }
+
+  .maltor-prose ol {
+    list-style-type: decimal;
+    padding-left: 1.4em;
+  }
+
+  .maltor-prose li + li {
+    margin-top: 0.25em;
+  }
+
+  .maltor-prose li::marker {
+    color: var(--muted-foreground);
+  }
+
+  /* GFM task lists */
+  .maltor-prose ul.contains-task-list {
+    list-style-type: none;
+    padding-left: 0;
+  }
+
+  .maltor-prose li.task-list-item {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  .maltor-prose li.task-list-item > input[type="checkbox"] {
+    accent-color: var(--primary);
+    width: 0.95em;
+    height: 0.95em;
+    flex-shrink: 0;
+    transform: translateY(0.1em);
+  }
+
+  .maltor-prose blockquote {
+    border-left: 3px solid var(--hairline-strong);
+    padding-left: 0.9em;
+    color: var(--muted-foreground);
+  }
+
+  .maltor-prose blockquote blockquote {
+    margin-top: 0.5em;
+  }
+
+  .maltor-prose hr {
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    margin-block: 1.25em;
   }
 
   .maltor-prose code {
@@ -27,12 +112,59 @@
 
   .maltor-prose :not(pre) > code {
     background: var(--muted);
-    border-radius: 0.3em;
-    padding: 0.1em 0.3em;
-    font-size: 0.875em;
+    border: 1px solid var(--hairline);
+    border-radius: 0.35em;
+    padding: 0.1em 0.35em;
+    font-size: 0.9em;
   }
 
-  /* Keep visual rank independent of the containing document's heading depth. */
+  .maltor-prose pre {
+    font-size: var(--app-code-size, 0.8125rem);
+    line-height: 1.6;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    padding: 0.85rem 1rem;
+    overflow-x: auto;
+  }
+
+  .maltor-prose pre code {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  /* GFM tables */
+  .maltor-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92em;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  .maltor-prose thead {
+    background: var(--muted);
+  }
+
+  .maltor-prose th {
+    font-weight: 500;
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--hairline);
+    color: var(--foreground);
+  }
+
+  .maltor-prose td {
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--hairline);
+    color: var(--foreground);
+  }
+
+  /* Keep visual rank independent of containing heading depth while scaling proportionally with --app-prose-size. */
   .maltor-prose
     :is(
       h1,
@@ -49,11 +181,31 @@
       .prose-h6
     ) {
     font-weight: 600;
+    margin-top: 1.15em;
+    margin-bottom: 0.35em;
+  }
+
+  .maltor-prose
+    > :is(
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      .prose-h1,
+      .prose-h2,
+      .prose-h3,
+      .prose-h4,
+      .prose-h5,
+      .prose-h6
+    ):first-child {
+    margin-top: 0;
   }
 
   .maltor-prose :where(h1),
   .maltor-prose .prose-h1 {
-    font-size: 1.25rem;
+    font-size: calc(var(--app-prose-size, 0.875rem) * 1.43);
     line-height: 1.3;
     letter-spacing: -0.015em;
     color: inherit;
@@ -61,7 +213,7 @@
 
   .maltor-prose :where(h2),
   .maltor-prose .prose-h2 {
-    font-size: 1.0625rem;
+    font-size: calc(var(--app-prose-size, 0.875rem) * 1.22);
     line-height: 1.35;
     letter-spacing: -0.01em;
     color: inherit;
@@ -69,7 +221,7 @@
 
   .maltor-prose :where(h3),
   .maltor-prose .prose-h3 {
-    font-size: 0.9375rem;
+    font-size: calc(var(--app-prose-size, 0.875rem) * 1.08);
     line-height: 1.4;
     letter-spacing: normal;
     color: inherit;
@@ -77,7 +229,7 @@
 
   .maltor-prose :where(h4),
   .maltor-prose .prose-h4 {
-    font-size: 0.875rem;
+    font-size: var(--app-prose-size, 0.875rem);
     line-height: 1.45;
     letter-spacing: normal;
     color: inherit;
@@ -85,7 +237,7 @@
 
   .maltor-prose :where(h5),
   .maltor-prose .prose-h5 {
-    font-size: 0.8125rem;
+    font-size: calc(var(--app-prose-size, 0.875rem) * 0.93);
     line-height: 1.45;
     letter-spacing: normal;
     color: inherit;
@@ -93,7 +245,7 @@
 
   .maltor-prose :where(h6),
   .maltor-prose .prose-h6 {
-    font-size: 0.8125rem;
+    font-size: calc(var(--app-prose-size, 0.875rem) * 0.93);
     line-height: 1.45;
     letter-spacing: normal;
     color: var(--muted-foreground);
