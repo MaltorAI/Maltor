@@ -20,11 +20,23 @@ describe(ColorChip, () => {
       />
     );
 
-    expect(html).toContain('type="color"');
-    expect(html).toContain('data-slot="color-chip-swatch"');
-    expect(html).toContain('value="#d02f2f"');
-    expect(html).toContain('value="oklch(0.5627 0.1974 26.3)"');
-    expect(html).not.toContain("opacity-0");
+    expect({
+      hasColorInput: html.includes('type="color"'),
+      hasSwatchSlot: html.includes('data-slot="color-chip-swatch"'),
+      hasHexValue: html.includes('value="#d02f2f"'),
+      hasOklchValue: html.includes('value="oklch(0.5627 0.1974 26.3)"'),
+      preservesSize: html.includes("size-5"),
+      usesBackgroundRingOffset: html.includes("ring-offset-background"),
+      masksWithOpacityZero: html.includes("opacity-0"),
+    }).toStrictEqual({
+      hasColorInput: true,
+      hasSwatchSlot: true,
+      hasHexValue: true,
+      hasOklchValue: true,
+      preservesSize: true,
+      usesBackgroundRingOffset: true,
+      masksWithOpacityZero: false,
+    });
   });
 
   it("reflects updated hexValue and invalid state on re-render", () => {

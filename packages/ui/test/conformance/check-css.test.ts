@@ -10,6 +10,7 @@ import {
 } from "../../scripts/check-css.mjs";
 import { buttonVariants } from "../../src/components/ui/button";
 import { toggleVariants } from "../../src/components/ui/toggle";
+import { OFFICIAL_SANS_PRESETS } from "../../src/fonts/presets";
 import {
   CODE_THEME_PRESETS,
   CODE_THEME_TOKEN_KEYS,
@@ -67,11 +68,11 @@ const createTempDir = (): string => {
 
 describe("theme token contrast defaults", () => {
   it.each([
-    [":root", DEFAULT_LIGHT_TOKENS],
-    [".dark", DEFAULT_DARK_TOKENS],
+    [":root", DEFAULT_LIGHT_TOKENS, "oklch(0.577 0.245 27.325)", "light"],
+    [".dark", DEFAULT_DARK_TOKENS, "oklch(0.704 0.191 22.216)", "dark"],
   ] as const)(
     "mirrors every whitelisted theme token from globals.css %s",
-    (selector, tokens) => {
+    (selector, tokens, expectedDestructive, expectedColorScheme) => {
       const block =
         fs
           .readFileSync(realGlobalsCssPath, "utf-8")
@@ -97,7 +98,10 @@ describe("theme token contrast defaults", () => {
           ALLOWED_THEME_TOKEN_KEYS.map((key) => [key, resolved[key]])
         )
       );
-      expect(declarations.destructive).toBe("var(--status-danger-foreground)");
+      expect(declarations.destructive).toBe(expectedDestructive);
+      expect(block).toMatch(
+        new RegExp(String.raw`color-scheme:\s*${expectedColorScheme};`, "u")
+      );
     }
   );
 
@@ -337,6 +341,36 @@ describe("checkCssContent (pure oklch CSS gate)", () => {
       toggleOutlineUsesUpstreamBorderRing: true,
       utilityNames: ["focus-ring"],
     });
+  });
+
+  it.each(
+    OFFICIAL_SANS_PRESETS.filter((preset) => preset.id !== "system").map(
+      (preset) => preset.id
+    )
+  )("provides an italic font face source for sans preset %s", (presetId) => {
+    const fontsDir = path.join(uiRoot, "src", "fonts");
+    const checks: Record<string, boolean> = {
+      inter: fs
+        .readFileSync(realGlobalsCssPath, "utf-8")
+        .includes('@import "@fontsource-variable/inter/opsz-italic.css";'),
+      geist: fs
+        .readFileSync(path.join(fontsDir, "loader.ts"), "utf-8")
+        .includes('import("@fontsource-variable/geist/wght-italic.css")'),
+      "ibm-plex-sans": (() => {
+        const ibmCss = fs.readFileSync(
+          path.join(fontsDir, "ibm-plex-sans-latin.css"),
+          "utf-8"
+        );
+        return (
+          ibmCss.includes("ibm-plex-sans-latin-wght-italic.woff2") &&
+          ibmCss.includes("ibm-plex-sans-latin-ext-wght-italic.woff2") &&
+          /font-style:\s*italic;/u.test(ibmCss) &&
+          !/cyrillic|greek|vietnamese/iu.test(ibmCss)
+        );
+      })(),
+    };
+
+    expect(checks[presetId]).toBeTruthy();
   });
 });
 

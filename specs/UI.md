@@ -2,7 +2,7 @@
 
 ## 语义状态色 Option A（已确认）
 
-- **决定**：四个状态族统一使用固定 hue 的 `solid` / `subtle` / `border` / `foreground` 四槽位。`solid` 只用于图形标记和图标，`foreground` 用于 `subtle`、中性与半透明表面上的文字，`border` 用于边界。`--destructive` 默认级联到 `var(--status-danger-foreground)`，让破坏性文字和边界沿用可读性角色。
+- **决定**：四个状态族统一使用固定 hue 的 `solid` / `subtle` / `border` / `foreground` 四槽位。`solid` 只用于图形标记和图标，`foreground` 用于 `subtle`、中性与半透明表面上的文字，`border` 用于边界。`--destructive` 与 `--status-danger-foreground` 解耦，恢复 shadcn 官方上游字面值（亮 `oklch(0.577 0.245 27.325)`，暗 `oklch(0.704 0.191 22.216)`），不再级联继承；主题包仅覆盖 `status-danger-foreground` 时不影响 `destructive`。
 - **理由**：同一状态族保持色相一致，同时把实底图形与文本对比度职责分开。Toast、状态卡片、Composer 托盘和 S0 侧栏的真实渲染表面都纳入 WCAG 2.2 对比度检查。
 - **否决 Option B**：让 `solid` 同时承担实底和白色文字配对，会把图形色强行当作文本背景，并与实际组件渲染不符，增加主题包的对比度缺口。
 - **验证**：Default、Parchment、Pine Mist 三个内置主题包在亮色和暗色下均为 0 条 WCAG 违规。

@@ -14,9 +14,6 @@ import type {
 
 export { parseOklch } from "./color-math";
 
-const LIGHT_STATUS_DANGER_FOREGROUND = "oklch(0.47 0.175 24)";
-const DARK_STATUS_DANGER_FOREGROUND = "oklch(0.82 0.095 24)";
-
 /** Light defaults mirrored from globals.css for DOM-free evaluation. */
 export const DEFAULT_LIGHT_TOKENS = {
   background: "oklch(1 0 0)",
@@ -33,7 +30,7 @@ export const DEFAULT_LIGHT_TOKENS = {
   "muted-foreground": "oklch(0.46 0 0)",
   accent: "oklch(0.9249 0 0)",
   "accent-foreground": "oklch(0.205 0 0)",
-  destructive: LIGHT_STATUS_DANGER_FOREGROUND,
+  destructive: "oklch(0.577 0.245 27.325)",
   border: "oklch(0.91 0 0)",
   input: "oklch(0.91 0 0)",
   ring: "oklch(0.58 0 0)",
@@ -54,7 +51,7 @@ export const DEFAULT_LIGHT_TOKENS = {
   "status-danger": "oklch(0.58 0.21 24)",
   "status-danger-subtle": "oklch(0.94 0.026 24)",
   "status-danger-border": "oklch(0.83 0.072 24)",
-  "status-danger-foreground": LIGHT_STATUS_DANGER_FOREGROUND,
+  "status-danger-foreground": "oklch(0.47 0.175 24)",
   sidebar: "oklch(0.9702 0 0)",
   "sidebar-foreground": "oklch(0.145 0 0)",
   "sidebar-primary": "oklch(0.205 0 0)",
@@ -81,7 +78,7 @@ export const DEFAULT_DARK_TOKENS = {
   "muted-foreground": "oklch(0.72 0 0)",
   accent: "oklch(0.275 0 0)",
   "accent-foreground": "oklch(0.97 0 0)",
-  destructive: DARK_STATUS_DANGER_FOREGROUND,
+  destructive: "oklch(0.704 0.191 22.216)",
   border: "oklch(1 0 0 / 10%)",
   input: "oklch(1 0 0 / 15%)",
   ring: "oklch(0.58 0 0)",
@@ -102,7 +99,7 @@ export const DEFAULT_DARK_TOKENS = {
   "status-danger": "oklch(0.72 0.155 24)",
   "status-danger-subtle": "oklch(0.28 0.058 24)",
   "status-danger-border": "oklch(0.45 0.105 24)",
-  "status-danger-foreground": DARK_STATUS_DANGER_FOREGROUND,
+  "status-danger-foreground": "oklch(0.82 0.095 24)",
   sidebar: "oklch(0.16 0 0)",
   "sidebar-foreground": "oklch(0.97 0 0)",
   "sidebar-primary": "oklch(0.922 0 0)",
@@ -294,47 +291,19 @@ export const RENDERED_CONTRAST_PAIRS: readonly RenderedContrastPair[] = [
       { behind: [{ token: "input", alpha: 0.5 }], appearances: ["dark"] }
     ),
   ]),
-  // `--destructive` is a text color on translucent fills (Button/Badge), not a fill under white text.
+  // Upstream shadcn `--destructive` is gated on neutral text surfaces and light solid invalid borders;
+  // translucent /10..30 tints and dark /50 invalid borders are documented accepted deviations.
   textPair("background", "destructive"),
   textPair("card", "destructive"),
-  pair(
-    "destructive-on-destructive-10-over-card",
-    CONTRAST_REQUIREMENTS.text,
-    "card",
-    { token: "destructive" },
-    { behind: [{ token: "destructive", alpha: 0.1 }], appearances: ["light"] }
-  ),
-  pair(
-    "destructive-on-destructive-20-over-card",
-    CONTRAST_REQUIREMENTS.text,
-    "card",
-    { token: "destructive" },
-    { behind: [{ token: "destructive", alpha: 0.2 }] }
-  ),
-  pair(
-    "destructive-on-destructive-30-over-card",
-    CONTRAST_REQUIREMENTS.text,
-    "card",
-    { token: "destructive" },
-    { behind: [{ token: "destructive", alpha: 0.3 }], appearances: ["dark"] }
-  ),
-  // `aria-invalid` control boundary: solid in light, 50% alpha in dark.
-  ...FIELD_SURFACES.flatMap((surface) => [
+  ...FIELD_SURFACES.map((surface) =>
     pair(
       `destructive-border-on-${surface}`,
       CONTRAST_REQUIREMENTS["non-text"],
       surface,
       { token: "destructive" },
       { appearances: ["light"] }
-    ),
-    pair(
-      `destructive-50-border-on-${surface}`,
-      CONTRAST_REQUIREMENTS["non-text"],
-      surface,
-      { token: "destructive", alpha: 0.5 },
-      { appearances: ["dark"] }
-    ),
-  ]),
+    )
+  ),
   // Status foreground text/icons render on subtle cards, neutral surfaces, toasts (popover) and the composer tray (muted).
   ...STATUS_FAMILIES.flatMap((family) =>
     STATUS_FOREGROUND_SURFACES.map((surface) => {
@@ -439,10 +408,6 @@ export const evaluateThemePackContrast = (
     const tokens: ThemeTokenMap = {
       ...defaults,
       ...overrides,
-      ...(overrides?.destructive === undefined &&
-      overrides?.["status-danger-foreground"] !== undefined
-        ? { destructive: overrides["status-danger-foreground"] }
-        : {}),
     };
     const base = compositeOklchEncoded(defaults.background, [1, 1, 1]);
     const canvas = compositeOklchEncoded(

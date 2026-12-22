@@ -1,6 +1,6 @@
 # BUG-01: 零视觉缺陷修复批（color-scheme、斜体字面、ColorChip 焦点缝、destructive 解耦）
 
-- Status: Spec Ready
+- Status: In Audit
 - Tier: T2
 - Packages: `@maltor/ui`, `@maltor/web`, `@maltor/design-system`, `specs/`
 - Out of Scope: `base-nova` 回切与焦点环（`FEAT-06`）、代码/Diff/终端配色（`FEAT-07`）、令牌排序与冗余清理、Prose 表格/长内容（随 Markdown 组件处理）、中文 `<em>` 强调样式、ColorChip 尺寸调整
@@ -16,11 +16,11 @@
 
 ## Verification Evidence
 
-- **AC-1**: TBD
-- **AC-2**: TBD
-- **AC-3**: TBD
-- **AC-4**: TBD
-- **AC-5**: TBD
-- **AC-6**: TBD
-- **TDD Receipt**: TBD
-- **Compromises / Uncovered**: None
+- **AC-1**: `packages/ui/src/styles/globals.css` adds `color-scheme: light` on `:root` and `color-scheme: dark` on `.dark`; `packages/ui/src/theme/store.ts` `applyToDocument` sets inline `color-scheme` via `appliedCustomProps` for single-scheme packs (`"light"|"dark"`) and clears it when returning to `"light dark"` (preserving 0 inline overrides for `default`). Verified by `packages/ui/src/theme/store.test.ts` and `packages/ui/test/conformance/check-css.test.ts`.
+- **AC-2**: `apps/web/index.html` and `apps/design-system/index.html` remain free of inline `<script>` tags; `apps/web/src/main.tsx` now imports `themeStore` from `@maltor/ui/theme` and calls `themeStore.getSnapshot()` synchronously alongside `fontStore.initialize()` before `boot()`, matching `apps/design-system/src/main.tsx`. Verified by `scripts/pre-paint-sync.test.ts`.
+- **AC-3**: `packages/ui/src/fonts/loader.ts` lazy-loads `@fontsource-variable/geist/wght-italic.css` alongside `@fontsource-variable/geist`; `packages/ui/src/fonts/ibm-plex-sans-latin.css` adds `ibm-plex-sans-latin-ext-wght-italic` and `ibm-plex-sans-latin-wght-italic` `@font-face` rules (latin/latin-ext subsets only). Inter, mono presets, and `prose.css` (`font-synthesis-style: none`) remain unchanged. Verified by `packages/ui/test/conformance/check-css.test.ts`.
+- **AC-4**: `packages/ui/src/components/color-chip.tsx` adds `has-focus-visible:ring-offset-background` alongside `has-focus-visible:ring-offset-1` while keeping `size-5` unchanged. Verified by `packages/ui/src/components/color-chip.test.tsx`.
+- **AC-5**: `packages/ui/src/styles/globals.css` and `packages/ui/src/theme/contrast.ts` (`DEFAULT_LIGHT_TOKENS` / `DEFAULT_DARK_TOKENS`) set `--destructive` to shadcn upstream literals (`oklch(0.577 0.245 27.325)` light, `oklch(0.704 0.191 22.216)` dark) with no `var(--status-danger-foreground)` alias and no inheritance in `evaluateThemePackContrast`. `RENDERED_CONTRAST_PAIRS` retains `destructive-on-{background,card}` and light `destructive-border-on-{background,card}` and removes `/10`/`/20`/`/30` tints and dark `/50` invalid borders; `contrast.test.ts` removes the `destructive` sRGB gamut assertion while keeping it for all 4 `status-*` families. Built-in packs (`default`, `parchment`, `pine-mist`) report 0 violations in both appearances. Synced `specs/DESIGN.md`, `specs/UI.md`, `packages/ui/docs/theme.md`, and `packages/ui/docs/zh/theme.md`.
+- **AC-6**: `pnpm check` passed with exit code 0 (`fmt:check` 344 files, `build`, `lint`, `db:check`, `css:check`, `knip`, and `test:unit` 32/32 files, 274/274 tests). `pnpm spec:check --id BUG-01` recorded below after evidence fill.
+- **TDD Receipt**: Red: initial run failed 19/121 assertions across `store.test.ts`, `contrast.test.ts`, `check-css.test.ts`, `fonts/store.test.ts`, `color-chip.test.tsx`, and `pre-paint-sync.test.ts`; after user-approved AC-2/AC-5 amendment (`5530b4e`), Red run failed 9/47 assertions (`scripts/pre-paint-sync.test.ts` 3/4, `contrast.test.ts` 5/17, `check-css.test.ts` 1/26). Green: full `pnpm check` passed (32 test files, 274 tests, 0 errors). Hygiene: extended existing `it.each` blocks in `check-css.test.ts` and `contrast.test.ts`, inverted the inheritance test in `contrast.test.ts`, kept `color-chip.test.tsx` assertion count within `vitest/max-expects`, and placed the sans-italic source check in `packages/ui/test/conformance/check-css.test.ts` to respect `packages/ui/src/` zero-`node:*` import rules.
+- **Compromises / Uncovered**: Accepted upstream shadcn `--destructive` deviations per amended AC-5 (documented in `specs/DESIGN.md` and `packages/ui/docs/{,zh/}theme.md`): slight out-of-sRGB gamut (`#e40016` / `#ff6568` after gamut mapping), translucent `bg-destructive/{10,20,30}` overlays (light `3.99`/`3.31`, dark `4.34`/`3.61`), and dark `aria-invalid:border-destructive/50` (`2.44`/`2.39`). Visual screenshot check of native dark scrollbars/checkboxes/color inputs and rendered italics remains for human/visual audit.

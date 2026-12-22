@@ -396,23 +396,28 @@ describe("Theme store lifecycle and persistence", () => {
 
     store.setActivePack("midnight-ink");
     expect(setThemeSource).toHaveBeenLastCalledWith("dark");
+    expect(env.rootElement.style.getPropertyValue("color-scheme")).toBe("dark");
 
     store.setTheme("light");
     expect({
       resolvedTheme: store.getSnapshot().resolvedTheme,
       hasDarkClass: classSet.has("dark"),
+      colorScheme: env.rootElement.style.getPropertyValue("color-scheme"),
     }).toStrictEqual({
       resolvedTheme: "dark",
       hasDarkClass: true,
+      colorScheme: "dark",
     });
 
     store.setActivePack("default");
     expect({
       resolvedTheme: store.getSnapshot().resolvedTheme,
       hasDarkClass: classSet.has("dark"),
+      colorScheme: env.rootElement.style.getPropertyValue("color-scheme"),
     }).toStrictEqual({
       resolvedTheme: "light",
       hasDarkClass: false,
+      colorScheme: "",
     });
   });
 

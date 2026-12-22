@@ -22,7 +22,7 @@
 | `FEAT-04` | FEAT | 零业务三端 Γ 形布局骨架、多面板零卸载舞台与 Design System 展台 | In Audit | T3 | [FEAT-04-layout-skeleton-and-multi-pane-shell.md](./FEAT-04-layout-skeleton-and-multi-pane-shell.md) |
 | `FEAT-06` | FEAT | 回切 `base-nova` 原语基座与无边框控件统一焦点环 | In Audit | T3 | [FEAT-06-base-nova-and-unified-focus-ring.md](./FEAT-06-base-nova-and-unified-focus-ring.md) |
 | `FEAT-07` | FEAT | 代码、Diff 与终端统一采用 Shiki 内置主题并接入 `@pierre/diffs` | Spec Ready | T3 | [FEAT-07-shiki-themes-and-pierre-diffs.md](./FEAT-07-shiki-themes-and-pierre-diffs.md) |
-| `BUG-01` | BUG | 零视觉缺陷修复批（color-scheme、斜体字面、ColorChip 焦点缝、destructive 解耦） | Spec Ready | T2 | [BUG-01-zero-visual-defect-batch.md](./BUG-01-zero-visual-defect-batch.md) |
+| `BUG-01` | BUG | 零视觉缺陷修复批（color-scheme、斜体字面、ColorChip 焦点缝、destructive 解耦） | In Audit | T2 | [BUG-01-zero-visual-defect-batch.md](./BUG-01-zero-visual-defect-batch.md) |
 
 ## 3. Verified
 

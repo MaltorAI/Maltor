@@ -66,9 +66,10 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | **Info** | 进行中、同步中、只读提示 | `--status-info` / `--status-info-subtle` / `--status-info-border` / `--status-info-foreground` |
 | **Success** | 已完成、校验通过、健康在线 | `--status-success` / `--status-success-subtle` / `--status-success-border` / `--status-success-foreground` |
 | **Warning** | 待审批、待用户确认、连接降级 | `--status-warning` / `--status-warning-subtle` / `--status-warning-border` / `--status-warning-foreground` |
-| **Danger** | 失败、不可达、破坏性操作（`--destructive` 默认继承 `var(--status-danger-foreground)`，承担中性与半透明填充上的文本/边界角色；`--status-danger` 是鲜明实底图形色，两者为独立角色） | `--status-danger` / `--status-danger-subtle` / `--status-danger-border` / `--status-danger-foreground` |
+| **Danger** | 失败、不可达、破坏性操作（`--destructive` 与 `--status-danger-foreground` 解耦，取 shadcn 官方上游字面值：亮 `oklch(0.577 0.245 27.325)`、暗 `oklch(0.704 0.191 22.216)`；`--status-danger` 是鲜明实底图形色，两者互不继承） | `--status-danger` / `--status-danger-subtle` / `--status-danger-border` / `--status-danger-foreground` |
 
-- **对比度基线**：按 WCAG 2.2 的内容类别分档，只校验真实渲染的配对。文本类按 **1.4.3**（正文 `≥ 4.5:1`，大文本 `≥ 3:1`）：常规正文、次要文本、`readonly` 字段正文与状态 `foreground` 在 `*-subtle` / `--background` / `--card` / `--popover` / `--muted` 上（含 `base-nova` 深色输入框 `dark:bg-input/30` 与悬停 `dark:hover:bg-input/50` 叠层）；`--destructive` 作为文本色需在 `--background` / `--card` 及 `bg-destructive/10..30` 半透明填充上达标。Toast 图标在 `popover` 上使用 `status-*` 实底图形色，状态卡片与提示条图标在 `*-subtle` 上使用 `status-*`，文字使用 `status-*-foreground`。非文本图形、控件边界与聚焦环按 **1.4.11**（`≥ 3:1`）：状态 `solid` 对中性表面、`aria-invalid` 边框（亮色实底、暗色 `/50`）以及焦点核心 `--ring` 对 `background` / `card` / `popover` / `muted` / `accent` / `sidebar` 六个真实承载面（不再为无消费方的 `sidebar-ring` 设门禁）。状态 `solid` 不再承担“实底配 `primary-foreground` 达 `4.5:1`”的伪契约（产品无该渲染）。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。
+- **对比度基线**：按 WCAG 2.2 的内容类别分档，只校验真实渲染的配对。文本类按 **1.4.3**（正文 `≥ 4.5:1`，大文本 `≥ 3:1`）：常规正文、次要文本、`readonly` 字段正文与状态 `foreground` 在 `*-subtle` / `--background` / `--card` / `--popover` / `--muted` 上（含 `base-nova` 深色输入框 `dark:bg-input/30` 与悬停 `dark:hover:bg-input/50` 叠层）；`--destructive` 作为文本色需在 `--background` / `--card` 上达标。Toast 图标在 `popover` 上使用 `status-*` 实底图形色，状态卡片与提示条图标在 `*-subtle` 上使用 `status-*`，文字使用 `status-*-foreground`。非文本图形、控件边界与聚焦环按 **1.4.11**（`≥ 3:1`）：状态 `solid` 对中性表面、亮色实底 `aria-invalid` 边框以及焦点核心 `--ring` 对 `background` / `card` / `popover` / `muted` / `accent` / `sidebar` 六个真实承载面（不再为无消费方的 `sidebar-ring` 设门禁）。状态 `solid` 不再承担“实底配 `primary-foreground` 达 `4.5:1`”的伪契约（产品无该渲染）。`placeholder` 属柔性护栏，允许较正文略柔但底线 `3:1`，禁止叠加低不透明度。
+- **已接受上游偏差（`--destructive`）**：为与 shadcn 官方上游默认色保持一致，以下三项偏离记录为已接受工程偏差并移出阻断门禁：（1）`oklch(0.577 0.245 27.325)` 与 `oklch(0.704 0.191 22.216)` 略超 sRGB 色域边界（浏览器色域映射后约为 `#e40016` / `#ff6568`）；（2）`Button`/`Badge` 柔底 `bg-destructive/{10,20,30}` 叠加态（亮 `/10` `3.99:1`、`/20` `3.31:1`；暗 `/20` `4.34:1`、`/30` `3.61:1`）；（3）暗色 `aria-invalid:border-destructive/50` 边界（对 `--background` `2.44:1`、对 `--card` `2.39:1`）。
 - **实测核心矩阵**：默认令牌在编码 sRGB 中合成半透明叠层后计算 WCAG 相对亮度比（由 `packages/ui/src/theme/contrast.ts` 与 CI 单测守卫），单位 `:1`。
 
 | 对比对（适用准则） | Default Light | Default Dark |
@@ -77,7 +78,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | `muted-foreground / accent`（1.4.3） | 5.71 | 5.98 |
 | `status-warning-foreground / status-warning-subtle`（1.4.3） | 6.15 | 9.02 |
 | `status-success / background`（1.4.11） | 3.84 | 8.41 |
-| `destructive / destructive-10-over-card`（1.4.3） | 6.29 | 7.61 |
+| `destructive / background`（1.4.3） | 4.76 | 6.32 |
 | `ring / background`（1.4.11） | 4.28 | 4.27 |
 | `ring / accent`（1.4.11） | 3.43 | 3.46 |
 | `ring / sidebar`（1.4.11） | 3.93 | 4.53 |

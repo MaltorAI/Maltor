@@ -23,7 +23,10 @@ const isLazyFontPresetId = (
 // into an on-demand chunk without bloating the first-paint bundle.
 const DEFAULT_FONT_CHUNK_IMPORTERS: FontChunkImporters = {
   geist: async () => {
-    await import("@fontsource-variable/geist");
+    await Promise.all([
+      import("@fontsource-variable/geist"),
+      import("@fontsource-variable/geist/wght-italic.css"),
+    ]);
   },
   "geist-mono": async () => {
     await import("@fontsource-variable/geist-mono");

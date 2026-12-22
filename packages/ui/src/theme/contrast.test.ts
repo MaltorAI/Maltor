@@ -53,9 +53,17 @@ describe("theme contrast guards", () => {
         "primary-foreground-on-destructive",
         "sidebar-ring-on-sidebar",
         "sidebar-ring-on-sidebar-accent",
-        // Rendered pairings covered by the matrix.
+        // Upstream shadcn destructive translucent tints and dark /50 invalid border are accepted deviations.
+        "destructive-on-destructive-10-over-card",
         "destructive-on-destructive-20-over-card",
+        "destructive-on-destructive-30-over-card",
+        "destructive-50-border-on-background",
         "destructive-50-border-on-card",
+        // Retained destructive, status, dark field fill, and 6-surface focus-ring pairs.
+        "destructive-on-background",
+        "destructive-on-card",
+        "destructive-border-on-background",
+        "destructive-border-on-card",
         "status-success-foreground-on-popover",
         "status-success-on-popover",
         "status-success-on-status-success-subtle",
@@ -70,6 +78,13 @@ describe("theme contrast guards", () => {
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
       true,
       true,
       true,
@@ -164,32 +179,32 @@ describe("theme contrast guards", () => {
     }
   );
 
-  it("inherits destructive from a danger foreground override unless explicitly overridden", () => {
-    const inherited = parseOrThrow({
+  it("keeps destructive independent from status-danger-foreground overrides", () => {
+    const dangerOnly = parseOrThrow({
       id: "danger",
       name: "Danger",
       tokens: { light: { "status-danger-foreground": "oklch(1 0 0)" } },
     });
     expect(
-      evaluateThemePackContrast(inherited.pack).some((v) =>
+      evaluateThemePackContrast(dangerOnly.pack).some((v) =>
         v.pairId.includes("destructive")
       )
-    ).toBeTruthy();
-    const explicit = parseOrThrow({
+    ).toBeFalsy();
+    const explicitDestructive = parseOrThrow({
       id: "danger-explicit",
       name: "Danger Explicit",
       tokens: {
         light: {
-          "status-danger-foreground": "oklch(1 0 0)",
-          destructive: "oklch(0.2 0 0)",
+          "status-danger-foreground": "oklch(0.47 0.175 24)",
+          destructive: "oklch(1 0 0)",
         },
       },
     });
     expect(
-      evaluateThemePackContrast(explicit.pack).some(
+      evaluateThemePackContrast(explicitDestructive.pack).some(
         (v) => v.pairId === "destructive-on-background"
       )
-    ).toBeFalsy();
+    ).toBeTruthy();
   });
 
   it("keeps status family hues uniform and colors in sRGB gamut", () => {
@@ -220,18 +235,6 @@ describe("theme contrast guards", () => {
           ).toBeTruthy();
         }
       }
-      const destructive = parseOklch(defaults.destructive);
-      expect(destructive).toBeTruthy();
-      if (destructive === null) {
-        continue;
-      }
-      expect(
-        isOklchInSrgbGamut(
-          destructive.lightness,
-          destructive.chroma,
-          destructive.hue
-        )
-      ).toBeTruthy();
     }
     expect(isOklchInSrgbGamut(0.58, 0.45, 252)).toBeFalsy();
   });

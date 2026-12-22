@@ -296,6 +296,9 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     appliedCustomProps.clear();
 
     const nextOverrides: [string, string][] = [];
+    if (pack.colorScheme === "light" || pack.colorScheme === "dark") {
+      nextOverrides.push(["color-scheme", pack.colorScheme]);
+    }
     if (pack.radius !== undefined) {
       nextOverrides.push(["--radius", pack.radius]);
     }

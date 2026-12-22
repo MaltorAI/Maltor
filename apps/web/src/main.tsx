@@ -1,4 +1,5 @@
 import { fontStore } from "@maltor/ui/fonts/store";
+import { themeStore } from "@maltor/ui/theme";
 import { QueryClient } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,7 +10,8 @@ import "./i18n";
 
 import "./index.css";
 
-// Apply saved font attributes synchronously before first render without inline HTML scripts (CSP safe).
+// Apply saved theme and font attributes synchronously before first render without inline HTML scripts (CSP safe).
+themeStore.getSnapshot();
 fontStore.initialize();
 
 const boot = async (): Promise<void> => {
