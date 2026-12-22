@@ -18,7 +18,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `FEAT-01` | FEAT | Maltor 设计系统宪章、纯展示 `@maltor/ui` 包与独立 `@maltor/design-system` 应用 | In Audit | T3 | [FEAT-01-design-system-and-showcase.md](./FEAT-01-design-system-and-showcase.md) |
 | `FEAT-02` | FEAT | Geist 风格 `apps/design-system` 重构、`@maltor/ui` 自引用原语扩展与统一 OKLCH 代码/终端主题子系统 | In Audit | T3 | [FEAT-02-geist-design-system-and-code-themes.md](./FEAT-02-geist-design-system-and-code-themes.md) |
-| `FEAT-03` | FEAT | `base-rhea` 柔底体系切换、Motion 动效基础、字号偏好、GFM 排版与 Geist 规范表升级 | In Progress | T3 | [FEAT-03-rhea-motion-prose-and-spec-clarity.md](./FEAT-03-rhea-motion-prose-and-spec-clarity.md) |
+| `FEAT-03` | FEAT | `base-rhea` 柔底体系切换、Motion 动效基础、字号偏好、GFM 排版与 Geist 规范表升级 | In Audit | T3 | [FEAT-03-rhea-motion-prose-and-spec-clarity.md](./FEAT-03-rhea-motion-prose-and-spec-clarity.md) |
 
 ## 3. Verified
 
