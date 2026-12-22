@@ -4,10 +4,8 @@ import { cn } from "cn";
 export interface ColorChipProps {
   /** Editable CSS color string (typically `oklch(...)` or `#hex`). */
   readonly value: string;
-  /** 6-digit `#rrggbb` color fed to the native OS color picker input. */
+  /** 6-digit `#rrggbb` color rendered directly by the native color swatch input. */
   readonly hexValue: string;
-  /** Semantic Tailwind background utility reflecting the live token color (e.g. `bg-primary`). */
-  readonly swatchClassName: string;
   readonly invalid?: boolean;
   readonly ariaLabel: string;
   readonly pickerAriaLabel: string;
@@ -17,14 +15,13 @@ export interface ColorChipProps {
 }
 
 /**
- * Integrated soft-filled color pill combining a clickable native color swatch
- * (overlaid directly on the swatch for Safari/iOS hit testing and visible keyboard focus)
- * with the `base-rhea` soft-filled `Input` primitive.
+ * Integrated soft-filled color pill combining a live native `<input type="color">` circular swatch
+ * (rendering `hexValue` directly without inline styles, preserving Safari/iOS hit testing and
+ * visible keyboard focus) with the `base-rhea` soft-filled `Input` primitive.
  */
 export const ColorChip = ({
   value,
   hexValue,
-  swatchClassName,
   invalid = false,
   ariaLabel,
   pickerAriaLabel,
@@ -39,15 +36,11 @@ export const ColorChip = ({
     )}
     data-slot="color-chip"
   >
-    <span
-      className={cn(
-        swatchClassName,
-        "border-hairline-strong has-focus-visible:ring-ring absolute left-1.5 z-10 size-5 shrink-0 overflow-hidden rounded-full border has-focus-visible:ring-2 has-focus-visible:ring-offset-1"
-      )}
-    >
+    <span className="border-hairline-strong has-focus-visible:ring-ring absolute left-1.5 z-10 size-5 shrink-0 overflow-hidden rounded-full border has-focus-visible:ring-2 has-focus-visible:ring-offset-1">
       <input
         aria-label={pickerAriaLabel}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
+        className="block size-full cursor-pointer border-0 bg-transparent p-0 outline-none"
+        data-slot="color-chip-swatch"
         onChange={(event) => {
           onHexChange(event.target.value);
         }}

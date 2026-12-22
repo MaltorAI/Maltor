@@ -368,6 +368,29 @@ html[data-code-ligatures="on"] [data-terminal-surface="true"] .font-mono {
   font-variant-ligatures: none;
 }
 
+/* Reset native browser color-input chrome so ColorChip renders its live hexValue directly as a crisp circle. */
+[data-slot="color-chip-swatch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+[data-slot="color-chip-swatch"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+[data-slot="color-chip-swatch"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 9999px;
+}
+
+[data-slot="color-chip-swatch"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 9999px;
+}
+
 /* Suppress transitions for a single frame on theme swaps so color transitions never smear. */
 html[data-theme-switching="true"],
 html[data-theme-switching="true"] *,
