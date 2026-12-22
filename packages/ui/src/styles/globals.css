@@ -160,6 +160,12 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 350ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --sidebar: oklch(0.9702 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -322,6 +328,15 @@ html[data-code-ligatures="on"] [data-terminal-surface="true"] .font-mono {
     "liga" 0,
     "calt" 0;
   font-variant-ligatures: none;
+}
+
+/* Suppress transitions for a single frame on theme swaps so color transitions never smear. */
+html[data-theme-switching="true"],
+html[data-theme-switching="true"] *,
+html[data-theme-switching="true"] *::before,
+html[data-theme-switching="true"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

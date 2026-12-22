@@ -49,6 +49,30 @@ const getDefaultRootElement = (): RootElementLike | null => {
   return globalThis.document.documentElement;
 };
 
+const defaultScheduleFrame = (onFrame: () => void): (() => void) => {
+  if (
+    globalThis.window === undefined ||
+    typeof globalThis.window.requestAnimationFrame !== "function"
+  ) {
+    onFrame();
+    return () => {
+      // No-op outside browser animation frame environments.
+    };
+  }
+  let innerId: number | null = null;
+  const outerId = globalThis.window.requestAnimationFrame(() => {
+    innerId = globalThis.window.requestAnimationFrame(() => {
+      onFrame();
+    });
+  });
+  return () => {
+    globalThis.window.cancelAnimationFrame(outerId);
+    if (innerId !== null) {
+      globalThis.window.cancelAnimationFrame(innerId);
+    }
+  };
+};
+
 // Structural lookup avoids coupling @maltor/ui to @maltor/contract's global Window augmentation.
 const defaultSyncDesktopThemeSource = async (
   theme: ThemePreference
@@ -199,9 +223,28 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       : environment.rootElement;
   const syncDesktop =
     environment.syncDesktopThemeSource ?? defaultSyncDesktopThemeSource;
+  const scheduleFrame = environment.scheduleFrame ?? defaultScheduleFrame;
 
   const listeners = new Set<() => void>();
   const appliedCustomProps = new Set<string>();
+  let cancelTransitionRestore: (() => void) | null = null;
+
+  const suppressTransitionsForSwitch = (): void => {
+    if (rootElement?.dataset === undefined) {
+      return;
+    }
+    if (cancelTransitionRestore !== null) {
+      cancelTransitionRestore();
+      cancelTransitionRestore = null;
+    }
+    rootElement.dataset.themeSwitching = "true";
+    cancelTransitionRestore = scheduleFrame(() => {
+      cancelTransitionRestore = null;
+      if (rootElement.dataset !== undefined) {
+        delete rootElement.dataset.themeSwitching;
+      }
+    });
+  };
 
   const readSystemPrefersDark = (): boolean =>
     matchMedia === null
@@ -333,12 +376,23 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   }
 
   const commit = (syncDesktopSource: boolean): void => {
+    suppressTransitionsForSwitch();
     snapshot = buildSnapshot();
     applyToDocument(
       snapshot.resolvedTheme,
       snapshot.activePack,
       snapshot.codeThemeId
     );
+    if (
+      globalThis.window !== undefined &&
+      typeof globalThis.window.getComputedStyle === "function" &&
+      rootElement instanceof globalThis.HTMLElement
+    ) {
+      // Force one style flush while `data-theme-switching="true"` is active so existing CSS transitions abort cleanly.
+      globalThis.window
+        .getComputedStyle(rootElement)
+        .getPropertyValue("opacity");
+    }
     if (syncDesktopSource) {
       void syncDesktop(
         resolveDesktopThemeSource(persisted.theme, persisted.activePack)

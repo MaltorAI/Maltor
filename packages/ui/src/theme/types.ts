@@ -144,4 +144,6 @@ export interface ThemeEnvironment {
   matchMedia?: ((query: string) => MediaQueryLike) | null;
   rootElement?: RootElementLike | null;
   syncDesktopThemeSource?: (theme: ThemePreference) => Promise<void>;
+  /** Optional frame scheduler used to clear `data-theme-switching` after paint (injectable for deterministic unit tests). */
+  scheduleFrame?: (onFrame: () => void) => () => void;
 }

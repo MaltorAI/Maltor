@@ -1,5 +1,6 @@
 import { Toaster } from "@maltor/ui/components/ui/toast";
 import { TooltipProvider } from "@maltor/ui/components/ui/tooltip";
+import { MotionProvider } from "@maltor/ui/motion/provider";
 import { I18nextProvider } from "react-i18next";
 
 import { i18n } from "./i18n";
@@ -19,10 +20,12 @@ const RoutedApp = () => {
 
 export const App = () => (
   <I18nextProvider i18n={i18n}>
-    <TooltipProvider>
-      <Toaster>
-        <RoutedApp />
-      </Toaster>
-    </TooltipProvider>
+    <MotionProvider>
+      <TooltipProvider>
+        <Toaster>
+          <RoutedApp />
+        </Toaster>
+      </TooltipProvider>
+    </MotionProvider>
   </I18nextProvider>
 );

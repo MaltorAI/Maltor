@@ -664,4 +664,47 @@ describe("Theme store lifecycle and persistence", () => {
       afterClear: "catppuccin",
     });
   });
+
+  it("sets data-theme-switching during theme switches, cancels stale frames, and clears on paint", () => {
+    const { env, dataset } = createFakeEnvironment(false);
+    const pendingFrames: { run: () => void; canceled: boolean }[] = [];
+    const store = createThemeStore({
+      ...env,
+      scheduleFrame: (onFrame) => {
+        const entry = { run: onFrame, canceled: false };
+        pendingFrames.push(entry);
+        return () => {
+          entry.canceled = true;
+        };
+      },
+    });
+
+    const initialFlag = dataset.themeSwitching;
+    store.setTheme("dark");
+    const duringFirstSwitch = dataset.themeSwitching;
+
+    store.setActivePack("parchment");
+    const firstCanceled = pendingFrames[0]?.canceled ?? false;
+    const duringSecondSwitch = dataset.themeSwitching;
+
+    // Firing the active scheduled frame restores transitions cleanly.
+    const latestFrame = pendingFrames.at(-1);
+    if (latestFrame !== undefined && !latestFrame.canceled) {
+      latestFrame.run();
+    }
+
+    expect({
+      initialFlag,
+      duringFirstSwitch,
+      firstCanceled,
+      duringSecondSwitch,
+      afterFrame: dataset.themeSwitching,
+    }).toStrictEqual({
+      initialFlag: undefined,
+      duringFirstSwitch: "true",
+      firstCanceled: true,
+      duringSecondSwitch: "true",
+      afterFrame: undefined,
+    });
+  });
 });
