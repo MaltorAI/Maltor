@@ -6,7 +6,9 @@
 
 **Figma 组件扩展已冻结，Code Connect 已移除。** 详见文末归档链接。
 
-**当前已确认、实现中（`FEAT-03`）**：将 `@maltor/ui` 从 `base-nova` 切换至 `base-rhea`（保留 32px 紧凑高度 + 柔底无边框胶囊视觉，不开启 `--pointer`）、补齐 L0 动效令牌与 `motion/react`（`LazyMotion` + `Tabs.Indicator` + `SegmentedControl` + `ColorChip` + 主题切换防拖影）、新增正文/代码双字号偏好（Web 端不做自建界面缩放，交由浏览器原生处理）、完善全量 GFM `prose.css`、升级 `apps/design-system` Geist 三栏查表与一体化预览舞台，并落地 `@maltor-extension` 机械防漂移一致性门禁；前置 `FEAT-02` 已处于 `In Audit`。完成后继续 Slice 1。
+**当前已确认、实现中（`FEAT-03`）**：将 `@maltor/ui` 从 `base-nova` 切换至 `base-rhea`（保留 32px 紧凑高度 + 柔底无边框胶囊视觉，不开启 `--pointer`）、补齐 L0 动效令牌与 `motion/react`（`LazyMotion` + `Tabs.Indicator` + `SegmentedControl` + `ColorChip` + 主题切换防拖影）、新增正文/代码双字号偏好（Web 端不做自建界面缩放，交由浏览器原生处理）、完善全量 GFM `prose.css`、升级 `apps/design-system` Geist 三栏查表与一体化预览舞台，并落地 `@maltor-extension` 机械防漂移一致性门禁；前置 `FEAT-02` 已处于 `In Audit`。
+
+**下一项已锁定（`FEAT-04`）**：先在 `packages/ui` + `apps/design-system` 完成 3 模块 0 业务布局骨架（`AppShell`、`WorkspacePanes`、`SidebarRail`，配套 L1 `resizable.tsx`）；Settings 作为覆盖 Γ 形外壳的 Global Modal Dialog（`z-50`）并保持活动工作区保活。设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
 
 **产品下一刀（Slice 1）**：在 `apps/web`（`dev:mock`）里完成 `AppShell + 项目认知恢复概览 + 任务/会话主次互换与双层 Composer`。
 
@@ -21,7 +23,7 @@
 ## 外壳与布局
 
 - 优先级：`Desktop = Mobile > Web`。桌面与移动同优先，按容器空间、输入能力与平台能力分别适配；手机独立考虑触控、返回、软键盘与安全区。
-- 隐藏原生标题栏，保留系统按钮。Γ 形内嵌外壳：外区 `#F5F5F5`、工作区 `#FFFFFF`、选中原型基线 `#E6E6E6`，经 `packages/ui/src/styles/globals.css` 的 `oklch` 语义 token 映射，不保留原始色值。仅工作区设置外圆角，内部分区用 `1px` 分隔线。`@xterm/xterm` 画布共享工作区背景 token。
+- 隐藏原生标题栏，保留系统按钮。Γ 形内嵌外壳：外区 `--sidebar`（Light `oklch(0.9702 0 0)` / Dark `oklch(0.16 0 0)`，与控件/托盘填充 `--muted` 的 Light `oklch(0.945 0 0)` / Dark `oklch(0.255 0 0)` 分离）、工作区 `--background`（Light `oklch(1 0 0)` / Dark `oklch(0.195 0 0)`）、选中基线 `--accent`（Light `oklch(0.9249 0 0)` / Dark `oklch(0.275 0 0)`），均经 `packages/ui/src/styles/globals.css` 的 `oklch` 语义 token 映射，不保留原始色值。仅工作区设置外圆角，内部分区用 `1px` 分隔线（侧栏与圆角工作区交界使用 `ResizableHandle appearance="seamless"`，静息无切线）。`@xterm/xterm` 画布共享工作区背景 token。
 - 原型尺寸：`38px` 标题栏、`240px` 可调左栏（`216–400px`，支持拖拽与方向键调宽，双击复位）。当前 `apps/web` 漂移为 `44px` 标题栏、`288px` 侧栏、`#FAFAFA` 侧栏，Slice 1 对齐。
 - 终端 **A 已选定**：停靠中栏下方，默认试高约 `234px`，只推高中栏对话与输入区，窄屏可改为占满工作区再返回。
   - **否决 B**：独立圆角卡片留缝，浪费纵向空间并割裂工作区框架。

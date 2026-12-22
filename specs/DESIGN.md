@@ -15,7 +15,7 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | **L1 Primitives** | `packages/ui/src/components/ui/` | `shadcn`（Base UI / `base-rhea`，不开启 `--pointer`）原子原语；通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，仅允许带 `// @maltor-extension <id>:` 注释的显式项目扩展并由 `scripts/ui-primitives-sync.test.ts` 与工作台目录 1:1 守卫。 |
 | **L2 Components** | `packages/ui/src/components/` | 领域无关的复合组件（如 `SegmentedControl`、`ColorChip`），严格基于 L1 Primitives 组合。 |
 | **L3 Blocks** | `packages/ui/src/blocks/{slice}/` | 纯 Props 产品能力块（如 `blocks/composer/tray-well.tsx`）；所有文案通过 typed props 传入，零 `i18next` 或状态库耦合。 |
-| **L4 Layouts** | `packages/ui/src/layouts/` | 纯插槽空间外壳（如 `layouts/app-shell.tsx`），负责顶栏、侧栏折展与移动端抽屉结构。 |
+| **L4 Layouts** | `packages/ui/src/layouts/` | 三个正交纯插槽布局模块：`app-shell.tsx`、`workspace-panes.tsx`、`sidebar-rail.tsx`，负责顶栏、侧栏折展、移动端抽屉与多面板舞台。 |
 | **Web Shell** | `apps/web/src/features/`、`apps/web/src/pages/` | 消费 `@maltor/ui` 与 `@maltor/contract`；`features/` 负责业务数据适配，`pages/` 负责路由组装，不包含内部设计系统画廊代码。 |
 | **Showcase Workbench** | `apps/design-system/src/` | 独立内部组件与视觉验收工作台（`pnpm dev:design`，默认 `127.0.0.1:14311`，支持 `MALTOR_DESIGN_PORT` 覆盖），仅消费 `@maltor/ui`；采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局（`64px` 粘性顶栏 + `260px` 粘性左栏，正式分组 `Foundations / Components / Blocks / Layouts`，不暴露内部 `L0–L5` 编号），全局外观/字体/主题控制常驻顶栏原地热生效，Blocks/Layouts 通过隔离 `iframe` 提供 `Desktop / Tablet / Mobile 390×844` 真视口沙箱。 |
 
@@ -42,13 +42,14 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 
 | 表面层 | 语义令牌 | Light 模式 | Dark 模式 | 典型用途 |
 | --- | --- | --- | --- | --- |
-| **S0 Recessed**（凹槽层） | `--muted`、`--sidebar` | `oklch(0.9702 0 0)`（`#F5F5F5`） | `oklch(0.16 0 0)` | Γ 形外框、侧边栏、Composer 外托盘、弱化分组底板 |
+| **S0 Recessed**（Γ 形外框凹槽层） | `--sidebar` | `oklch(0.9702 0 0)` | `oklch(0.16 0 0)` | Γ 形融合顶栏与停靠侧边栏底板（与 `--muted` 分离以保持上游 `ghost`/`Toggle` 悬停对比度） |
 | **S1 Canvas & Card**（主画布与浮卡） | `--background`、`--card`、`--popover` | `oklch(1 0 0)`（`#FFFFFF`） | `background: oklch(0.195 0 0)`；`card: oklch(0.23 0 0)`；`popover: oklch(0.235 0 0)` | 主工作区画布、卡片容器、Composer 内输入槽、弹窗浮层 |
-| **S2 Interactive**（交互叠加） | `--accent`、`--sidebar-accent`、`--secondary`（控件填充） | `oklch(0.9249 0 0)`（`#E6E6E6`） | `oklch(0.275 0 0)` | 侧栏选中行、悬停高亮项、激活态控件 |
+| **Subtle Control & Tray**（轻量控件与托盘填充） | `--muted`、`--secondary` | `oklch(0.945 0 0)` | `muted: oklch(0.255 0 0)`；`secondary: oklch(0.275 0 0)` | 上游 `ghost`/`Toggle` 悬停与按压态、Composer 外托盘、弱化分组底板与次级按钮填充 |
+| **S2 Interactive**（交互叠加） | `--accent`、`--sidebar-accent` | `oklch(0.9249 0 0)`（`#E6E6E6`） | `oklch(0.275 0 0)` | 侧栏选中行、悬停高亮项、激活态控件 |
 
-`--secondary` 是交互控件填充，不用于结构凹槽容器。Light 因纯白画布明度上限 `1.0` 而与 S0 同明度，Dark 上升到交互层 `0.275`；凹槽容器使用 `--muted`。区分静态边界与交互边界时执行移除可见性测试：若移除后尺寸、分组或背景上下文仍可辨识，可视为装饰；大面积框卡片和输入框的静态 `--hairline` / `--input` 可豁免。多字段表单聚焦、错误/无效状态和 Checkbox、Radio、Switch 等无上下文小控件边界均须至少 `3:1`；主舞台常驻输入器（`TrayWellComposer`）输入槽豁免外扩 `ring`，仅在 `<textarea>` 聚焦时微抬 `1px` 描边，内部按钮各自保留独立聚焦环。
+`--sidebar` 与 `--muted` 保持明确语义分离：Light 下 `--sidebar`（`0.9702` / `#F5F5F5`）位于纯白画布（`1.0`）与 `--muted`（`0.945` / `#EDEDED`）之间，构成均匀阶梯（`1.000 → 0.9702 → 0.945 → 0.9249`），Dark 下 `--sidebar` 保持深凹槽（`0.16`）而 `--muted` 抬升至 `0.255`（高于 `background 0.195` 与 `card 0.23`，略低于 `accent 0.275`），确保在 S0 顶栏与侧栏上悬停/按压上游未改动的 `Button variant="ghost"` 与 `Toggle` 时天然具备清晰层次。区分静态边界与交互边界时执行移除可见性测试：若移除后尺寸、分组或背景上下文仍可辨识，可视为装饰；大面积框卡片和输入框的静态 `--hairline` / `--input` 可豁免。多字段表单聚焦、错误/无效状态和 Checkbox、Radio、Switch 等无上下文小控件边界均须至少 `3:1`；主舞台常驻输入器（`TrayWellComposer`）输入槽豁免外扩 `ring`，仅在 `<textarea>` 聚焦时微抬 `1px` 描边，内部按钮各自保留独立聚焦环。
 
-- **暗色海拔递增**：暗色模式按近处略亮递增（凹槽 `0.16` → 画布 `0.195` → 卡片 `0.23` → 浮层 `0.235` → 交互叠加 `0.275`）。
+- **暗色海拔递增**：暗色模式按近处略亮递增（Γ 外框 `sidebar 0.16` → 画布 `0.195` → 卡片 `0.23` → 浮层 `0.235` → 轻量控件 `muted 0.255` → 交互叠加 `accent/secondary 0.275`）。
 - **微描边令牌（Hairline）**：
   - `--hairline`：Light `oklch(0 0 0 / 7%)` · Dark `oklch(1 0 0 / 8%)` — 用于浮卡、输入槽默认边界与弱分隔容器。
   - `--hairline-strong`：Light `oklch(0 0 0 / 18%)` · Dark `oklch(1 0 0 / 20%)` — 用于一般 hover、激活容器轮廓及主舞台常驻输入器（`TrayWellComposer`）输入态微提亮；多字段表单聚焦仍由不透明核心边框承载。
@@ -133,6 +134,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
   - 左栏宽度：默认 `240px`，可调范围 `216–400px`（支持拖拽、方向键微调与双击复位）。
   - 内嵌画布：`6px` 外槽露边，工作区外圆角 `12px`，内部分区使用 `1px` 分隔线。
   - 交互密度：桌面默认 `32px` 紧凑行高；移动端触控热区 `≥ 44px`。
+  - Canonical CSS tokens：`--shell-titlebar-height: 38px`、`--shell-inset: 6px`、`--shell-radius: 12px`、`--shell-sidebar-width: 240px`（`216–400px`，键盘 `8px` 步进，双击复位）、`--shell-side-width: 288–320px`（最小 `260px`）、`--shell-terminal-height: 234px`；侧栏底部固定区约 `48px` 且无顶部分割线，水平红线为 `x=8/16/40/24/64`，桌面/触屏行密度为 `32px` / `44px`。
 - **同心圆角公式**：`outerRadius = innerRadius + padding`（若内层存在可见描边，一并计入）。典型组合为外托盘 `rounded-2xl p-1` 包裹内浮卡 `rounded-xl`。当内外间距超过 `24px` 或四周明显不对称时，各自独立使用语义圆角。
 
 ### 3.5 层级阶梯（Z-Index Scale）
@@ -143,7 +145,9 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 | `z-10` | 粘性页头与上下文条 | 产品外壳使用单侧 `1px` `--hairline` / `--border` 分隔滚动内容；独立文档工作台页头无底部分隔线 |
 | `z-30` | 悬停预览与浮动工具条 | 轻量阴影（`shadow-xs` / `shadow-sm`）+ `border-hairline` |
 | `z-40` | 抽屉与下拉菜单 | 设置 `overscroll-behavior: contain` 防止滚动穿透 |
-| `z-50` | Dialog 与 Toast 顶层浮层 | 由 `shadcn`（Base UI）原语统一托管，不使用硬编码 `z-[999]` |
+| `z-50` | Dialog 与 Toast 顶层浮层 | 设置是覆盖整个 Γ 形外壳的 Global Modal Dialog（桌面居中大弹窗，移动端全屏/高位 Sheet 并遵守 safe-area），底层工作区保持挂载；由 `shadcn`（Base UI）原语统一托管，不使用硬编码 `z-[999]` |
+
+`packages/ui/src/components/ui/resizable.tsx`（含 `appearance="seamless"` 无缝 Γ 形边句柄）与 `packages/ui/src/components/ui/scroll-area.tsx`（含 Base UI 原生 `--scroll-area-overflow-y-*` 边缘渐隐 `edgeFade="vertical"` 与无轨悬浮滚动条）作为官方 shadcn（`base-rhea` / Base UI）L1 原语供上述三模块组合使用。
 
 ### 3.6 图标规范（Iconography）
 
@@ -188,7 +192,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
   "tokens": {
     "light": {
       "background": "oklch(0.988 0.008 85)",
-      "sidebar": "oklch(0.94 0.018 82)",
+      "sidebar": "oklch(0.962 0.013 84)",
       "muted": "oklch(0.94 0.018 82)",
       "card": "oklch(1 0 0)",
       "primary": "oklch(0.35 0.055 62)"
@@ -196,7 +200,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
     "dark": {
       "background": "oklch(0.2 0.014 68)",
       "sidebar": "oklch(0.165 0.012 68)",
-      "muted": "oklch(0.165 0.012 68)",
+      "muted": "oklch(0.255 0.017 68)",
       "card": "oklch(0.238 0.016 68)",
       "primary": "oklch(0.86 0.045 80)"
     }
