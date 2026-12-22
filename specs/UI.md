@@ -6,7 +6,7 @@
 
 **Figma 组件扩展已冻结，Code Connect 已移除。** 详见文末归档链接。
 
-**当前已确认、实现中（`FEAT-02`）**：`apps/design-system` 复刻 Vercel Geist 建筑感网格布局与全局设置重构、移除独立 `/themes` `/fonts` 页与 `Official Font Pairs` 组合、修齐 `@maltor/ui` shadcn monorepo 自引用并补齐基础原语，以及方案 A 统一 OKLCH 代码/Diff/编辑器/终端主题子系统（含 `apps/web` 终端 1:1 接入），范围见下文；完成后继续 Slice 1。
+**当前已确认、实现中（`FEAT-03`）**：将 `@maltor/ui` 从 `base-nova` 切换至 `base-rhea`（保留 32px 紧凑高度 + 柔底无边框胶囊视觉，不开启 `--pointer`）、补齐 L0 动效令牌与 `motion/react`（`LazyMotion` + `Tabs.Indicator` + `SegmentedControl` + `ColorChip` + 主题切换防拖影）、新增正文/代码双字号偏好（Web 端不做自建界面缩放，交由浏览器原生处理）、完善全量 GFM `prose.css`、升级 `apps/design-system` Geist 三栏查表与一体化预览舞台，并落地 `@maltor-extension` 机械防漂移一致性门禁；前置 `FEAT-02` 已处于 `In Audit`。完成后继续 Slice 1。
 
 **产品下一刀（Slice 1）**：在 `apps/web`（`dev:mock`）里完成 `AppShell + 项目认知恢复概览 + 任务/会话主次互换与双层 Composer`。
 
@@ -48,8 +48,13 @@
   - **否决直接引入原生 `@shikijs/themes` JSON 作为主来源**：会提前向纯展示 `@maltor/ui` 引入大量非 OKLCH hex 依赖，且硬编码背景易与暖色调或自定义 UI `ThemePack` 割裂；未来若需极客级原生 Shiki 主题包仍可作为可选模式叠加。
   - **Language**：`EN / 中文` 即时切换（验收中英混排与 CJK fallback）。
 - **字体加载策略沿用 Option A**：`main.tsx` 首次绘制前同步应用偏好，仅静态导入 `Inter` 与 `JetBrains Mono`，其余预设本地按需动态加载，零 CDN、无内联脚本；V1 不含本地字体枚举/上传或 OpenMono。
-- **Button / 表单高度治理节奏**：本次保持 `shadcn base-nova` 现有 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
-- **下一步检查**：按计划推进 `@maltor/ui` 原语补齐与 `fonts` 组合 API 清理、`apps/design-system` Geist 架构与全局自定义抽屉落地，完成后做 `1280×800` / `390×844` × 浅/深 4 象限真实浏览器验收。
+- **`base-rhea` 风格基座、动效、双字号与防漂移门禁（已确认，`FEAT-03` 实施中）**：
+  - 切换 `packages/ui/components.json` 至 **`base-rhea`**（保留 `h-8` 32px 紧凑高度并统一柔底胶囊 `rounded-2xl bg-input/50`、`ring-foreground/5` 与 `ring-ring/30` 柔晕）；不启用 `--pointer` 按钮小手指针；`select.tsx` 保持上游原版不自定义图标；全包 18 个原语仅保留 3 处带 `/** @maltor-extension <id>: ... */` 标记的扩展（`button.tsx` `oklch-secondary-hover`、`sheet.tsx` `non-modal-overlay-toggle`、`tabs.tsx` 原生 `Tabs.Indicator` 滑动指示器），由根级 `scripts/ui-primitives-sync.test.ts` 强制校验 100% 原语覆盖与 1:1 扩展对齐。
+  - 引入 L0 动效令牌、`data-theme-switching` 1 帧主题切换防拖影抑制、`motion`（`LazyMotion` + `domMax` + `MotionConfig reducedMotion="user"`）及 L2 纯 Props 组件 `SegmentedControl` 与 `ColorChip`。
+  - 在 `@maltor/ui/fonts` 新增正文（`13–16px`，默认 `14px`）与代码/终端（`12–16px`，默认 `13px`）双字号并完善全量 GFM `prose.css`；**否决 Web 端自建 CSS 界面缩放**（浏览器自带 `Cmd +/-/0`，CSS `transform`/`zoom` 会破坏浮层和 xterm 坐标；Electron 整窗缩放归属后续 `apps/desktop` `webFrame.setZoomFactor()`）。
+  - `apps/design-system` 按内容分层呈现：Foundations 采用 Geist 三栏查表（视觉实物 | Token/类名 | 白话用途），Components 保持交互画布为主、按需配简洁规格/Token 表并显式展示 `Maltor Extensions`，`ViewportSandbox` 收拢为一体化单框舞台。
+- **Button / 表单高度治理节奏**：`base-rhea` 延续 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
+- **下一步检查**：完成 `FEAT-03` 全部切片原子提交、跑通 `pnpm check` 与 `pnpm spec:check --id FEAT-03`，并做 `1280×800` / `390×844` × 浅/深 4 象限真实浏览器视觉验收。
 
 ## 侧栏与会话树
 
