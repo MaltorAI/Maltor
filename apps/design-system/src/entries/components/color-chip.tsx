@@ -59,7 +59,6 @@ export const ColorChipEntry = ({ entry }: ColorChipEntryProps) => {
                   }}
                   onValueChange={setPrimaryValue}
                   pickerAriaLabel="Pick primary color"
-                  swatchClassName="bg-primary"
                   value={primaryValue}
                 />
               </div>
@@ -84,7 +83,6 @@ export const ColorChipEntry = ({ entry }: ColorChipEntryProps) => {
                   }}
                   onValueChange={setAccentValue}
                   pickerAriaLabel="Pick info color"
-                  swatchClassName="bg-status-info"
                   value={accentValue}
                 />
               </div>
@@ -110,7 +108,6 @@ export const ColorChipEntry = ({ entry }: ColorChipEntryProps) => {
                   }}
                   onValueChange={setInvalidValue}
                   pickerAriaLabel="Pick error color"
-                  swatchClassName="bg-destructive"
                   value={invalidValue}
                 />
               </div>

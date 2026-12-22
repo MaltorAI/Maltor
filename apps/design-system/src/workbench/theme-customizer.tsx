@@ -127,17 +127,14 @@ type EditableTokenKey =
   | "primary-foreground"
   | "ring";
 
-const EDITABLE_TOKENS: readonly {
-  readonly key: EditableTokenKey;
-  readonly swatchClass: string;
-}[] = [
-  { key: "background", swatchClass: "bg-background" },
-  { key: "card", swatchClass: "bg-card" },
-  { key: "muted", swatchClass: "bg-muted" },
-  { key: "accent", swatchClass: "bg-accent" },
-  { key: "primary", swatchClass: "bg-primary" },
-  { key: "primary-foreground", swatchClass: "bg-primary-foreground" },
-  { key: "ring", swatchClass: "bg-ring" },
+const EDITABLE_TOKENS: readonly EditableTokenKey[] = [
+  "background",
+  "card",
+  "muted",
+  "accent",
+  "primary",
+  "primary-foreground",
+  "ring",
 ];
 
 const useIsDesktop = (): boolean => {
@@ -505,7 +502,7 @@ export const ThemeCustomizer = ({
                       <Badge variant="outline">{activeBranch}</Badge>
                     </div>
 
-                    {EDITABLE_TOKENS.map(({ key, swatchClass }) => {
+                    {EDITABLE_TOKENS.map((key) => {
                       const tokenValue = getTokenValue(key);
                       const parsedColor = parseOklch(tokenValue);
                       const hexForPicker = oklchToHex(tokenValue) ?? "#808080";
@@ -537,7 +534,6 @@ export const ThemeCustomizer = ({
                               handleTokenChange(key, nextValue);
                             }}
                             pickerAriaLabel={`${key} color`}
-                            swatchClassName={swatchClass}
                             value={tokenValue}
                           />
                         </div>

@@ -691,7 +691,7 @@ export const en = {
         "Composes base-rhea soft-filled Input (bg-input/50) with left swatch inset via indent-6.",
       pickerLabel: "Native swatch focus & touch",
       pickerValue:
-        "Transparent <input type='color'> overlays the swatch directly (not sr-only) with has-focus-visible:ring-2.",
+        "Visible native <input type='color'> renders hexValue directly as a clipped circle (zero inline styles) with has-focus-visible:ring-2.",
       mobileLabel: "iOS zoom protection",
       mobileValue:
         "Inherits Input mobile 16px (text-base md:text-sm) sizing to prevent Safari auto-zoom.",

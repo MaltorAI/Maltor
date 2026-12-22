@@ -625,7 +625,7 @@ export const zhCN = {
         "复用 base-rhea 软填充 Input（bg-input/50），通过 indent-6 为左侧色块留出视觉嵌套空间。",
       pickerLabel: "原生拾色器聚焦与点击",
       pickerValue:
-        "透明 <input type='color'> 直接覆于色块之上（非 sr-only），并用 has-focus-visible:ring-2 呈现清晰键盘焦点环。",
+        "原生 <input type='color'> 直接渲染实时 hexValue 色圆（零内联 style），并用 has-focus-visible:ring-2 呈现清晰键盘焦点环。",
       mobileLabel: "iOS 防自动缩放",
       mobileValue:
         "继承 Input 移动端 16px（text-base md:text-sm）字号，聚焦不触发 Safari 页面缩放。",
