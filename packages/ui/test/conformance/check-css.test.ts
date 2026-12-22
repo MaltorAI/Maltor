@@ -217,6 +217,58 @@ describe("checkCssContent (pure oklch CSS gate)", () => {
     expect(checkCssContent(realGlobalsCssPath, realCss)).toStrictEqual([]);
   });
 
+  it("wires Streamdown Tailwind v4 @source scanning, keeps KaTeX CSS lazy, fixes prose overflow/table radius, and keeps markdown entry lazy", () => {
+    const globalsCss = fs.readFileSync(realGlobalsCssPath, "utf-8");
+    const proseCssPath = path.join(uiRoot, "src", "styles", "prose.css");
+    const proseCss = fs.readFileSync(proseCssPath, "utf-8");
+    const markdownEntry = fs.readFileSync(
+      path.join(uiRoot, "src", "blocks", "markdown", "markdown.tsx"),
+      "utf-8"
+    );
+    const streamdownView = fs.readFileSync(
+      path.join(uiRoot, "src", "blocks", "markdown", "streamdown-view.tsx"),
+      "utf-8"
+    );
+
+    expect({
+      globalsScansStreamdown: globalsCss.includes(
+        '@source "../../node_modules/streamdown/dist/*.js";'
+      ),
+      globalsAvoidsStaticKatexCss: !globalsCss.includes("katex"),
+      prosePureOklch: checkCssContent(proseCssPath, proseCss),
+      proseHasNoIgnoreDirective: !proseCss.includes("css-oklch-ignore"),
+      proseUsesSeparateBorders:
+        proseCss.includes("border-collapse: separate;") &&
+        !proseCss.includes("border-collapse: collapse;"),
+      proseWrapsLongUrls: proseCss.includes("overflow-wrap: anywhere;"),
+      proseHarmonizesStreamdownTables: proseCss.includes(
+        '[data-streamdown="table-wrapper"]'
+      ),
+      markdownEntryIsLazyAndPure:
+        markdownEntry.includes('import("./streamdown-view")') &&
+        !/from\s+["'](?:streamdown|@streamdown\/|mermaid|katex|shiki|zustand|i18next)/u.test(
+          markdownEntry
+        ) &&
+        !markdownEntry.includes("themeStore") &&
+        !markdownEntry.includes("aria-live"),
+      streamdownViewAvoidsStoresAndAriaLive:
+        !streamdownView.includes("themeStore") &&
+        !streamdownView.includes("aria-live") &&
+        streamdownView.includes('import("@streamdown/mermaid")') &&
+        streamdownView.includes('import("katex/dist/katex.min.css")'),
+    }).toStrictEqual({
+      globalsScansStreamdown: true,
+      globalsAvoidsStaticKatexCss: true,
+      prosePureOklch: [],
+      proseHasNoIgnoreDirective: true,
+      proseUsesSeparateBorders: true,
+      proseWrapsLongUrls: true,
+      proseHarmonizesStreamdownTables: true,
+      markdownEntryIsLazyAndPure: true,
+      streamdownViewAvoidsStoresAndAriaLive: true,
+    });
+  });
+
   it("defines a single unified @utility focus-ring with inset variant and applies it only to borderless focusables", () => {
     const realCss = fs.readFileSync(realGlobalsCssPath, "utf-8");
     const utilityNames = [

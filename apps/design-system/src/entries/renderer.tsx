@@ -3,12 +3,19 @@ import type { ComponentType } from "react";
 import type { CatalogEntry, CatalogSlug } from "../catalog/schema";
 import type { PreviewQueryState } from "../routing/query";
 import { ComposerEntry } from "./blocks/composer";
+import { MarkdownEntry } from "./blocks/markdown";
+import { AttachmentEntry } from "./components/attachment";
 import { BadgeEntry } from "./components/badge";
+import { BubbleEntry } from "./components/bubble";
 import { ButtonEntry } from "./components/button";
 import { CardEntry } from "./components/card";
+import { CollapsibleEntry } from "./components/collapsible";
 import { ColorChipEntry } from "./components/color-chip";
 import { DialogEntry } from "./components/dialog";
 import { InputEntry } from "./components/input";
+import { MarkerEntry } from "./components/marker";
+import { MessageEntry } from "./components/message";
+import { MessageScrollerEntry } from "./components/message-scroller";
 import { PopoverEntry } from "./components/popover";
 import { ResizableEntry } from "./components/resizable";
 import { ScrollAreaEntry } from "./components/scroll-area";
@@ -22,6 +29,7 @@ import { ToastEntry } from "./components/toast";
 import { ToggleEntry } from "./components/toggle";
 import { ToggleGroupEntry } from "./components/toggle-group";
 import { TooltipEntry } from "./components/tooltip";
+import { TraceEntry } from "./components/trace";
 import { CodeTerminalEntry } from "./foundations/code-terminal";
 import { ColorsEntry } from "./foundations/colors";
 import { IntroductionEntry } from "./foundations/introduction";
@@ -70,9 +78,17 @@ const ENTRY_COMPONENTS: Record<CatalogSlug, EntryComponent> = {
   "components/scroll-area": ScrollAreaEntry,
   "components/resizable": ResizableEntry,
   "components/toast": ToastEntry,
+  "components/message-scroller": MessageScrollerEntry,
+  "components/message": MessageEntry,
+  "components/bubble": BubbleEntry,
+  "components/marker": MarkerEntry,
+  "components/trace": TraceEntry,
+  "components/attachment": AttachmentEntry,
+  "components/collapsible": CollapsibleEntry,
   "components/segmented-control": SegmentedControlEntry,
   "components/color-chip": ColorChipEntry,
   "blocks/composer": ComposerEntry,
+  "blocks/markdown": MarkdownEntry,
   "layouts/app-shell": AppShellEntry,
   "layouts/workspace-panes": WorkspacePanesEntry,
   "layouts/sidebar-rail": SidebarRailEntry,

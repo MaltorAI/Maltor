@@ -9,6 +9,10 @@ import {
   ComposerPreview,
   isComposerScenarioState,
 } from "../entries/blocks/composer";
+import {
+  isMarkdownRenderMode,
+  MarkdownPreview,
+} from "../entries/blocks/markdown";
 import { AppShellPreview } from "../entries/layouts/app-shell";
 import { SidebarRailPreview } from "../entries/layouts/sidebar-rail";
 import { WorkspacePanesPreview } from "../entries/layouts/workspace-panes";
@@ -62,6 +66,10 @@ const renderIsolatedSpecimen = (
         key={`${resolvedState}-${breakMode ? "break" : "std"}`}
       />
     );
+  }
+  if (slug === "blocks/markdown") {
+    const resolvedMode = isMarkdownRenderMode(state) ? state : "streaming";
+    return <MarkdownPreview initialMode={resolvedMode} key={resolvedMode} />;
   }
   if (slug === "layouts/app-shell") {
     return (

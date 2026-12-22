@@ -54,6 +54,8 @@ export const en = {
       "Applies the unified focus-ring utility (1px opaque --ring core + 3px halo) to borderless default Toggle items (and ToggleGroup / SegmentedControl) without adding a resting border.",
     semanticStatusToastIcons:
       "Maps info, success, warning, and error toast icons to Maltor semantic status solid tokens (--status-*).",
+    directHookReexports:
+      "Re-exports useMessageScroller, useMessageScrollerScrollable, and useMessageScrollerVisibility directly from @shadcn/react/message-scroller to satisfy oxlint unicorn/prefer-export-from without changing the upstream API.",
   },
   fonts: {
     triggerLabel: "Global font settings",
@@ -300,6 +302,48 @@ export const en = {
         description:
           "Transient non-blocking status feedback anchored at the viewport edge.",
       },
+      messageScroller: {
+        nav: "Message Scroller",
+        title: "Message Scroller",
+        description:
+          "Chat transcript scroll container powered by @shadcn/react with auto-scroll following, turn anchoring, and jump-to-latest control.",
+      },
+      message: {
+        nav: "Message",
+        title: "Message",
+        description:
+          "Structured conversation turn row composing avatar, header, aligned content, footer, and sender grouping.",
+      },
+      bubble: {
+        nav: "Bubble",
+        title: "Bubble",
+        description:
+          "Semantic chat message surface across seven variants (default, secondary, muted, tinted, outline, ghost, destructive) with reaction clusters.",
+      },
+      marker: {
+        nav: "Marker",
+        title: "Marker",
+        description:
+          "Timeline notes, centered date/checkpoint separators, and bottom-bordered status markers between conversation turns.",
+      },
+      trace: {
+        nav: "Trace",
+        title: "Trace",
+        description:
+          "Compact assistant activity rows for reasoning, tool runs, nested sub-steps, shimmer running states, and errors.",
+      },
+      attachment: {
+        nav: "Attachment",
+        title: "Attachment",
+        description:
+          "File and image attachment cards carrying idle, uploading, processing, error, and done states across three sizes and two orientations.",
+      },
+      collapsible: {
+        nav: "Collapsible",
+        title: "Collapsible",
+        description:
+          "Base UI disclosure primitive for expandable file trees, nested trace panels, and progressive details.",
+      },
       segmentedControl: {
         nav: "Segmented Control",
         title: "Segmented Control",
@@ -317,6 +361,12 @@ export const en = {
         title: "TrayWell Composer",
         description:
           "Two-tier pure-Props agent prompt composer verified across desktop, tablet, and mobile viewports.",
+      },
+      markdown: {
+        nav: "Markdown",
+        title: "Streamdown Markdown",
+        description:
+          "Lazy-loaded pure-Props Markdown block wiring Shiki 4 themes, Mermaid, KaTeX math, CJK support, Hugeicons, Base UI link safety, and strict rehype-harden defaults.",
       },
       appShell: {
         nav: "App Shell",
@@ -354,7 +404,7 @@ export const en = {
         "Zero-bounce springs, duration tokens, and 1-frame theme-switch suppression.",
       componentsTitle: "Components",
       componentsDesc:
-        "19 shadcn base-nova primitives plus SegmentedControl and ColorChip composites.",
+        "26 shadcn base-nova primitives plus SegmentedControl and ColorChip composites.",
       blocksTitle: "Blocks",
       blocksDesc:
         "Multi-surface product blocks verified across Desktop, Tablet, and Mobile 390px.",
@@ -1177,6 +1227,147 @@ export const en = {
       "Toggle Redlines to verify icon edges, branch trunk (x=24), and label columns against the 5 shared horizontal rails.",
     scrollFadeHint:
       "Scroll the middle list to observe dynamic 14px OKLCH top/bottom edge fades while the bottom footer stays divider-free.",
+  },
+  messageScrollerDoc: {
+    interactiveTitle: "Auto-Scroll & Jump-to-Latest",
+    interactiveDesc:
+      "Scroll upward to pause auto-scroll and reveal the floating MessageScrollerButton, then click it or append a new turn.",
+  },
+  messageScrollerSpecimen: {
+    hint: "Scroll up to reveal the jump-to-latest button, or append a turn to observe auto-scroll.",
+    appendButton: "Append turn",
+    resetButton: "Reset",
+    userRole: "You",
+    assistantRole: "Maltor Agent",
+    appendedUser: "User follow-up turn #{{count}} anchored as scrollAnchor.",
+    appendedAssistant:
+      "Assistant reply #{{count}} streamed cleanly into the active viewport.",
+  },
+  messageDoc: {
+    layoutTitle: "Turn Alignment & Grouping",
+    layoutDesc:
+      "Align current-user messages to the end and group consecutive assistant turns with MessageGroup.",
+  },
+  messageSpecimen: {
+    you: "You",
+    userPrompt:
+      "Show the current worktree status and verify all quality gates.",
+    assistantFirst:
+      "All 26 shadcn base-nova primitives are synced with zero Radix or Lucide imports.",
+    assistantGhost:
+      "Ghost bubbles align flush with MessageHeader and MessageFooter for long-form assistant prose.",
+  },
+  bubbleDoc: {
+    variantsTitle: "Surface Variants",
+    variantsDesc:
+      "All seven semantic Bubble variants adapt live to the active UI ThemePack and light/dark appearance.",
+    reactionsTitle: "Alignment & Reactions",
+    reactionsDesc:
+      "BubbleReactions anchors compact reaction badges to the bubble edge without manual absolute positioning.",
+  },
+  bubbleSpecimen: {
+    sampleText: "Semantic {{variant}} bubble surface.",
+    reactionEnd: "Verified Shiki 4 theme switching and lazy chunk isolation.",
+    reactionStart: "All 159 @maltor/ui tests passed.",
+  },
+  markerDoc: {
+    variantsTitle: "Marker Variants",
+    variantsDesc:
+      "Use default for inline system notes, separator for date or checkpoint dividers, and border for section summaries.",
+  },
+  markerSpecimen: {
+    defaultNote: "Connected to local maltord (127.0.0.1:14310)",
+    separatorDate: "Today",
+    checkpoint: "Checkpoint · feat/walking-skeleton",
+    borderNote: "Verification gate passed (0 errors)",
+  },
+  traceDoc: {
+    statesTitle: "Activity States & Collapsible Runs",
+    statesDesc:
+      "TraceLine models running (shimmer), completed, pending, and error steps; wrap expandable details in TraceCollapsible.",
+  },
+  traceSpecimen: {
+    runningTitle: "Scanning Streamdown chunk boundaries",
+    thoughtTitle: "Thought for 420ms",
+    thoughtBody:
+      "Verified rehype-harden throws if non-wildcard prefixes omit defaultOrigin; enforcing https://maltor.invalid fallback.",
+    nestedTitle: "Updated Markdown prose and CSS gates",
+    pendingTitle: "Awaiting final pnpm check verification",
+    errorTitle: "Blocked external tracker image in streaming mode",
+  },
+  attachmentDoc: {
+    statesTitle: "Lifecycle States",
+    statesDesc:
+      "AttachmentGroup lays out horizontally scrollable attachment cards across done, uploading, processing, error, and idle states.",
+    sizesTitle: "Sizes & Orientation",
+    sizesDesc:
+      "Supports default, sm, and xs horizontal cards plus compact vertical thumbnails.",
+  },
+  attachmentSpecimen: {
+    downloadLabel: "Download attachment",
+    downloadToast: "Attachment download action triggered",
+    uploading: "Uploading… 64%",
+    processing: "Indexing tokens…",
+    errorDesc: "Exceeds 25 MB limit",
+    removeLabel: "Remove attachment",
+    removeToast: "Attachment removed",
+    idleDesc: "Queued for upload",
+  },
+  collapsibleDoc: {
+    interactiveTitle: "Controlled Disclosure",
+    interactiveDesc:
+      "Base UI Collapsible composes with Button via the render prop for file trees and progressive sections.",
+  },
+  collapsibleSpecimen: {
+    fileCount: "{{count}} files",
+  },
+  markdownDoc: {
+    sandboxTitle: "Streaming & Static Viewport Sandbox",
+    sandboxDesc:
+      "Switch between streaming and static modes, replay live token streaming, change Theme / Code Theme in the header, and test 390px mobile overflow.",
+    modeLabel: "Markdown mode",
+    modes: {
+      streaming: "Streaming",
+      static: "Static",
+    },
+    securityTitle: "Security & Lazy-Loading Contract",
+    securityDesc:
+      "Default rehype-harden rules and dynamic chunk splits enforced across streaming turns and static file previews.",
+    table: {
+      policy: "Boundary",
+      streaming: "Streaming mode",
+      static: "Static mode",
+      imagesPolicy: "Images (rehype-harden)",
+      imagesStreaming:
+        "External, data:, blob:, and relative images blocked by default",
+      imagesStatic:
+        "Relative local images allowed only when allowRelativeImages=true; external & data: stay blocked",
+      linksPolicy: "Links & Safety Dialog",
+      linksBehavior:
+        "Blocks javascript:/data: schemes; clicking safe external links opens Base UI Dialog confirmation",
+      chunksPolicy: "Bundle Splitting",
+      chunksValue:
+        "streamdown, mermaid, katex (+ CSS), and Shiki grammars stay outside first-paint entry chunks",
+    },
+  },
+  markdownSpecimen: {
+    replayStream: "Replay stream",
+    streamingActive: "Streaming…",
+    linkConfirmedToast: "Link confirmed via Base UI Dialog",
+    labels: {
+      copyCode: "Copy code",
+      copied: "Copied",
+      loading: "Loading markdown…",
+      mermaidAriaLabel: "Mermaid diagram",
+      mermaidError: "Failed to render diagram",
+      linkSafetyTitle: "Open external link",
+      linkSafetyDescription:
+        "Confirm the destination URL before opening it outside Maltor.",
+      linkSafetyCancel: "Cancel",
+      linkSafetyConfirm: "Open link",
+      copyLink: "Copy link",
+      close: "Close",
+    },
   },
 };
 

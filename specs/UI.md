@@ -16,7 +16,7 @@
 
 **当前已确认、实现中（`FEAT-06`）**：将 `@maltor/ui` 全部 19 个官方原语从 `base-rhea` **回切至 `base-nova`**（不开启 `--pointer`，完整保留全部 Maltor OKLCH 语义令牌与状态色 Option A），并在 `globals.css` 中建立唯一 `@utility focus-ring`（含 `data-focus-ring="inset"` 内嵌变体）统一补齐无边框可聚焦控件（Toggle `default` / ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）的 `1px` 不透明 `--ring` 核心 + `3px` 柔晕；有边框控件沿用上游 `focus-visible:border-ring`，静止态零变化；`RENDERED_CONTRAST_PAIRS` 对齐 `base-nova` 真实渲染（`dark:bg-input/30` 与 `/50`、焦点 `ring` 覆盖 6 个承载面、删除零消费的 `sidebar-ring`）。前置 `FEAT-02` / `FEAT-03` / `FEAT-04` 已处于 `In Audit`。
 
-**当前进度**：`FEAT-06`（`base-nova` 回切 + 统一 `focus-ring`）与 `BUG-01`（零视觉缺陷批）已合入并处于 `In Audit`；`FEAT-07`（代码、Diff 与终端统一采用 Shiki 内置主题并接入 `@pierre/diffs`）已落地并进入 `In Audit`；设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
+**当前进度**：`FEAT-06`（`base-nova` 回切 + 统一 `focus-ring`）与 `BUG-01`（零视觉缺陷批）已合入并处于 `In Audit`；`FEAT-07`（代码、Diff 与终端统一采用 Shiki 内置主题并接入 `@pierre/diffs`）与 `FEAT-08`（Streamdown 全 4 插件纯展示 `Markdown` 区块 + 7 个官方 shadcn `base-nova` 聊天底层原语 `message-scroller`/`message`/`bubble`/`marker`/`trace`/`attachment`/`collapsible`，以 `@shadcn/react` `message-scroller` 替代 `use-stick-to-bottom`）已落地并进入 `In Audit`；设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
 
 **产品下一刀（Slice 1）**：在 `apps/web`（`dev:mock`）里完成 `AppShell + 项目认知恢复概览 + 任务/会话主次互换与双层 Composer`。
 
@@ -66,7 +66,10 @@
   - 在 `@maltor/ui/fonts` 新增正文（`13–16px`，默认 `14px`）与代码/终端（`12–16px`，默认 `13px`）双字号并完善全量 GFM `prose.css`；**否决 Web 端自建 CSS 界面缩放**（浏览器自带 `Cmd +/-/0`，CSS `transform`/`zoom` 会破坏浮层和 xterm 坐标；Electron 整窗缩放归属后续 `apps/desktop` `webFrame.setZoomFactor()`）。
   - `apps/design-system` 按内容分层呈现：Foundations 采用 Geist 三栏查表（视觉实物 | Token/类名 | 白话用途），Components 保持交互画布为主、按需配简洁规格/Token 表并显式展示 `Maltor Extensions`，`ViewportSandbox` 收拢为一体化单框舞台。
 - **Button / 表单高度治理节奏**：`base-nova` 延续 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
-- **下一步检查**：完成 `FEAT-06` 门禁（`pnpm check`、`pnpm spec:check --id FEAT-06`）与独立审计，并在 `pnpm dev:design` 中做浅/深色键盘 Tab 焦点与原语外观复核。
+- **流式 Markdown 与聊天底层原语基座（`FEAT-08`，已落地）**：
+  - 在 `@maltor/ui/blocks/markdown/markdown` 落地按需懒加载的纯 Props `Markdown` 区块，统一支撑流式对话（`mode="streaming"`）与文件系统静态预览（`mode="static"`），复用 `FEAT-07` 的 Shiki 4 精选亮/暗主题对，按需动态加载 `@streamdown/mermaid`（围栏闭合后渲染）与 `@streamdown/math` + `katex/dist/katex.min.css`，并启用 `@streamdown/cjk`；图标全部映射至 Hugeicons，仅保留代码复制按钮、关闭非 Base UI 的表格/图表下拉控件，`linkSafety.renderModal` 接入 Base UI `Dialog`，严格配置 `rehype-harden` 默认策略（始终提供合法 `defaultOrigin` 防抛错，默认拦截外链/`data:`/`blob:`/相对图片与危险协议，仅静态模式显式 `allowRelativeImages` 放行本地相对图片）；同步修复 `prose.css` 长 URL 溢出（`overflow-wrap: anywhere`）与宽表格横向滚动/圆角失效（`border-collapse: separate`）。
+  - 通过官方 `shadcn add` 在 `packages/ui/src/components/ui/` 落盘 7 个 `base-nova` 聊天底层原语（`message-scroller`、`message`、`bubble`、`marker`、`trace`、`attachment`、`collapsible`），以 `@shadcn/react` `message-scroller` 正式替代 `use-stick-to-bottom`，不引入 `shadcn code-block`（继续沿用 `FEAT-07` 与 `@streamdown/code` 单一 Shiki 4 链路），全包原语扩展至 26 个并在 `apps/design-system` 100% 覆盖。
+- **下一步检查**：完成 `FEAT-08` 门禁（`pnpm check`、`pnpm spec:check --id FEAT-08`）与独立审计，并在 `pnpm dev:design` 中做浅/深色及 `390px` 移动端流式 Markdown、7 个聊天原语与键盘 Tab 焦点复核。
 
 ## 侧栏与会话树
 

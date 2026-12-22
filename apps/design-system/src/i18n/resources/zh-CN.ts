@@ -56,6 +56,8 @@ export const zhCN = {
       "在无边框的 Toggle default 变体（含 ToggleGroup 与 SegmentedControl）上应用统一 focus-ring（1px 不透明 --ring 核心 + 3px 柔晕），静止态不新增边框。",
     semanticStatusToastIcons:
       "将 info / success / warning / error 四种轻提示图标映射到 Maltor 语义状态实色令牌（--status-*）。",
+    directHookReexports:
+      "从 @shadcn/react/message-scroller 直接重导出 useMessageScroller / useMessageScrollerScrollable / useMessageScrollerVisibility，在不改动上游 API 的前提下满足 oxlint unicorn/prefer-export-from 门禁。",
   },
   fonts: {
     triggerLabel: "全局字体设置",
@@ -281,6 +283,48 @@ export const zhCN = {
         title: "轻提示 Toast",
         description: "停靠于视口边缘的非阻塞瞬时状态通知。",
       },
+      messageScroller: {
+        nav: "消息滚动容器 Message Scroller",
+        title: "消息滚动容器 Message Scroller",
+        description:
+          "基于 @shadcn/react 的对话流滚动原语，内置流式自动跟随、回合锚定与回到底部悬浮按钮。",
+      },
+      message: {
+        nav: "消息行 Message",
+        title: "消息行 Message",
+        description:
+          "组织头像、页头、对齐正文、页脚与连续发送者分组的结构化消息行原语。",
+      },
+      bubble: {
+        nav: "消息气泡 Bubble",
+        title: "消息气泡 Bubble",
+        description:
+          "提供七种语义变体（default / secondary / muted / tinted / outline / ghost / destructive）与反应徽标组的消息表面原语。",
+      },
+      marker: {
+        nav: "系统标记 Marker",
+        title: "系统标记 Marker",
+        description:
+          "用于回合之间的系统提示、居中日期/检查点分隔线以及带底边状态标记。",
+      },
+      trace: {
+        nav: "执行轨迹 Trace",
+        title: "执行轨迹 Trace",
+        description:
+          "承载推理过程、工具调用、嵌套子步骤、运行中 shimmer 态与错误态的紧凑活动行原语。",
+      },
+      attachment: {
+        nav: "附件卡片 Attachment",
+        title: "附件卡片 Attachment",
+        description:
+          "支持 idle / uploading / processing / error / done 五种状态、三档尺寸与横纵双排布的文件与图片附件原语。",
+      },
+      collapsible: {
+        nav: "折叠面板 Collapsible",
+        title: "折叠面板 Collapsible",
+        description:
+          "用于文件树、嵌套执行轨迹与渐进式详情展开的 Base UI 折叠原语。",
+      },
       segmentedControl: {
         nav: "分段控制器 Segmented Control",
         title: "分段控制器 Segmented Control",
@@ -298,6 +342,12 @@ export const zhCN = {
         title: "双层输入托盘 TrayWellComposer",
         description:
           "纯 Props 驱动的 Agent 双层输入器，支持桌面/平板/手机多端形态与状态机验收。",
+      },
+      markdown: {
+        nav: "Markdown 渲染区块",
+        title: "Streamdown Markdown 区块",
+        description:
+          "按需懒加载的纯 Props Markdown 区块，集成 Shiki 4 换肤、Mermaid、KaTeX 公式、CJK、Hugeicons、Base UI 链接安全确认弹窗与严格 rehype-harden 默认策略。",
       },
       appShell: {
         nav: "应用外壳 App Shell",
@@ -333,7 +383,7 @@ export const zhCN = {
       motionDesc: "无回弹弹簧、四档时长令牌与主题切换 1 帧防糊机制。",
       componentsTitle: "基础与复合组件",
       componentsDesc:
-        "全部 19 个 shadcn base-nova 原语外加 SegmentedControl 与 ColorChip。",
+        "全部 26 个 shadcn base-nova 原语外加 SegmentedControl 与 ColorChip。",
       blocksTitle: "业务区块",
       blocksDesc: "面向桌面、平板与 390px 手机端差异的多形态状态机压测。",
       layoutsTitle: "空间布局",
@@ -1107,5 +1157,141 @@ export const zhCN = {
       "开启红线标尺可逐像素核对图标左缘、分支竖线（x=24）与文字起始列是否严丝合缝。",
     scrollFadeHint:
       "滚动中部列表可观察上下 14px OKLCH 动态轻渐隐，同时底部 48px 固定区严格无顶部分割线。",
+  },
+  messageScrollerDoc: {
+    interactiveTitle: "自动跟随与回到底部",
+    interactiveDesc:
+      "向上滚动暂停自动跟随并显示悬浮回底按钮，点击回底或追加新回合观察自动滚底行为。",
+  },
+  messageScrollerSpecimen: {
+    hint: "向上滚动可触发回到底部悬浮按钮，或点击追加新回合观察自动跟随。",
+    appendButton: "追加回合",
+    resetButton: "重置",
+    userRole: "你",
+    assistantRole: "Maltor Agent",
+    appendedUser: "用户追问回合 #{{count}}（设为 scrollAnchor 锚点）。",
+    appendedAssistant: "助手回复 #{{count}} 已平滑流式追加至当前视口。",
+  },
+  messageDoc: {
+    layoutTitle: "回合对齐与连续分组",
+    layoutDesc:
+      "当前用户消息右对齐（align=end），助手连续输出通过 MessageGroup 归组呈现。",
+  },
+  messageSpecimen: {
+    you: "你",
+    userPrompt: "检查当前 worktree 状态并验证全部质量门禁。",
+    assistantFirst:
+      "全部 26 个 shadcn base-nova 原语已完成同步，零 Radix、零 Lucide 依赖。",
+    assistantGhost:
+      "Ghost 变体气泡自动与 MessageHeader / MessageFooter 左缘齐平，适合长文助手输出。",
+  },
+  bubbleDoc: {
+    variantsTitle: "七种语义表面变体",
+    variantsDesc:
+      "七种语义 Bubble 变体均随当前界面主题包与浅深色外观实时联动。",
+    reactionsTitle: "左右对齐与反应徽标",
+    reactionsDesc:
+      "使用 BubbleReactions 将紧凑反应组锚定至气泡边缘，无需手写绝对定位。",
+  },
+  bubbleSpecimen: {
+    sampleText: "语义 {{variant}} 气泡表面示例。",
+    reactionEnd: "已验证 Shiki 4 实时换肤与懒加载 chunk 隔离。",
+    reactionStart: "@maltor/ui 全部 159 条测试通过。",
+  },
+  markerDoc: {
+    variantsTitle: "三种标记变体",
+    variantsDesc:
+      "default 用于系统提示行，separator 用于居中日期或检查点分隔，border 用于带底边章节注记。",
+  },
+  markerSpecimen: {
+    defaultNote: "已连接本地 maltord（127.0.0.1:14310）",
+    separatorDate: "今天",
+    checkpoint: "检查点 · feat/walking-skeleton",
+    borderNote: "校验门禁全部通过（0 错误）",
+  },
+  traceDoc: {
+    statesTitle: "活动状态与可折叠轨迹",
+    statesDesc:
+      "TraceLine 表达运行中（shimmer）、已完成、待执行与错误态；需要展开详情时外包 TraceCollapsible。",
+  },
+  traceSpecimen: {
+    runningTitle: "正在检查 Streamdown 懒加载分块边界",
+    thoughtTitle: "已思考 420ms",
+    thoughtBody:
+      "已核实 rehype-harden 在非通配前缀缺少 defaultOrigin 时会抛错，现统一兜底 https://maltor.invalid。",
+    nestedTitle: "已更新 Markdown 正文排版与 CSS 门禁",
+    pendingTitle: "等待最终 pnpm check 全仓门禁校验",
+    errorTitle: "已在流式模式下拦截外部追踪图片",
+  },
+  attachmentDoc: {
+    statesTitle: "生命周期状态",
+    statesDesc:
+      "AttachmentGroup 以横向滚动条排布 done / uploading / processing / error / idle 五种状态的附件卡片。",
+    sizesTitle: "尺寸与方向",
+    sizesDesc: "支持 default / sm / xs 三档横向尺寸与紧凑纵向卡片布局。",
+  },
+  attachmentSpecimen: {
+    downloadLabel: "下载附件",
+    downloadToast: "已触发附件下载操作",
+    uploading: "上传中… 64%",
+    processing: "索引解析中…",
+    errorDesc: "超过 25 MB 大小限制",
+    removeLabel: "移除附件",
+    removeToast: "已移除附件",
+    idleDesc: "等待上传",
+  },
+  collapsibleDoc: {
+    interactiveTitle: "受控折叠展开",
+    interactiveDesc:
+      "Base UI Collapsible 通过 render prop 与 Button 组合，用于文件树与渐进式详情区域。",
+  },
+  collapsibleSpecimen: {
+    fileCount: "{{count}} 个文件",
+  },
+  markdownDoc: {
+    sandboxTitle: "流式与静态双模式真视口沙箱",
+    sandboxDesc:
+      "切换 Streaming / Static 模式、回放逐段流式输出、在顶栏实时切换主题/代码配色，并在 390px 移动端验证长 URL 与宽表格不溢出。",
+    modeLabel: "Markdown 模式",
+    modes: {
+      streaming: "流式 Streaming",
+      static: "静态 Static",
+    },
+    securityTitle: "安全策略与按需懒加载契约",
+    securityDesc:
+      "覆盖流式对话与静态文件预览的 rehype-harden 默认安全策略及动态分包边界。",
+    table: {
+      policy: "约束维度",
+      streaming: "流式模式（streaming）",
+      static: "静态模式（static）",
+      imagesPolicy: "图片安全（rehype-harden）",
+      imagesStreaming: "默认拦截所有外链、data:、blob: 与相对路径图片",
+      imagesStatic:
+        "仅显式传入 allowRelativeImages=true 时放行本地相对图片；外链与 data: 仍拦截",
+      linksPolicy: "链接与安全弹窗",
+      linksBehavior:
+        "拦截 javascript: / data: 等危险协议；点击安全外链弹出 Base UI Dialog 二次确认",
+      chunksPolicy: "懒加载分包",
+      chunksValue:
+        "streamdown、mermaid、katex（含样式）与 Shiki 语法均不进入首屏入口 chunk",
+    },
+  },
+  markdownSpecimen: {
+    replayStream: "回放流式输出",
+    streamingActive: "流式输出中…",
+    linkConfirmedToast: "已通过 Base UI 弹窗确认打开链接",
+    labels: {
+      copyCode: "复制代码",
+      copied: "已复制",
+      loading: "正在加载 Markdown…",
+      mermaidAriaLabel: "Mermaid 图表",
+      mermaidError: "图表渲染失败",
+      linkSafetyTitle: "打开外部链接",
+      linkSafetyDescription: "在离开 Maltor 前请核对目标链接地址是否可信。",
+      linkSafetyCancel: "取消",
+      linkSafetyConfirm: "打开链接",
+      copyLink: "复制链接",
+      close: "关闭",
+    },
   },
 } satisfies TranslationResource;

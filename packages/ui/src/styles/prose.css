@@ -1,15 +1,22 @@
 @layer components {
   .maltor-prose {
+    min-width: 0;
     max-width: 65ch;
     font-size: var(--app-prose-size, 0.875rem);
     font-weight: 400;
     line-height: 1.65;
     color: var(--foreground);
+    overflow-wrap: break-word;
   }
 
   .maltor-prose :where(p, ul, ol, li, blockquote, td, th) {
     font-weight: 400;
     line-height: 1.65;
+  }
+
+  /* Prevent unbroken URLs, commit SHAs, and long identifiers from overflowing narrow viewports. */
+  .maltor-prose :where(p, li, blockquote, a) {
+    overflow-wrap: anywhere;
   }
 
   .maltor-prose :where(p, ul, ol, blockquote, pre, table, hr) + * {
@@ -116,16 +123,23 @@
     border-radius: 0.35em;
     padding: 0.1em 0.35em;
     font-size: 0.9em;
+    overflow-wrap: anywhere;
   }
 
+  /* Plain prose <pre> blocks; Streamdown code blocks manage their own Shiki container and background. */
   .maltor-prose pre {
     font-size: var(--app-code-size, 0.8125rem);
     line-height: 1.6;
+    overflow-x: auto;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  .maltor-prose pre:not([data-streamdown="code-block-body"] pre) {
     background: var(--card);
     border: 1px solid var(--hairline);
     border-radius: var(--radius-lg);
     padding: 0.85rem 1rem;
-    overflow-x: auto;
   }
 
   .maltor-prose pre code {
@@ -133,17 +147,18 @@
     border: 0;
     padding: 0;
     font-size: inherit;
+    overflow-wrap: normal;
   }
 
-  /* GFM tables */
+  /* GFM tables: border-collapse: separate preserves border-radius cleanly across browsers. */
   .maltor-prose table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     font-size: 0.92em;
     font-variant-numeric: tabular-nums;
     border: 1px solid var(--hairline);
     border-radius: var(--radius-md);
-    overflow: hidden;
   }
 
   .maltor-prose thead {
@@ -162,6 +177,70 @@
     padding: 0.5rem 0.75rem;
     border-top: 1px solid var(--hairline);
     color: var(--foreground);
+  }
+
+  .maltor-prose tbody tr:first-child td {
+    border-top: 0;
+  }
+
+  .maltor-prose thead tr:first-child th:first-child {
+    border-top-left-radius: calc(var(--radius-md) - 1px);
+  }
+
+  .maltor-prose thead tr:first-child th:last-child {
+    border-top-right-radius: calc(var(--radius-md) - 1px);
+  }
+
+  .maltor-prose tbody tr:last-child td:first-child {
+    border-bottom-left-radius: calc(var(--radius-md) - 1px);
+  }
+
+  .maltor-prose tbody tr:last-child td:last-child {
+    border-bottom-right-radius: calc(var(--radius-md) - 1px);
+  }
+
+  /* Streamdown table wrapper provides horizontal scrolling on narrow viewports with single outer frame. */
+  .maltor-prose [data-streamdown="table-wrapper"] {
+    max-width: 100%;
+    border-color: var(--hairline);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .maltor-prose [data-streamdown="table-wrapper"] > div {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .maltor-prose [data-streamdown="table-wrapper"] table {
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+  }
+
+  .maltor-prose [data-streamdown="table-wrapper"] th,
+  .maltor-prose [data-streamdown="table-wrapper"] td {
+    border-radius: 0;
+    white-space: nowrap;
+  }
+
+  /* Streamdown code, Mermaid, and KaTeX blocks stay bounded to container width. */
+  .maltor-prose [data-streamdown="code-block"],
+  .maltor-prose [data-streamdown="mermaid-block"] {
+    max-width: 100%;
+  }
+
+  .maltor-prose [data-streamdown="code-block-body"] {
+    border-color: var(--hairline);
+  }
+
+  .maltor-prose .katex-display {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: 0.25rem;
   }
 
   /* Keep visual rank independent of containing heading depth while scaling proportionally with --app-prose-size. */

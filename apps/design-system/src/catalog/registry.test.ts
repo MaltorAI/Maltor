@@ -10,13 +10,19 @@ import {
 } from "./registry";
 
 const EXPECTED_PACKAGE_PRIMITIVES = [
+  "attachment",
   "badge",
+  "bubble",
   "button",
   "card",
+  "collapsible",
   "dialog",
   "field",
   "input",
   "label",
+  "marker",
+  "message",
+  "message-scroller",
   "popover",
   "resizable",
   "scroll-area",
@@ -29,6 +35,7 @@ const EXPECTED_PACKAGE_PRIMITIVES = [
   "toggle",
   "toggle-group",
   "tooltip",
+  "trace",
 ] as const;
 
 describe("design-system catalog registry", () => {
@@ -48,7 +55,7 @@ describe("design-system catalog registry", () => {
     });
   });
 
-  it("keeps slugs unique, paths aligned, and covers all 19 @maltor/ui primitives", () => {
+  it("keeps slugs unique, paths aligned, and covers all 26 @maltor/ui primitives", () => {
     const slugs = CATALOG_ENTRIES.map((entry) => entry.slug);
     const covered = CATALOG_ENTRIES.flatMap(
       (entry) => entry.coveredPrimitives ?? []
@@ -63,7 +70,7 @@ describe("design-system catalog registry", () => {
       coveredPrimitives: covered,
     }).toStrictEqual({
       uniqueCount: slugs.length,
-      totalCount: 31,
+      totalCount: 39,
       pathsAligned: true,
       coveredPrimitives: [...EXPECTED_PACKAGE_PRIMITIVES],
     });

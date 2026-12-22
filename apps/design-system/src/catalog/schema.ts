@@ -23,7 +23,8 @@ export type MaltorExtensionSummaryKey =
   | "extensions.nonModalOverlayToggle"
   | "extensions.slidingTabsIndicator"
   | "extensions.unifiedFocusRing"
-  | "extensions.semanticStatusToastIcons";
+  | "extensions.semanticStatusToastIcons"
+  | "extensions.directHookReexports";
 
 export interface MaltorExtensionDoc {
   /** Must match `// @maltor-extension <id>:` in `packages/ui/src/components/ui/*.tsx`. */
@@ -57,9 +58,17 @@ export type CatalogItemI18nKey =
   | "scrollArea"
   | "resizable"
   | "toast"
+  | "messageScroller"
+  | "message"
+  | "bubble"
+  | "marker"
+  | "trace"
+  | "attachment"
+  | "collapsible"
   | "segmentedControl"
   | "colorChip"
   | "composer"
+  | "markdown"
   | "appShell"
   | "workspacePanes"
   | "sidebarRail";
@@ -90,9 +99,17 @@ export type CatalogSlug =
   | "components/scroll-area"
   | "components/resizable"
   | "components/toast"
+  | "components/message-scroller"
+  | "components/message"
+  | "components/bubble"
+  | "components/marker"
+  | "components/trace"
+  | "components/attachment"
+  | "components/collapsible"
   | "components/segmented-control"
   | "components/color-chip"
   | "blocks/composer"
+  | "blocks/markdown"
   | "layouts/app-shell"
   | "layouts/workspace-panes"
   | "layouts/sidebar-rail";
