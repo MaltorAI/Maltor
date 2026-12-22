@@ -84,9 +84,9 @@ export const en = {
       "Interface surfaces and code/terminal palettes switch independently in place.",
     uiPackLabel: "Interface Theme Pack",
     draftBadge: "Live draft",
-    codeThemeLabel: "Code & Terminal Palette",
+    codeThemeLabel: "Code & Terminal Theme",
     codeThemeHint:
-      "Drives syntax tokens, diff highlights, and xterm ANSI 16 colors while inheriting UI surfaces.",
+      "Selects a curated Shiki light/dark theme pair shared across code blocks, @pierre/diffs, and @xterm/xterm.",
     customizeAction: "Customize Theme…",
   },
   customizer: {
@@ -166,7 +166,7 @@ export const en = {
         nav: "Code & Terminal",
         title: "Code, Diff & Terminal Themes",
         description:
-          "Unified OKLCH syntax, diff, and ANSI 16-color tokens bridging xterm.js, Shiki v4, and CodeMirror 6.",
+          "Curated Shiki built-in light/dark theme pairs shared across code blocks, @pierre/diffs, and @xterm/xterm.",
       },
       typography: {
         nav: "Typography",
@@ -345,7 +345,7 @@ export const en = {
         "Three-step OKLCH neutral surfaces, crisp base-nova controls, and WCAG guardrails.",
       codeTerminalTitle: "Code & Terminal Themes",
       codeTerminalDesc:
-        "Unified syntax, diff, and ANSI 16-color tokens across 4 palettes.",
+        "Curated Shiki built-in light/dark pairs driving code blocks, @pierre/diffs, and xterm ANSI 16 colors.",
       typographyTitle: "Typography & GFM Prose",
       typographyDesc:
         "Independent Sans/Mono presets, live Prose/Code sizes, GFM prose, and CLI probes.",
@@ -407,18 +407,26 @@ export const en = {
     },
   },
   codeTerminalDoc: {
-    syntaxTitle: "Syntax Highlighting",
+    syntaxTitle: "Shiki Code Block",
     syntaxDesc:
-      "12 semantic --code-* roles adapt automatically while inheriting --card from the active UI ThemePack.",
-    diffTitle: "Diff Surface",
+      "Rendered live by @maltor/ui CodeBlock with lazy-loaded Shiki built-in themes and grammars synced to appearance.",
+    diffTitle: "Real Diff View (@pierre/diffs)",
     diffDesc:
-      "6 --diff-* tokens highlight added and removed lines plus inline word-level changes.",
+      "Pure-presentational @pierre/diffs viewer driven by the active Shiki theme pair and appearance props.",
+    diffStyleLabel: "Diff layout",
+    diffUnified: "Unified",
+    diffSplit: "Split",
     terminalTitle: "Terminal ANSI 16 & Selection",
     terminalDesc:
-      "Live output of resolveTerminalTheme() shared directly with apps/web @xterm/xterm (selection preserves alpha).",
-    bridgesTitle: "Engine Integration Maps",
-    bridgesDesc:
-      "Zero-dependency variable contracts ready for Shiki v4 (streamdown / @pierre/diffs) and CodeMirror 6.",
+      "Extracted live by resolveTerminalTheme() from the active Shiki theme JSON with deterministic fallbacks (apps/web xterm enforces minimumContrastRatio: 4.5).",
+    pairsTitle: "Curated Shiki Theme Pairs",
+    pairsDesc:
+      "Each selection automatically switches between its official Shiki light and dark theme JSON on demand.",
+    pairTable: {
+      theme: "Theme",
+      light: "Light (Shiki)",
+      dark: "Dark (Shiki)",
+    },
   },
   typographyDoc: {
     scaleTitle: "Type Scale",

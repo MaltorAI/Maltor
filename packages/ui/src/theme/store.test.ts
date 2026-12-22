@@ -494,17 +494,33 @@ describe("Theme store lifecycle and persistence", () => {
     ).toStrictEqual([{ id: "dup-pack", name: "Duplicate Latest" }]);
   });
 
-  it("persists codeThemeId, applies data-code-theme attribute, and normalizes unknown values", () => {
+  it("persists codeThemeId, migrates legacy default and unknown values to github, and preserves other persisted settings", () => {
     const { env, dataset } = createFakeEnvironment(false);
-    env.storage.setItem("maltor.web.theme.code", "not-a-theme");
+    env.storage.setItem("maltor.web.theme", "dark");
+    env.storage.setItem("maltor.web.theme.pack", "parchment");
+    env.storage.setItem("maltor.web.theme.code", "default");
 
+    const migratedFromLegacy = createThemeStore(env);
+    expect({
+      theme: migratedFromLegacy.getSnapshot().theme,
+      activePackId: migratedFromLegacy.getSnapshot().activePackId,
+      codeThemeId: migratedFromLegacy.getSnapshot().codeThemeId,
+      attr: dataset.codeTheme,
+    }).toStrictEqual({
+      theme: "dark",
+      activePackId: "parchment",
+      codeThemeId: "github",
+      attr: "github",
+    });
+
+    env.storage.setItem("maltor.web.theme.code", "not-a-theme");
     const store = createThemeStore(env);
     expect({
       codeThemeId: store.getSnapshot().codeThemeId,
       attr: dataset.codeTheme,
     }).toStrictEqual({
-      codeThemeId: "default",
-      attr: "default",
+      codeThemeId: "github",
+      attr: "github",
     });
 
     store.setCodeTheme("catppuccin");
@@ -628,9 +644,9 @@ describe("Theme store lifecycle and persistence", () => {
       transient: false,
       theme: "system",
       activePackId: "default",
-      codeThemeId: "default",
+      codeThemeId: "github",
       darkClass: false,
-      codeThemeAttr: "default",
+      codeThemeAttr: "github",
       inlineCount: 0,
       storageWrites: 0,
     });

@@ -16,7 +16,7 @@
 
 **当前已确认、实现中（`FEAT-06`）**：将 `@maltor/ui` 全部 19 个官方原语从 `base-rhea` **回切至 `base-nova`**（不开启 `--pointer`，完整保留全部 Maltor OKLCH 语义令牌与状态色 Option A），并在 `globals.css` 中建立唯一 `@utility focus-ring`（含 `data-focus-ring="inset"` 内嵌变体）统一补齐无边框可聚焦控件（Toggle `default` / ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）的 `1px` 不透明 `--ring` 核心 + `3px` 柔晕；有边框控件沿用上游 `focus-visible:border-ring`，静止态零变化；`RENDERED_CONTRAST_PAIRS` 对齐 `base-nova` 真实渲染（`dark:bg-input/30` 与 `/50`、焦点 `ring` 覆盖 6 个承载面、删除零消费的 `sidebar-ring`）。前置 `FEAT-02` / `FEAT-03` / `FEAT-04` 已处于 `In Audit`。
 
-**下一项并行与后续切片**：`FEAT-07`（Shiki 内置主题 + `@pierre/diffs`）与 `BUG-01`（零视觉缺陷批）；设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
+**当前进度**：`FEAT-06`（`base-nova` 回切 + 统一 `focus-ring`）与 `BUG-01`（零视觉缺陷批）已合入并处于 `In Audit`；`FEAT-07`（代码、Diff 与终端统一采用 Shiki 内置主题并接入 `@pierre/diffs`）已落地并进入 `In Audit`；设计系统签字后再进入 `FEAT-05` 的 `apps/web` + `apps/desktop` 迁移。
 
 **产品下一刀（Slice 1）**：在 `apps/web`（`dev:mock`）里完成 `AppShell + 项目认知恢复概览 + 任务/会话主次互换与双层 Composer`。
 
@@ -52,10 +52,10 @@
 - **全局设置（常驻顶栏右侧，原地热生效，移除 `/themes` 与 `/fonts` 独立页面）**：
   - **Appearance**：`System / Light / Dark` 三态分段开关。
   - **Font（界面与正文 + 代码与终端，移除 `Official Font Pairs` 组合概念）**：顶栏 `Popover` 提供两个独立下拉——**界面字体（UI & Prose / `--app-font-sans`）**（`Inter` 默认 / `Geist` / `IBM Plex Sans` / `System`）与**代码与终端字体（Code & Terminal / `--app-font-mono`）**（`JetBrains Mono` 默认 / `Geist Mono` / `IBM Plex Mono` / `System`），配独立代码连字开关（终端通过 `[data-terminal-surface="true"]` 永远关闭连字）与恢复默认；同步清理 `@maltor/ui/fonts` 底层未被引用的 `OFFICIAL_FONT_PAIRS` / `setFontPair` / `activePairId`。
-  - **Theme、代码/终端配色与自定义主题（方案 A 已选定，本次 `FEAT-02` 同步实施）**：
-  - 顶栏 `Popover` 同时承载 **Interface Theme Pack**（内置与已保存自定义包）与独立的 **Code & Terminal Palette**（`Default` / `GitHub` / `Catppuccin` / `Vitesse`，随亮/暗自动切换，底板继承 UI `ThemePack` 表面），底部入口呼出基于 Base UI `modal={false}` 的**桌面非阻塞右侧抽屉**（移动端降级为模态 `Sheet`），支持核心 OKLCH 可视化调色、实时 WCAG 对比度警告检测、JSON 导入/导出与破坏性二次确认删除；草稿编辑走 `themeStore` 瞬态覆盖（零 `localStorage` 写入、取消即还原）。
-  - 统一纯 `oklch(...)` 35 令牌（12 个 `--code-*`、6 个 `--diff-*`、17 个 `--terminal-*`）同时驱动 `@xterm/xterm`（`resolveTerminalTheme()`，选区保留 alpha 避免双重衰减，本次同步接入 `apps/web` 终端）、未来 Shiki `createCssVariablesTheme`（完整 14 项官方变量映射）与 CodeMirror 6（12 项 Lezer 角色映射）；独立文档沉淀在 [packages/ui/docs/theme.md](../packages/ui/docs/theme.md)（中文镜像见 [packages/ui/docs/zh/theme.md](../packages/ui/docs/zh/theme.md)）。
-  - **否决直接引入原生 `@shikijs/themes` JSON 作为主来源**：会提前向纯展示 `@maltor/ui` 引入大量非 OKLCH hex 依赖，且硬编码背景易与暖色调或自定义 UI `ThemePack` 割裂；未来若需极客级原生 Shiki 主题包仍可作为可选模式叠加。
+  - **Theme、代码/终端配色与自定义主题（已在 `FEAT-07` 升级为统一 Shiki 内置主题 + `@pierre/diffs`）**：
+  - 顶栏 `Popover` 同时承载 **Interface Theme Pack**（内置与已保存自定义包）与独立的 **Code & Terminal Theme**（精选 Shiki 内置亮/暗主题对：默认 `GitHub` `github-light`/`github-dark`，另含 `Vitesse`、`Catppuccin`、`Rosé Pine`，随亮/暗外观自动切换；旧值 `default` 读取时迁移至 `github`），底部入口呼出基于 Base UI `modal={false}` 的**桌面非阻塞右侧抽屉**（移动端降级为模态 `Sheet`），支持核心 OKLCH 可视化调色、实时 WCAG 对比度警告检测、JSON 导入/导出与破坏性二次确认删除；草稿编辑走 `themeStore` 瞬态覆盖（零 `localStorage` 写入、取消即还原）。
+  - 代码块与 Diff 通过纯展示懒加载组件 `@maltor/ui/blocks/code/{code-block,diff-view}` 接入 `@pierre/diffs` + `shiki`（主题与语言按需懒加载、不进首屏 chunk），终端通过 `resolveTerminalTheme()` 从同一份 Shiki 主题 JSON 提取 ANSI 16 色、表面、光标与保留 alpha 的选区（`apps/web` xterm 设置 `minimumContrastRatio: 4.5`）；移除了早期 `FEAT-02` 手写的 35 令牌 CSS 调色板与 CSS 变量桥。独立文档沉淀在 [packages/ui/docs/theme.md](../packages/ui/docs/theme.md)（中文镜像见 [packages/ui/docs/zh/theme.md](../packages/ui/docs/zh/theme.md)）。
+  - **否决继续手写维护 35 令牌 OKLCH 代码调色板**：手写语法映射无法覆盖多语言 TextMate 细粒度作用域，且与 `@pierre/diffs` / Shiki 内置主题脱节；改为统一采用 Shiki 官方内置亮/暗主题对并按需懒加载，同时保留 UI `ThemePack` 纯 OKLCH 体系。
   - **Language**：`EN / 中文` 即时切换（验收中英混排与 CJK fallback）。
 - **字体加载策略沿用 Option A**：`main.tsx` 首次绘制前同步应用偏好，仅静态导入 `Inter` 与 `JetBrains Mono`，其余预设本地按需动态加载，零 CDN、无内联脚本；V1 不含本地字体枚举/上传或 OpenMono。
 - **回切 `base-nova` 原语基座与无边框统一焦点环（已确认，`FEAT-06`）**：

@@ -4,7 +4,12 @@ import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Switch } from "@maltor/ui/components/ui/switch";
-import { useState } from "react";
+import {
+  resolveShikiThemeName,
+  resolveTerminalTheme,
+  themeStore,
+} from "@maltor/ui/theme";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { CatalogEntry } from "../../catalog/schema";
@@ -37,6 +42,18 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
   const { t } = useTranslation();
   const [miniChecked, setMiniChecked] = useState(true);
   const [miniTiming, setMiniTiming] = useState("fast");
+  const themeSnapshot = useSyncExternalStore(
+    themeStore.subscribe,
+    themeStore.getSnapshot
+  );
+  const activeShikiTheme = resolveShikiThemeName(
+    themeSnapshot.codeThemeId,
+    themeSnapshot.resolvedTheme
+  );
+  const terminalPreview = resolveTerminalTheme({
+    appearance: themeSnapshot.resolvedTheme,
+    codeThemeId: themeSnapshot.codeThemeId,
+  });
 
   return (
     <DocPage entry={entry} hideHero>
@@ -103,23 +120,25 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
           }}
         >
           <div className="bg-card border-hairline flex flex-col gap-1.5 rounded-xl border p-3 font-mono text-xs">
-            <p>
-              <span className="text-code-keyword">const</span>{" "}
-              <span className="text-code-variable">theme</span>{" "}
-              <span className="text-code-operator">=</span>{" "}
-              <span className="text-code-function">resolveTerminalTheme</span>
-              <span className="text-code-punctuation">();</span>
-            </p>
-            <p className="bg-diff-add-bg text-diff-add-fg rounded-xs px-1.5 py-0.5">
-              + selectionBackground: &quot;#rrggbbaa&quot;
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-foreground truncate">
+                resolveTerminalTheme()
+              </span>
+              <Badge variant="outline">{activeShikiTheme}</Badge>
+            </div>
+            <p className="bg-status-success-subtle text-status-success-foreground rounded-xs px-1.5 py-0.5">
+              + @pierre/diffs · Shiki unified theme
             </p>
             <div className="flex items-center gap-1 pt-1">
-              <span className="bg-terminal-ansi-red size-2.5 rounded-full" />
-              <span className="bg-terminal-ansi-green size-2.5 rounded-full" />
-              <span className="bg-terminal-ansi-yellow size-2.5 rounded-full" />
-              <span className="bg-terminal-ansi-blue size-2.5 rounded-full" />
-              <span className="bg-terminal-ansi-magenta size-2.5 rounded-full" />
-              <span className="bg-terminal-ansi-cyan size-2.5 rounded-full" />
+              {(
+                ["red", "green", "yellow", "blue", "magenta", "cyan"] as const
+              ).map((ansiKey) => (
+                <span
+                  className="size-2.5 rounded-full"
+                  key={ansiKey}
+                  style={{ backgroundColor: terminalPreview[ansiKey] }}
+                />
+              ))}
             </div>
           </div>
           <div className="flex items-end justify-between gap-3">

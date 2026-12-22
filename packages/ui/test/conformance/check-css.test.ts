@@ -12,11 +12,6 @@ import { buttonVariants } from "../../src/components/ui/button";
 import { toggleVariants } from "../../src/components/ui/toggle";
 import { OFFICIAL_SANS_PRESETS } from "../../src/fonts/presets";
 import {
-  CODE_THEME_PRESETS,
-  CODE_THEME_TOKEN_KEYS,
-  MALTOR_SHIKI_CSS_VARS,
-} from "../../src/theme/code-themes";
-import {
   DEFAULT_LIGHT_TOKENS,
   DEFAULT_DARK_TOKENS,
 } from "../../src/theme/contrast";
@@ -24,7 +19,7 @@ import { ALLOWED_THEME_TOKEN_KEYS } from "../../src/theme/types";
 
 const uiRoot = path.resolve(import.meta.dirname, "../..");
 const realGlobalsCssPath = path.join(uiRoot, "src", "styles", "globals.css");
-const realCodeThemesCssPath = path.join(
+const removedCodeThemesCssPath = path.join(
   uiRoot,
   "src",
   "styles",
@@ -105,71 +100,21 @@ describe("theme token contrast defaults", () => {
     }
   );
 
-  it("mirrors all 4 code/terminal theme presets and Shiki v4 aliases 1:1 with code-themes.css", () => {
-    const cssText = fs.readFileSync(realCodeThemesCssPath, "utf-8");
-    const parseBlock = (selectorHeader: string): Record<string, string> => {
-      const escaped = selectorHeader.replaceAll(
-        /[.*+?^${}()|[\]\\]/gu,
-        String.raw`\$&`
-      );
-      const pattern = new RegExp(`${escaped}\\s*\\{(?<body>[^}]*)\\}`, "u");
-      const body = pattern.exec(cssText)?.groups?.body ?? "";
-      const entries: Record<string, string> = {};
-      for (const match of body.matchAll(
-        /(?<key>--[a-z0-9-]+):\s*(?<value>[^;]+);/gu
-      )) {
-        if (
-          match.groups?.key !== undefined &&
-          match.groups.value !== undefined
-        ) {
-          entries[match.groups.key] = match.groups.value.trim();
-        }
-      }
-      return entries;
-    };
+  it("removes custom code-themes.css and keeps globals.css free of custom code/diff/terminal/shiki palette tokens", () => {
+    const globalsCss = fs.readFileSync(realGlobalsCssPath, "utf-8");
+    const forbiddenMatches = [
+      ...globalsCss.matchAll(
+        /code-themes\.css|--(?:color-)?(?:code|diff|terminal)-[a-z0-9-]+|--shiki-[a-z0-9-]+/gu
+      ),
+    ].map((match) => match[0]);
 
-    // Shiki v4 aliases block
-    const shikiBlock = parseBlock(":root");
-    const mismatches: string[] = [];
-    for (const [shikiVar, expectedTarget] of Object.entries(
-      MALTOR_SHIKI_CSS_VARS
-    )) {
-      if (shikiBlock[shikiVar] !== expectedTarget) {
-        mismatches.push(
-          `${shikiVar}: expected "${expectedTarget}", got "${shikiBlock[shikiVar] ?? ""}"`
-        );
-      }
-    }
-
-    // All 4 presets x light/dark blocks
-    for (const preset of CODE_THEME_PRESETS) {
-      const lightSelector =
-        preset.id === "default"
-          ? `:root,\nhtml[data-code-theme="default"]`
-          : `html[data-code-theme="${preset.id}"]`;
-      const darkSelector =
-        preset.id === "default"
-          ? `html.dark,\nhtml.dark[data-code-theme="default"]`
-          : `html.dark[data-code-theme="${preset.id}"]`;
-
-      const lightDecls = parseBlock(lightSelector);
-      const darkDecls = parseBlock(darkSelector);
-
-      for (const key of CODE_THEME_TOKEN_KEYS) {
-        if (lightDecls[`--${key}`] !== preset.light[key]) {
-          mismatches.push(
-            `${preset.id}.light.--${key}: expected "${preset.light[key]}", got "${lightDecls[`--${key}`] ?? ""}"`
-          );
-        }
-        if (darkDecls[`--${key}`] !== preset.dark[key]) {
-          mismatches.push(
-            `${preset.id}.dark.--${key}: expected "${preset.dark[key]}", got "${darkDecls[`--${key}`] ?? ""}"`
-          );
-        }
-      }
-    }
-
-    expect(mismatches).toStrictEqual([]);
+    expect({
+      codeThemesCssExists: fs.existsSync(removedCodeThemesCssPath),
+      forbiddenMatches,
+    }).toStrictEqual({
+      codeThemesCssExists: false,
+      forbiddenMatches: [],
+    });
   });
 });
 

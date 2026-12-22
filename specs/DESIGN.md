@@ -241,9 +241,9 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 | `parchment` | Warm Parchment · 案头暖纸 | `"light dark"` | 暖砂凹槽与奶油画布配浓缩咖啡主色；暗色采用胡桃木明度阶梯 |
 | `pine-mist` | Pine & Mist · 松烟墨 | `"light dark"` | 青灰凹槽与纸白画布配深松绿主色；暗色采用冷石板松青阶梯 |
 
-### 4.3 代码、Diff、编辑器与终端主题子系统
+### 4.3 代码、Diff 与终端主题子系统
 
-代码语法高亮（12 个 `--code-*`）、Diff 差异高亮（6 个 `--diff-*`）与终端 ANSI 16 色及选区（17 个 `--terminal-*`）构成独立于界面主题包的第二条配色通道（`html[data-code-theme]`，内置 `default` / `github` / `catppuccin` / `vitesse` 四套亮暗配色）。所有代码与终端表面统一继承当前界面主题包的 `--card` / `--card-foreground` / `--hairline` / `--primary` 底板，并通过 `resolveTerminalTheme()`、`--shiki-*` 与 `MALTOR_CODEMIRROR_SYNTAX_VARS` 对接 `@xterm/xterm`、Shiki v4 与 CodeMirror 6。完整架构、35 令牌对照表、瞬态草稿预览生命周期与色彩数学护栏见 [`packages/ui/docs/zh/theme.md`](../packages/ui/docs/zh/theme.md)（规范英文版见 [`packages/ui/docs/theme.md`](../packages/ui/docs/theme.md)）。
+代码语法高亮、Diff 差异视图与终端配色构成独立于界面 `ThemePack` 的第二条配色通道（`html[data-code-theme]`），统一采用精选的 **Shiki 内置亮/暗主题对**（默认 `github`：`github-light` / `github-dark`，另内置 `vitesse`、`catppuccin`、`rose-pine`；旧持久化值如 `default` 读取时自动迁移至 `github`），不再在 CSS 中维护手写代码/差异/终端调色板。代码块与 Diff 通过纯展示懒加载组件 `@maltor/ui/blocks/code/{code-block,diff-view}` 接入 `@pierre/diffs` 与 `shiki`（显式透传 `theme` 主题对与 `themeType` 外观，Shiki 主题与语法按需懒加载、不进首屏 chunk，并通过 `--diffs-font-*` 继承 Maltor 的 Mono/Sans 字体、字号与连字设置）；终端通过 `resolveTerminalTheme()` 从同一份当前 Shiki 主题 JSON 提取 `terminal.*` / `editor.*` 颜色（缺项确定性回退至 UI 表面令牌与标准 ANSI 16 色，选区保留 alpha），并在 `apps/web` 的 `@xterm/xterm` 中启用 `minimumContrastRatio: 4.5`。完整架构、懒加载策略与瞬态预览生命周期见 [`packages/ui/docs/zh/theme.md`](../packages/ui/docs/zh/theme.md)（规范英文版见 [`packages/ui/docs/theme.md`](../packages/ui/docs/theme.md)）。
 
 ---
 

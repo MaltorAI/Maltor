@@ -8,8 +8,9 @@ import { DocSection, LiveCanvas } from "../../doc/section";
 
 const SAMPLE_FILES = [
   "packages/ui/src/styles/globals.css",
-  "packages/ui/src/styles/code-themes.css",
   "packages/ui/src/styles/prose.css",
+  "packages/ui/src/blocks/code/code-block.tsx",
+  "packages/ui/src/blocks/code/diff-view.tsx",
   "packages/ui/src/motion/presets.ts",
   "packages/ui/src/theme/color-math.ts",
   "packages/ui/src/theme/code-themes.ts",

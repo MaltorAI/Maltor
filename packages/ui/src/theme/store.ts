@@ -1,6 +1,6 @@
 import { BUILTIN_THEME_PACKS, DEFAULT_PACK } from "./catalog";
 import type { CodeThemeId } from "./code-themes";
-import { CODE_THEME_LIST, normalizeCodeThemeId } from "./code-themes";
+import { CODE_THEME_PAIRS, normalizeCodeThemeId } from "./code-themes";
 import { parseThemePack } from "./schema";
 import type {
   MaltorThemePack,
@@ -344,7 +344,7 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       builtinPacks: BUILTIN_THEME_PACKS,
       customPacks: effectiveCustomPacks,
       codeThemeId: effectiveCodeThemeId,
-      codeThemes: CODE_THEME_LIST,
+      codeThemes: CODE_THEME_PAIRS,
       hasTransientOverride: !isTransientEmpty(transient),
     };
   };

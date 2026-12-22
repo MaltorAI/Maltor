@@ -30,6 +30,7 @@
     "@fontsource/ibm-plex-mono": "catalog:",
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
+    "@pierre/diffs": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
     "motion": "catalog:",
@@ -37,6 +38,7 @@
     "react-dom": "catalog:",
     "react-resizable-panels": "catalog:",
     "shadcn": "catalog:",
+    "shiki": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:"
   },

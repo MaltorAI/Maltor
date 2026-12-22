@@ -295,10 +295,7 @@ export const TypographyEntry = ({ entry }: TypographyEntryProps) => {
               <h6 className="prose-h6">{t("typeSpecimen.output")}</h6>
               <pre>
                 <code>
-                  <span className="text-code-keyword">export const</span>{" "}
-                  <span className="text-code-function">gate</span>{" "}
-                  <span className="text-code-operator">=</span>{" "}
-                  <span className="text-code-string">&quot;PASS&quot;</span>;
+                  export const gate = &quot;PASS&quot;;
                   {"\n"}
                   <span className="bold text-status-success-foreground">
                     PASS

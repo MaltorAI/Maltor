@@ -1,21 +1,22 @@
 export { BUILTIN_THEME_PACKS } from "./catalog";
 export {
   CODE_THEME_IDS,
-  CODE_THEME_LIST,
-  CODE_THEME_PRESETS,
-  CODE_THEME_TOKEN_KEYS,
+  CODE_THEME_PAIRS,
   DEFAULT_CODE_THEME_ID,
-  MALTOR_CODEMIRROR_SYNTAX_VARS,
-  MALTOR_SHIKI_CSS_VARS,
+  getCachedShikiTheme,
   isCodeThemeId,
+  loadShikiTheme,
   normalizeCodeThemeId,
+  resolveShikiThemeName,
+  resolveShikiThemePair,
+  subscribeShikiThemeCache,
 } from "./code-themes";
 export type {
   CodeThemeId,
   CodeThemeMeta,
-  CodeThemePreset,
-  CodeThemeTokenKey,
-  CodeThemeTokenMap,
+  CodeThemePair,
+  ShikiBundledThemeName,
+  ShikiThemeColorSource,
 } from "./code-themes";
 export {
   cssColorToHex,

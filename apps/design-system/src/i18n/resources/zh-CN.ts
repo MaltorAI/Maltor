@@ -81,9 +81,9 @@ export const zhCN = {
     description: "界面主题包与代码/终端配色互相独立，随时原地切换。",
     uiPackLabel: "界面主题包",
     draftBadge: "草稿预览中",
-    codeThemeLabel: "代码与终端配色",
+    codeThemeLabel: "代码与终端主题",
     codeThemeHint:
-      "统一驱动语法高亮、Diff 与 xterm ANSI 16 色，底板自动继承当前界面主题表面。",
+      "选择精选 Shiki 亮/暗主题对，统一驱动代码块、@pierre/diffs 与 @xterm/xterm。",
     customizeAction: "自定义主题…",
   },
   customizer: {
@@ -159,7 +159,7 @@ export const zhCN = {
         nav: "代码与终端",
         title: "代码、Diff 与终端主题",
         description:
-          "统一 OKLCH 语法、差异与 ANSI 16 色令牌，同时桥接 xterm.js、Shiki v4 与 CodeMirror 6。",
+          "精选 Shiki 内置亮/暗主题对，统一驱动代码块、@pierre/diffs 差异视图与 @xterm/xterm 终端。",
       },
       typography: {
         nav: "排版与字阶",
@@ -324,7 +324,8 @@ export const zhCN = {
       colorsTitle: "色彩与表面",
       colorsDesc: "纯 OKLCH 三级中性表面、base-nova 控件表面与 WCAG 护栏。",
       codeTerminalTitle: "代码与终端主题",
-      codeTerminalDesc: "4 套内置亮/暗配色统一驱动语法、Diff 与 ANSI 16 色。",
+      codeTerminalDesc:
+        "精选 Shiki 内置亮/暗主题对，统一驱动代码块、@pierre/diffs 与终端 ANSI 16 色。",
       typographyTitle: "排版与 GFM 长文",
       typographyDesc:
         "独立字体与正文/代码字号调节、完整 GFM 排版与独立 CLI 探针。",
@@ -378,17 +379,26 @@ export const zhCN = {
     },
   },
   codeTerminalDoc: {
-    syntaxTitle: "代码语法高亮",
+    syntaxTitle: "Shiki 代码块",
     syntaxDesc:
-      "12 个 --code-* 语义令牌随代码配色切换，底板无缝继承当前 UI 主题包的 --card。",
-    diffTitle: "Diff 差异视图",
-    diffDesc: "6 个 --diff-* 令牌清晰呈现增删行与行内词级变更。",
+      "由 @maltor/ui CodeBlock 真实渲染，按需懒加载 Shiki 内置主题与语法定义，并随外观自动切换亮暗。",
+    diffTitle: "真实 Diff 视图（@pierre/diffs）",
+    diffDesc:
+      "纯展示 @pierre/diffs 差异视图，主题对与亮暗外观全部通过 props 传入，零应用状态耦合。",
+    diffStyleLabel: "Diff 布局",
+    diffUnified: "统一视图",
+    diffSplit: "分栏视图",
     terminalTitle: "终端 ANSI 16 色与选区",
     terminalDesc:
-      "直接调用与 apps/web 同源的 resolveTerminalTheme()，选区保留 alpha 避免 xterm 双重透明衰减。",
-    bridgesTitle: "多引擎变量桥接契约",
-    bridgesDesc:
-      "零第三方依赖的变量映射表，开箱对接未来 Shiki v4（streamdown / @pierre/diffs）与 CodeMirror 6。",
+      "由 resolveTerminalTheme() 直接从当前 Shiki 主题 JSON 提取（缺项确定性回退），apps/web 终端同步开启 minimumContrastRatio: 4.5。",
+    pairsTitle: "精选 Shiki 主题对",
+    pairsDesc:
+      "每组代码主题均绑定一对官方 Shiki 亮/暗内置主题 JSON，切换外观自动同步且按需懒加载。",
+    pairTable: {
+      theme: "主题名称",
+      light: "浅色（Shiki）",
+      dark: "深色（Shiki）",
+    },
   },
   typographyDoc: {
     scaleTitle: "字阶体系",

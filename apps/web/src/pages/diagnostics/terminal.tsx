@@ -14,7 +14,12 @@ import {
 import { OFFICIAL_MONO_PRESETS } from "@maltor/ui/fonts/presets";
 import { fontStore } from "@maltor/ui/fonts/store";
 import type { OfficialMonoFontPresetId } from "@maltor/ui/fonts/types";
-import { resolveTerminalTheme, themeStore } from "@maltor/ui/theme";
+import {
+  loadShikiTheme,
+  resolveShikiThemeName,
+  resolveTerminalTheme,
+  themeStore,
+} from "@maltor/ui/theme";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 
@@ -86,6 +91,7 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
       fontSize: fontStore.getSnapshot().preferences.codeFontSize,
       fontWeight: "400",
       fontWeightBold: "600",
+      minimumContrastRatio: 4.5,
       theme: resolveTerminalTheme(),
     });
 
@@ -149,12 +155,47 @@ export const DiagnosticTerminal = ({ hostId }: DiagnosticTerminalProps) => {
     );
     terminalRef.current = terminal;
 
+    let themeSyncVersion = 0;
+    const syncTerminalTheme = () => {
+      if (disposed) {
+        return;
+      }
+      const snapshot = themeStore.getSnapshot();
+      const requestVersion = themeSyncVersion + 1;
+      themeSyncVersion = requestVersion;
+
+      terminal.options.theme = resolveTerminalTheme({
+        appearance: snapshot.resolvedTheme,
+        codeThemeId: snapshot.codeThemeId,
+      });
+
+      const shikiThemeName = resolveShikiThemeName(
+        snapshot.codeThemeId,
+        snapshot.resolvedTheme
+      );
+      const applyLoadedShikiTheme = async (): Promise<void> => {
+        try {
+          const loadedTheme = await loadShikiTheme(shikiThemeName);
+          if (disposed || themeSyncVersion !== requestVersion) {
+            return;
+          }
+          terminal.options.theme = resolveTerminalTheme({
+            appearance: snapshot.resolvedTheme,
+            codeThemeId: snapshot.codeThemeId,
+            shikiTheme: loadedTheme,
+          });
+        } catch {
+          // Deterministic fallback theme is already active if a lazy chunk fails to load.
+        }
+      };
+      void applyLoadedShikiTheme();
+    };
+
     const unsubscribePty = pool.onPtyOutput(hostId, ({ chunk }) => {
       terminal.write(chunk);
     });
-    const unsubscribeTheme = themeStore.subscribe(() => {
-      terminal.options.theme = resolveTerminalTheme();
-    });
+    syncTerminalTheme();
+    const unsubscribeTheme = themeStore.subscribe(syncTerminalTheme);
 
     const initialFontSnapshot = fontStore.getSnapshot();
     let lastMonoPresetId = initialFontSnapshot.preferences.monoPresetId;

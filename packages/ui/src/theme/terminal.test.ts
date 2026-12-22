@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { CODE_THEME_IDS } from "./code-themes";
+import {
+  CODE_THEME_PAIRS,
+  loadShikiTheme,
+  resolveShikiThemeName,
+} from "./code-themes";
 import type { StylePropertyReader } from "./terminal";
 import { resolveTerminalTheme } from "./terminal";
 
@@ -32,76 +36,149 @@ const createFakeStyleReader = (
   getPropertyValue: (name: string) => vars[name] ?? "",
 });
 
-describe("terminal theme bridge", () => {
-  it("resolves all 22 terminal theme keys from computed CSS variables in Node via StylePropertyReader", () => {
+describe("terminal theme bridge (Shiki theme JSON)", () => {
+  it("extracts surface, cursor, selection, and ANSI 16 colors directly from real Shiki theme JSON", async () => {
+    const githubLight = await loadShikiTheme("github-light");
+    const githubDark = await loadShikiTheme("github-dark");
+
+    const lightTheme = resolveTerminalTheme({
+      appearance: "light",
+      codeThemeId: "github",
+      shikiTheme: githubLight,
+      styleReader: null,
+    });
+    const darkTheme = resolveTerminalTheme({
+      appearance: "dark",
+      codeThemeId: "github",
+      shikiTheme: githubDark,
+      styleReader: null,
+    });
+
+    expect({
+      lightBg: lightTheme.background,
+      lightFg: lightTheme.foreground,
+      lightCursor: lightTheme.cursor,
+      lightRed: lightTheme.red,
+      lightSelection: lightTheme.selectionBackground,
+      darkBg: darkTheme.background,
+      darkFg: darkTheme.foreground,
+      darkCursor: darkTheme.cursor,
+      darkGreen: darkTheme.green,
+      darkSelection: darkTheme.selectionBackground,
+    }).toStrictEqual({
+      lightBg: "#ffffff",
+      lightFg: "#586069",
+      lightCursor: "#005cc5",
+      lightRed: "#d73a49",
+      lightSelection: "#0366d625",
+      darkBg: "#24292e",
+      darkFg: "#d1d5da",
+      darkCursor: "#79b8ff",
+      darkGreen: "#34d058",
+      darkSelection: "#3392ff44",
+    });
+  });
+
+  it("resolves valid 22-key xterm themes from cached Shiki JSON across all curated pairs and appearances", async () => {
+    const targets = CODE_THEME_PAIRS.flatMap((pair) =>
+      (["light", "dark"] as const).map((appearance) => ({
+        codeThemeId: pair.id,
+        appearance,
+        themeName: resolveShikiThemeName(pair.id, appearance),
+      }))
+    );
+    await Promise.all(
+      targets.map(async ({ themeName }) => {
+        await loadShikiTheme(themeName);
+      })
+    );
+
+    const failures: string[] = [];
+    for (const { codeThemeId, appearance, themeName } of targets) {
+      // Omit explicit shikiTheme so resolveTerminalTheme reads directly from the loaded Shiki cache.
+      const theme = resolveTerminalTheme({
+        styleReader: null,
+        appearance,
+        codeThemeId,
+      });
+
+      const opaqueKeys = [
+        "background",
+        "foreground",
+        "cursor",
+        "cursorAccent",
+        ...ANSI_KEYS,
+      ] as const;
+      for (const key of opaqueKeys) {
+        if (!HEX_6.test(theme[key])) {
+          failures.push(`${themeName}.${key}=${theme[key]}`);
+        }
+      }
+      if (
+        !HEX_8.test(theme.selectionBackground) ||
+        !HEX_8.test(theme.selectionInactiveBackground)
+      ) {
+        failures.push(
+          `${themeName}.selection=${theme.selectionBackground}/${theme.selectionInactiveBackground}`
+        );
+      }
+    }
+
+    expect(failures).toStrictEqual([]);
+  });
+
+  it("falls back deterministically to UI surface tokens and standard ANSI colors when Shiki keys are omitted", () => {
     const reader = createFakeStyleReader({
       "--card": "oklch(0.23 0 0)",
       "--card-foreground": "oklch(0.97 0 0)",
       "--primary": "rgb(140, 180, 255)",
       "--primary-foreground": "#111827",
-      "--terminal-selection-bg": "oklch(0.72 0.12 250 / 32%)",
-      "--terminal-ansi-red": "oklch(0.76 0.16 20)",
-      "--terminal-ansi-green": "oklch(0.8 0.14 146)",
     });
 
-    const theme = resolveTerminalTheme({
+    const partialTheme = resolveTerminalTheme({
       styleReader: reader,
       appearance: "dark",
+      codeThemeId: "vitesse",
+      shikiTheme: {
+        colors: {
+          "terminal.ansiRed": "#ff5566",
+        },
+      },
+    });
+
+    const uncachedFallback = resolveTerminalTheme({
+      styleReader: null,
+      appearance: "light",
       codeThemeId: "github",
+      shikiTheme: null,
     });
 
     expect({
-      background: HEX_6.test(theme.background),
-      foreground: HEX_6.test(theme.foreground),
-      cursor: theme.cursor,
-      cursorAccent: theme.cursorAccent,
-      selectionPreservesAlpha: HEX_8.test(theme.selectionBackground),
-      inactivePreservesAlpha: HEX_8.test(theme.selectionInactiveBackground),
-      inactiveDiffers:
-        theme.selectionInactiveBackground !== theme.selectionBackground,
+      partialBgValid: HEX_6.test(partialTheme.background),
+      partialFgValid: HEX_6.test(partialTheme.foreground),
+      partialCursor: partialTheme.cursor,
+      partialCursorAccent: partialTheme.cursorAccent,
+      partialRed: partialTheme.red,
+      partialGreenValid: HEX_6.test(partialTheme.green),
+      partialSelectionAlpha: HEX_8.test(partialTheme.selectionBackground),
+      partialInactiveDiffers:
+        partialTheme.selectionInactiveBackground !==
+        partialTheme.selectionBackground,
+      uncachedBgValid: HEX_6.test(uncachedFallback.background),
+      uncachedAllAnsiValid: ANSI_KEYS.every((key) =>
+        HEX_6.test(uncachedFallback[key])
+      ),
     }).toStrictEqual({
-      background: true,
-      foreground: true,
-      cursor: "#8cb4ff",
-      cursorAccent: "#111827",
-      selectionPreservesAlpha: true,
-      inactivePreservesAlpha: true,
-      inactiveDiffers: true,
+      partialBgValid: true,
+      partialFgValid: true,
+      partialCursor: "#8cb4ff",
+      partialCursorAccent: "#111827",
+      partialRed: "#ff5566",
+      partialGreenValid: true,
+      partialSelectionAlpha: true,
+      partialInactiveDiffers: true,
+      uncachedBgValid: true,
+      uncachedAllAnsiValid: true,
     });
-
-    const invalidAnsi = ANSI_KEYS.filter((key) => !HEX_6.test(theme[key]));
-    expect(invalidAnsi).toStrictEqual([]);
-  });
-
-  it("falls back cleanly across all 4 built-in code themes and both appearances without DOM", () => {
-    const failures: string[] = [];
-    for (const codeThemeId of CODE_THEME_IDS) {
-      for (const appearance of ["light", "dark"] as const) {
-        const theme = resolveTerminalTheme({
-          styleReader: null,
-          appearance,
-          codeThemeId,
-        });
-        const baseKeys = [
-          "background",
-          "foreground",
-          "cursor",
-          "cursorAccent",
-          ...ANSI_KEYS,
-        ] as const;
-        for (const key of baseKeys) {
-          if (!HEX_6.test(theme[key])) {
-            failures.push(`${codeThemeId}.${appearance}.${key}=${theme[key]}`);
-          }
-        }
-        if (
-          !HEX_8.test(theme.selectionBackground) ||
-          !HEX_8.test(theme.selectionInactiveBackground)
-        ) {
-          failures.push(`${codeThemeId}.${appearance}.selection`);
-        }
-      }
-    }
-    expect(failures).toStrictEqual([]);
   });
 });

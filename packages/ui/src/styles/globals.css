@@ -4,7 +4,6 @@
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/inter/opsz-italic.css";
 @import "./prose.css";
-@import "./code-themes.css";
 @import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:is(.dark *));
@@ -29,41 +28,6 @@
   --color-status-danger-border: var(--status-danger-border);
   --color-status-danger-subtle: var(--status-danger-subtle);
   --color-status-danger: var(--status-danger);
-  --color-code-comment: var(--code-comment);
-  --color-code-keyword: var(--code-keyword);
-  --color-code-string: var(--code-string);
-  --color-code-number: var(--code-number);
-  --color-code-function: var(--code-function);
-  --color-code-type: var(--code-type);
-  --color-code-variable: var(--code-variable);
-  --color-code-property: var(--code-property);
-  --color-code-operator: var(--code-operator);
-  --color-code-punctuation: var(--code-punctuation);
-  --color-code-tag: var(--code-tag);
-  --color-code-constant: var(--code-constant);
-  --color-diff-add-bg: var(--diff-add-bg);
-  --color-diff-add-word-bg: var(--diff-add-word-bg);
-  --color-diff-add-fg: var(--diff-add-fg);
-  --color-diff-del-bg: var(--diff-del-bg);
-  --diff-del-word-bg: var(--diff-del-word-bg);
-  --color-diff-del-fg: var(--diff-del-fg);
-  --color-terminal-selection-bg: var(--terminal-selection-bg);
-  --color-terminal-ansi-black: var(--terminal-ansi-black);
-  --color-terminal-ansi-red: var(--terminal-ansi-red);
-  --color-terminal-ansi-green: var(--terminal-ansi-green);
-  --color-terminal-ansi-yellow: var(--terminal-ansi-yellow);
-  --color-terminal-ansi-blue: var(--terminal-ansi-blue);
-  --color-terminal-ansi-magenta: var(--terminal-ansi-magenta);
-  --color-terminal-ansi-cyan: var(--terminal-ansi-cyan);
-  --color-terminal-ansi-white: var(--terminal-ansi-white);
-  --color-terminal-ansi-bright-black: var(--terminal-ansi-bright-black);
-  --color-terminal-ansi-bright-red: var(--terminal-ansi-bright-red);
-  --color-terminal-ansi-bright-green: var(--terminal-ansi-bright-green);
-  --color-terminal-ansi-bright-yellow: var(--terminal-ansi-bright-yellow);
-  --color-terminal-ansi-bright-blue: var(--terminal-ansi-bright-blue);
-  --color-terminal-ansi-bright-magenta: var(--terminal-ansi-bright-magenta);
-  --color-terminal-ansi-bright-cyan: var(--terminal-ansi-bright-cyan);
-  --color-terminal-ansi-bright-white: var(--terminal-ansi-bright-white);
   --color-hairline-strong: var(--hairline-strong);
   --color-hairline: var(--hairline);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -121,6 +85,11 @@
     "JetBrains Mono Variable", "JetBrains Mono", var(--font-code-mono-fallback);
   --app-prose-size: 0.875rem;
   --app-code-size: 0.8125rem;
+  /* Inherited across @pierre/diffs Shadow DOM so code blocks and diffs follow Maltor font & size channels. */
+  --diffs-font-family: var(--app-font-mono);
+  --diffs-header-font-family: var(--app-font-sans);
+  --diffs-font-size: var(--app-code-size);
+  --diffs-font-features: "liga" 0, "calt" 0;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -375,6 +344,10 @@ html:not([data-code-ligatures]) .font-mono {
     "liga" 0,
     "calt" 0;
   font-variant-ligatures: none;
+}
+
+html[data-code-ligatures="on"] {
+  --diffs-font-features: "liga" 1, "calt" 1;
 }
 
 html[data-code-ligatures="on"] code,
