@@ -17,6 +17,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // @maltor-extension sidebar-item-variant: Support 8px-radius sidebar navigation row styling without violating outtrue/layout-only-classname.
+        sidebar:
+          "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground justify-start rounded-md border-0 bg-clip-border font-normal active:translate-y-0 active:not-aria-[haspopup]:translate-y-0 data-[active=true]:font-medium",
       },
       size: {
         default:
@@ -28,6 +31,8 @@ const buttonVariants = cva(
         "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-7",
         "icon-lg": "size-9",
+        sidebar: "h-8 gap-2 px-2",
+        "sidebar-touch": "h-11 gap-2 px-2",
       },
     },
     defaultVariants: {

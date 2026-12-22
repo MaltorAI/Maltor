@@ -104,6 +104,7 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-shell: var(--shell-radius);
 }
 
 :root {
@@ -127,10 +128,10 @@
   --popover-foreground: oklch(0.145 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  /* Control fill only. The white canvas ceiling (1.0) forces a match with the recessed surface. */
-  --secondary: oklch(0.9702 0 0);
+  /* Subtle control & tray fill, cleanly darker than --sidebar (0.9702) and --background (1.0). */
+  --secondary: oklch(0.945 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.9702 0 0);
+  --muted: oklch(0.945 0 0);
   --muted-foreground: oklch(0.46 0 0);
   --accent: oklch(0.9249 0 0);
   --accent-foreground: oklch(0.205 0 0);
@@ -162,6 +163,19 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
+  --shell-titlebar-height: 2.375rem;
+  --shell-inset: 0.375rem;
+  --shell-radius: 0.75rem;
+  --shell-sidebar-width: 15rem;
+  --shell-sidebar-min-width: 13.5rem;
+  --shell-sidebar-max-width: 25rem;
+  --shell-side-width: 19rem;
+  --shell-side-min-width: 16.25rem;
+  --shell-terminal-height: 14.625rem;
+  --shell-sidebar-footer-height: 3rem;
+  --shell-branch-elbow-radius: 0.4375rem;
+  --shell-keyboard-inset: 0px;
+  --shell-wco-fallback-width: 8.625rem;
   --duration-instant: 100ms;
   --duration-fast: 150ms;
   --duration-base: 250ms;
@@ -179,7 +193,7 @@
 }
 
 .dark {
-  /* Dark elevation rises slightly from recessed tray (0.16) to canvas (0.195) to card (0.23). */
+  /* Dark elevation rises from Γ-frame sidebar (0.16) to canvas (0.195), card (0.23), muted control fill (0.255), and accent (0.275). */
   --background: oklch(0.195 0 0);
   --foreground: oklch(0.97 0 0);
   --card: oklch(0.23 0 0);
@@ -188,10 +202,10 @@
   --popover-foreground: oklch(0.97 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  /* Control fill rises to interactive elevation (0.275). Use muted for recessed containers. */
+  /* Subtle interactive fills sit above card (0.23): muted (0.255) for hover/pressed controls, secondary/accent (0.275) for emphasis. */
   --secondary: oklch(0.275 0 0);
   --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.16 0 0);
+  --muted: oklch(0.255 0 0);
   --muted-foreground: oklch(0.72 0 0);
   --accent: oklch(0.275 0 0);
   --accent-foreground: oklch(0.97 0 0);
@@ -429,5 +443,107 @@ html[data-theme-switching="true"] *::after {
       100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) +
         0.5rem
     )
+  );
+}
+
+[data-platform="win-linux-desktop"] .shell-titlebar-wco-right {
+  padding-right: max(
+    1rem,
+    calc(
+      100vw -
+        env(
+          titlebar-area-width,
+          calc(100vw - var(--shell-wco-fallback-width))
+        ) -
+        env(titlebar-area-x, 0px) + 0.5rem
+    )
+  );
+}
+
+.shell-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.shell-safe-bottom {
+  padding-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--shell-keyboard-inset, 0px)
+  );
+}
+
+.scroll-area-edge-fade-y {
+  --scroll-fade-top-size: min(
+    0.875rem,
+    var(--scroll-area-overflow-y-start, 0px)
+  );
+  --scroll-fade-bottom-size: min(
+    0.875rem,
+    var(--scroll-area-overflow-y-end, 0px)
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    oklch(0 0 0 / 0) 0,
+    oklch(0 0 0 / 1) var(--scroll-fade-top-size),
+    oklch(0 0 0 / 1) calc(100% - var(--scroll-fade-bottom-size)),
+    oklch(0 0 0 / 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    oklch(0 0 0 / 0) 0,
+    oklch(0 0 0 / 1) var(--scroll-fade-top-size),
+    oklch(0 0 0 / 1) calc(100% - var(--scroll-fade-bottom-size)),
+    oklch(0 0 0 / 0) 100%
+  );
+}
+
+.shell-scroll-fade-top,
+[data-fade-top="true"]:not([data-slot="sidebar-rail-scroll"]) {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    oklch(0 0 0) 0.875rem,
+    oklch(0 0 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    oklch(0 0 0) 0.875rem,
+    oklch(0 0 0) 100%
+  );
+}
+
+.shell-scroll-fade-bottom,
+[data-fade-bottom="true"]:not([data-slot="sidebar-rail-scroll"]) {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    oklch(0 0 0) 0,
+    oklch(0 0 0) calc(100% - 0.875rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    oklch(0 0 0) 0,
+    oklch(0 0 0) calc(100% - 0.875rem),
+    transparent 100%
+  );
+}
+
+.shell-scroll-fade-both,
+[data-fade-top="true"][data-fade-bottom="true"]:not(
+    [data-slot="sidebar-rail-scroll"]
+  ) {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    oklch(0 0 0) 0.875rem,
+    oklch(0 0 0) calc(100% - 0.875rem),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    oklch(0 0 0) 0.875rem,
+    oklch(0 0 0) calc(100% - 0.875rem),
+    transparent 100%
   );
 }
