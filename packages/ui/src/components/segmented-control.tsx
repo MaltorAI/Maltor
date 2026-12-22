@@ -51,6 +51,7 @@ export const SegmentedControl = <T extends string = string>({
   <div
     className={cn(
       "bg-muted border-hairline inline-flex w-fit items-center rounded-full border p-0.5 select-none",
+      size === "sm" ? "h-7" : "h-8",
       className
     )}
     data-slot="segmented-control"
@@ -58,6 +59,7 @@ export const SegmentedControl = <T extends string = string>({
     <LayoutGroup id={layoutId}>
       <ToggleGroup
         aria-label={ariaLabel}
+        className="h-full"
         data-testid={testId}
         onValueChange={(values) => {
           const [picked] = values;
@@ -80,8 +82,8 @@ export const SegmentedControl = <T extends string = string>({
               aria-label={iconOnly ? option.label : undefined}
               className={cn(
                 "relative",
-                iconOnly && size === "sm" && "size-7 min-w-7",
-                iconOnly && size === "default" && "size-8 min-w-8"
+                size === "sm" ? "h-5.5 min-w-5.5" : "h-6.5 min-w-6.5",
+                iconOnly && (size === "sm" ? "w-5.5" : "w-6.5")
               )}
               data-active={isActive || undefined}
               data-testid={option.testId}

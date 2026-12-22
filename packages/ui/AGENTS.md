@@ -28,6 +28,7 @@ Zero-workspace-dependency, pure presentational `L0–L4` design system package e
   - Any deliberate Maltor modification on top of upstream `shadcn base-rhea` MUST carry an inline `// @maltor-extension <id>: <why>` tag right next to the change and register the exact `<id>` in `maltorExtensions` in `apps/design-system/src/catalog/registry.ts`.
   - Root conformance test `scripts/ui-primitives-sync.test.ts` enforces 100% primitive file coverage and 1:1 `@maltor-extension` parity inside `pnpm check`.
   - Before running `shadcn add --overwrite`, grep `// @maltor-extension` in `src/components/ui/` so project extensions are deliberately re-applied and verified.
+  - Upstream `base-rhea` `Select` puts `p-1` concentric padding on `SelectGroup` (not `SelectPrimitive.List`); always wrap `<SelectItem>` inside `<SelectGroup>` within `<SelectContent>`.
 - **Semantic paths**: Follow `{slice}/{sub-capability?}/{variant?}/{leaf}` inside `blocks/` and `theme/`. Never duplicate a `components/ui/*` filename outside `components/ui/`.
 - **Semantic tokens & pure `oklch` CSS**: Outside `src/components/ui/`, forbid raw Tailwind palettes (`outtrue/semantic-tokens-only`) and ad-hoc `dark:*` color overrides (`outtrue/no-theme-overrides`). All CSS color literals must be pure `oklch(...)` verified by `pnpm css:check`.
 
