@@ -35,7 +35,7 @@ export const ScrollAreaEntry = ({ entry }: ScrollAreaEntryProps) => {
       >
         <LiveCanvas>
           <div className="border-hairline w-full max-w-md overflow-hidden rounded-lg border">
-            <ScrollArea className="h-48 w-full">
+            <ScrollArea className="h-48 w-full" edgeFade="vertical">
               <div className="p-3">
                 {SAMPLE_FILES.map((filePath, index) => (
                   <div key={filePath}>

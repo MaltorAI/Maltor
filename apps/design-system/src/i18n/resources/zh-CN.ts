@@ -36,6 +36,16 @@ export const zhCN = {
     },
   },
   extensions: {
+    sidebarItemVariant:
+      "在 Button 新增 variant='sidebar' 与 sidebar / sidebar-touch（32px / 44px）尺寸，使 SidebarRail 行原语在不违反 layout-only className 门禁的前提下呈现 8px 圆角导航态。",
+    edgeFadeAndViewportRef:
+      "新增 edgeFade='vertical'（基于 Base UI 原生 --scroll-area-overflow-y-* 变量与纯 OKLCH 渐隐遮罩）、viewportRef 透传以及无白轨悬浮滚动条样式。",
+    expandedHitTarget:
+      "将 1px ResizableHandle 微发丝线的命中热区从 4px 居中扩展至双向 10px，并接入语义化悬停/按压令牌反馈。",
+    seamlessHandleAppearance:
+      "为 ResizableHandle 新增 appearance='seamless'，静息态全透明不与 Γ 形圆角工作区描边打架，仅在悬停、拖拽或聚焦时显示内收微发丝指示线。",
+    imperativeRefExports:
+      "从 L1 Resizable 重导出 usePanelRef、useGroupRef 与命令式句柄/尺寸类型，使 L4 布局永远无需直接导入 react-resizable-panels。",
     nonModalOverlayToggle:
       "在 SheetContent 新增 showOverlay?: boolean，使桌面端 modal={false} 非模态侧栏在保持左侧画布可点击的同时不叠加暗色遮罩。",
     slidingTabsIndicator:
@@ -257,6 +267,12 @@ export const zhCN = {
         title: "滚动区 Scroll Area",
         description: "在侧栏与抽屉中保持布局稳定的自定义滚动容器。",
       },
+      resizable: {
+        nav: "可调分栏 Resizable",
+        title: "可调分栏 Resizable",
+        description:
+          "支持水平与垂直嵌套分栏、1px 微发丝线 + 10px 扩展热区、键盘步进与命令式尺寸复位的分栏原语。",
+      },
       toast: {
         nav: "轻提示 Toast",
         title: "轻提示 Toast",
@@ -283,7 +299,20 @@ export const zhCN = {
       appShell: {
         nav: "应用外壳 App Shell",
         title: "应用外壳 App Shell",
-        description: "带可折展侧边栏与内嵌工作区画布的跨端应用框架。",
+        description:
+          "零业务三端 Γ 形响应式外壳，融合 38px 顶栏、S0 可调左栏、S1 内嵌圆角工作区以及不卸载底层的 z-50 全局模态弹窗层。",
+      },
+      workspacePanes: {
+        nav: "多面板舞台 Workspace Panes",
+        title: "多面板舞台 Workspace Panes",
+        description:
+          "双层解耦多面板舞台 [(Main / Terminal) | Side]，在 Swap / Expand / Hidden / Terminal 切换期间严格保持零卸载、草稿文本与滚动位置。",
+      },
+      sidebarRail: {
+        nav: "三段侧栏 Sidebar Rail",
+        title: "三段侧栏 Sidebar Rail",
+        description:
+          "可复用于桌面左栏与移动抽屉的三段侧栏框架，支持矮窗顶部压缩、动态 OKLCH 上下渐隐、无分割线底栏及 x=8/16/24/40/64 红线原语。",
       },
     },
   },
@@ -300,7 +329,7 @@ export const zhCN = {
       motionDesc: "无回弹弹簧、四档时长令牌与主题切换 1 帧防糊机制。",
       componentsTitle: "基础与复合组件",
       componentsDesc:
-        "全部 18 个 shadcn base-rhea 原语外加 SegmentedControl 与 ColorChip。",
+        "全部 19 个 shadcn base-rhea 原语外加 SegmentedControl 与 ColorChip。",
       blocksTitle: "业务区块",
       blocksDesc: "面向桌面、平板与 390px 手机端差异的多形态状态机压测。",
       layoutsTitle: "空间布局",
@@ -317,7 +346,10 @@ export const zhCN = {
       background: "页面与工作区最底层主画布背景。",
       card: "S1 浮卡容器表面，同时作为代码块与终端的统一底板。",
       popover: "下拉菜单、浮层、弹窗与检查器抽屉的抬升表面。",
-      muted: "S0 凹槽层：侧边栏底板、输入托盘外槽与分段控制器轨道。",
+      sidebar:
+        "S0 Γ 形外框凹槽层（Light 0.9702 / Dark 0.16）：融合顶栏与停靠侧边栏底板。",
+      muted:
+        "轻量控件悬停/按压填充、输入托盘外槽与分段轨道（Light 0.945 / Dark 0.255，与 --sidebar 明确分离）。",
       input:
         "base-rhea 软填充无框控件底色（bg-input/50），用于输入框与选择器。",
       accent: "列表项、菜单项与导航悬停/选中高亮表面。",
@@ -584,8 +616,39 @@ export const zhCN = {
     orientationDesc: "用于划分纵向内容分节与横向工具栏分组的语义微发丝线。",
   },
   scrollAreaDoc: {
-    previewTitle: "防抖动自定义滚动容器",
-    previewDesc: "在限定高度的文件列表内滚动，检验滚动条不挤压内容宽度。",
+    previewTitle: "防抖动自定义滚动容器与原生边缘渐隐",
+    previewDesc:
+      "在限定高度的文件列表内滚动，检验 Base UI 无轨悬浮滚动条与平滑纯 OKLCH 垂直渐隐且不挤压内容宽度。",
+  },
+  resizableDoc: {
+    interactiveTitle: "水平与垂直嵌套分栏",
+    interactiveDesc:
+      "拖动 1px 分隔线（10px 隐形热区）、双击手柄复位默认比例，或 Tab 聚焦后用方向键微调。",
+    handleStyleLabel: "分隔手柄样式",
+    hairlineMode: "微发丝线",
+    gripMode: "带握柄",
+    resetSizes: "复位比例",
+    primaryLabel: "主面板",
+    primaryHint: "位于嵌套垂直 ResizablePanelGroup 左上角的主舞台区域。",
+    secondaryLabel: "底部停靠面板",
+    secondaryHint: "垂直分栏同级面板——双击水平分隔线可恢复 64% / 36%。",
+    inspectorLabel: "辅助伴随面板",
+    inspectorHint:
+      "右侧列，与左侧通过 1px 语义边框叠加 10px 扩展命中热区相连。",
+    interactionHint:
+      "支持指针拖拽、Tab + 方向键步进、双击手柄复位以及命令式 usePanelRef().resize() 调用。",
+    table: {
+      part: "导出项 / 扩展点",
+      behavior: "能力契约",
+      groupBehavior:
+        "封装 react-resizable-panels 的 Group 与 Panel，内置 flex size-full 方向布局样式。",
+      handleBehavior:
+        "1px 视觉微发丝线居中叠加 10px（w-2.5 / h-2.5）隐形热区与语义悬停/激活令牌。",
+      seamlessBehavior:
+        "贴合 Γ 形工作区圆角边缘时静息全透明，仅在悬停、拖拽或键盘聚焦时浮现避让圆角与底槽的 1px 指示线。",
+      refsBehavior:
+        "重导出 usePanelRef、useGroupRef 及句柄/尺寸类型，保证 L4 布局始终严守 L1 封装边界。",
+    },
   },
   toastDoc: {
     interactiveTitle: "非阻塞瞬时状态轻提示",
@@ -650,24 +713,127 @@ export const zhCN = {
     },
   },
   appShellDoc: {
-    sandboxTitle: "响应式外壳沙箱",
-    sandboxDesc: "全出血真实 iframe 视口验证桌面可折叠侧栏与移动端顶栏布局。",
+    sandboxTitle: "集成 Γ 形工作台沙箱",
+    sandboxDesc:
+      "组合真实 AppShell + SidebarRail + WorkspacePanes + 全局设置大弹窗，跨桌面、平板（768px）、中屏（680px 抽屉）与手机（390px）四档视口验收。",
+    states: {
+      default: "默认态",
+      settingsModal: "设置弹窗打开",
+      collapsed: "侧栏收起",
+      immersive: "移动沉浸态",
+    },
+    platforms: {
+      macDesktop: "macOS 桌面端",
+      winLinuxDesktop: "Win / Linux",
+      web: "Web 浏览器",
+    },
+    breakpointsTitle: "响应式断点与全局模态层契约",
+    breakpointsDesc:
+      "基于容器宽度实测切换导航形态，全过程保持底层工作区 children 稳定挂载不卸载。",
+    table: {
+      tier: "断点 / 层级",
+      range: "触发条件",
+      behavior: "布局行为契约",
+      wideTier: "宽屏 Wide",
+      wideRange: ">= 1200px",
+      wideBehavior:
+        "停靠式 S0 可调左栏（216–400px，默认 240px）+ 12px 外圆角 S1 内嵌工作区与 6px 外槽露边。",
+      expandedTier: "展开 Expanded",
+      expandedRange: "768–1199px",
+      expandedBehavior:
+        "保持可调停靠左栏，并按剩余工作区最小宽度预算自动钳制左栏最大宽度。",
+      mediumTier: "中屏 Medium",
+      mediumRange: "600–767px",
+      mediumBehavior:
+        "左栏自动转为模态左侧 Sheet 抽屉（可切换中屏 680px 视口验证），工作区占满全宽。",
+      compactTier: "窄屏 Compact",
+      compactRange: "< 600px",
+      compactBehavior:
+        "全出血工作区 + 底部纯插槽 mobileNav（mobileImmersive=true 时隐藏）+ safe-area 与 VisualViewport 键盘避让。",
+      overlaysTier: "全局模态层 Overlays",
+      overlaysRange: "z-50 同级插槽",
+      overlaysBehavior:
+        "挂载在工作区框架之外，全局设置大弹窗覆盖整个 Γ 形外壳且绝不卸载或重置底层工作区状态。",
+    },
+  },
+  workspacePanesDoc: {
+    sandboxTitle: "多面板零卸载舞台沙箱",
+    sandboxDesc:
+      "先在任意面板草稿框输入内容并滚动列表，再切换 Hidden / Split / Expanded、Swap 与终端 A 方案，实时观察 Mount #1、草稿与 scrollTop 完整保留。",
+    states: {
+      split: "双栏 Split",
+      swapped: "已互换 Swapped",
+      expanded: "副栏展开",
+      terminal: "终端展开",
+    },
+    contractTitle: "双层解耦零卸载架构",
+    contractDesc:
+      "将持久内容层与可调轨道层彻底分离，确保所有分栏切换均不会卸载编辑器、草稿或终端实例。",
+    table: {
+      mechanism: "核心机制",
+      guarantee: "运行时保障",
+      layerMechanism: "固定三槽持久内容层 + Resizable 交互轨道层",
+      layerGuarantee:
+        "main、terminal、side 始终按固定 DOM 顺序保持挂载与非零盒尺寸；隐藏/遮挡态使用 inert + 不透明 bg-card。",
+      sideMechanism: "Side 三态状态机（hidden / split / expanded）+ Swap",
+      sideGuarantee:
+        "默认分栏宽 304px（最小 260px）；Swap 将 Side 移至宽左栏、Main 移至右栏，同时保持 LTR 拖拽方向不反转。",
+      terminalMechanism: "终端 A 方案（桌面局部停靠 / 窄屏全占满）",
+      terminalGuarantee:
+        "容器 >= 768px 时终端仅推高宽左栏（默认 234px）；容器 < 768px 时切换为全工作区占满与一键返回。",
+    },
+  },
+  sidebarRailDoc: {
+    sandboxTitle: "三段侧栏与红线对齐沙箱",
+    sandboxDesc:
+      "验收三段滚动区的 OKLCH 上下轻渐隐、无分割线 48px 底栏、桌面/触屏双密度、矮窗顶部压缩与 x=8/16/24/40/64 红线标尺。",
+    states: {
+      default: "默认态",
+      redlines: "红线标尺开启",
+      shortWindow: "矮窗模拟 (<=600px)",
+    },
+    densities: {
+      desktop: "桌面密度 (32px)",
+      touch: "触屏密度 (44px)",
+    },
+    redlinesTitle: "五条共享水平红线坐标",
+    redlinesDesc:
+      "SidebarGroup、SidebarItem、SidebarBranch 与 SidebarChildItem 全部锁定在五条精确水平坐标轴上。",
+    table: {
+      axis: "元素锚点",
+      coordinate: "X 坐标",
+      anchor: "几何实现锚点",
+      pillAxis: "行高亮胶囊左缘",
+      pillAnchor: "px-4 分组容器内通过 -mx-2 外扩 8px（16 - 8 = 8px）。",
+      iconAxis: "分组标题与父行图标",
+      iconAnchor: "SidebarGroup px-4 内边距起点 + size-4（16px）图标槽位。",
+      trunkAxis: "父图标中心与分支竖线",
+      trunkAnchor:
+        "px-4 分组内 left-2（16 + 8 = 24px），带 7px 圆角拐弯与 isLast 中线截断。",
+      labelAxis: "父行文字与子行图标",
+      labelAnchor: "16px 图标 + 8px 间距 = 40px；子行左侧预留 16px 占位对齐。",
+      childLabelAxis: "子行文字起点",
+      childLabelAnchor: "40px 子图标起点 + 16px 图标 + 8px 间距 = 64px。",
+    },
   },
   preview: {
     viewportGroupLabel: "预览视口",
     viewports: {
       desktop: "桌面",
       tablet: "平板",
+      medium: "中屏",
       mobile: "手机",
     },
     reset: "重置预览",
     openStandalone: "新标签打开独立预览",
     scenarioLabel: "状态分支",
+    platformLabel: "宿主平台",
+    densityLabel: "行密度",
     breakModeLabel: "极端压测",
   },
   surfaceCards: {
     recessedTitle: "S0 凹槽层",
-    recessedToken: "bg-muted / bg-sidebar",
+    recessedToken: "bg-sidebar",
     canvasTitle: "S1 主画布与浮卡",
     canvasToken: "bg-background / bg-card + border-hairline",
     interactiveTitle: "S2 交互叠加",
@@ -806,12 +972,126 @@ export const zhCN = {
     imeHint: "内置 Safari / WebKit 中文输入法 keyCode 229 防误发守卫。",
   },
   appShellSpecimen: {
-    brand: "Maltor",
-    workspaceTitle: "MaltorAI / Maltor",
-    localHost: "本机守护进程",
-    remoteHost: "测试环境主机",
-    canvasHeading: "内嵌工作区画布",
-    canvasBody:
-      "切换上方桌面、平板与手机视口，验证侧边栏折展与移动端顶栏人体工学。",
+    brand: "壳层框架",
+    workspaceTitle: "主舞台 · 布局预览",
+    breakWorkspaceTitle:
+      "主舞台 · 超长无断行工作区标题横向溢出压测校验标识-0042",
+    fullscreenToggle: "全屏态",
+    immersiveToggle: "移动沉浸",
+    overlayToggle: "移动全屏层",
+    openSettings: "设置弹窗",
+    sideToggle: "切换副栏",
+    terminalToggle: "切换终端",
+    primaryStageTitle: "主舞台 Primary Stage",
+    primaryStageDesc:
+      "在下方切换平台避让、全屏释放、窄屏模式，或触发全局设置大弹窗验证底层保活。",
+    secondaryInspectorTitle: "副栏检查器 Secondary Inspector",
+    secondaryInspectorDesc:
+      "零业务伴随面板占位槽位，与主舞台共同挂载于 WorkspacePanes 中。",
+    terminalBufferTitle: "终端缓冲区 Terminal Buffer",
+    terminalBufferLine: "就绪 — 零业务终端占位表面",
+    mountBadge: "挂载 #{{count}}",
+    draftLabel: "实时工作区草稿（保活探针）",
+    draftPlaceholder: "输入草稿文本，再打开并关闭设置弹窗…",
+    draftDefault:
+      "修改这段文字，再从侧栏底部或顶栏齿轮打开「全局设置大弹窗」并关闭——挂载 #1 与草稿内容将完整保留。",
+    persistenceHint:
+      "全局设置弹窗挂载于 AppShell 的同级 overlays 插槽（z-50），开关全程不会卸载 WorkspacePanes。",
+    sidebarQuickGroup: "快捷入口",
+    sidebarQuickHome: "总览",
+    sidebarQuickInbox: "动态",
+    sidebarItemsGroup: "工作区条目",
+    sidebarItemPrefix: "工作区条目",
+    sidebarChildPrefix: "嵌套子项",
+    sidebarLinkItem: "锚点链接项",
+    sidebarMoreAction: "更多操作",
+    hostStatusPlaceholder: "状态占位",
+    settingsButtonLabel: "设置",
+    mobileNavWorkspace: "主舞台",
+    mobileNavInspector: "检查器",
+    mobileNavSettings: "设置",
+    overlayBannerTitle: "移动端全屏覆盖层",
+    overlayBannerDesc:
+      "在 Compact 窄屏下对底层 <main> 施加 inert，同时保持工作区组件树挂载不丢失状态。",
+    closeOverlay: "关闭覆盖层",
+    settingsModal: {
+      title: "全局设置大弹窗占位",
+      description:
+        "零业务响应式模态弹窗，通过 AppShell 的 z-50 overlays 插槽覆盖整个 Γ 形外壳。",
+      categoriesLabel: "设置分类",
+      catAppearance: "外观偏好",
+      catWorkspace: "工作区布局",
+      catShortcuts: "快捷键",
+      catNetwork: "连接占位",
+      placeholderPrefDesc:
+        "零业务占位偏好控件，用于验收桌面端居中双栏与移动端全高安全区弹窗体验。",
+      placeholderSwitchA: "占位布尔开关 A",
+      placeholderSwitchB: "占位布尔开关 B",
+      placeholderSelectLabel: "占位密度选项",
+      placeholderOptStandard: "标准",
+      placeholderOptCompact: "紧凑",
+      persistenceProofNote:
+        "关闭此弹窗后可确认底层工作区始终停留在「挂载 #1」，且草稿输入内容丝毫未重置。",
+      close: "完成",
+    },
+  },
+  workspacePanesSpecimen: {
+    sideGroupLabel: "副栏状态",
+    sideHidden: "隐藏",
+    sideSplit: "双栏",
+    sideExpanded: "展开",
+    swapButton: "互换 Swap",
+    terminalButton: "终端（A 方案）",
+    resetButton: "复位",
+    mainTitle: "主舞台 Main",
+    mainSubtitle: "固定挂载于持久槽位 0",
+    sideTitle: "副栏 Side",
+    sideSubtitle: "固定挂载于持久槽位 2",
+    terminalTitle: "终端 Terminal",
+    terminalSubtitle: "桌面停靠宽左栏下方（A 方案），窄屏全舞台占满",
+    mountBadge: "挂载 #{{count}}",
+    scrollLabel: "scrollTop",
+    draftLabel: "非受控草稿探针",
+    draftDefaultMain: "主舞台草稿——修改后点击互换或展开验证保活…",
+    draftDefaultSide: "副栏草稿——隐藏或互换期间始终保活不卸载…",
+    draftDefaultTerminal: "echo '终端草稿在开关切换后保持原样'",
+    rowPrefix: "可滚动占位行",
+    terminalRowPrefix: "stream-line",
+    probeHint:
+      "在任意草稿框打字并滚动列表，再切换互换、展开、隐藏、双栏或终端——各面板始终保持「挂载 #1」、草稿与 scrollTop。",
+    returnFromTerminal: "返回舞台",
+    handleHorizontalLabel: "调整主栏与副栏宽度",
+    handleVerticalLabel: "调整主栏与终端高度",
+  },
+  sidebarRailSpecimen: {
+    densityDesktop: "桌面 32px",
+    densityTouch: "触屏 44px",
+    shortWindowToggle: "矮窗模拟 (<=600px)",
+    redlinesToggle: "红线标尺",
+    railWidthLabel: "宽度",
+    railHeightLabel: "高度",
+    topGroupLabel: "顶部固定区",
+    quickOverview: "总览入口",
+    quickCommand: "命令入口",
+    quickActivity: "最近动态",
+    primaryGroupLabel: "红线原语示例",
+    activeRowLabel: "当前选中行",
+    branchParentLabel: "可折叠分支父项",
+    branchChildOne: "子分支项 1",
+    branchChildTwo: "子分支项 2",
+    branchChildThree: "末项子分支 (isLast)",
+    linkRowLabel: "原生链接行",
+    trailingMeta: "2分钟",
+    moreActionLabel: "更多操作",
+    overflowGroupLabel: "滚动溢出列表 (16+)",
+    overflowItemPrefix: "导航条目",
+    breakLongPrefix: "超长导航条目",
+    footerSettings: "设置",
+    footerHostStatus: "健康占位",
+    legendTitle: "红线坐标对照",
+    legendHint:
+      "开启红线标尺可逐像素核对图标左缘、分支竖线（x=24）与文字起始列是否严丝合缝。",
+    scrollFadeHint:
+      "滚动中部列表可观察上下 14px OKLCH 动态轻渐隐，同时底部 48px 固定区严格无顶部分割线。",
   },
 } satisfies TranslationResource;

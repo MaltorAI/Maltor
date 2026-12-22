@@ -18,6 +18,7 @@ const EXPECTED_PACKAGE_PRIMITIVES = [
   "input",
   "label",
   "popover",
+  "resizable",
   "scroll-area",
   "select",
   "separator",
@@ -47,7 +48,7 @@ describe("design-system catalog registry", () => {
     });
   });
 
-  it("keeps slugs unique, paths aligned, and covers all 18 @maltor/ui primitives", () => {
+  it("keeps slugs unique, paths aligned, and covers all 19 @maltor/ui primitives", () => {
     const slugs = CATALOG_ENTRIES.map((entry) => entry.slug);
     const covered = CATALOG_ENTRIES.flatMap(
       (entry) => entry.coveredPrimitives ?? []
@@ -62,7 +63,7 @@ describe("design-system catalog registry", () => {
       coveredPrimitives: covered,
     }).toStrictEqual({
       uniqueCount: slugs.length,
-      totalCount: 28,
+      totalCount: 31,
       pathsAligned: true,
       coveredPrimitives: [...EXPECTED_PACKAGE_PRIMITIVES],
     });

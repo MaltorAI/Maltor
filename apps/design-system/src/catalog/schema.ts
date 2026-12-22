@@ -14,6 +14,11 @@ export type CatalogOrigin =
   | "maltor-layout";
 
 export type MaltorExtensionSummaryKey =
+  | "extensions.sidebarItemVariant"
+  | "extensions.edgeFadeAndViewportRef"
+  | "extensions.expandedHitTarget"
+  | "extensions.seamlessHandleAppearance"
+  | "extensions.imperativeRefExports"
   | "extensions.nonModalOverlayToggle"
   | "extensions.slidingTabsIndicator"
   | "extensions.semanticStatusToastIcons";
@@ -48,11 +53,14 @@ export type CatalogItemI18nKey =
   | "tooltip"
   | "separator"
   | "scrollArea"
+  | "resizable"
   | "toast"
   | "segmentedControl"
   | "colorChip"
   | "composer"
-  | "appShell";
+  | "appShell"
+  | "workspacePanes"
+  | "sidebarRail";
 
 export type CatalogSlug =
   | "introduction"
@@ -78,11 +86,14 @@ export type CatalogSlug =
   | "components/tooltip"
   | "components/separator"
   | "components/scroll-area"
+  | "components/resizable"
   | "components/toast"
   | "components/segmented-control"
   | "components/color-chip"
   | "blocks/composer"
-  | "layouts/app-shell";
+  | "layouts/app-shell"
+  | "layouts/workspace-panes"
+  | "layouts/sidebar-rail";
 
 export interface CatalogEntry {
   readonly slug: CatalogSlug;

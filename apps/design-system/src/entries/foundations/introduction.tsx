@@ -234,7 +234,7 @@ export const IntroductionEntry = ({ entry }: IntroductionEntryProps) => {
             >
               Secondary
             </Button>
-            <Badge variant="secondary">18 + 2</Badge>
+            <Badge variant="secondary">19 + 2</Badge>
             <Switch
               aria-label="Live switch preview"
               checked={miniChecked}

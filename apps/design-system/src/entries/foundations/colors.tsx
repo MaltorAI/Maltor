@@ -36,11 +36,19 @@ const SEMANTIC_ROLE_ROWS = [
     usageKey: "colorsDoc.roles.popover",
   },
   {
+    key: "sidebar",
+    token: "--sidebar",
+    utility: "bg-sidebar / text-sidebar-foreground",
+    previewClass: "bg-sidebar text-sidebar-foreground border-hairline border",
+    sample: "Γ Frame S0",
+    usageKey: "colorsDoc.roles.sidebar",
+  },
+  {
     key: "muted",
     token: "--muted",
     utility: "bg-muted / text-muted-foreground",
     previewClass: "bg-muted text-muted-foreground border-hairline border",
-    sample: "Recessed S0",
+    sample: "Muted Fill",
     usageKey: "colorsDoc.roles.muted",
   },
   {
@@ -103,7 +111,7 @@ export const ColorsEntry = ({ entry }: ColorsEntryProps) => {
         title={t("colorsDoc.elevationTitle")}
       >
         <LiveCanvas>
-          <div className="bg-muted rounded-2xl border border-transparent p-1.5">
+          <div className="bg-sidebar rounded-2xl border border-transparent p-1.5">
             <div className="px-3 py-2">
               <p className="text-foreground text-sm font-medium">
                 {t("surfaceCards.recessedTitle")}

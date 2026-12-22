@@ -10,6 +10,7 @@ import { ColorChipEntry } from "./components/color-chip";
 import { DialogEntry } from "./components/dialog";
 import { InputEntry } from "./components/input";
 import { PopoverEntry } from "./components/popover";
+import { ResizableEntry } from "./components/resizable";
 import { ScrollAreaEntry } from "./components/scroll-area";
 import { SegmentedControlEntry } from "./components/segmented-control";
 import { SelectEntry } from "./components/select";
@@ -30,6 +31,8 @@ import { SizingEntry } from "./foundations/sizing";
 import { StatusesEntry } from "./foundations/statuses";
 import { TypographyEntry } from "./foundations/typography";
 import { AppShellEntry } from "./layouts/app-shell";
+import { SidebarRailEntry } from "./layouts/sidebar-rail";
+import { WorkspacePanesEntry } from "./layouts/workspace-panes";
 
 interface EntryRendererProps {
   readonly entry: CatalogEntry;
@@ -65,11 +68,14 @@ const ENTRY_COMPONENTS: Record<CatalogSlug, EntryComponent> = {
   "components/tooltip": TooltipEntry,
   "components/separator": SeparatorEntry,
   "components/scroll-area": ScrollAreaEntry,
+  "components/resizable": ResizableEntry,
   "components/toast": ToastEntry,
   "components/segmented-control": SegmentedControlEntry,
   "components/color-chip": ColorChipEntry,
   "blocks/composer": ComposerEntry,
   "layouts/app-shell": AppShellEntry,
+  "layouts/workspace-panes": WorkspacePanesEntry,
+  "layouts/sidebar-rail": SidebarRailEntry,
 };
 
 /** Dispatches a resolved `CatalogEntry` to its declarative documentation view. */

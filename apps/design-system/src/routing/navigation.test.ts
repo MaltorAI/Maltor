@@ -54,6 +54,10 @@ describe("design-system routing and preview query contract", () => {
         breakMode: true,
         viewport: "mobile",
       }),
+      mediumViewport: parsePreviewQuery("?__viewport=medium"),
+      serializedMedium: serializePreviewQuery({
+        viewport: "medium",
+      }),
       serializedDesktop: serializePreviewQuery({
         state: null,
         viewport: "desktop",
@@ -83,6 +87,13 @@ describe("design-system routing and preview query contract", () => {
       },
       serialized:
         "?__state=approval&__variant=compact&__break=1&__viewport=mobile",
+      mediumViewport: {
+        state: null,
+        variant: null,
+        breakMode: false,
+        viewport: "medium",
+      },
+      serializedMedium: "?__viewport=medium",
       serializedDesktop: "",
     });
   });

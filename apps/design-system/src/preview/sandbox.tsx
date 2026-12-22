@@ -1,6 +1,7 @@
 import {
   ArrowUpRight01Icon,
   ComputerIcon,
+  Layout01Icon,
   RefreshIcon,
   SmartPhone01Icon,
   Tablet01Icon,
@@ -50,6 +51,7 @@ const VIEWPORT_META: Record<
     readonly labelKey:
       | "preview.viewports.desktop"
       | "preview.viewports.tablet"
+      | "preview.viewports.medium"
       | "preview.viewports.mobile";
     readonly widthHint: string;
   }
@@ -64,6 +66,11 @@ const VIEWPORT_META: Record<
     labelKey: "preview.viewports.tablet",
     widthHint: "768px",
   },
+  medium: {
+    icon: Layout01Icon,
+    labelKey: "preview.viewports.medium",
+    widthHint: "680px",
+  },
   mobile: {
     icon: SmartPhone01Icon,
     labelKey: "preview.viewports.mobile",
@@ -74,11 +81,12 @@ const VIEWPORT_META: Record<
 const VIEWPORT_ORDER: readonly PreviewViewportMode[] = [
   "desktop",
   "tablet",
+  "medium",
   "mobile",
 ];
 
 /**
- * Unified single-frame multi-surface real `iframe` playground (`Desktop | Tablet 768px | Mobile 390×844`)
+ * Unified single-frame multi-surface real `iframe` playground (`Desktop | Tablet 768px | Medium 680px | Mobile 390×844`)
  * synchronized orthogonally with `?__state`, `?__variant`, `?__break`, font sizes, and live transient themes.
  */
 export const ViewportSandbox = ({
@@ -304,6 +312,7 @@ export const ViewportSandbox = ({
               entry.stageHeightClass ?? "h-105",
               viewport === "desktop" && "w-full",
               viewport === "tablet" && "w-192 shrink-0",
+              viewport === "medium" && "w-170 shrink-0",
               viewport === "mobile" && "w-97.5 shrink-0"
             )}
             data-testid="preview-iframe"

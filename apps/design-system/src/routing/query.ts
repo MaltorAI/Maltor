@@ -1,4 +1,4 @@
-export type PreviewViewportMode = "desktop" | "tablet" | "mobile";
+export type PreviewViewportMode = "desktop" | "tablet" | "medium" | "mobile";
 
 export interface PreviewQueryState {
   readonly state: string | null;
@@ -8,7 +8,10 @@ export interface PreviewQueryState {
 }
 
 const isViewportMode = (value: string): value is PreviewViewportMode =>
-  value === "desktop" || value === "tablet" || value === "mobile";
+  value === "desktop" ||
+  value === "tablet" ||
+  value === "medium" ||
+  value === "mobile";
 
 const normalizeNonEmpty = (value: string | null): string | null => {
   if (value === null) {

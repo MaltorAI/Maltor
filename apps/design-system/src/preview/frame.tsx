@@ -10,6 +10,8 @@ import {
   isComposerScenarioState,
 } from "../entries/blocks/composer";
 import { AppShellPreview } from "../entries/layouts/app-shell";
+import { SidebarRailPreview } from "../entries/layouts/sidebar-rail";
+import { WorkspacePanesPreview } from "../entries/layouts/workspace-panes";
 import { i18n, setDesignLanguage } from "../i18n";
 import type { PreviewQueryState } from "../routing/query";
 import type { PreviewSyncPayload } from "./sync";
@@ -48,6 +50,7 @@ const applySyncPayloadTransiently = (payload: PreviewSyncPayload): void => {
 const renderIsolatedSpecimen = (
   slug: CatalogSlug,
   state: string | null,
+  variant: string | null,
   breakMode: boolean
 ) => {
   if (slug === "blocks/composer") {
@@ -61,7 +64,34 @@ const renderIsolatedSpecimen = (
     );
   }
   if (slug === "layouts/app-shell") {
-    return <AppShellPreview />;
+    return (
+      <AppShellPreview
+        breakMode={breakMode}
+        initialState={state}
+        key={`app-shell-${state ?? "default"}-${variant ?? "mac-desktop"}-${breakMode ? "break" : "std"}`}
+        variant={variant}
+      />
+    );
+  }
+  if (slug === "layouts/workspace-panes") {
+    return (
+      <WorkspacePanesPreview
+        breakMode={breakMode}
+        initialState={state}
+        key={`workspace-panes-${state ?? "split"}-${variant ?? "std"}-${breakMode ? "break" : "std"}`}
+        variant={variant}
+      />
+    );
+  }
+  if (slug === "layouts/sidebar-rail") {
+    return (
+      <SidebarRailPreview
+        breakMode={breakMode}
+        initialState={state}
+        key={`sidebar-rail-${state ?? "default"}-${variant ?? "desktop"}-${breakMode ? "break" : "std"}`}
+        variant={variant}
+      />
+    );
   }
   return null;
 };
@@ -80,9 +110,11 @@ interface PreviewFrameProps {
 export const PreviewFrame = ({ slug, query }: PreviewFrameProps) => {
   const entry = findCatalogEntryBySlug(slug);
   const [syncedState, setSyncedState] = useState<string | null>(null);
+  const [syncedVariant, setSyncedVariant] = useState<string | null>(null);
   const [syncedBreakMode, setSyncedBreakMode] = useState<boolean | null>(null);
 
   const activeState = syncedState ?? query.state;
+  const activeVariant = syncedVariant ?? query.variant;
   const activeBreakMode = syncedBreakMode ?? query.breakMode;
 
   useEffect(() => {
@@ -96,6 +128,9 @@ export const PreviewFrame = ({ slug, query }: PreviewFrameProps) => {
       applySyncPayloadTransiently(event.data);
       if (event.data.state !== undefined) {
         setSyncedState(event.data.state);
+      }
+      if (event.data.variant !== undefined) {
+        setSyncedVariant(event.data.variant);
       }
       if (event.data.breakMode !== undefined) {
         setSyncedBreakMode(event.data.breakMode);
@@ -148,7 +183,12 @@ export const PreviewFrame = ({ slug, query }: PreviewFrameProps) => {
           : "flex flex-col justify-center p-5 md:p-8"
       )}
     >
-      {renderIsolatedSpecimen(entry.slug, activeState, activeBreakMode)}
+      {renderIsolatedSpecimen(
+        entry.slug,
+        activeState,
+        activeVariant,
+        activeBreakMode
+      )}
     </div>
   );
 };

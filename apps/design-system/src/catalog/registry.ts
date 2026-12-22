@@ -25,7 +25,7 @@ const INTRODUCTION_ENTRY: CatalogEntry = {
   i18nKey: "introduction",
 };
 
-/** Declarative catalog covering Foundations, all 18 `@maltor/ui` primitives, L2 composites, Blocks, and Layouts. */
+/** Declarative catalog covering Foundations, all 19 `@maltor/ui` primitives, L2 composites, Blocks, and Layouts. */
 export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   INTRODUCTION_ENTRY,
   {
@@ -85,7 +85,21 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     origin: "shadcn-rhea",
     exportPath: "@maltor/ui/components/ui/button",
     coveredPrimitives: ["button"],
-    tokens: ["--primary", "--secondary", "--muted", "--destructive", "--ring"],
+    maltorExtensions: [
+      {
+        id: "sidebar-item-variant",
+        summaryKey: "extensions.sidebarItemVariant",
+      },
+    ],
+    tokens: [
+      "--primary",
+      "--secondary",
+      "--muted",
+      "--destructive",
+      "--ring",
+      "--sidebar-foreground",
+      "--sidebar-accent",
+    ],
     i18nKey: "button",
   },
   {
@@ -263,8 +277,39 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     origin: "shadcn-rhea",
     exportPath: "@maltor/ui/components/ui/scroll-area",
     coveredPrimitives: ["scroll-area"],
-    tokens: ["--border", "--ring"],
+    maltorExtensions: [
+      {
+        id: "edge-fade-and-viewport-ref",
+        summaryKey: "extensions.edgeFadeAndViewportRef",
+      },
+    ],
+    tokens: ["--border", "--hairline-strong", "--ring"],
     i18nKey: "scrollArea",
+  },
+  {
+    slug: "components/resizable",
+    path: "/components/resizable",
+    layer: "components",
+    category: "primitive",
+    origin: "shadcn-rhea",
+    exportPath: "@maltor/ui/components/ui/resizable",
+    coveredPrimitives: ["resizable"],
+    maltorExtensions: [
+      {
+        id: "expanded-hit-target",
+        summaryKey: "extensions.expandedHitTarget",
+      },
+      {
+        id: "seamless-handle-appearance",
+        summaryKey: "extensions.seamlessHandleAppearance",
+      },
+      {
+        id: "imperative-ref-exports",
+        summaryKey: "extensions.imperativeRefExports",
+      },
+    ],
+    tokens: ["--border", "--hairline-strong", "--ring", "--background"],
+    i18nKey: "resizable",
   },
   {
     slug: "components/toast",
@@ -334,9 +379,56 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
     layer: "layouts",
     origin: "maltor-layout",
     exportPath: "@maltor/ui/layouts/app-shell",
-    tokens: ["--sidebar", "--background", "--card", "--hairline"],
+    tokens: [
+      "--sidebar",
+      "--background",
+      "--card",
+      "--hairline",
+      "--shell-titlebar-height",
+      "--shell-radius",
+      "--shell-sidebar-width",
+    ],
     i18nKey: "appShell",
-    stageHeightClass: "h-130",
+    stageHeightClass: "h-160",
+    edgeToEdge: true,
+  },
+  {
+    slug: "layouts/workspace-panes",
+    path: "/layouts/workspace-panes",
+    previewPath: "/preview/layouts/workspace-panes",
+    layer: "layouts",
+    origin: "maltor-layout",
+    exportPath: "@maltor/ui/layouts/workspace-panes",
+    tokens: [
+      "--card",
+      "--border",
+      "--hairline",
+      "--hairline-strong",
+      "--ring",
+      "--shell-side-width",
+      "--shell-terminal-height",
+    ],
+    i18nKey: "workspacePanes",
+    stageHeightClass: "h-160",
+    edgeToEdge: true,
+  },
+  {
+    slug: "layouts/sidebar-rail",
+    path: "/layouts/sidebar-rail",
+    previewPath: "/preview/layouts/sidebar-rail",
+    layer: "layouts",
+    origin: "maltor-layout",
+    exportPath: "@maltor/ui/layouts/sidebar-rail",
+    tokens: [
+      "--sidebar",
+      "--sidebar-foreground",
+      "--sidebar-accent",
+      "--hairline-strong",
+      "--shell-sidebar-footer-height",
+      "--shell-branch-elbow-radius",
+    ],
+    i18nKey: "sidebarRail",
+    stageHeightClass: "h-160",
     edgeToEdge: true,
   },
 ];

@@ -34,6 +34,16 @@ export const en = {
     },
   },
   extensions: {
+    sidebarItemVariant:
+      "Adds variant='sidebar' and sidebar / sidebar-touch (32px / 44px) sizes on Button so SidebarRail items render 8px-radius rows without violating layout-only className gates.",
+    edgeFadeAndViewportRef:
+      "Adds edgeFade='vertical' (driven by Base UI native --scroll-area-overflow-y-* variables with pure-OKLCH mask), viewportRef forwarding, and floating trackless hover/scroll scrollbar styling.",
+    expandedHitTarget:
+      "Expands the 1px ResizableHandle hairline hit target from 4px to 10px centered on both axes with semantic hover/active token feedback.",
+    seamlessHandleAppearance:
+      "Adds appearance='seamless' on ResizableHandle with transparent resting state and a 12px/18px inset hover/active indicator tailored to rounded Γ-frame workspace edges.",
+    imperativeRefExports:
+      "Re-exports usePanelRef, useGroupRef, and imperative handle/size types from L1 Resizable so L4 layouts never import react-resizable-panels directly.",
     nonModalOverlayToggle:
       "Adds showOverlay?: boolean on SheetContent so desktop modal={false} drawers can keep the left canvas interactive without a dim backdrop.",
     slidingTabsIndicator:
@@ -274,6 +284,12 @@ export const en = {
         description:
           "Custom scrollbar container preserving layout geometry inside sidebars and drawers.",
       },
+      resizable: {
+        nav: "Resizable",
+        title: "Resizable",
+        description:
+          "Horizontal and vertical resizable panel groups with 1px hairlines, 10px hit targets, keyboard stepping, and imperative ref hooks.",
+      },
       toast: {
         nav: "Toast",
         title: "Toast",
@@ -302,7 +318,19 @@ export const en = {
         nav: "App Shell",
         title: "App Shell",
         description:
-          "Responsive desktop and mobile application frame with collapsible sidebar and inset workspace canvas.",
+          "Zero-business responsive Γ-frame application shell with fused 38px titlebar, resizable S0 sidebar, inset S1 workspace, and stable z-50 global modal overlays.",
+      },
+      workspacePanes: {
+        nav: "Workspace Panes",
+        title: "Workspace Panes",
+        description:
+          "Dual-layer multi-pane stage [(Main / Terminal) | Side] preserving zero-unmount state, uncontrolled drafts, and scrollTop across Swap, Expand, and Terminal transitions.",
+      },
+      sidebarRail: {
+        nav: "Sidebar Rail",
+        title: "Sidebar Rail",
+        description:
+          "Three-zone pure-slot navigation rail with short-window top compaction, dynamic OKLCH scroll fades, borderless footer, and x=8/16/24/40/64 redline primitives.",
       },
     },
   },
@@ -322,7 +350,7 @@ export const en = {
         "Zero-bounce springs, duration tokens, and 1-frame theme-switch suppression.",
       componentsTitle: "Components",
       componentsDesc:
-        "18 shadcn base-rhea primitives plus SegmentedControl and ColorChip composites.",
+        "19 shadcn base-rhea primitives plus SegmentedControl and ColorChip composites.",
       blocksTitle: "Blocks",
       blocksDesc:
         "Multi-surface product blocks verified across Desktop, Tablet, and Mobile 390px.",
@@ -342,8 +370,10 @@ export const en = {
       background: "Primary page canvas behind workspace panels and docs.",
       card: "Floating S1 cards, plus the unified backdrop inherited by code blocks and terminals.",
       popover: "Elevated menus, popovers, dialogs, and inspector sheets.",
+      sidebar:
+        "Recessed S0 Γ-frame chrome (0.9702 Light / 0.16 Dark): fused titlebar and docked sidebar rail.",
       muted:
-        "Recessed S0 tracks: sidebar chrome, tray wells, and segmented tracks.",
+        "Subtle control hover/pressed fill, tray wells, and segmented tracks (0.945 Light / 0.255 Dark, cleanly separated from --sidebar).",
       input:
         "Soft-filled borderless pill background (bg-input/50) for base-rhea inputs and selects.",
       accent:
@@ -643,9 +673,41 @@ export const en = {
       "1px semantic dividers separating vertical sections and inline horizontal toolbar groups.",
   },
   scrollAreaDoc: {
-    previewTitle: "Geometry-Stable Scroll Container",
+    previewTitle: "Geometry-Stable Scroll Container with Native Edge Fade",
     previewDesc:
-      "Scroll inside the framed file list to inspect custom thumb rendering without content width shift.",
+      "Scroll inside the framed file list to inspect Base UI's floating trackless thumb and smooth vertical OKLCH edge fade without content width shift.",
+  },
+  resizableDoc: {
+    interactiveTitle: "Horizontal & Nested Vertical Splits",
+    interactiveDesc:
+      "Drag any 1px hairline (10px hit target), double-click a handle to reset, or focus with Tab and step with arrow keys.",
+    handleStyleLabel: "Handle style",
+    hairlineMode: "Hairline",
+    gripMode: "With grip",
+    resetSizes: "Reset sizes",
+    primaryLabel: "Primary Panel",
+    primaryHint:
+      "Top-left workspace pane inside a nested vertical ResizablePanelGroup.",
+    secondaryLabel: "Docked Bottom Panel",
+    secondaryHint:
+      "Vertical split sibling — double-click the horizontal separator to restore 64% / 36%.",
+    inspectorLabel: "Companion Panel",
+    inspectorHint:
+      "Right column sharing a 10px expanded hit target over a 1px semantic border.",
+    interactionHint:
+      "Supports pointer drag, Tab + Arrow keys stepping, double-click handle reset, and imperative usePanelRef().resize() calls.",
+    table: {
+      part: "Export / Extension",
+      behavior: "Contract",
+      groupBehavior:
+        "Wraps react-resizable-panels Group and Panel with flex size-full orientation styling.",
+      handleBehavior:
+        "1px visual hairline with centered 10px (w-2.5 / h-2.5) hit target and semantic hover/active tokens.",
+      seamlessBehavior:
+        "Transparent at rest along rounded Γ-frame edges, revealing an inset 1px indicator only on hover, drag, or focus.",
+      refsBehavior:
+        "Re-exports usePanelRef, useGroupRef, and handle/size types so L4 layouts stay strictly inside the L1 wrapper boundary.",
+    },
   },
   toastDoc: {
     interactiveTitle: "Transient Status Notifications",
@@ -718,25 +780,128 @@ export const en = {
     },
   },
   appShellDoc: {
-    sandboxTitle: "Responsive Shell Sandbox",
+    sandboxTitle: "Integrated Γ-Frame Workbench Sandbox",
     sandboxDesc:
-      "Edge-to-edge iframe preview validating collapsible desktop sidebar and mobile header layout.",
+      "Composes AppShell + SidebarRail + WorkspacePanes + Global Settings Modal across Desktop, Tablet (768px), Medium (680px Sheet), and Mobile (390px) viewports.",
+    states: {
+      default: "Default",
+      settingsModal: "Settings modal",
+      collapsed: "Sidebar collapsed",
+      immersive: "Mobile immersive",
+    },
+    platforms: {
+      macDesktop: "macOS Desktop",
+      winLinuxDesktop: "Win / Linux",
+      web: "Web",
+    },
+    breakpointsTitle: "Responsive Tiers & Overlay Contract",
+    breakpointsDesc:
+      "Container-measured breakpoint tiers keep workspace children mounted while adapting navigation chrome across desktop, medium, and compact viewports.",
+    table: {
+      tier: "Tier / Layer",
+      range: "Condition",
+      behavior: "Layout Contract",
+      wideTier: "Wide",
+      wideRange: ">= 1200px",
+      wideBehavior:
+        "Docked resizable S0 sidebar (216–400px, default 240px) + inset 12px-radius S1 workspace frame with 6px outer gutter.",
+      expandedTier: "Expanded",
+      expandedRange: "768–1199px",
+      expandedBehavior:
+        "Docked resizable sidebar preserved with clamped maximum width protecting minimum workspace width.",
+      mediumTier: "Medium",
+      mediumRange: "600–767px",
+      mediumBehavior:
+        "Sidebar converts to a modal left Sheet drawer (test via Medium 680px viewport) while workspace retains full width.",
+      compactTier: "Compact",
+      compactRange: "< 600px",
+      compactBehavior:
+        "Edge-to-edge workspace with pure-slot mobileNav bottom bar (hidden when mobileImmersive=true), safe-area insets, and VisualViewport keyboard offset.",
+      overlaysTier: "Global Overlays",
+      overlaysRange: "z-50 sibling slot",
+      overlaysBehavior:
+        "Mounted outside the workspace frame so opening/closing the Global Settings Modal covers the entire Γ-frame without unmounting active workspace state.",
+    },
+  },
+  workspacePanesDoc: {
+    sandboxTitle: "Multi-Pane Zero-Unmount Stage",
+    sandboxDesc:
+      "Type into drafts and scroll any pane, then toggle Hidden / Split / Expanded, Swap, and Terminal (Plan A) to verify Mount #1, drafts, and scrollTop remain intact.",
+    states: {
+      split: "Split",
+      swapped: "Swapped",
+      expanded: "Side expanded",
+      terminal: "Terminal open",
+    },
+    contractTitle: "Dual-Layer Zero-Unmount Architecture",
+    contractDesc:
+      "Separates persistent content mounts from interactive Resizable tracks so layout transitions never remount editors, drafts, or terminals.",
+    table: {
+      mechanism: "Mechanism",
+      guarantee: "Runtime Guarantee",
+      layerMechanism: "Fixed 3-slot Content Layer + Resizable Track Layer",
+      layerGuarantee:
+        "main, terminal, and side stay mounted at fixed DOM indices with non-zero CSS custom-property boxes; occluded panes use inert + bg-card.",
+      sideMechanism: "Side 3-state machine (hidden / split / expanded) + Swap",
+      sideGuarantee:
+        "Default split 304px (min 260px); Swap moves Side to the wide left column and Main to the right while keeping LTR drag direction consistent.",
+      terminalMechanism: "Terminal Plan A (docked desktop / narrow takeover)",
+      terminalGuarantee:
+        "On >= 768px containers, Terminal docks under the wide left column (default 234px); on < 768px containers, Terminal elevates to full stage takeover.",
+    },
+  },
+  sidebarRailDoc: {
+    sandboxTitle: "Three-Zone Rail & Redline Alignment Sandbox",
+    sandboxDesc:
+      "Inspect 3-zone scrolling with OKLCH edge fades, borderless 48px footer, desktop/touch density, short-window top compaction, and x=8/16/24/40/64 redline guides.",
+    states: {
+      default: "Default",
+      redlines: "Redlines ON",
+      shortWindow: "Short window (<=600px)",
+    },
+    densities: {
+      desktop: "Desktop (32px)",
+      touch: "Touch (44px)",
+    },
+    redlinesTitle: "Shared Horizontal Redline Coordinates",
+    redlinesDesc:
+      "Every SidebarGroup, SidebarItem, SidebarBranch, and SidebarChildItem locks to five deterministic horizontal rails.",
+    table: {
+      axis: "Element",
+      coordinate: "X Coordinate",
+      anchor: "Implementation Anchor",
+      pillAxis: "Row pill left edge",
+      pillAnchor: "-mx-2 outset inside px-4 group (16 - 8 = 8px).",
+      iconAxis: "Group label & parent icon",
+      iconAnchor: "SidebarGroup px-4 padding + size-4 (16px) icon slot.",
+      trunkAxis: "Parent icon center & branch trunk",
+      trunkAnchor:
+        "left-2 inside px-4 group (16 + 8 = 24px) with 7px rounded elbow and midpoint isLast stop.",
+      labelAxis: "Parent label & child icon",
+      labelAnchor:
+        "16px icon + 8px gap = 40px; child rows reserve a 16px leading spacer.",
+      childLabelAxis: "Child item label",
+      childLabelAnchor: "40px child icon + 16px icon + 8px gap = 64px.",
+    },
   },
   preview: {
     viewportGroupLabel: "Preview viewport",
     viewports: {
       desktop: "Desktop",
       tablet: "Tablet",
+      medium: "Medium",
       mobile: "Mobile",
     },
     reset: "Reset preview",
     openStandalone: "Open standalone preview",
     scenarioLabel: "State",
+    platformLabel: "Platform",
+    densityLabel: "Density",
     breakModeLabel: "Break stress",
   },
   surfaceCards: {
     recessedTitle: "S0 Recessed",
-    recessedToken: "bg-muted / bg-sidebar",
+    recessedToken: "bg-sidebar",
     canvasTitle: "S1 Canvas & Card",
     canvasToken: "bg-background / bg-card + border-hairline",
     interactiveTitle: "S2 Interactive",
@@ -877,13 +1042,128 @@ export const en = {
     imeHint: "Supports Safari/WebKit CJK IME keyCode 229 composition guard.",
   },
   appShellSpecimen: {
-    brand: "Maltor",
-    workspaceTitle: "MaltorAI / Maltor",
-    localHost: "Local Daemon",
-    remoteHost: "Staging VPS",
-    canvasHeading: "Inset Workspace Canvas",
-    canvasBody:
-      "Resize between Desktop, Tablet, and Mobile viewports above to verify sidebar collapse and mobile header ergonomics.",
+    brand: "Shell Frame",
+    workspaceTitle: "Primary Stage · Layout Preview",
+    breakWorkspaceTitle:
+      "Primary Stage · Extended-Unbroken-Workspace-Title-Overflow-Verification-Token-0042",
+    fullscreenToggle: "Fullscreen",
+    immersiveToggle: "Immersive",
+    overlayToggle: "Mobile Overlay",
+    openSettings: "Settings Modal",
+    sideToggle: "Toggle inspector pane",
+    terminalToggle: "Toggle terminal pane",
+    primaryStageTitle: "Primary Stage",
+    primaryStageDesc:
+      "Toggle platform chrome, fullscreen release, compact modes, or Global Settings Modal below.",
+    secondaryInspectorTitle: "Secondary Inspector",
+    secondaryInspectorDesc:
+      "Zero-business companion slot mounted inside WorkspacePanes alongside the primary stage.",
+    terminalBufferTitle: "Terminal Buffer",
+    terminalBufferLine: "ready — zero-business terminal placeholder surface",
+    mountBadge: "Mount #{{count}}",
+    draftLabel: "Live Workspace Draft (Persistence Probe)",
+    draftPlaceholder: "Type a draft, then open and close Settings Modal…",
+    draftDefault:
+      "Edit this text, open Global Settings Modal from the sidebar footer or titlebar gear, then close it — Mount #1 and your draft stay intact.",
+    persistenceHint:
+      "Opening the Global Settings Modal renders in AppShell's sibling overlays slot (z-50) without unmounting WorkspacePanes.",
+    sidebarQuickGroup: "Quick Entry",
+    sidebarQuickHome: "Overview",
+    sidebarQuickInbox: "Activity",
+    sidebarItemsGroup: "Workspace Items",
+    sidebarItemPrefix: "Workspace Item",
+    sidebarChildPrefix: "Nested Entry",
+    sidebarLinkItem: "Linked Reference",
+    sidebarMoreAction: "Item options",
+    hostStatusPlaceholder: "Slot OK",
+    settingsButtonLabel: "Settings",
+    mobileNavWorkspace: "Stage",
+    mobileNavInspector: "Inspector",
+    mobileNavSettings: "Settings",
+    overlayBannerTitle: "Compact Fullscreen Takeover Layer",
+    overlayBannerDesc:
+      "Marks the underlying <main> stage inert on compact viewports while keeping workspace state mounted.",
+    closeOverlay: "Close overlay",
+    settingsModal: {
+      title: "Global Settings Modal Placeholder",
+      description:
+        "Zero-business responsive dialog mounted in AppShell's z-50 overlays slot over the entire Γ-frame.",
+      categoriesLabel: "Settings categories",
+      catAppearance: "Appearance",
+      catWorkspace: "Workspace",
+      catShortcuts: "Shortcuts",
+      catNetwork: "Connection",
+      placeholderPrefDesc:
+        "Placeholder preference controls verifying responsive two-column desktop and full-height mobile modal ergonomics.",
+      placeholderSwitchA: "Placeholder boolean toggle A",
+      placeholderSwitchB: "Placeholder boolean toggle B",
+      placeholderSelectLabel: "Placeholder density option",
+      placeholderOptStandard: "Standard",
+      placeholderOptCompact: "Compact",
+      persistenceProofNote:
+        "Close this dialog to confirm the underlying workspace stayed at Mount #1 with your typed draft preserved.",
+      close: "Done",
+    },
+  },
+  workspacePanesSpecimen: {
+    sideGroupLabel: "Side pane mode",
+    sideHidden: "Hidden",
+    sideSplit: "Split",
+    sideExpanded: "Expanded",
+    swapButton: "Swap",
+    terminalButton: "Terminal (Plan A)",
+    resetButton: "Reset",
+    mainTitle: "Primary Stage",
+    mainSubtitle: "Always mounted at persistent slot 0",
+    sideTitle: "Secondary Inspector",
+    sideSubtitle: "Always mounted at persistent slot 2",
+    terminalTitle: "Terminal Buffer",
+    terminalSubtitle:
+      "Docked under wide left column (Plan A) or narrow takeover",
+    mountBadge: "Mount #{{count}}",
+    scrollLabel: "scrollTop",
+    draftLabel: "Uncontrolled Draft Probe",
+    draftDefaultMain: "Primary draft — type here then Swap or Expand…",
+    draftDefaultSide: "Secondary draft — stays alive when Hidden or Swapped…",
+    draftDefaultTerminal: "echo 'terminal draft persists across toggle'",
+    rowPrefix: "Scrollable placeholder row",
+    terminalRowPrefix: "stream-line",
+    probeHint:
+      "Type in any draft box and scroll any list, then click Swap, Expanded, Hidden, Split, or Terminal — every pane keeps Mount #1, draft text, and scrollTop.",
+    returnFromTerminal: "Close terminal",
+    handleHorizontalLabel: "Resize main and side panes",
+    handleVerticalLabel: "Resize main and terminal panes",
+  },
+  sidebarRailSpecimen: {
+    densityDesktop: "Desktop 32px",
+    densityTouch: "Touch 44px",
+    shortWindowToggle: "Short Window (<=600px)",
+    redlinesToggle: "Redlines",
+    railWidthLabel: "Width",
+    railHeightLabel: "Height",
+    topGroupLabel: "Fixed Top Zone",
+    quickOverview: "Overview",
+    quickCommand: "Command Slot",
+    quickActivity: "Recent Slot",
+    primaryGroupLabel: "Redline Primitives",
+    activeRowLabel: "Active Item",
+    branchParentLabel: "Branch Parent",
+    branchChildOne: "Child Branch 1",
+    branchChildTwo: "Child Branch 2",
+    branchChildThree: "Last Child (isLast)",
+    linkRowLabel: "Anchor Link Item",
+    trailingMeta: "2m",
+    moreActionLabel: "More actions",
+    overflowGroupLabel: "Scrollable Overflow (16+)",
+    overflowItemPrefix: "Navigation Item",
+    breakLongPrefix: "Extended Navigation Item",
+    footerSettings: "Settings",
+    footerHostStatus: "Healthy",
+    legendTitle: "Redline Guide",
+    legendHint:
+      "Toggle Redlines to verify icon edges, branch trunk (x=24), and label columns against the 5 shared horizontal rails.",
+    scrollFadeHint:
+      "Scroll the middle list to observe dynamic 14px OKLCH top/bottom edge fades while the bottom footer stays divider-free.",
   },
 };
 
