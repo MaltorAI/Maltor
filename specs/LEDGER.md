@@ -23,6 +23,7 @@
 | `FEAT-06` | FEAT | 回切 `base-nova` 原语基座与无边框控件统一焦点环 | In Audit | T3 | [FEAT-06-base-nova-and-unified-focus-ring.md](./FEAT-06-base-nova-and-unified-focus-ring.md) |
 | `FEAT-07` | FEAT | 代码、Diff 与终端统一采用 Shiki 内置主题并接入 `@pierre/diffs` | In Audit | T3 | [FEAT-07-shiki-themes-and-pierre-diffs.md](./FEAT-07-shiki-themes-and-pierre-diffs.md) |
 | `FEAT-08` | FEAT | Streamdown 全插件 Markdown 区块与 shadcn `base-nova` 聊天底层原语 | In Audit | T3 | [FEAT-08-streamdown-markdown-and-chat-primitives.md](./FEAT-08-streamdown-markdown-and-chat-primitives.md) |
+| `FEAT-09` | FEAT | Markdown 流式动效/受控 `file://` 文件徽章与 `apps/design-system` 轻量化解耦 | Spec Ready | T3 | [FEAT-09-markdown-streaming-file-links-and-showcase-decoupling.md](./FEAT-09-markdown-streaming-file-links-and-showcase-decoupling.md) |
 | `BUG-01` | BUG | 零视觉缺陷修复批（color-scheme、斜体字面、ColorChip 焦点缝、destructive 解耦） | In Audit | T2 | [BUG-01-zero-visual-defect-batch.md](./BUG-01-zero-visual-defect-batch.md) |
 
 ## 3. Verified
