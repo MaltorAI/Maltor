@@ -98,6 +98,13 @@
       "source": "jakubkrehel/skills",
       "sourceType": "github"
     },
+    "streamdown": {
+      "commit": "3cb4202e9ee92632a9b3e986fb8cfb0639403bd1",
+      "computedHash": "cd98c20c36272c7e12fd9c9f9194e23bcefa159e4b327a23f8b532f89facc145",
+      "skillPath": "skills/streamdown/SKILL.md",
+      "source": "vercel/streamdown",
+      "sourceType": "github"
+    },
     "transitions-dev": {
       "commit": "f76168ee34e4a12b9d88a099c22bfe15aec5c18c",
       "computedHash": "3da9b87265d94b37fca852a836973be40e474dcf9b3063684dbc0282aed6080e",
