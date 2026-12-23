@@ -4,8 +4,23 @@ import {
   PanelLeftOpenIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type {
+  ComponentProps,
+  CSSProperties,
+  KeyboardEvent,
+  ReactNode,
+  RefObject,
+} from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "../components/ui/button";
 import type { PanelSize } from "../components/ui/resizable";
@@ -385,10 +400,252 @@ const useSidebarPanelController = ({
   };
 };
 
+/** Read-only responsive and chrome state exposed by `AppShellContext`. */
+export interface AppShellState {
+  readonly breakpoint: ShellBreakpoint;
+  readonly isCompact: boolean;
+  readonly isDesktop: boolean;
+  readonly isMobileDrawerOpen: boolean;
+  readonly isSidebarOpen: boolean;
+  readonly showDockedSidebar: boolean;
+  readonly sidebarWidthPx: number;
+  readonly trafficLightPlacement: MacTrafficLightPlacement;
+  readonly wcoReserved: boolean;
+}
+
+/** Imperative sidebar and drawer actions exposed by `AppShellContext`. */
+export interface AppShellActions {
+  readonly openMobileDrawer: () => void;
+  readonly setMobileDrawerOpen: (open: boolean) => void;
+  readonly setSidebarOpen: (open: boolean) => void;
+  readonly toggleSidebar: () => void;
+}
+
+/** Accessible metadata exposed by `AppShellContext`. */
+export interface AppShellMeta {
+  readonly toggleSidebarLabel: string;
+}
+
+/** Structured `state / actions / meta` context interface for composable `AppShell` primitives. */
+export interface AppShellContextValue {
+  readonly actions: AppShellActions;
+  readonly meta: AppShellMeta;
+  readonly state: AppShellState;
+}
+
+const AppShellContext = createContext<AppShellContextValue | null>(null);
+
+/** Reads live `{ state, actions, meta }` from the enclosing `AppShell`. */
+export const useAppShell = (): AppShellContextValue => {
+  const ctx = use(AppShellContext);
+  if (ctx === null) {
+    throw new Error("useAppShell must be used inside an <AppShell> component.");
+  }
+  return ctx;
+};
+
+/** Props for the composable `AppShellSidebarTrigger` button. */
+export interface AppShellSidebarTriggerProps extends Omit<
+  ComponentProps<typeof Button>,
+  "size" | "type" | "variant"
+> {
+  /** Override accessible label; defaults to the enclosing `AppShell`'s `toggleSidebarLabel`. */
+  "aria-label"?: string;
+  /** Optional custom icon or label; defaults to collapse/expand/menu Hugeicons. */
+  children?: ReactNode;
+  /** Button size preset. Defaults to `"icon-sm"`. */
+  size?: ComponentProps<typeof Button>["size"];
+  /** Button variant preset. Defaults to `"ghost"`. */
+  variant?: ComponentProps<typeof Button>["variant"];
+}
+
+/**
+ * Composable sidebar collapse/expand & mobile drawer trigger bound to `AppShellContext`.
+ * Compose freely inside `<AppShellTitlebar>`, `<AppShellTitlebarSidebar>`, or any child slot.
+ */
+export const AppShellSidebarTrigger = ({
+  "aria-label": ariaLabel,
+  children,
+  className,
+  onClick,
+  size = "icon-sm",
+  variant = "ghost",
+  ...props
+}: AppShellSidebarTriggerProps) => {
+  const { actions, meta, state } = useAppShell();
+  const label = ariaLabel ?? meta.toggleSidebarLabel;
+
+  if (state.isDesktop) {
+    return (
+      <Button
+        aria-label={label}
+        aria-pressed={state.isSidebarOpen}
+        className={cn("shrink-0", className)}
+        data-slot="app-shell-sidebar-toggle"
+        onClick={(event) => {
+          onClick?.(event);
+          if (!event.defaultPrevented) {
+            actions.toggleSidebar();
+          }
+        }}
+        size={size}
+        type="button"
+        variant={variant}
+        {...props}
+      >
+        {children ?? (
+          <HugeiconsIcon
+            aria-hidden="true"
+            icon={state.isSidebarOpen ? PanelLeftCloseIcon : PanelLeftOpenIcon}
+            strokeWidth={1.75}
+          />
+        )}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      aria-expanded={state.isMobileDrawerOpen}
+      aria-label={label}
+      className={cn("shrink-0", className)}
+      data-slot="app-shell-drawer-trigger"
+      onClick={(event) => {
+        onClick?.(event);
+        if (!event.defaultPrevented) {
+          actions.openMobileDrawer();
+        }
+      }}
+      size={size}
+      type="button"
+      variant={variant}
+      {...props}
+    >
+      {children ?? (
+        <HugeiconsIcon
+          aria-hidden="true"
+          icon={Menu01Icon}
+          strokeWidth={1.75}
+        />
+      )}
+    </Button>
+  );
+};
+
+/** Props for the composable `AppShellTitlebar` header container. */
+export interface AppShellTitlebarProps {
+  /** Composed titlebar zones (e.g., `<AppShellTitlebarSidebar>` + `<AppShellTitlebarMain>`). */
+  children: ReactNode;
+  /** Optional class name merged onto the `<header>` element. */
+  className?: string;
+}
+
+/**
+ * Composable fused top titlebar container that handles safe-area top padding,
+ * Windows/Linux WCO right-side avoidance, and window drag regions.
+ */
+export const AppShellTitlebar = ({
+  children,
+  className,
+}: AppShellTitlebarProps) => {
+  const { state } = useAppShell();
+
+  return (
+    <header
+      className={cn(
+        "bg-sidebar text-sidebar-foreground shrink-0",
+        state.isCompact ? "shell-safe-top" : undefined,
+        state.wcoReserved ? "shell-titlebar-wco-right" : "pr-3",
+        className
+      )}
+      data-slot="app-shell-titlebar"
+    >
+      <div className="shell-titlebar-drag flex h-[var(--shell-titlebar-height)] items-center">
+        {children}
+      </div>
+    </header>
+  );
+};
+
+/** Props for the composable `AppShellTitlebarSidebar` left-column titlebar zone. */
+export interface AppShellTitlebarSidebarProps {
+  /** Content aligned above the docked sidebar (e.g., brand mark + `<AppShellSidebarTrigger />`). */
+  children: ReactNode;
+  /** Optional class name merged onto the sidebar titlebar zone. */
+  className?: string;
+}
+
+/**
+ * Sidebar-aligned titlebar zone that dynamically tracks `sidebarWidthPx` while the desktop
+ * sidebar is docked open and collapses smoothly to natural width when hidden or on mobile.
+ */
+export const AppShellTitlebarSidebar = ({
+  children,
+  className,
+}: AppShellTitlebarSidebarProps) => {
+  const { state } = useAppShell();
+
+  let paddingStartClass = "pl-20";
+  if (state.trafficLightPlacement === "none") {
+    if (state.wcoReserved) {
+      paddingStartClass = "shell-titlebar-wco-left";
+    } else {
+      paddingStartClass = state.showDockedSidebar ? "pl-4" : "pl-3";
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        "shell-titlebar-no-drag flex shrink-0 items-center gap-1.5",
+        paddingStartClass,
+        state.showDockedSidebar ? "pr-2" : "pr-1.5",
+        className
+      )}
+      data-slot="app-shell-titlebar-sidebar"
+      style={
+        state.showDockedSidebar ? { width: state.sidebarWidthPx } : undefined
+      }
+    >
+      {children}
+    </div>
+  );
+};
+
+/** Props for the composable `AppShellTitlebarMain` workspace-aligned titlebar zone. */
+export interface AppShellTitlebarMainProps {
+  /** Content aligned above the rounded workspace canvas (e.g., breadcrumb + trailing controls). */
+  children: ReactNode;
+  /** Optional class name merged onto the workspace titlebar zone. */
+  className?: string;
+}
+
+/** Workspace-aligned titlebar zone starting flush with the main canvas edge. */
+export const AppShellTitlebarMain = ({
+  children,
+  className,
+}: AppShellTitlebarMainProps) => (
+  <div
+    className={cn(
+      "flex min-w-0 flex-1 items-center justify-between gap-2 pl-1.5",
+      className
+    )}
+    data-slot="app-shell-titlebar-main"
+  >
+    {children}
+  </div>
+);
+
 /** Canonical Γ-frame responsive props for the pure-slot `AppShell` L4 layout. */
 export interface AppShellFrameProps {
   /** Pure-slot sidebar content rendered in the desktop Γ rail and medium/compact Sheet drawer. */
   sidebar?: ReactNode;
+  /**
+   * Fully custom composed titlebar (e.g., `<AppShellTitlebar>` + `<AppShellTitlebarSidebar>` +
+   * `<AppShellTitlebarMain>` + `<AppShellSidebarTrigger />`). Pass `null` to omit the titlebar.
+   * When omitted (`undefined`), `AppShell` renders the default titlebar using `titlebarLeading/Center/Trailing`.
+   */
+  titlebar?: ReactNode;
   /** Disallow mixing legacy `sidebarContent` prop with canonical `AppShellFrameProps`. */
   sidebarContent?: never;
   /** Controlled desktop sidebar open state. */
@@ -399,16 +656,18 @@ export interface AppShellFrameProps {
   onSidebarOpenChange?: (open: boolean) => void;
   /** Accessible label for the sidebar toggle / drawer trigger button. Defaults to `"Toggle sidebar"`. */
   toggleSidebarLabel?: string;
-  /** Leading titlebar slot placed after the sidebar toggle / drawer trigger. */
+  /** Leading titlebar slot for the default titlebar (ignored when custom `titlebar` is passed). */
   titlebarLeading?: ReactNode;
-  /** Center titlebar slot (e.g., workspace/project title or command trigger). */
+  /** Center titlebar slot for the default titlebar (ignored when custom `titlebar` is passed). */
   titlebarCenter?: ReactNode;
-  /** Trailing titlebar slot (e.g., view actions, settings trigger). */
+  /** Trailing titlebar slot for the default titlebar (ignored when custom `titlebar` is passed). */
   titlebarTrailing?: ReactNode;
   /** Compact (`< 600px`) bottom primary navigation pure slot. */
   mobileNav?: ReactNode;
   /** Hides `mobileNav` on compact immersive screens (chat, terminal, diff). Defaults to `false`. */
   mobileImmersive?: boolean;
+  /** Optional class name merged onto the medium/compact navigation `SheetContent` (defaults to `"w-60"`). */
+  mobileDrawerClassName?: string;
   /** Visually-hidden accessible title for the medium/compact navigation Sheet. Defaults to `"Navigation"`. */
   mobileDrawerTitle?: string;
   /** Controlled open state for the medium/compact navigation Sheet drawer. */
@@ -469,107 +728,49 @@ const isLegacyAppShellProps = (
 ): props is AppShellLegacyProps =>
   "sidebarContent" in props && props.sidebarContent !== undefined;
 
-interface AppShellTitlebarProps {
+interface DefaultAppShellTitlebarProps {
   hasSidebar: boolean;
-  isCompact: boolean;
-  isDesktop: boolean;
-  isMobileDrawerOpen: boolean;
-  isSidebarOpen: boolean;
-  onOpenMobileDrawer: () => void;
-  onToggleSidebar: () => void;
   titlebarCenter: ReactNode;
   titlebarLeading: ReactNode;
   titlebarTrailing: ReactNode;
-  toggleSidebarLabel: string;
-  trafficLightPlacement: MacTrafficLightPlacement;
-  wcoReserved: boolean;
 }
 
-const AppShellTitlebar = ({
+const DefaultAppShellTitlebar = ({
   hasSidebar,
-  isCompact,
-  isDesktop,
-  isMobileDrawerOpen,
-  isSidebarOpen,
-  onOpenMobileDrawer,
-  onToggleSidebar,
   titlebarCenter,
   titlebarLeading,
   titlebarTrailing,
-  toggleSidebarLabel,
-  trafficLightPlacement,
-  wcoReserved,
-}: AppShellTitlebarProps) => {
+}: DefaultAppShellTitlebarProps) => {
+  const { state } = useAppShell();
+
   let titlebarPaddingStartClass = "pl-20";
-  if (trafficLightPlacement === "none") {
-    titlebarPaddingStartClass = wcoReserved
+  if (state.trafficLightPlacement === "none") {
+    titlebarPaddingStartClass = state.wcoReserved
       ? "shell-titlebar-wco-left"
       : "pl-3";
   }
 
   return (
-    <header
-      className={cn(
-        "bg-sidebar text-sidebar-foreground shrink-0",
-        isCompact ? "shell-safe-top" : undefined,
-        titlebarPaddingStartClass,
-        wcoReserved ? "shell-titlebar-wco-right" : "pr-3"
-      )}
-      data-slot="app-shell-titlebar"
-    >
-      <div className="shell-titlebar-drag flex h-[var(--shell-titlebar-height)] items-center justify-between gap-2">
+    <AppShellTitlebar className={titlebarPaddingStartClass}>
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           {hasSidebar ? (
             <div className="shell-titlebar-no-drag shrink-0">
-              {isDesktop ? (
-                <Button
-                  aria-label={toggleSidebarLabel}
-                  aria-pressed={isSidebarOpen}
-                  data-slot="app-shell-sidebar-toggle"
-                  onClick={onToggleSidebar}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={
-                      isSidebarOpen ? PanelLeftCloseIcon : PanelLeftOpenIcon
-                    }
-                    strokeWidth={1.75}
-                  />
-                </Button>
-              ) : (
-                <Button
-                  aria-expanded={isMobileDrawerOpen}
-                  aria-label={toggleSidebarLabel}
-                  data-slot="app-shell-drawer-trigger"
-                  onClick={onOpenMobileDrawer}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={Menu01Icon}
-                    strokeWidth={1.75}
-                  />
-                </Button>
-              )}
+              <AppShellSidebarTrigger />
             </div>
           ) : null}
 
-          {titlebarLeading === undefined ? null : (
+          {hasRenderableNode(titlebarLeading) ? (
             <div
               className="shell-titlebar-no-drag flex min-w-0 items-center gap-1.5"
               data-slot="app-shell-titlebar-leading"
             >
               {titlebarLeading}
             </div>
-          )}
+          ) : null}
         </div>
 
-        {titlebarCenter === undefined ? null : (
+        {hasRenderableNode(titlebarCenter) ? (
           <div
             className="flex min-w-0 flex-1 items-center justify-center px-2"
             data-slot="app-shell-titlebar-center"
@@ -578,18 +779,18 @@ const AppShellTitlebar = ({
               {titlebarCenter}
             </div>
           </div>
-        )}
+        ) : null}
 
-        {titlebarTrailing === undefined ? null : (
+        {hasRenderableNode(titlebarTrailing) ? (
           <div
             className="shell-titlebar-no-drag flex shrink-0 items-center gap-1.5"
             data-slot="app-shell-titlebar-trailing"
           >
             {titlebarTrailing}
           </div>
-        )}
+        ) : null}
       </div>
-    </header>
+    </AppShellTitlebar>
   );
 };
 
@@ -819,6 +1020,7 @@ const AppShellLegacy = ({
 };
 
 interface AppShellMobileDrawerProps {
+  drawerClassName: string | undefined;
   mobileDrawerTitle: string;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -826,13 +1028,18 @@ interface AppShellMobileDrawerProps {
 }
 
 const AppShellMobileDrawer = ({
+  drawerClassName,
   mobileDrawerTitle,
   onOpenChange,
   open,
   sidebar,
 }: AppShellMobileDrawerProps) => (
   <Sheet onOpenChange={onOpenChange} open={open}>
-    <SheetContent className="w-60" showCloseButton={false} side="left">
+    <SheetContent
+      className={cn("w-60", drawerClassName)}
+      showCloseButton={false}
+      side="left"
+    >
       <SheetTitle className="sr-only">{mobileDrawerTitle}</SheetTitle>
       <div
         className="bg-sidebar text-sidebar-foreground flex h-full min-h-0 flex-col overscroll-contain"
@@ -852,6 +1059,7 @@ const resolveNormalizedFrameConfig = (props: AppShellFrameProps) => ({
   isFullscreen: props.isFullscreen ?? false,
   maxSidebarWidth: props.maxSidebarWidth ?? APP_SHELL_DEFAULTS.sidebarMaxWidth,
   minSidebarWidth: props.minSidebarWidth ?? APP_SHELL_DEFAULTS.sidebarMinWidth,
+  mobileDrawerClassName: props.mobileDrawerClassName,
   mobileDrawerTitle: props.mobileDrawerTitle ?? "Navigation",
   mobileImmersive: props.mobileImmersive ?? false,
   platform: props.platform ?? detectShellPlatform(),
@@ -873,6 +1081,7 @@ const AppShellFrame = (props: AppShellFrameProps) => {
     overlays,
     sidebar,
     sidebarOpen: controlledSidebarOpen,
+    titlebar,
     titlebarCenter,
     titlebarLeading,
     titlebarTrailing,
@@ -945,8 +1154,52 @@ const AppShellFrame = (props: AppShellFrameProps) => {
     "--shell-keyboard-inset": `${isCompact ? keyboardInsetPx : 0}px`,
   };
 
+  const { toggleSidebarLabel } = config;
+  const { sidebarWidthPx } = sidebarController;
+
+  const contextValue = useMemo<AppShellContextValue>(
+    () => ({
+      actions: {
+        openMobileDrawer: handleOpenMobileDrawer,
+        setMobileDrawerOpen,
+        setSidebarOpen,
+        toggleSidebar: handleToggleSidebar,
+      },
+      meta: {
+        toggleSidebarLabel,
+      },
+      state: {
+        breakpoint,
+        isCompact,
+        isDesktop,
+        isMobileDrawerOpen: !isDesktop && isMobileDrawerOpen,
+        isSidebarOpen,
+        showDockedSidebar,
+        sidebarWidthPx,
+        trafficLightPlacement,
+        wcoReserved,
+      },
+    }),
+    [
+      breakpoint,
+      handleOpenMobileDrawer,
+      handleToggleSidebar,
+      isCompact,
+      isDesktop,
+      isMobileDrawerOpen,
+      isSidebarOpen,
+      setMobileDrawerOpen,
+      setSidebarOpen,
+      showDockedSidebar,
+      sidebarWidthPx,
+      toggleSidebarLabel,
+      trafficLightPlacement,
+      wcoReserved,
+    ]
+  );
+
   return (
-    <>
+    <AppShellContext value={contextValue}>
       <div
         className={cn(
           "bg-sidebar text-sidebar-foreground flex h-dvh min-h-0 flex-col overflow-hidden",
@@ -963,21 +1216,16 @@ const AppShellFrame = (props: AppShellFrameProps) => {
         ref={rootRef}
         style={rootStyle}
       >
-        <AppShellTitlebar
-          hasSidebar={hasSidebar}
-          isCompact={isCompact}
-          isDesktop={isDesktop}
-          isMobileDrawerOpen={!isDesktop && isMobileDrawerOpen}
-          isSidebarOpen={isSidebarOpen}
-          onOpenMobileDrawer={handleOpenMobileDrawer}
-          onToggleSidebar={handleToggleSidebar}
-          titlebarCenter={titlebarCenter}
-          titlebarLeading={titlebarLeading}
-          titlebarTrailing={titlebarTrailing}
-          toggleSidebarLabel={config.toggleSidebarLabel}
-          trafficLightPlacement={trafficLightPlacement}
-          wcoReserved={wcoReserved}
-        />
+        {titlebar === undefined ? (
+          <DefaultAppShellTitlebar
+            hasSidebar={hasSidebar}
+            titlebarCenter={titlebarCenter}
+            titlebarLeading={titlebarLeading}
+            titlebarTrailing={titlebarTrailing}
+          />
+        ) : (
+          titlebar
+        )}
 
         <AppShellBody
           baseId={baseId}
@@ -1014,6 +1262,7 @@ const AppShellFrame = (props: AppShellFrameProps) => {
 
         {!isDesktop && hasSidebar ? (
           <AppShellMobileDrawer
+            drawerClassName={config.mobileDrawerClassName}
             mobileDrawerTitle={config.mobileDrawerTitle}
             onOpenChange={setMobileDrawerOpen}
             open={isMobileDrawerOpen}
@@ -1023,7 +1272,7 @@ const AppShellFrame = (props: AppShellFrameProps) => {
       </div>
 
       {overlays}
-    </>
+    </AppShellContext>
   );
 };
 

@@ -635,6 +635,32 @@ describe("sidebar-rail", () => {
     });
   });
 
+  it("omits empty icon spacer when SidebarItem has no icon", () => {
+    const onSelect = vi.fn<() => void>();
+
+    act(() => {
+      root.render(
+        <SidebarRail density="desktop">
+          <SidebarGroup label="Foundations">
+            <SidebarItem active onClick={onSelect}>
+              colors
+            </SidebarItem>
+          </SidebarGroup>
+        </SidebarRail>
+      );
+    });
+
+    const trigger = requireHtmlElement(
+      container,
+      '[data-slot="sidebar-item-trigger"]'
+    );
+    const childSlots = [...trigger.children].map((node) =>
+      node instanceof HTMLElement ? (node.dataset.slot ?? null) : null
+    );
+
+    expect(childSlots).toStrictEqual(["sidebar-item-label"]);
+  });
+
   it("renders SidebarBranch and SidebarChildItem with x=24 connector, isLast termination, and x=40/64 alignment", () => {
     const onChildClick = vi.fn<() => void>();
     const onChildMore = vi.fn<() => void>();

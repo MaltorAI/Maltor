@@ -6,7 +6,7 @@ import type {
 } from "react";
 import {
   createContext,
-  useContext,
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -443,13 +443,15 @@ const SidebarRowTrigger = ({
           data-slot="sidebar-child-spacer"
         />
       ) : null}
-      <span
-        aria-hidden="true"
-        className="inline-flex size-4 shrink-0 items-center justify-center"
-        data-slot="sidebar-item-icon"
-      >
-        {icon}
-      </span>
+      {hasRenderableNode(icon) ? (
+        <span
+          aria-hidden="true"
+          className="inline-flex size-4 shrink-0 items-center justify-center"
+          data-slot="sidebar-item-icon"
+        >
+          {icon}
+        </span>
+      ) : null}
       <span
         className="min-w-0 flex-1 truncate text-left"
         data-slot="sidebar-item-label"
@@ -558,7 +560,7 @@ export const SidebarItem = ({
   "aria-current": ariaCurrent,
   className,
 }: SidebarItemProps) => {
-  const railContext = useContext(SidebarRailContext);
+  const railContext = use(SidebarRailContext);
   const resolvedDensity = density ?? railContext.density;
   const hasTrailingAction = hasRenderableNode(trailingAction);
 
@@ -656,7 +658,7 @@ export const SidebarChildItem = ({
   "aria-current": ariaCurrent,
   className,
 }: SidebarChildItemProps) => {
-  const railContext = useContext(SidebarRailContext);
+  const railContext = use(SidebarRailContext);
   const resolvedDensity = density ?? railContext.density;
   const hasTrailingAction = hasRenderableNode(trailingAction);
 

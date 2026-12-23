@@ -12,7 +12,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../components/ui/dialog";
-import { AppShell } from "./app-shell";
+import {
+  AppShell,
+  AppShellSidebarTrigger,
+  AppShellTitlebar,
+  AppShellTitlebarMain,
+  AppShellTitlebarSidebar,
+} from "./app-shell";
 import {
   APP_SHELL_DEFAULTS,
   clampSidebarWidthPx,
@@ -887,6 +893,89 @@ describe("AppShell DOM behavior", () => {
       widthAfterReset: 240,
       widthAfterRight: 248,
       widthAfterTwoLefts: 232,
+    });
+  });
+
+  it("composes custom titlebar building blocks aligned to sidebarWidthPx without boolean trigger flags", () => {
+    act(() => {
+      root.render(
+        <AppShell
+          defaultSidebarWidth={228}
+          platform="web"
+          sidebar={<div>Sidebar Nav</div>}
+          titlebar={
+            <AppShellTitlebar>
+              <AppShellTitlebarSidebar>
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span data-testid="brand-mark">Maltor</span>
+                  <AppShellSidebarTrigger data-testid="custom-sidebar-trigger" />
+                </div>
+              </AppShellTitlebarSidebar>
+              <AppShellTitlebarMain>
+                <span data-testid="workspace-path">colors</span>
+                <span data-testid="toolbar">Actions</span>
+              </AppShellTitlebarMain>
+            </AppShellTitlebar>
+          }
+        >
+          <div>Workspace</div>
+        </AppShell>
+      );
+    });
+
+    const titlebarSidebar = requireHtmlElement(
+      host,
+      '[data-slot="app-shell-titlebar-sidebar"]'
+    );
+    const titlebarMain = requireHtmlElement(
+      host,
+      '[data-slot="app-shell-titlebar-main"]'
+    );
+    const trigger = requireHtmlElement(
+      titlebarSidebar,
+      '[data-testid="custom-sidebar-trigger"]'
+    );
+    const sidebarTestIds = [
+      ...titlebarSidebar.querySelectorAll("[data-testid]"),
+    ].map((node) => (node instanceof HTMLElement ? node.dataset.testid : null));
+    const pathInMain = titlebarMain.querySelector(
+      '[data-testid="workspace-path"]'
+    );
+    const toggleButtonsBefore = host.querySelectorAll(
+      '[data-slot="app-shell-sidebar-toggle"]'
+    ).length;
+
+    const expandedSnapshot = {
+      brandPrecedesTrigger:
+        sidebarTestIds.indexOf("brand-mark") === 0 &&
+        sidebarTestIds.indexOf("custom-sidebar-trigger") === 1,
+      pathInsideMainTitlebar: pathInMain !== null,
+      sidebarHeaderWidth: titlebarSidebar.style.width,
+      singleToggleButton: toggleButtonsBefore === 1,
+      triggerPressed: trigger.getAttribute("aria-pressed"),
+    };
+
+    act(() => {
+      trigger.click();
+    });
+
+    const collapsedSnapshot = {
+      sidebarHeaderWidth: titlebarSidebar.style.width,
+      triggerPressed: trigger.getAttribute("aria-pressed"),
+    };
+
+    expect({ collapsedSnapshot, expandedSnapshot }).toStrictEqual({
+      collapsedSnapshot: {
+        sidebarHeaderWidth: "",
+        triggerPressed: "false",
+      },
+      expandedSnapshot: {
+        brandPrecedesTrigger: true,
+        pathInsideMainTitlebar: true,
+        sidebarHeaderWidth: "228px",
+        singleToggleButton: true,
+        triggerPressed: "true",
+      },
     });
   });
 
