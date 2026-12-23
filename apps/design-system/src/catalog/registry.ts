@@ -25,7 +25,7 @@ const INTRODUCTION_ENTRY: CatalogEntry = {
   i18nKey: "introduction",
 };
 
-/** Declarative catalog covering Foundations, all 26 `@maltor/ui` primitives, L2 composites, Blocks, and Layouts. */
+/** Lightweight on-demand showcase catalog covering Foundations, curated `@maltor/ui` primitives, L2 composites, Blocks, and Layouts. */
 export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   INTRODUCTION_ENTRY,
   {

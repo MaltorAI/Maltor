@@ -20,6 +20,9 @@ const buttonVariants = cva(
         // @maltor-extension sidebar-item-variant: Support 8px-radius borderless sidebar navigation row styling with unified focus-ring without violating outtrue/layout-only-classname.
         sidebar:
           "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground focus-ring justify-start rounded-md border-0 bg-clip-border font-normal focus-visible:ring-4 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0 data-[active=true]:font-medium",
+        // @maltor-extension inline-badge-variant: Support inline prose file-reference badge styling with unified focus-ring without violating outtrue/no-rebuilt-primitives or layout-only-classname.
+        "inline-badge":
+          "focus-ring bg-muted/70 hover:bg-accent border-hairline text-foreground rounded-md border align-baseline font-sans text-xs leading-snug font-medium focus-visible:ring-4 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0",
       },
       size: {
         default:
@@ -35,6 +38,8 @@ const buttonVariants = cva(
         "icon-lg": "size-9",
         sidebar: "h-8 gap-2 px-2",
         "sidebar-touch": "h-11 gap-2 px-2",
+        "inline-badge":
+          "h-auto gap-1 px-1.5 py-0.5 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: {

@@ -3,12 +3,20 @@ import type { StreamdownProps } from "streamdown";
 /** Safe RFC 2606 fallback origin ensuring `rehype-harden` never throws when specific prefixes are configured. */
 export const DEFAULT_MARKDOWN_ORIGIN = "https://maltor.invalid";
 
+/** Custom sanitized HAST tag name for controlled local `file://` badges. */
+export const MALTOR_FILE_LINK_TAG = "maltor-file-link";
+
+/** Single inert HAST property name (`data-file-href` in DOM) passed to `FileLinkBadge` for re-validation. */
+export const MALTOR_FILE_LINK_ATTR = "dataFileHref";
+
 export type MarkdownRenderMode = "streaming" | "static";
 
 export interface MarkdownSecurityOptions {
   readonly mode: MarkdownRenderMode;
   readonly allowRelativeImages?: boolean | undefined;
   readonly defaultOrigin?: string | undefined;
+  /** Allows `MALTOR_FILE_LINK_TAG` with `MALTOR_FILE_LINK_ATTR` through `rehype-sanitize` while keeping `rehype-harden` strict. */
+  readonly allowFileLinks?: boolean | undefined;
 }
 
 export interface MarkdownHardenOptions {
@@ -79,9 +87,41 @@ type RehypePluginsMap = Readonly<
   Record<string, NonNullable<StreamdownProps["rehypePlugins"]>[number]>
 >;
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const extendSanitizeSchemaForFileLinks = (
+  baseSchema: unknown
+): Record<string, unknown> => {
+  const schemaRecord = isRecord(baseSchema) ? baseSchema : {};
+  const existingTagNames = Array.isArray(schemaRecord.tagNames)
+    ? schemaRecord.tagNames.filter(
+        (item): item is string => typeof item === "string"
+      )
+    : [];
+  const nextTagNames = existingTagNames.includes(MALTOR_FILE_LINK_TAG)
+    ? existingTagNames
+    : [...existingTagNames, MALTOR_FILE_LINK_TAG];
+
+  const existingAttributes = isRecord(schemaRecord.attributes)
+    ? schemaRecord.attributes
+    : {};
+
+  return {
+    ...schemaRecord,
+    tagNames: nextTagNames,
+    attributes: {
+      ...existingAttributes,
+      [MALTOR_FILE_LINK_TAG]: [MALTOR_FILE_LINK_ATTR],
+    },
+  };
+};
+
 /**
  * Replaces Streamdown's default permissive `harden` options while preserving its
  * `raw`, `sanitize`, `undoubleClobberPrefix`, and streaming incomplete-image wrapper.
+ * When `allowFileLinks` is enabled, extends `rehype-sanitize` solely with `maltor-file-link`
+ * and its inert `dataFileHref` property without weakening `rehype-harden`'s protocol ban.
  */
 export const buildMarkdownRehypePlugins = (
   defaultPlugins: RehypePluginsMap,
@@ -95,6 +135,17 @@ export const buildMarkdownRehypePlugins = (
       const hardenPlugin = Array.isArray(plugin) ? plugin[0] : plugin;
       if (typeof hardenPlugin === "function") {
         plugins.push([hardenPlugin, hardenOptions]);
+      } else {
+        plugins.push(plugin);
+      }
+    } else if (key === "sanitize" && securityOptions.allowFileLinks === true) {
+      const sanitizePlugin = Array.isArray(plugin) ? plugin[0] : plugin;
+      const baseSchema: unknown = Array.isArray(plugin) ? plugin[1] : undefined;
+      if (typeof sanitizePlugin === "function") {
+        plugins.push([
+          sanitizePlugin,
+          extendSanitizeSchemaForFileLinks(baseSchema),
+        ]);
       } else {
         plugins.push(plugin);
       }

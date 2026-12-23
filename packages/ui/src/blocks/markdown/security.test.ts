@@ -15,8 +15,16 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CODE_THEME_PAIRS } from "../../theme/code-themes";
+import type { MarkdownFileLinkTarget } from "./file-link";
+import {
+  formatFileLinkLocation,
+  formatFileLinkTitle,
+  parseControlledFileLink,
+} from "./file-link";
 import type { MermaidGateController } from "./options";
 import {
+  buildMarkdownAnimatedOption,
+  buildMarkdownCaretOption,
   buildMarkdownCodeThemePair,
   buildMarkdownMermaidOptions,
   buildMarkdownRemarkPlugins,
@@ -29,6 +37,8 @@ import {
   buildMarkdownHardenOptions,
   buildMarkdownRehypePlugins,
   DEFAULT_MARKDOWN_ORIGIN,
+  MALTOR_FILE_LINK_ATTR,
+  MALTOR_FILE_LINK_TAG,
 } from "./security";
 import { StreamdownView } from "./streamdown-view";
 
@@ -153,6 +163,31 @@ const rerenderLastRoot = async (element: React.ReactElement): Promise<void> => {
     current.root.render(element);
     await Promise.resolve();
   });
+};
+
+const mountStreamingStaticPair = async (
+  content: string
+): Promise<{
+  readonly streaming: HTMLDivElement;
+  readonly staticEl: HTMLDivElement;
+}> => {
+  const streaming = await mountElement(
+    createElement(StreamdownView, {
+      appearance: "light",
+      content,
+      isAnimating: true,
+      mode: "streaming",
+    })
+  );
+  const staticEl = await mountElement(
+    createElement(StreamdownView, {
+      appearance: "light",
+      content,
+      isAnimating: false,
+      mode: "static",
+    })
+  );
+  return { streaming, staticEl };
 };
 
 const cleanupMountedRoots = (): void => {
@@ -1181,6 +1216,572 @@ describe("Streamdown remark MDAST Mermaid fence gate", () => {
       mermaidImportsTotal: 1,
       mermaidBlocksOnReplayClose: 1,
       codeBlocksOnReplayClose: 0,
+    });
+  });
+});
+
+describe("markdown streaming animation and caret pure options", () => {
+  afterEach(cleanupMountedRoots);
+
+  it.each([
+    [
+      "streaming active fade + block",
+      "fade" as const,
+      "block" as const,
+      "streaming" as const,
+      true,
+      { animation: "fadeIn", duration: 150, sep: "word" },
+      "block",
+    ],
+    [
+      "streaming active blur + circle",
+      "blur" as const,
+      "circle" as const,
+      "streaming" as const,
+      true,
+      { animation: "blurIn", duration: 180, sep: "word" },
+      "circle",
+    ],
+    [
+      "streaming active none + none",
+      "none" as const,
+      "none" as const,
+      "streaming" as const,
+      true,
+      false,
+      undefined,
+    ],
+    [
+      "streaming idle disables animation and caret",
+      "fade" as const,
+      "block" as const,
+      "streaming" as const,
+      false,
+      false,
+      undefined,
+    ],
+    [
+      "static mode disables animation and caret even when isAnimating=true",
+      "blur" as const,
+      "circle" as const,
+      "static" as const,
+      true,
+      false,
+      undefined,
+    ],
+  ])(
+    "resolves animated and caret options for %s",
+    (
+      _label,
+      animated,
+      caret,
+      mode,
+      isAnimating,
+      expectedAnimated,
+      expectedCaret
+    ) => {
+      expect({
+        animated: buildMarkdownAnimatedOption(animated, mode, isAnimating),
+        caret: buildMarkdownCaretOption(caret, mode, isAnimating),
+      }).toStrictEqual({
+        animated: expectedAnimated,
+        caret: expectedCaret,
+      });
+    }
+  );
+
+  it("applies caret and streaming fade only in active streaming mode and strips them in idle/static modes", async () => {
+    const container = await mountElement(
+      createElement(StreamdownView, {
+        animated: "fade",
+        appearance: "light",
+        caret: "block",
+        content: "Streaming response",
+        isAnimating: true,
+        mode: "streaming",
+      })
+    );
+
+    const getCaretVar = (): string => {
+      const root = container.firstElementChild;
+      return root instanceof HTMLElement
+        ? root.style.getPropertyValue("--streamdown-caret")
+        : "";
+    };
+
+    expect({
+      activeStreamingCaret: getCaretVar().length > 0,
+      activeStreamingAnimatedNodes:
+        container.querySelectorAll("[data-sd-animate]").length > 0,
+    }).toStrictEqual({
+      activeStreamingCaret: true,
+      activeStreamingAnimatedNodes: true,
+    });
+
+    await rerenderLastRoot(
+      createElement(StreamdownView, {
+        animated: "blur",
+        appearance: "light",
+        caret: "circle",
+        content: "Streaming response finished",
+        isAnimating: false,
+        mode: "streaming",
+      })
+    );
+
+    expect({
+      idleStreamingCaret: getCaretVar(),
+      idleStreamingAnimatedNodes:
+        container.querySelectorAll("[data-sd-animate]").length,
+    }).toStrictEqual({
+      idleStreamingCaret: "",
+      idleStreamingAnimatedNodes: 0,
+    });
+
+    await rerenderLastRoot(
+      createElement(StreamdownView, {
+        animated: "fade",
+        appearance: "light",
+        caret: "block",
+        content: "Static document preview",
+        isAnimating: true,
+        mode: "static",
+      })
+    );
+
+    expect({
+      staticModeCaret: getCaretVar(),
+      staticModeAnimatedNodes:
+        container.querySelectorAll("[data-sd-animate]").length,
+    }).toStrictEqual({
+      staticModeCaret: "",
+      staticModeAnimatedNodes: 0,
+    });
+  });
+});
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const getSanitizeSchema = (
+  plugins: ReturnType<typeof buildMarkdownRehypePlugins>
+): Record<string, unknown> | undefined => {
+  for (const item of plugins) {
+    if (Array.isArray(item)) {
+      const candidate: unknown = item[1];
+      if (isPlainRecord(candidate) && "tagNames" in candidate) {
+        return candidate;
+      }
+    }
+  }
+  return undefined;
+};
+
+describe("controlled file:// link parser and badge security boundary", () => {
+  afterEach(cleanupMountedRoots);
+
+  it.each([
+    [
+      "POSIX absolute path with hash line range (#L12-L34)",
+      "file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx#L12-L34",
+      {
+        path: "/Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx",
+        line: 12,
+        endLine: 34,
+        rawHref:
+          "file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx#L12-L34",
+      },
+      ":12–34",
+    ],
+    [
+      "localhost file URL with shorthand hash range (#L12-34)",
+      "file://localhost/Users/dev/Maltor/src/index.ts#L12-34",
+      {
+        path: "/Users/dev/Maltor/src/index.ts",
+        line: 12,
+        endLine: 34,
+        rawHref: "file://localhost/Users/dev/Maltor/src/index.ts#L12-34",
+      },
+      ":12–34",
+    ],
+    [
+      "hash line and column (#L12C5)",
+      "file:///Users/dev/Maltor/src/index.ts#L12C5",
+      {
+        path: "/Users/dev/Maltor/src/index.ts",
+        line: 12,
+        column: 5,
+        rawHref: "file:///Users/dev/Maltor/src/index.ts#L12C5",
+      },
+      ":12:5",
+    ],
+    [
+      "single hash line (#L9)",
+      "file:///Users/dev/Maltor/src/index.ts#L9",
+      {
+        path: "/Users/dev/Maltor/src/index.ts",
+        line: 9,
+        rawHref: "file:///Users/dev/Maltor/src/index.ts#L9",
+      },
+      ":9",
+    ],
+    [
+      "trailing :line:column suffix",
+      "file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts:76:7",
+      {
+        path: "/Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts",
+        line: 76,
+        column: 7,
+        rawHref:
+          "file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts:76:7",
+      },
+      ":76:7",
+    ],
+    [
+      "Windows drive normalization with percent-encoded spaces",
+      "file:///C:/Users/dev/My%20Repo/src/app.ts:42",
+      {
+        path: "C:/Users/dev/My Repo/src/app.ts",
+        line: 42,
+        rawHref: "file:///C:/Users/dev/My%20Repo/src/app.ts:42",
+      },
+      ":42",
+    ],
+    [
+      "UTF-8 percent-encoded path without line suffix",
+      "file:///Users/dev/%E6%96%87%E6%A1%A3/notes.md",
+      {
+        path: "/Users/dev/文档/notes.md",
+        rawHref: "file:///Users/dev/%E6%96%87%E6%A1%A3/notes.md",
+      },
+      "",
+    ],
+  ])(
+    "parses valid local file link: %s",
+    (_label, href, expectedTarget, expectedLocation) => {
+      const parsed = parseControlledFileLink(href);
+      expect({
+        parsed,
+        formatted:
+          parsed === null
+            ? null
+            : {
+                location: formatFileLinkLocation(parsed),
+                title: formatFileLinkTitle(parsed),
+              },
+      }).toStrictEqual({
+        parsed: expectedTarget,
+        formatted: {
+          location: expectedLocation,
+          title: `${expectedTarget.path}${expectedLocation}`,
+        },
+      });
+    }
+  );
+
+  it.each([
+    ["remote SMB/network host", "file://evil.example/share/secret.txt"],
+    ["credentials in file URL", "file://user:pass@localhost/tmp/a.ts"],
+    ["port in file URL", "file://localhost:8080/tmp/a.ts"],
+    ["non-hierarchical relative file: URI", "file:local"],
+    ["single-slash non-hierarchical file:/ URI", "file:/tmp/a.ts"],
+    ["UNC pathname smuggling (4 slashes)", "file:////server/share/a.ts"],
+    ["slash-only 4-slash root", "file:////"],
+    ["percent-encoded UNC leading slash", "file:///%2Fserver/share/a.ts"],
+    ["backslash UNC smuggling", "file:///%5C%5Cserver%5Cshare%5Ca.ts"],
+    ["backslash path smuggling", "file:///tmp/a%5Cb.ts"],
+    ["empty string", ""],
+    ["root-only slash", "file:///"],
+    ["bare Windows drive root", "file:///C:/"],
+    ["bare Windows drive without trailing slash", "file:///C:"],
+    ["query string on file URL", "file:///tmp/a.ts?foo=bar"],
+    ["invalid percent encoding", "file:///tmp/%ZZbad.ts"],
+    ["percent-encoded null byte", "file:///tmp/a%00b.ts"],
+    ["percent-encoded CR control char", "file:///tmp/a%0db.ts"],
+    ["raw newline control char", "file:///tmp/a\nb.ts"],
+    ["non-line hash fragment", "file:///tmp/a.ts#section"],
+    ["malformed #Lfoo hash", "file:///tmp/a.ts#Lfoo"],
+    ["inverted hash line range", "file:///tmp/a.ts#L34-L12"],
+    ["zero line in hash", "file:///tmp/a.ts#L0"],
+    ["zero end line in hash", "file:///tmp/a.ts#L12-L0"],
+    ["zero trailing line suffix", "file:///tmp/a.ts:0"],
+    ["zero trailing column suffix", "file:///tmp/a.ts:12:0"],
+    ["overflow trailing line suffix", "file:///tmp/a.ts:999999999999999999999"],
+    ["bare drive root with trailing line suffix", "file:///C:/:12"],
+    ["https protocol", "https://example.com/file.ts"],
+    ["javascript protocol", `${SCRIPT_SCHEME}alert(1)`],
+    ["data protocol", "data:text/plain,hello"],
+  ])("rejects invalid or unsafe file link: %s", (_label, href) => {
+    expect(parseControlledFileLink(href)).toBeNull();
+  });
+
+  it("keeps rehype-sanitize untouched when allowFileLinks is disabled and allows only the inert file link attribute when enabled", () => {
+    const defaultPlugins = buildMarkdownRehypePlugins(defaultRehypePlugins, {
+      mode: "streaming",
+    });
+    const enabledPlugins = buildMarkdownRehypePlugins(defaultRehypePlugins, {
+      mode: "streaming",
+      allowFileLinks: true,
+    });
+
+    const disabledSchema = getSanitizeSchema(defaultPlugins);
+    const enabledSchema = getSanitizeSchema(enabledPlugins);
+    const disabledTags = Array.isArray(disabledSchema?.tagNames)
+      ? disabledSchema.tagNames
+      : [];
+    const enabledTags = Array.isArray(enabledSchema?.tagNames)
+      ? enabledSchema.tagNames
+      : [];
+    const enabledAttrs = isPlainRecord(enabledSchema?.attributes)
+      ? enabledSchema.attributes
+      : {};
+
+    expect({
+      disabledHasTag: disabledTags.includes(MALTOR_FILE_LINK_TAG),
+      enabledHasTag: enabledTags.includes(MALTOR_FILE_LINK_TAG),
+      enabledTagAttrs: enabledAttrs[MALTOR_FILE_LINK_TAG],
+      hardenProtocols: buildMarkdownHardenOptions({
+        mode: "streaming",
+        allowFileLinks: true,
+      }).allowedProtocols,
+    }).toStrictEqual({
+      disabledHasTag: false,
+      enabledHasTag: true,
+      enabledTagAttrs: [MALTOR_FILE_LINK_ATTR],
+      hardenProtocols: ["https:", "http:", "mailto:"],
+    });
+  });
+
+  it("blocks file:// links by default when onFileOpen is not provided", async () => {
+    const container = await mountElement(
+      createElement(StreamdownView, {
+        appearance: "light",
+        content:
+          "Inspect [markdown.tsx](file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx#L1-L45).",
+        mode: "streaming",
+      })
+    );
+
+    expect({
+      fileButtons: container.querySelectorAll(
+        'button[data-slot="markdown-file-link"]'
+      ).length,
+      nativeFileAnchors: container.querySelectorAll('a[href^="file:"]').length,
+      anyAnchors: container.querySelectorAll("a").length,
+    }).toStrictEqual({
+      fileButtons: 0,
+      nativeFileAnchors: 0,
+      anyAnchors: 0,
+    });
+  });
+
+  it.each(["streaming", "static"] as const)(
+    "renders controlled file:// badges in %s mode while neutralizing remote, raw-HTML, forged-tag, and script attacks",
+    async (mode) => {
+      const onFileOpen = vi.fn<(target: MarkdownFileLinkTarget) => void>();
+      const markdown = [
+        "Open [markdown.tsx](file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx#L1-L45)",
+        "and [options.ts:76](file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts:76:7).",
+        "",
+        "- Remote blocked: [remote-smb](file://evil.example/share/secret.txt)",
+        "- Null blocked: [null-byte](file:///tmp/a%00b.ts)",
+        `- Script blocked: [xss](${SCRIPT_SCHEME}alert(1))`,
+        '- Raw HTML blocked: <a href="file:///etc/passwd">raw-html-file</a>',
+        `- Forged JS tag: <maltor-file-link data-file-href="${SCRIPT_SCHEME}alert(1)">forged-js</maltor-file-link>`,
+        '- Forged remote tag: <maltor-file-link data-file-href="file://evil.example/share/x">forged-remote</maltor-file-link>',
+        "- Forged empty tag: <maltor-file-link>forged-empty</maltor-file-link>",
+        "- Safe HTTPS: [docs](https://example.com/docs)",
+        "- Safe mailto: [mail](mailto:ops@example.com)",
+      ].join("\n");
+
+      const container = await mountElement(
+        createElement(StreamdownView, {
+          appearance: "light",
+          content: markdown,
+          mode,
+          onFileOpen,
+        })
+      );
+
+      const fileButtons = [
+        ...container.querySelectorAll<HTMLButtonElement>(
+          'button[data-slot="markdown-file-link"]'
+        ),
+      ];
+
+      expect({
+        fileButtonCount: fileButtons.length,
+        nativeFileAnchors:
+          container.querySelectorAll('a[href^="file:"]').length,
+        firstButtonType: fileButtons[0]?.type,
+        firstButtonHasFocusRing:
+          fileButtons[0]?.className.includes("focus-ring"),
+        firstButtonTitle: fileButtons[0]?.title,
+        firstButtonText: fileButtons[0]?.textContent,
+        secondButtonTitle: fileButtons[1]?.title,
+        secondButtonText: fileButtons[1]?.textContent,
+        forgedTextPresent: container.textContent.includes("forged-js"),
+      }).toStrictEqual({
+        fileButtonCount: 2,
+        nativeFileAnchors: 0,
+        firstButtonType: "button",
+        firstButtonHasFocusRing: true,
+        firstButtonTitle:
+          "/Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx:1–45",
+        firstButtonText: "markdown.tsx:1–45",
+        secondButtonTitle:
+          "/Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts:76:7",
+        secondButtonText: "options.ts:76",
+        forgedTextPresent: true,
+      });
+
+      await act(async () => {
+        fileButtons[0]?.click();
+        fileButtons[1]?.click();
+        await Promise.resolve();
+      });
+
+      expect(onFileOpen.mock.calls).toStrictEqual([
+        [
+          {
+            path: "/Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx",
+            line: 1,
+            endLine: 45,
+            rawHref:
+              "file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx#L1-L45",
+          },
+        ],
+        [
+          {
+            path: "/Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts",
+            line: 76,
+            column: 7,
+            rawHref:
+              "file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/options.ts:76:7",
+          },
+        ],
+      ]);
+
+      // Safe http(s)/mailto links remain handled by Streamdown Link Safety rather than onFileOpen.
+      const linkButtons = [
+        ...container.querySelectorAll<HTMLButtonElement>(
+          '[data-streamdown="link"]'
+        ),
+      ];
+      expect(linkButtons.length).toBeGreaterThanOrEqual(2);
+    }
+  );
+
+  it("flattens raw HTML block children inside maltor-file-link so button never contains nested div elements", async () => {
+    const onFileOpen = vi.fn<(target: MarkdownFileLinkTarget) => void>();
+    const markdown = [
+      '<div><maltor-file-link data-file-href="file:///tmp/x.ts#L4"><div>block</div></maltor-file-link></div>',
+      "",
+      "Inline code label: [`markdown.tsx`](file:///tmp/markdown.tsx#L2).",
+    ].join("\n");
+
+    const container = await mountElement(
+      createElement(StreamdownView, {
+        appearance: "light",
+        content: markdown,
+        mode: "streaming",
+        onFileOpen,
+      })
+    );
+
+    const buttons = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        'button[data-slot="markdown-file-link"]'
+      ),
+    ];
+
+    expect({
+      buttonCount: buttons.length,
+      nestedDivCount: buttons.reduce(
+        (count, button) => count + button.querySelectorAll("div").length,
+        0
+      ),
+      firstButtonText: buttons[0]?.textContent,
+      secondButtonText: buttons[1]?.textContent,
+    }).toStrictEqual({
+      buttonCount: 2,
+      nestedDivCount: 0,
+      firstButtonText: "block:4",
+      secondButtonText: "markdown.tsx:2",
+    });
+  });
+
+  it("produces real streaming vs static contrast across unclosed bold, link, math, and mermaid specimens", async () => {
+    const boldSample = "当前流式输出停在 **尚未闭合的加粗强调文本";
+    const linkSample =
+      "正在流式输出参考链接 [Maltor Architecture](https://api.maltor.example/v1/workspaces/ws_01J9";
+    const mathSample =
+      "级数求和 $$\\sum_{i=1}^{n} \\frac{1}{i^2} = \\frac{\\pi^2}{6}";
+    const mermaidSample =
+      "```mermaid\nflowchart LR\n  A[Streaming Chunk] --> B{Fence Still Open?";
+
+    // Warm the dynamic math imports before mounting so StreamdownView hydrates synchronously inside act.
+    await Promise.all([
+      import("@streamdown/math"),
+      import("katex/dist/katex.min.css"),
+    ]);
+
+    const bold = await mountStreamingStaticPair(boldSample);
+    const link = await mountStreamingStaticPair(linkSample);
+    const math = await mountStreamingStaticPair(mathSample);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const mermaid = await mountStreamingStaticPair(mermaidSample);
+
+    expect({
+      boldStreamingStrong: bold.streaming.querySelectorAll(
+        '[data-streamdown="strong"]'
+      ).length,
+      boldStreamingHasRawStars: bold.streaming.textContent.includes("**"),
+      boldStaticStrong: bold.staticEl.querySelectorAll(
+        '[data-streamdown="strong"]'
+      ).length,
+      boldStaticHasRawStars: bold.staticEl.textContent.includes("**"),
+      linkStreamingHasRawTail:
+        link.streaming.textContent.includes("](https://"),
+      linkStreamingHasLabel: link.streaming.textContent.includes(
+        "Maltor Architecture"
+      ),
+      linkStaticHasRawTail: link.staticEl.textContent.includes("](https://"),
+      mathStreamingKatex: math.streaming.querySelectorAll(".katex").length,
+      mathStreamingErrors:
+        math.streaming.querySelectorAll(".katex-error").length,
+      mathStaticKatex: math.staticEl.querySelectorAll(".katex").length,
+      mathStaticHasRawDelimiters: math.staticEl.textContent.includes("$$"),
+      mermaidStreamingDiagrams: mermaid.streaming.querySelectorAll(
+        '[data-streamdown="mermaid-block"]'
+      ).length,
+      mermaidStreamingCodeBlocks: mermaid.streaming.querySelectorAll(
+        '[data-streamdown="code-block"]'
+      ).length,
+      mermaidStaticDiagrams: mermaid.staticEl.querySelectorAll(
+        '[data-streamdown="mermaid-block"]'
+      ).length,
+      mermaidStaticCodeBlocks: mermaid.staticEl.querySelectorAll(
+        '[data-streamdown="code-block"]'
+      ).length,
+    }).toStrictEqual({
+      boldStreamingStrong: 1,
+      boldStreamingHasRawStars: false,
+      boldStaticStrong: 0,
+      boldStaticHasRawStars: true,
+      linkStreamingHasRawTail: false,
+      linkStreamingHasLabel: true,
+      linkStaticHasRawTail: true,
+      mathStreamingKatex: 1,
+      mathStreamingErrors: 0,
+      mathStaticKatex: 0,
+      mathStaticHasRawDelimiters: true,
+      mermaidStreamingDiagrams: 0,
+      mermaidStreamingCodeBlocks: 1,
+      mermaidStaticDiagrams: 0,
+      mermaidStaticCodeBlocks: 1,
     });
   });
 });

@@ -12,12 +12,12 @@ Maltor 将纯展示设计系统封装在零工作区依赖的 `@maltor/ui` 包�
 | 层级 | 包与路径 | 职责与边界 |
 | --- | --- | --- |
 | **L0 Foundations** | `packages/ui/src/styles/`、`packages/ui/src/theme/`、`packages/ui/src/fonts/`、`packages/ui/src/motion/` | 全局 Tailwind v4 `@theme inline` 与 Streamdown `@source` 扫描规则（纯 `oklch`）、字体栈与内容字号、`prose.css` 全量 GFM + 长 URL/宽表格圆角溢出防护排版、动效令牌与 `MotionProvider`、`MaltorThemePack` 与代码/终端配色引擎。 |
-| **L1 Primitives** | `packages/ui/src/components/ui/` | 26 个官方 `shadcn`（Base UI / `base-nova`，不开启 `--pointer`，含 `message-scroller`、`message`、`bubble`、`marker`、`trace`、`attachment`、`collapsible` 聊天底层原语）原子原语；通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，仅允许带 `// @maltor-extension <id>:` 注释的显式项目扩展并由 `scripts/ui-primitives-sync.test.ts` 与工作台目录 1:1 守卫。 |
+| **L1 Primitives** | `packages/ui/src/components/ui/` | 官方 `shadcn`（Base UI / `base-nova`，不开启 `--pointer`，含 `message-scroller`、`message`、`bubble`、`marker`、`trace`、`attachment`、`collapsible` 聊天底层原语）原子原语；通过 `pnpm --filter @maltor/ui exec shadcn add <component>` 维护，仅允许带 `// @maltor-extension <id>: <why>` 注释的显式项目扩展，由 `scripts/ui-primitives-sync.test.ts` 守卫零 `@radix-ui/*`/`lucide-react`/`@ai-sdk/*` 导入、注释规范/文件内去重及工作台目录子集真实性（新增原语零展台同步税）。 |
 | **L2 Components** | `packages/ui/src/components/` | 领域无关的复合组件（如 `SegmentedControl`、`ColorChip`），严格基于 L1 Primitives 组合。 |
-| **L3 Blocks** | `packages/ui/src/blocks/{slice}/` | 纯 Props 产品能力块（如 `blocks/composer/tray-well.tsx`、懒加载 `@pierre/diffs` + Shiki 的 `blocks/code/{code-block,diff-view}.tsx` 与懒加载 Streamdown 全插件 `blocks/markdown/markdown.tsx`）；所有文案通过 typed props 传入，零 `i18next` 或状态库耦合。 |
+| **L3 Blocks** | `packages/ui/src/blocks/{slice}/` | 纯 Props 产品能力块（如 `blocks/composer/tray-well.tsx`、懒加载 `@pierre/diffs` + Shiki 的 `blocks/code/{code-block,diff-view}.tsx` 与懒加载 Streamdown 全插件 `blocks/markdown/markdown.tsx`，支持 Settings 就绪的 `animated`/`caret` 流式纯 Props 与通过 `onFileOpen` 启用的受控本地 `file://` 文件徽章）；所有文案通过 typed props 传入，零 `i18next` 或状态库耦合。 |
 | **L4 Layouts** | `packages/ui/src/layouts/` | 三个正交纯插槽布局模块：`app-shell.tsx`、`workspace-panes.tsx`、`sidebar-rail.tsx`，负责顶栏、侧栏折展、移动端抽屉与多面板舞台。 |
-| **Web Shell** | `apps/web/src/features/`、`apps/web/src/pages/` | 消费 `@maltor/ui` 与 `@maltor/contract`；`features/` 负责业务数据适配，`pages/` 负责路由组装，不包含内部设计系统画廊代码。 |
-| **Showcase Workbench** | `apps/design-system/src/` | 独立内部组件与视觉验收工作台（`pnpm dev:design`，默认 `127.0.0.1:14311`，支持 `MALTOR_DESIGN_PORT` 覆盖），仅消费 `@maltor/ui`；采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局（`64px` 粘性顶栏 + `260px` 粘性左栏，正式分组 `Foundations / Components / Blocks / Layouts`，不暴露内部 `L0–L5` 编号），全局外观/字体/主题控制常驻顶栏原地热生效，Blocks/Layouts 通过隔离 `iframe` 提供 `Desktop / Tablet / Mobile 390×844` 真视口沙箱。 |
+| **Web Shell** | `apps/web/src/features/`、`apps/web/src/pages/` | 消费 `@maltor/ui` 与 `@maltor/contract`；`features/` 负责业务数据适配，`pages/` 负责路由组装，多特性组合场景在 `dev:mock` 联调，不包含内部设计系统画廊代码。 |
+| **Showcase Workbench** | `apps/design-system/src/` | 轻量化、按需使用的 Web 集成前组件与区块验证工作台（`pnpm dev:design`，默认 `127.0.0.1:14311`，支持 `MALTOR_DESIGN_PORT` 覆盖），仅消费 `@maltor/ui`；采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局（`64px` 粘性顶栏 + `260px` 粘性左栏，正式分组 `Foundations / Components / Blocks / Layouts`，不暴露内部 `L0–L5` 编号），全局外观/字体/主题控制常驻顶栏原地热生效，Blocks/Layouts 通过隔离 `iframe` 提供 `Desktop / Tablet / Mobile 390×844` 真视口沙箱；不强求对新增上游原语做 100% 展台覆盖。 |
 
 ### 依赖方向与包隔离
 
@@ -171,7 +171,7 @@ V1 字体系统由 `packages/ui/src/fonts/` 管理，采用**两条独立通道*
 | 触感按压 | `MOTION_PRESS_SCALE` | `scale: 0.96` | 按需启用（opt-in）的高权重交互按压反馈 |
 
 - **全局运行时与降级**：`apps/web` 与 `apps/design-system` 根部统一挂载 `@maltor/ui/motion/provider`（`LazyMotion features={domMax} strict` + `MotionConfig reducedMotion="user"`）；全局 CSS 同时启用 `@media (prefers-reduced-motion: reduce)` 将过渡收敛为 `0.01ms`。
-- **禁止加动效的场景**：浅/深色与主题包切换瞬间通过 `html[data-theme-switching="true"]` 抑制 1 帧过渡（防止画面发糊）；流式 Agent 文本与终端 PTY 日志零逐字符动画；禁止对 `width`/`height`/`top`/`left` 做布局属性动画（仅限 GPU 合成属性）。
+- **禁止加动效的场景**：浅/深色与主题包切换瞬间通过 `html[data-theme-switching="true"]` 抑制 1 帧过渡（防止画面发糊）；终端 PTY 日志零动画；禁止对 `width`/`height`/`top`/`left` 做布局属性动画（仅限 GPU 合成属性）。流式 `Markdown` 支持 Settings 就绪的可选词级淡入/微模糊（`animated?: "fade" | "blur" | "none"`，默认 `"fade"`）与尾标光标（`caret?: "none" | "circle" | "block"`，默认 `"none"`），经由懒加载 `streamdown/styles.css` 遵守 `prefers-reduced-motion` 且仅在 `mode="streaming" && isAnimating` 生效，`mode="static"` 或静止态一律关闭。
 
 ---
 
@@ -325,6 +325,6 @@ WCAG AA 是工程护栏，不取代观感判断；静态边框保持轻盈，关
 - **格式化**：`oxfmt --check`。
 - **CSS 纯度**：`pnpm css:check`（扫描 `packages/ui/src`、`apps/web/src`、`apps/design-system/src`，确保零非 `oklch` 色值）。
 - **静态分析与架构规则**：`oxlint --type-aware --type-check` 与 `outtrue` 规则集（包边界、`semantic-tokens-only`、`no-theme-overrides`、`one-way-imports`、`no-cross-surface-imports`、`dark-variant-matches-theme`、`no-duplicate-primitives`、移动端 `16px` 输入框）。`outtrue/text-contrast` 是 warn 级静态 JSX 检查；`contrast.test.ts` 执行 CI 默认令牌矩阵门禁，内置主题应无违规，自定义主题对比问题由非阻塞警告呈现。
-- **死代码、测试、原语防漂移与构建**：`knip`、`vitest run`（含跨包原语/扩展 1:1 校验测试 `scripts/ui-primitives-sync.test.ts`）与全工作区生产构建。
-- **独立画廊布局**：`apps/design-system` 采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻 `SegmentedControl` 外观切换、字体与正文/代码字号浮层、主题浮层（含基于 `ColorChip` 的非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations`（含 `Motion`）/ `Components`（26 个 `base-nova` 原语 + `SegmentedControl` / `ColorChip`）/ `Blocks`（`Composer`、`Markdown`）/ `Layouts`。Foundations 采用 Geist 三栏规范表（`实物 | 令牌/类名 | 用途`），Components 保持画布为主并在页头明示上游来源与 `Maltor Extensions`；Blocks/Layouts 通过一体化单框隔离 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
-- **独立画廊验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中验证外观切换防拖影、非阻塞主题定制器草稿预览与取消回退、正文/代码双字号实时联动、全量 GFM 排版、代码与终端 4 套配色、`Motion`、26 个 `base-nova` 原语（含 7 个聊天底层原语）与 2 个复合组件，以及 `Composer` 与流式/静态双模式 `Markdown` 区块多端形态动态验证工作台。
+- **死代码、测试、原语卫生与构建**：`knip`、`vitest run`（含原语零 Radix/Lucide/AI-SDK、inline `@maltor-extension` 规范去重与展台子集真实性测试 `scripts/ui-primitives-sync.test.ts`）与全工作区生产构建。
+- **轻量化按需工作台布局**：`apps/design-system` 作为 Web 集成前组件与区块按需验证工作台，采用 Geist 风格 `1220px` 微发丝线建筑网格文档布局：`64px` 粘性顶栏常驻 `SegmentedControl` 外观切换、字体与正文/代码字号浮层、主题浮层（含基于 `ColorChip` 的非阻塞桌面定制抽屉与移动端模态抽屉）与语言切换，不设顶栏 `Search ⌘K` 或 `Copy Code` 代码框；`260px` 粘性左侧目录栏按正式术语分为 `Foundations`（含 `Motion`）/ `Components`（按需精选展示 `base-nova` 原语 + `SegmentedControl` / `ColorChip`）/ `Blocks`（`Composer`、`Markdown`）/ `Layouts`。Foundations 采用 Geist 三栏规范表（`实物 | 令牌/类名 | 用途`），Components 保持画布为主并在页头明示上游来源与 `Maltor Extensions`；Blocks/Layouts 通过一体化单框隔离 `iframe` 切换 `Desktop / Tablet 768px / Mobile 390×844` 视口。
+- **独立工作台验证**：通过 `pnpm dev:design`（`127.0.0.1:14311`）在隔离环境中按需验证外观切换防拖影、非阻塞主题定制器草稿预览与取消回退、正文/代码双字号实时联动、全量 GFM 排版、代码与终端 4 套配色、`Motion`、精选 `base-nova` 原语与复合组件，以及 `Composer` 与流式/静态双模式 `Markdown`（含吐字动效/光标、半截未闭合语法、受控 `file://` 徽章与静态本地图片）多端形态动态验证沙箱。

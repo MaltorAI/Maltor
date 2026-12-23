@@ -3,6 +3,8 @@ import { lazy, Suspense } from "react";
 
 import type { CodeThemeId } from "../../theme/code-themes";
 import { DEFAULT_CODE_THEME_ID } from "../../theme/code-themes";
+import type { MarkdownFileLinkTarget } from "./file-link";
+import type { MarkdownAnimationStyle, MarkdownCaretStyle } from "./options";
 import type { MarkdownRenderMode } from "./security";
 import type { MarkdownLabels } from "./streamdown-view";
 
@@ -11,6 +13,8 @@ const LazyStreamdownView = lazy(async () => {
   return { default: module.StreamdownView };
 });
 
+export type { MarkdownFileLinkTarget } from "./file-link";
+export type { MarkdownAnimationStyle, MarkdownCaretStyle } from "./options";
 export type { MarkdownRenderMode } from "./security";
 export type { MarkdownLabels } from "./streamdown-view";
 
@@ -21,6 +25,10 @@ export interface MarkdownProps {
   readonly mode?: MarkdownRenderMode | undefined;
   /** Indicates whether tokens are actively streaming into `content` (ignored in `"static"` mode). */
   readonly isAnimating?: boolean | undefined;
+  /** Streaming word-reveal animation style (active only when `mode="streaming"` and `isAnimating=true`). */
+  readonly animated?: MarkdownAnimationStyle | undefined;
+  /** Streaming tail caret style (active only when `mode="streaming"` and `isAnimating=true`). */
+  readonly caret?: MarkdownCaretStyle | undefined;
   /** Curated Shiki theme pair ID shared with `@maltor/ui/blocks/code/*` (defaults to `"github"`). */
   readonly codeThemeId?: CodeThemeId | undefined;
   /** Explicit light/dark appearance forwarded to Mermaid and synced with `html.dark` Shiki styling. */
@@ -33,6 +41,8 @@ export interface MarkdownProps {
   readonly labels?: MarkdownLabels | undefined;
   /** Optional handler invoked when a user confirms opening a link inside the link-safety dialog. */
   readonly onLinkOpen?: ((url: string) => void) | undefined;
+  /** Optional handler enabling controlled local `file://` badge buttons; omit to keep `file://` links blocked. */
+  readonly onFileOpen?: ((target: MarkdownFileLinkTarget) => void) | undefined;
   /** Optional layout-only wrapper classes. */
   readonly className?: string | undefined;
 }
@@ -46,12 +56,15 @@ export const Markdown = ({
   content,
   mode = "streaming",
   isAnimating = false,
+  animated = "fade",
+  caret = "none",
   codeThemeId = DEFAULT_CODE_THEME_ID,
   appearance,
   allowRelativeImages = false,
   defaultOrigin,
   labels,
   onLinkOpen,
+  onFileOpen,
   className,
 }: MarkdownProps) => (
   <div className={cn("min-w-0", className)} data-slot="markdown">
@@ -64,13 +77,16 @@ export const Markdown = ({
     >
       <LazyStreamdownView
         allowRelativeImages={allowRelativeImages}
+        animated={animated}
         appearance={appearance}
+        caret={caret}
         codeThemeId={codeThemeId}
         content={content}
         defaultOrigin={defaultOrigin}
         isAnimating={isAnimating}
         labels={labels}
         mode={mode}
+        onFileOpen={onFileOpen}
         onLinkOpen={onLinkOpen}
       />
     </Suspense>

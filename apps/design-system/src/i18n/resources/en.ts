@@ -1324,7 +1324,7 @@ export const en = {
   markdownDoc: {
     sandboxTitle: "Streaming & Static Viewport Sandbox",
     sandboxDesc:
-      "Switch between streaming and static modes, replay live token streaming, change Theme / Code Theme in the header, and test 390px mobile overflow.",
+      "Switch between streaming and static modes, replay or pause realistic token streaming, test fade/blur animation and caret props, inspect incomplete syntax handling, and verify controlled file:// badges plus 390px mobile overflow.",
     modeLabel: "Markdown mode",
     modes: {
       streaming: "Streaming",
@@ -1332,7 +1332,7 @@ export const en = {
     },
     securityTitle: "Security & Lazy-Loading Contract",
     securityDesc:
-      "Default rehype-harden rules and dynamic chunk splits enforced across streaming turns and static file previews.",
+      "Default rehype-harden rules, controlled file:// badge boundaries, streaming motion isolation, and dynamic chunk splits.",
     table: {
       policy: "Boundary",
       streaming: "Streaming mode",
@@ -1345,15 +1345,45 @@ export const en = {
       linksPolicy: "Links & Safety Dialog",
       linksBehavior:
         "Blocks javascript:/data: schemes; clicking safe external links opens Base UI Dialog confirmation",
+      fileLinksPolicy: "Controlled file:// Badges",
+      fileLinksBehavior:
+        "Blocked unless onFileOpen is provided; local paths/lines render focusable <button> badges (never <a href='file://'>), blocking remote hosts and forged tags",
+      motionPolicy: "Animated & Caret Props",
+      motionStreaming:
+        "Active only when isAnimating=true (fade/blur + circle/block caret), respecting prefers-reduced-motion",
+      motionStatic: "Always disabled even if isAnimating=true is passed",
       chunksPolicy: "Bundle Splitting",
       chunksValue:
-        "streamdown, mermaid, katex (+ CSS), and Shiki grammars stay outside first-paint entry chunks",
+        "streamdown (+ styles.css), mermaid, katex (+ CSS), and Shiki grammars stay outside first-paint entry chunks",
     },
   },
   markdownSpecimen: {
     replayStream: "Replay stream",
-    streamingActive: "Streaming…",
+    pauseStream: "Pause",
+    resumeStream: "Resume",
+    incompleteToggle: "Incomplete syntax",
+    incompleteHint:
+      "Toggle Streaming vs. Static above to compare live remend completion and Mermaid fence gating against raw unclosed Markdown.",
+    incompleteSpecimens: {
+      bold: "Unclosed bold (**)",
+      link: "Unclosed link ([text](url)",
+      math: "Unclosed math ($$)",
+      mermaid: "Open Mermaid fence",
+    },
+    animatedLabel: "Animated",
+    animated: {
+      fade: "Fade",
+      blur: "Blur",
+      none: "None",
+    },
+    caretLabel: "Caret",
+    caret: {
+      none: "None",
+      circle: "Circle",
+      block: "Block",
+    },
     linkConfirmedToast: "Link confirmed via Base UI Dialog",
+    fileOpenedToast: "Controlled file:// callback triggered",
     labels: {
       copyCode: "Copy code",
       copied: "Copied",

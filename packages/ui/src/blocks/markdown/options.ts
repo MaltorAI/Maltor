@@ -1,4 +1,5 @@
 import type {
+  AnimateOptions,
   ControlsConfig,
   MermaidOptions,
   StreamdownProps,
@@ -12,7 +13,42 @@ import {
   DEFAULT_CODE_THEME_ID,
   resolveShikiThemePair,
 } from "../../theme/code-themes";
+import { parseControlledFileLink } from "./file-link";
 import type { MarkdownRenderMode } from "./security";
+import { MALTOR_FILE_LINK_ATTR, MALTOR_FILE_LINK_TAG } from "./security";
+
+/** Streaming word-reveal animation style exposed as a Settings-ready pure prop. */
+export type MarkdownAnimationStyle = "fade" | "blur" | "none";
+
+/** Streaming tail caret style exposed as a Settings-ready pure prop. */
+export type MarkdownCaretStyle = "none" | "circle" | "block";
+
+/** Resolves Streamdown's `animated` option; disabled outside active streaming turns. */
+export const buildMarkdownAnimatedOption = (
+  animated: MarkdownAnimationStyle = "fade",
+  mode: MarkdownRenderMode = "streaming",
+  isAnimating = false
+): AnimateOptions | false => {
+  if (mode !== "streaming" || !isAnimating || animated === "none") {
+    return false;
+  }
+  if (animated === "blur") {
+    return { animation: "blurIn", duration: 180, sep: "word" };
+  }
+  return { animation: "fadeIn", duration: 150, sep: "word" };
+};
+
+/** Resolves Streamdown's `caret` option; disabled outside active streaming turns. */
+export const buildMarkdownCaretOption = (
+  caret: MarkdownCaretStyle = "none",
+  mode: MarkdownRenderMode = "streaming",
+  isAnimating = false
+): "circle" | "block" | undefined => {
+  if (mode !== "streaming" || !isAnimating || caret === "none") {
+    return undefined;
+  }
+  return caret;
+};
 
 /** Keeps clean code copy while disabling non-Base-UI table/mermaid/image dropdowns and overlays. */
 export const DEFAULT_MARKDOWN_CONTROLS: ControlsConfig = {
@@ -63,7 +99,9 @@ interface MdastPosition {
 interface MdastNode {
   type: string;
   lang?: string | null | undefined;
+  url?: string | undefined;
   value?: string | undefined;
+  data?: Record<string, unknown> | undefined;
   position?: MdastPosition | undefined;
   children?: MdastNode[] | undefined;
 }
@@ -237,11 +275,49 @@ export const createMermaidFenceGatePlugin = (
   return mermaidFenceGatePlugin;
 };
 
-/** Preserves Streamdown's default remark plugins (`gfm`, `codeMeta`) and appends the Mermaid fence gate. */
+const fileLinkRemarkPlugin: MarkdownRemarkPlugin =
+  () =>
+  (tree: unknown): void => {
+    if (!isMdastNode(tree)) {
+      return;
+    }
+    walkMdast(tree, true, (node) => {
+      if (node.type !== "link" || typeof node.url !== "string") {
+        return;
+      }
+      const target = parseControlledFileLink(node.url);
+      if (target === null) {
+        return;
+      }
+      node.data = {
+        ...node.data,
+        hName: MALTOR_FILE_LINK_TAG,
+        hProperties: {
+          [MALTOR_FILE_LINK_ATTR]: target.rawHref,
+        },
+      };
+    });
+  };
+
+/**
+ * Returns a stable, plain-function remark plugin (no `[plugin, options]` tuple, preserving
+ * Streamdown's unified processor cache) that rewrites validated local `file://` MDAST link nodes
+ * into `maltor-file-link` custom HAST elements carrying a single inert `dataFileHref` property.
+ * Invalid `file://` URLs remain untouched so `rehype-harden` blocks them by default.
+ */
+export const createFileLinkRemarkPlugin = (): MarkdownRemarkPlugin =>
+  fileLinkRemarkPlugin;
+
+/** Preserves Streamdown's default remark plugins (`gfm`, `codeMeta`), appends the Mermaid fence gate, and adds optional plugins. */
 export const buildMarkdownRemarkPlugins = (
   defaultPlugins: RemarkPluginsMap,
-  gatePlugin: MarkdownRemarkPlugin
-): MarkdownRemarkPluginList => [...Object.values(defaultPlugins), gatePlugin];
+  gatePlugin: MarkdownRemarkPlugin,
+  extraPlugins: readonly MarkdownRemarkPlugin[] = []
+): MarkdownRemarkPluginList => [
+  ...Object.values(defaultPlugins),
+  gatePlugin,
+  ...extraPlugins,
+];
 
 /** Swaps one remark plugin identity for another while preserving plugin ordering and CJK/GFM/math entries. */
 export const swapRemarkPlugin = (

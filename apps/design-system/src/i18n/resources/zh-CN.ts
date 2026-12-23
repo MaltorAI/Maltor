@@ -1251,7 +1251,7 @@ export const zhCN = {
   markdownDoc: {
     sandboxTitle: "流式与静态双模式真视口沙箱",
     sandboxDesc:
-      "切换 Streaming / Static 模式、回放逐段流式输出、在顶栏实时切换主题/代码配色，并在 390px 移动端验证长 URL 与宽表格不溢出。",
+      "切换 Streaming / Static 模式、可暂停/继续/重放真实吐字、临时调试 fade/blur 动效与光标、对照「半截未闭合语法」补全与受控 file:// 徽章，并在 390px 移动端验证长 URL 与宽表格不溢出。",
     modeLabel: "Markdown 模式",
     modes: {
       streaming: "流式 Streaming",
@@ -1259,7 +1259,7 @@ export const zhCN = {
     },
     securityTitle: "安全策略与按需懒加载契约",
     securityDesc:
-      "覆盖流式对话与静态文件预览的 rehype-harden 默认安全策略及动态分包边界。",
+      "覆盖流式对话与静态文件预览的 rehype-harden 默认安全策略、受控 file:// 徽章边界、流式动效隔离与动态分包边界。",
     table: {
       policy: "约束维度",
       streaming: "流式模式（streaming）",
@@ -1271,15 +1271,45 @@ export const zhCN = {
       linksPolicy: "链接与安全弹窗",
       linksBehavior:
         "拦截 javascript: / data: 等危险协议；点击安全外链弹出 Base UI Dialog 二次确认",
+      fileLinksPolicy: "受控 file:// 文件徽章",
+      fileLinksBehavior:
+        "未传 onFileOpen 默认拦截；传入后仅将本地路径与行号渲染为可聚焦 <button> 徽章（永不渲染 <a href='file://'>），拦截远程主机与伪造标签",
+      motionPolicy: "吐字动效与光标",
+      motionStreaming:
+        "仅 isAnimating=true 时按 fade/blur 与 circle/block 生效，遵守 prefers-reduced-motion",
+      motionStatic: "即使传入 isAnimating=true 也一律关闭",
       chunksPolicy: "懒加载分包",
       chunksValue:
-        "streamdown、mermaid、katex（含样式）与 Shiki 语法均不进入首屏入口 chunk",
+        "streamdown（含 styles.css）、mermaid、katex（含样式）与 Shiki 语法均不进入首屏入口 chunk",
     },
   },
   markdownSpecimen: {
-    replayStream: "回放流式输出",
-    streamingActive: "流式输出中…",
+    replayStream: "重放流式输出",
+    pauseStream: "暂停",
+    resumeStream: "继续",
+    incompleteToggle: "半截未闭合语法",
+    incompleteHint:
+      "切换顶部 Streaming / Static，直观对比流式 remend 自动补全与 Mermaid 围栏门控，以及静态模式的原样残缺文本。",
+    incompleteSpecimens: {
+      bold: "未闭合加粗（**）",
+      link: "未闭合链接（[text](url）",
+      math: "未闭合公式（$$）",
+      mermaid: "未闭合 Mermaid 围栏",
+    },
+    animatedLabel: "吐字动效",
+    animated: {
+      fade: "淡入",
+      blur: "微模糊",
+      none: "关闭",
+    },
+    caretLabel: "光标",
+    caret: {
+      none: "无",
+      circle: "圆点",
+      block: "方块",
+    },
     linkConfirmedToast: "已通过 Base UI 弹窗确认打开链接",
+    fileOpenedToast: "已触发受控 file:// 文件回调",
     labels: {
       copyCode: "复制代码",
       copied: "已复制",

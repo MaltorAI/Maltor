@@ -1,8 +1,10 @@
+import "streamdown/styles.css";
 import {
   ArrowUpRight01Icon,
   Cancel01Icon,
   Copy01Icon,
   Download01Icon,
+  File01Icon,
   Loading03Icon,
   Maximize02Icon,
   Rotate01Icon,
@@ -24,11 +26,20 @@ import {
 import { cjk } from "@streamdown/cjk";
 import { createCodePlugin } from "@streamdown/code";
 import { cn } from "cn";
-import type { SVGProps } from "react";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactElement, SVGProps } from "react";
+import {
+  createContext,
+  isValidElement,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type {
   BlockProps,
+  Components,
   DiagramPlugin,
+  ExtraProps,
   IconMap,
   LinkSafetyModalProps,
   MathPlugin,
@@ -45,17 +56,32 @@ import {
 
 import type { CodeThemeId } from "../../theme/code-themes";
 import { DEFAULT_CODE_THEME_ID } from "../../theme/code-themes";
-import type { MermaidGateController } from "./options";
+import type { MarkdownFileLinkTarget } from "./file-link";
 import {
+  formatFileLinkLocation,
+  formatFileLinkTitle,
+  getFileLinkBasename,
+  parseControlledFileLink,
+  shouldAppendFileLinkLocation,
+} from "./file-link";
+import type {
+  MarkdownAnimationStyle,
+  MarkdownCaretStyle,
+  MermaidGateController,
+} from "./options";
+import {
+  buildMarkdownAnimatedOption,
+  buildMarkdownCaretOption,
   buildMarkdownCodeThemePair,
   buildMarkdownMermaidOptions,
   buildMarkdownRemarkPlugins,
+  createFileLinkRemarkPlugin,
   createMermaidGateController,
   DEFAULT_MARKDOWN_CONTROLS,
   shouldParseIncompleteMarkdown,
 } from "./options";
 import type { MarkdownRenderMode } from "./security";
-import { buildMarkdownRehypePlugins } from "./security";
+import { buildMarkdownRehypePlugins, MALTOR_FILE_LINK_TAG } from "./security";
 
 export interface MarkdownLabels {
   readonly copyCode?: string | undefined;
@@ -104,12 +130,15 @@ export interface StreamdownViewProps {
   readonly content: string;
   readonly mode?: MarkdownRenderMode | undefined;
   readonly isAnimating?: boolean | undefined;
+  readonly animated?: MarkdownAnimationStyle | undefined;
+  readonly caret?: MarkdownCaretStyle | undefined;
   readonly codeThemeId?: CodeThemeId | undefined;
   readonly appearance: "light" | "dark";
   readonly allowRelativeImages?: boolean | undefined;
   readonly defaultOrigin?: string | undefined;
   readonly labels?: MarkdownLabels | undefined;
   readonly onLinkOpen?: ((url: string) => void) | undefined;
+  readonly onFileOpen?: ((target: MarkdownFileLinkTarget) => void) | undefined;
   readonly className?: string | undefined;
 }
 
@@ -223,6 +252,127 @@ const MermaidBlockGateContext = createContext<MermaidGateController | null>(
   null
 );
 
+const FileOpenHandlerContext = createContext<
+  ((target: MarkdownFileLinkTarget) => void) | undefined
+>(undefined);
+
+const extractPlainText = (value: unknown): string | null => {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts: string[] = [];
+    for (const item of value) {
+      const part = extractPlainText(item);
+      if (part === null) {
+        return null;
+      }
+      parts.push(part);
+    }
+    return parts.join("");
+  }
+  if (isValidElement(value)) {
+    const { props } = value;
+    if (typeof props === "object" && props !== null && "children" in props) {
+      return extractPlainText(props.children);
+    }
+    return "";
+  }
+  return value === null || value === undefined || typeof value === "boolean"
+    ? ""
+    : null;
+};
+
+type RenderableChild =
+  | string
+  | number
+  | boolean
+  | ReactElement
+  | null
+  | undefined
+  | readonly RenderableChild[];
+
+const toRenderableChildren = (value: unknown): RenderableChild => {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    isValidElement(value)
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => toRenderableChildren(item));
+  }
+  return null;
+};
+
+/**
+ * Re-validates the inert `data-file-href` attribute before rendering an inline focusable file badge.
+ * Any forged, missing, or invalid href degrades to a non-interactive `<span>` with zero `<a>` tags.
+ */
+const FileLinkBadge = (props: Record<string, unknown> & ExtraProps) => {
+  const onFileOpen = useContext(FileOpenHandlerContext);
+  const rawHref = props["data-file-href"];
+  const target =
+    typeof rawHref === "string" ? parseControlledFileLink(rawHref) : null;
+
+  if (target === null || onFileOpen === undefined) {
+    return <span>{toRenderableChildren(props.children)}</span>;
+  }
+
+  // Flatten children to plain text so forged raw HTML (e.g. `<maltor-file-link><div>...`)
+  // never nests block elements inside the interactive `<button>`.
+  const plainText = extractPlainText(props.children);
+  const trimmedLabel = plainText?.trim() ?? "";
+  const displayLabel =
+    trimmedLabel.length > 0 ? trimmedLabel : getFileLinkBasename(target.path);
+  const location = formatFileLinkLocation(target);
+  const showLocation = shouldAppendFileLinkLocation(
+    plainText,
+    target,
+    location
+  );
+
+  return (
+    <Button
+      className="mx-0.5 max-w-full"
+      data-slot="markdown-file-link"
+      onClick={() => {
+        onFileOpen(target);
+      }}
+      size="inline-badge"
+      title={formatFileLinkTitle(target)}
+      type="button"
+      variant="inline-badge"
+    >
+      <HugeiconsIcon
+        aria-hidden="true"
+        className="text-muted-foreground size-3.5 shrink-0"
+        icon={File01Icon}
+        strokeWidth={1.75}
+      />
+      <span className="truncate">{displayLabel}</span>
+      {showLocation ? (
+        <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
+          {location}
+        </span>
+      ) : null}
+    </Button>
+  );
+};
+
+const FILE_LINK_REMARK_PLUGIN = createFileLinkRemarkPlugin();
+
+const FILE_LINK_COMPONENTS: Components = {
+  [MALTOR_FILE_LINK_TAG]: FileLinkBadge,
+};
+
 const MermaidGatedBlock = (props: BlockProps) => {
   const controller = useContext(MermaidBlockGateContext);
   if (controller === null) {
@@ -329,12 +479,15 @@ export const StreamdownView = ({
   content,
   mode = "streaming",
   isAnimating = false,
+  animated = "fade",
+  caret = "none",
   codeThemeId = DEFAULT_CODE_THEME_ID,
   appearance,
   allowRelativeImages = false,
   defaultOrigin,
   labels,
   onLinkOpen,
+  onFileOpen,
   className,
 }: StreamdownViewProps) => {
   const gateController = useMemo(
@@ -342,9 +495,21 @@ export const StreamdownView = ({
     []
   );
 
+  const hasFileOpenHandler = onFileOpen !== undefined;
+
   const parseIncompleteMarkdown = useMemo(
     () => shouldParseIncompleteMarkdown(content, mode, parseMarkdownIntoBlocks),
     [content, mode]
+  );
+
+  const animatedOption = useMemo(
+    () => buildMarkdownAnimatedOption(animated, mode, isAnimating),
+    [animated, mode, isAnimating]
+  );
+
+  const caretOption = useMemo(
+    () => buildMarkdownCaretOption(caret, mode, isAnimating),
+    [caret, mode, isAnimating]
   );
 
   const needsMath = MATH_SYNTAX_PATTERN.test(content);
@@ -425,9 +590,10 @@ export const StreamdownView = ({
     () =>
       buildMarkdownRemarkPlugins(
         defaultRemarkPlugins,
-        gateController.lastBlockPlugin
+        gateController.lastBlockPlugin,
+        hasFileOpenHandler ? [FILE_LINK_REMARK_PLUGIN] : []
       ),
-    [gateController]
+    [gateController, hasFileOpenHandler]
   );
 
   const rehypePlugins = useMemo(
@@ -436,8 +602,9 @@ export const StreamdownView = ({
         mode,
         allowRelativeImages,
         defaultOrigin,
+        allowFileLinks: hasFileOpenHandler,
       }),
-    [mode, allowRelativeImages, defaultOrigin]
+    [mode, allowRelativeImages, defaultOrigin, hasFileOpenHandler]
   );
 
   const mermaidOptions = useMemo(
@@ -475,26 +642,31 @@ export const StreamdownView = ({
   );
 
   return (
-    <MermaidBlockGateContext value={gateController}>
-      <Streamdown
-        BlockComponent={MermaidGatedBlock}
-        className={cn("maltor-prose min-w-0", className)}
-        controls={DEFAULT_MARKDOWN_CONTROLS}
-        icons={STREAMDOWN_HUGEICONS}
-        isAnimating={mode === "streaming" && isAnimating}
-        linkSafety={linkSafety}
-        mermaid={mermaidOptions}
-        mode={mode}
-        parseIncompleteMarkdown={parseIncompleteMarkdown}
-        parseMarkdownIntoBlocksFn={gateController.parseBlocks}
-        plugins={plugins}
-        rehypePlugins={rehypePlugins}
-        remarkPlugins={lastBlockRemarkPlugins}
-        shikiTheme={shikiTheme}
-        translations={translations}
-      >
-        {content}
-      </Streamdown>
-    </MermaidBlockGateContext>
+    <FileOpenHandlerContext value={onFileOpen}>
+      <MermaidBlockGateContext value={gateController}>
+        <Streamdown
+          animated={animatedOption}
+          BlockComponent={MermaidGatedBlock}
+          caret={caretOption}
+          className={cn("maltor-prose min-w-0", className)}
+          components={hasFileOpenHandler ? FILE_LINK_COMPONENTS : undefined}
+          controls={DEFAULT_MARKDOWN_CONTROLS}
+          icons={STREAMDOWN_HUGEICONS}
+          isAnimating={mode === "streaming" && isAnimating}
+          linkSafety={linkSafety}
+          mermaid={mermaidOptions}
+          mode={mode}
+          parseIncompleteMarkdown={parseIncompleteMarkdown}
+          parseMarkdownIntoBlocksFn={gateController.parseBlocks}
+          plugins={plugins}
+          rehypePlugins={rehypePlugins}
+          remarkPlugins={lastBlockRemarkPlugins}
+          shikiTheme={shikiTheme}
+          translations={translations}
+        >
+          {content}
+        </Streamdown>
+      </MermaidBlockGateContext>
+    </FileOpenHandlerContext>
   );
 };
