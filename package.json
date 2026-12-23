@@ -130,7 +130,8 @@
       },
       "apps/design-system": {
         "entry": [
-          "src/main.tsx"
+          "src/main.tsx",
+          "src/fixtures/**/*.fixture.tsx"
         ],
         "project": [
           "src/**/*.{ts,tsx,css}",

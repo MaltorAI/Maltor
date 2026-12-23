@@ -1,31 +1,29 @@
 import { Toaster } from "@maltor/ui/components/ui/toast";
 import { TooltipProvider } from "@maltor/ui/components/ui/tooltip";
 import { MotionProvider } from "@maltor/ui/motion/provider";
-import { I18nextProvider } from "react-i18next";
 
-import { i18n } from "./i18n";
-import { PreviewFrame } from "./preview/frame";
-import { useWorkbenchRoute } from "./routing/navigation";
-import { WorkbenchShell } from "./shell/workbench";
+import { PreviewFrame } from "./workbench/preview-frame";
+import { useWorkbenchRoute } from "./workbench/routing";
+import { WorkbenchShell } from "./workbench/shell";
 
 const RoutedApp = () => {
   const route = useWorkbenchRoute();
 
   if (route.kind === "preview") {
-    return <PreviewFrame query={route.query} slug={route.slug} />;
+    return (
+      <PreviewFrame caseName={route.caseName} fixtureId={route.fixtureId} />
+    );
   }
 
   return <WorkbenchShell route={route} />;
 };
 
 export const App = () => (
-  <I18nextProvider i18n={i18n}>
-    <MotionProvider>
-      <TooltipProvider>
-        <Toaster>
-          <RoutedApp />
-        </Toaster>
-      </TooltipProvider>
-    </MotionProvider>
-  </I18nextProvider>
+  <MotionProvider>
+    <TooltipProvider>
+      <Toaster>
+        <RoutedApp />
+      </Toaster>
+    </TooltipProvider>
+  </MotionProvider>
 );

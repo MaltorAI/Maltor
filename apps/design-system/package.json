@@ -14,11 +14,9 @@
     "@hugeicons/react": "catalog:",
     "@maltor/ui": "workspace:*",
     "cn": "catalog:",
-    "i18next": "catalog:",
     "motion": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "react-i18next": "catalog:"
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",

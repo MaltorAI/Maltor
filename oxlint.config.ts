@@ -556,6 +556,7 @@ const DESIGN_SYSTEM_BASE_RESTRICTIONS: ImportRestrictionOptions = {
   banDaemonRuntimeLibs: true,
   banAgentsPackage: true,
   banProcessPackage: true,
+  banUiAppRuntime: true,
   banWebMocks: true,
 };
 
@@ -886,12 +887,6 @@ export default defineConfig({
           ...DESIGN_SYSTEM_BASE_RESTRICTIONS,
           banNodeBuiltins: true,
         }),
-      },
-    },
-    {
-      files: ["apps/design-system/src/i18n/resources/*.ts"],
-      rules: {
-        "unicorn/filename-case": "off",
       },
     },
     {
