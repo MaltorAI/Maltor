@@ -499,88 +499,99 @@ const AppShellTitlebar = ({
   toggleSidebarLabel,
   trafficLightPlacement,
   wcoReserved,
-}: AppShellTitlebarProps) => (
-  <header
-    className={cn(
-      "bg-sidebar text-sidebar-foreground shrink-0",
-      isCompact ? "shell-safe-top" : undefined,
-      trafficLightPlacement === "none" ? "pl-3" : "pl-20",
-      wcoReserved ? "shell-titlebar-wco-right" : "pr-3"
-    )}
-    data-slot="app-shell-titlebar"
-  >
-    <div className="shell-titlebar-drag flex h-[var(--shell-titlebar-height)] items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-1.5">
-        {hasSidebar ? (
-          <div className="shell-titlebar-no-drag shrink-0">
-            {isDesktop ? (
-              <Button
-                aria-label={toggleSidebarLabel}
-                aria-pressed={isSidebarOpen}
-                data-slot="app-shell-sidebar-toggle"
-                onClick={onToggleSidebar}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={isSidebarOpen ? PanelLeftCloseIcon : PanelLeftOpenIcon}
-                  strokeWidth={1.75}
-                />
-              </Button>
-            ) : (
-              <Button
-                aria-expanded={isMobileDrawerOpen}
-                aria-label={toggleSidebarLabel}
-                data-slot="app-shell-drawer-trigger"
-                onClick={onOpenMobileDrawer}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={Menu01Icon}
-                  strokeWidth={1.75}
-                />
-              </Button>
-            )}
-          </div>
-        ) : null}
+}: AppShellTitlebarProps) => {
+  let titlebarPaddingStartClass = "pl-20";
+  if (trafficLightPlacement === "none") {
+    titlebarPaddingStartClass = wcoReserved
+      ? "shell-titlebar-wco-left"
+      : "pl-3";
+  }
 
-        {titlebarLeading === undefined ? null : (
+  return (
+    <header
+      className={cn(
+        "bg-sidebar text-sidebar-foreground shrink-0",
+        isCompact ? "shell-safe-top" : undefined,
+        titlebarPaddingStartClass,
+        wcoReserved ? "shell-titlebar-wco-right" : "pr-3"
+      )}
+      data-slot="app-shell-titlebar"
+    >
+      <div className="shell-titlebar-drag flex h-[var(--shell-titlebar-height)] items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {hasSidebar ? (
+            <div className="shell-titlebar-no-drag shrink-0">
+              {isDesktop ? (
+                <Button
+                  aria-label={toggleSidebarLabel}
+                  aria-pressed={isSidebarOpen}
+                  data-slot="app-shell-sidebar-toggle"
+                  onClick={onToggleSidebar}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={
+                      isSidebarOpen ? PanelLeftCloseIcon : PanelLeftOpenIcon
+                    }
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              ) : (
+                <Button
+                  aria-expanded={isMobileDrawerOpen}
+                  aria-label={toggleSidebarLabel}
+                  data-slot="app-shell-drawer-trigger"
+                  onClick={onOpenMobileDrawer}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={Menu01Icon}
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              )}
+            </div>
+          ) : null}
+
+          {titlebarLeading === undefined ? null : (
+            <div
+              className="shell-titlebar-no-drag flex min-w-0 items-center gap-1.5"
+              data-slot="app-shell-titlebar-leading"
+            >
+              {titlebarLeading}
+            </div>
+          )}
+        </div>
+
+        {titlebarCenter === undefined ? null : (
           <div
-            className="shell-titlebar-no-drag flex min-w-0 items-center gap-1.5"
-            data-slot="app-shell-titlebar-leading"
+            className="flex min-w-0 flex-1 items-center justify-center px-2"
+            data-slot="app-shell-titlebar-center"
           >
-            {titlebarLeading}
+            <div className="shell-titlebar-no-drag flex min-w-0 items-center">
+              {titlebarCenter}
+            </div>
+          </div>
+        )}
+
+        {titlebarTrailing === undefined ? null : (
+          <div
+            className="shell-titlebar-no-drag flex shrink-0 items-center gap-1.5"
+            data-slot="app-shell-titlebar-trailing"
+          >
+            {titlebarTrailing}
           </div>
         )}
       </div>
-
-      {titlebarCenter === undefined ? null : (
-        <div
-          className="flex min-w-0 flex-1 items-center justify-center px-2"
-          data-slot="app-shell-titlebar-center"
-        >
-          <div className="shell-titlebar-no-drag flex min-w-0 items-center">
-            {titlebarCenter}
-          </div>
-        </div>
-      )}
-
-      {titlebarTrailing === undefined ? null : (
-        <div
-          className="shell-titlebar-no-drag flex shrink-0 items-center gap-1.5"
-          data-slot="app-shell-titlebar-trailing"
-        >
-          {titlebarTrailing}
-        </div>
-      )}
-    </div>
-  </header>
-);
+    </header>
+  );
+};
 
 interface AppShellBodyProps {
   baseId: string;
@@ -728,6 +739,12 @@ const AppShellLegacy = ({
   children,
 }: AppShellLegacyProps) => {
   const resolvedMacDesktop = isMacDesktop ?? detectMacDesktopShell();
+  let legacyHeaderPaddingStartClass = "pl-4";
+  if (!sidebarOpen) {
+    legacyHeaderPaddingStartClass = resolvedMacDesktop
+      ? "pl-4 md:pl-21"
+      : "shell-titlebar-wco-left";
+  }
 
   return (
     <div className="bg-background text-foreground flex min-h-dvh">
@@ -736,7 +753,7 @@ const AppShellLegacy = ({
           <div
             className={cn(
               "border-sidebar-border shell-titlebar-drag flex min-h-11 items-center justify-between gap-2 border-b pr-3 md:h-11",
-              resolvedMacDesktop ? "pl-21" : "pl-3"
+              resolvedMacDesktop ? "pl-21" : "shell-titlebar-wco-left"
             )}
           >
             {sidebarHeader}
@@ -750,8 +767,8 @@ const AppShellLegacy = ({
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           className={cn(
-            "border-border bg-card shell-titlebar-drag shell-titlebar-wco-right flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b py-1.5 pl-4 md:h-11 md:flex-nowrap md:py-0",
-            resolvedMacDesktop && !sidebarOpen ? "md:pl-21" : undefined
+            "border-border bg-card shell-titlebar-drag shell-titlebar-wco-right flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b py-1.5 md:h-11 md:flex-nowrap md:py-0",
+            legacyHeaderPaddingStartClass
           )}
         >
           <div className="flex min-w-0 items-center gap-2">

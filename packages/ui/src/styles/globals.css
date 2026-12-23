@@ -431,6 +431,11 @@ html[data-theme-switching="true"] *::after {
   app-region: no-drag;
 }
 
+/* No left fallback: Win/Linux default to right-side buttons; Linux left/split layouts report titlebar-area-x. */
+.shell-titlebar-wco-left {
+  padding-left: max(0.75rem, calc(env(titlebar-area-x, 0px) + 0.5rem));
+}
+
 .shell-titlebar-wco-right {
   padding-right: max(
     1rem,

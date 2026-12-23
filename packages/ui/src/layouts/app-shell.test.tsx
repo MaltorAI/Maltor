@@ -496,6 +496,7 @@ describe("AppShell DOM behavior", () => {
       breakpoint: shell.dataset.breakpoint,
       handleAppearance: resizeHandle.dataset.appearance,
       hasPl20: titlebar.classList.contains("pl-20"),
+      hasWcoLeft: titlebar.classList.contains("shell-titlebar-wco-left"),
       hasWcoRight: titlebar.classList.contains("shell-titlebar-wco-right"),
       shortWindow: shell.dataset.shortWindow,
       sidebarHasTopBorder: sidebar.classList.contains("border-t"),
@@ -543,7 +544,9 @@ describe("AppShell DOM behavior", () => {
     });
     const winLinuxSnapshot = {
       hasPl20: titlebar.classList.contains("pl-20"),
+      hasPl3: titlebar.classList.contains("pl-3"),
       hasPr3: titlebar.classList.contains("pr-3"),
+      hasWcoLeft: titlebar.classList.contains("shell-titlebar-wco-left"),
       hasWcoRight: titlebar.classList.contains("shell-titlebar-wco-right"),
       platform: shell.dataset.platform,
       trafficLights: shell.dataset.trafficLights,
@@ -564,7 +567,9 @@ describe("AppShell DOM behavior", () => {
       );
     });
     const winLinuxFullscreenSnapshot = {
+      hasPl3: titlebar.classList.contains("pl-3"),
       hasPr3: titlebar.classList.contains("pr-3"),
+      hasWcoLeft: titlebar.classList.contains("shell-titlebar-wco-left"),
       hasWcoRight: titlebar.classList.contains("shell-titlebar-wco-right"),
       wcoReserved: shell.dataset.wcoReserved,
     };
@@ -584,6 +589,7 @@ describe("AppShell DOM behavior", () => {
         breakpoint: "wide",
         handleAppearance: "seamless",
         hasPl20: true,
+        hasWcoLeft: false,
         hasWcoRight: false,
         shortWindow: "false",
         sidebarHasTopBorder: false,
@@ -595,13 +601,17 @@ describe("AppShell DOM behavior", () => {
         workspaceHasShellRadius: true,
       },
       winLinuxFullscreenSnapshot: {
+        hasPl3: true,
         hasPr3: true,
+        hasWcoLeft: false,
         hasWcoRight: false,
         wcoReserved: "false",
       },
       winLinuxSnapshot: {
         hasPl20: false,
+        hasPl3: false,
         hasPr3: false,
+        hasWcoLeft: true,
         hasWcoRight: true,
         platform: "win-linux-desktop",
         trafficLights: "none",
@@ -885,11 +895,22 @@ describe("AppShell DOM behavior", () => {
       root.render(<LegacyAppShellHarness />);
     });
 
+    const initialSidebarHeader = requireHtmlElement(host, "aside > div");
+    const initialMainHeader = requireHtmlElement(host, "header");
     const initialVisible = {
       actions: host.querySelector('[data-testid="legacy-actions"]') !== null,
       content: host.querySelector('[data-testid="legacy-content"]') !== null,
       header: host.querySelector('[data-testid="legacy-header"]') !== null,
+      mainHeaderHasWcoLeft: initialMainHeader.classList.contains(
+        "shell-titlebar-wco-left"
+      ),
+      mainHeaderHasWcoRight: initialMainHeader.classList.contains(
+        "shell-titlebar-wco-right"
+      ),
       outlet: host.querySelector('[data-testid="legacy-outlet"]') !== null,
+      sidebarHeaderHasWcoLeft: initialSidebarHeader.classList.contains(
+        "shell-titlebar-wco-left"
+      ),
       title: host.querySelector('[data-testid="legacy-title"]') !== null,
     };
 
@@ -901,23 +922,35 @@ describe("AppShell DOM behavior", () => {
       toggleButton.click();
     });
 
+    const collapsedMainHeader = requireHtmlElement(host, "header");
     const afterCollapse = {
       contentPresent:
         host.querySelector('[data-testid="legacy-content"]') !== null,
       expandButtonPresent:
         host.querySelector('button[aria-label="Expand sidebar"]') !== null,
+      mainHeaderHasWcoLeft: collapsedMainHeader.classList.contains(
+        "shell-titlebar-wco-left"
+      ),
+      mainHeaderHasWcoRight: collapsedMainHeader.classList.contains(
+        "shell-titlebar-wco-right"
+      ),
     };
 
     expect({ afterCollapse, initialVisible }).toStrictEqual({
       afterCollapse: {
         contentPresent: false,
         expandButtonPresent: true,
+        mainHeaderHasWcoLeft: true,
+        mainHeaderHasWcoRight: true,
       },
       initialVisible: {
         actions: true,
         content: true,
         header: true,
+        mainHeaderHasWcoLeft: false,
+        mainHeaderHasWcoRight: true,
         outlet: true,
+        sidebarHeaderHasWcoLeft: true,
         title: true,
       },
     });

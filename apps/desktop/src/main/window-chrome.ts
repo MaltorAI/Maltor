@@ -1,3 +1,4 @@
+// Tracked in FEAT-05: align TITLEBAR_HEIGHT (44px) with --shell-titlebar-height (38px / 2.375rem) and verify macOS/Win/Linux WCO overlays.
 export const TITLEBAR_HEIGHT = 44;
 
 const DARK_WINDOW_BACKGROUND = "#0a0a0a";
