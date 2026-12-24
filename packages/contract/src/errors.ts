@@ -24,3 +24,17 @@ export const DomainErrorEnvelopeSchema = z.object({
 });
 
 export type DomainErrorEnvelope = z.infer<typeof DomainErrorEnvelopeSchema>;
+
+/**
+ * Typed domain error carrying a wire-safe `DomainErrorEnvelope` across package
+ * and vertical-slice boundaries without coupling callers to HTTP/oRPC transport.
+ */
+export class DomainError extends Error {
+  readonly envelope: DomainErrorEnvelope;
+
+  constructor(envelope: DomainErrorEnvelope, cause?: unknown) {
+    super(envelope.message, cause === undefined ? undefined : { cause });
+    this.name = "DomainError";
+    this.envelope = envelope;
+  }
+}

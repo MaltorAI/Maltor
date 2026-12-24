@@ -3,12 +3,27 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import {
+  ApprovalIdSchema,
+  EventIdSchema,
+  IdempotencyKeySchema,
+  ProjectIdSchema,
+  RunIdSchema,
+  ThreadIdSchema,
+  TurnIdSchema,
+} from "@maltor/contract";
 import { DrizzleQueryError } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  createApprovalRepository,
+  createEventRepository,
+  createProjectRepository,
   createSystemMetaRepository,
+  createThreadRepository,
+  createTurnRepository,
   openSqliteDatabase,
+  SqliteDomainError,
 } from "#infrastructure/sqlite/client";
 import { mapSqliteError } from "#infrastructure/sqlite/errors";
 import {
@@ -331,5 +346,161 @@ describe("sqlite infrastructure", () => {
     expect(() => {
       assertStudioDatabaseExists(existingDbPath);
     }).not.toThrow();
+  });
+
+  it("persists projects, threads, turns, monotonic events, approvals, and enforces FK & idempotency invariants", async () => {
+    const dir = makeTempDir();
+    const dbPath = path.join(dir, "domain.sqlite");
+    const backupsDir = path.join(dir, "backups");
+    const client = openSqliteDatabase(dbPath);
+    try {
+      await runMigrationsWithBackup({
+        db: client.db,
+        drizzleDb: client.drizzleDb,
+        dbPath,
+        backupsDir,
+        dbExistedBeforeOpen: false,
+      });
+
+      const projectsRepo = createProjectRepository(client.drizzleDb);
+      const threadsRepo = createThreadRepository(client.drizzleDb);
+      const turnsRepo = createTurnRepository(client.drizzleDb);
+      const eventsRepo = createEventRepository(client.drizzleDb);
+      const approvalsRepo = createApprovalRepository(client.drizzleDb);
+
+      const now = "2026-12-23T12:00:00.000Z";
+      const projectId = ProjectIdSchema.parse("proj-1");
+      const threadId = ThreadIdSchema.parse("thd-1");
+      const userTurnId = TurnIdSchema.parse("turn-u1");
+      const assistantTurnId = TurnIdSchema.parse("turn-a1");
+      const runId = RunIdSchema.parse("run-1");
+      const idemKey = IdempotencyKeySchema.parse("idem-1");
+
+      projectsRepo.create({
+        id: projectId,
+        name: "Maltor",
+        directories: ["/repo/maltor"],
+        createdAt: now,
+        updatedAt: now,
+      });
+      threadsRepo.create({
+        id: threadId,
+        projectId,
+        title: "Agent turn",
+        agentDriver: "acp-v1",
+        model: null,
+        status: "idle",
+        createdAt: now,
+        updatedAt: now,
+      });
+      turnsRepo.createPair({
+        userTurn: {
+          id: userTurnId,
+          threadId,
+          role: "user",
+          content: "hello",
+          status: "completed",
+          createdAt: now,
+          completedAt: now,
+        },
+        assistantTurn: {
+          id: assistantTurnId,
+          threadId,
+          role: "assistant",
+          content: "",
+          status: "pending",
+          createdAt: now,
+          completedAt: null,
+        },
+        runId,
+        idempotencyKey: idemKey,
+      });
+
+      expect(() => {
+        turnsRepo.createPair({
+          userTurn: {
+            id: TurnIdSchema.parse("turn-u2"),
+            threadId,
+            role: "user",
+            content: "duplicate",
+            status: "completed",
+            createdAt: now,
+            completedAt: now,
+          },
+          assistantTurn: {
+            id: TurnIdSchema.parse("turn-a2"),
+            threadId,
+            role: "assistant",
+            content: "",
+            status: "pending",
+            createdAt: now,
+            completedAt: null,
+          },
+          runId: RunIdSchema.parse("run-2"),
+          idempotencyKey: idemKey,
+        });
+      }).toThrow(SqliteDomainError);
+
+      const ev1 = eventsRepo.append({
+        id: EventIdSchema.parse("evt-1"),
+        threadId,
+        turnId: assistantTurnId,
+        runId,
+        type: "turn.started",
+        payload: { role: "assistant" },
+        occurredAt: now,
+      });
+      const ev2 = eventsRepo.append({
+        id: EventIdSchema.parse("evt-2"),
+        threadId,
+        turnId: assistantTurnId,
+        runId,
+        type: "text.delta",
+        payload: { delta: "hi" },
+        occurredAt: now,
+      });
+
+      const approvalId = ApprovalIdSchema.parse("appr-1");
+      approvalsRepo.create({
+        id: approvalId,
+        threadId,
+        turnId: assistantTurnId,
+        toolName: "shell",
+        summary: "Run check",
+        risk: "medium",
+        payload: { toolCallId: "tc-1" },
+        status: "pending",
+        createdAt: now,
+        resolvedAt: null,
+      });
+
+      const resolved = approvalsRepo.resolve({
+        id: approvalId,
+        decision: "approved_once",
+        resolvedAt: "2026-12-23T12:00:05.000Z",
+        reason: "ok",
+      });
+
+      projectsRepo.delete(projectId);
+      const orphanedThread = threadsRepo.getById(threadId);
+
+      expect({
+        seqs: [ev1.seq, ev2.seq],
+        afterFirst: eventsRepo.listAfterSeq(threadId, ev1.seq).map((e) => e.id),
+        latestSeq: eventsRepo.getLatestSeq(threadId),
+        resolvedStatus: resolved?.status,
+        pendingAfterResolve: approvalsRepo.countPending(),
+        projectIdAfterDelete: orphanedThread?.projectId,
+      }).toStrictEqual({
+        seqs: [1, 2],
+        afterFirst: [EventIdSchema.parse("evt-2")],
+        latestSeq: 2,
+        resolvedStatus: "approved_once",
+        pendingAfterResolve: 0,
+        projectIdAfterDelete: null,
+      });
+    } finally {
+      client.close();
+    }
   });
 });

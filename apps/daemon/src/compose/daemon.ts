@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { once } from "node:events";
 import { Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -5,11 +6,28 @@ import type { AddressInfo } from "node:net";
 import type { ServerType } from "@hono/node-server";
 import { createAdaptorServer } from "@hono/node-server";
 import type { AgentDriver } from "@maltor/agents";
-import type { DaemonInstanceId, SystemCapabilities } from "@maltor/contract";
+import type {
+  DaemonInstanceId,
+  SystemCapabilities,
+  ThreadEvent,
+} from "@maltor/contract";
+import { EventIdSchema } from "@maltor/contract";
 import type { ProcessRegistry } from "@maltor/process";
 import type { Hono } from "hono";
 import type { Logger } from "pino";
 
+import type { ApprovalGate } from "#features/approvals/index";
+import { createApprovalsFeature } from "#features/approvals/index";
+import type { ProjectService } from "#features/projects/index";
+import { createProjectsFeature } from "#features/projects/index";
+import type {
+  AgentSessionProvider,
+  NewThreadEvent,
+  RunCoordinator,
+} from "#features/runs/index";
+import { createRunsFeature } from "#features/runs/index";
+import type { ThreadService } from "#features/threads/index";
+import { createThreadsFeature } from "#features/threads/index";
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
 import type { TokenStore } from "#infrastructure/auth/token";
 import type { PtyPool } from "#infrastructure/pty/pool";
@@ -25,7 +43,7 @@ import type { DaemonLockHandle } from "#runtime/lock";
 import { acquireDaemonLock } from "#runtime/lock";
 import type { WsHub } from "#transport/ws";
 
-import type { ComposedAcp } from "./acp";
+import type { AgentSpawnSpecResolver, ComposedAcp } from "./acp";
 import { composeAcp } from "./acp";
 import { composeAuth } from "./auth";
 import { composeConfig } from "./config";
@@ -38,6 +56,9 @@ import { composeWs } from "./ws";
 
 export interface DaemonOptions extends DaemonConfigInput {
   reconciliationHooks?: readonly ReconciliationHook[];
+  agentDriver?: AgentDriver;
+  resolveAgentSpawnSpec?: AgentSpawnSpecResolver;
+  agentSessionProvider?: AgentSessionProvider;
 }
 
 export interface DaemonHandle {
@@ -57,6 +78,9 @@ export interface DaemonHandle {
   readonly tokenStore: TokenStore;
   readonly originHostPolicy: OriginHostPolicy;
   readonly systemMeta: SystemMetaRepository;
+  readonly projects: ProjectService;
+  readonly threads: ThreadService;
+  readonly approvals: ApprovalGate;
   readonly logger: Logger;
   readonly runtimeMetadataPath: string | null;
   stop: (reason?: string) => Promise<void>;
@@ -108,6 +132,7 @@ export const startDaemon = async (
   let acpModule: ComposedAcp | null = null;
   let wsModule: ComposedWs | null = null;
   let httpModule: ComposedHttp | null = null;
+  let runsCoordinator: RunCoordinator | null = null;
   let server: ServerType | null = null;
   let runtimeMetadataPath: string | null = null;
 
@@ -123,6 +148,7 @@ export const startDaemon = async (
       await httpModule?.httpHost.closeMcp();
     },
     closeAcpConnections: async () => {
+      await runsCoordinator?.shutdown();
       await acpModule?.closeAllConnections();
     },
     destroyAllPtys: () => {
@@ -160,8 +186,21 @@ export const startDaemon = async (
     dbModule = composedDb;
 
     const authModule = composeAuth(config);
-    const composedAcp = composeAcp(config, logger);
+    const composedAcp = composeAcp({
+      config,
+      logger,
+      ...(options.agentDriver === undefined
+        ? {}
+        : { agentDriver: options.agentDriver }),
+      ...(options.resolveAgentSpawnSpec === undefined
+        ? {}
+        : { resolveAgentSpawnSpec: options.resolveAgentSpawnSpec }),
+      ...(options.agentSessionProvider === undefined
+        ? {}
+        : { agentSessionProvider: options.agentSessionProvider }),
+    });
     acpModule = composedAcp;
+
     const composedWs = composeWs({
       config,
       originHostPolicy: authModule.originHostPolicy,
@@ -169,8 +208,51 @@ export const startDaemon = async (
       ptyPool: composedAcp.ptyPool,
       logger,
       startedAtMs,
+      getActiveRunCount: () => runsCoordinator?.activeRunCount() ?? 0,
+      getPendingApprovalCount: () => composedDb.approvals.countPending(),
     });
     wsModule = composedWs;
+
+    const emitThreadEvent = (newEvent: NewThreadEvent): ThreadEvent => {
+      const persisted = composedDb.events.append(newEvent);
+      composedWs.publishThreadEvent(persisted);
+      return persisted;
+    };
+
+    const projects = createProjectsFeature({
+      repository: composedDb.projects,
+    });
+
+    const approvals = createApprovalsFeature({
+      repository: composedDb.approvals,
+      onEvent: (approvalEvent) => {
+        emitThreadEvent({
+          id: EventIdSchema.parse(`evt-${crypto.randomUUID()}`),
+          ...approvalEvent,
+        });
+      },
+    });
+
+    const runs = createRunsFeature({
+      sessionProvider: composedAcp.sessionProvider,
+      approvals,
+      persistence: {
+        updateThreadStatus: composedDb.threads.updateStatus,
+        updateAssistantTurn: composedDb.turns.updateAssistantTurn,
+        emitThreadEvent,
+      },
+      logger,
+    });
+    runsCoordinator = runs;
+
+    const threads = createThreadsFeature({
+      threads: composedDb.threads,
+      turns: composedDb.turns,
+      events: composedDb.events,
+      projects: composedDb.projects,
+      approvals,
+      runs,
+    });
 
     const composedHttp = composeHttp({
       config,
@@ -178,11 +260,40 @@ export const startDaemon = async (
       tokenStore: authModule.tokenStore,
       isReady: () => lifecycle.isReady(),
       logger,
+      projects,
+      threads,
+      approvals,
     });
     httpModule = composedHttp;
 
+    const orphanReconciliationHook: ReconciliationHook = {
+      name: "reconcile-orphaned-agent-runs",
+      run: () => {
+        const reconciledAt = new Date().toISOString();
+        const interruptedThreads =
+          composedDb.threads.markOrphanedActiveThreadsInterrupted(reconciledAt);
+        const interruptedTurns =
+          composedDb.turns.markOrphanedInFlightTurnsInterrupted(reconciledAt);
+        const deniedApprovals =
+          composedDb.approvals.denyOrphanedPendingApprovals(
+            reconciledAt,
+            "Daemon restarted before approval resolution"
+          );
+        if (
+          interruptedThreads > 0 ||
+          interruptedTurns > 0 ||
+          deniedApprovals > 0
+        ) {
+          logger.info(
+            { interruptedThreads, interruptedTurns, deniedApprovals },
+            "reconciled orphaned in-flight agent state"
+          );
+        }
+      },
+    };
+
     await runStartupReconciliation({
-      hooks: options.reconciliationHooks ?? [],
+      hooks: [orphanReconciliationHook, ...(options.reconciliationHooks ?? [])],
       systemMeta: composedDb.systemMeta,
       daemonInstanceId: config.daemonInstanceId,
       logger,
@@ -259,6 +370,9 @@ export const startDaemon = async (
       tokenStore: authModule.tokenStore,
       originHostPolicy: authModule.originHostPolicy,
       systemMeta: composedDb.systemMeta,
+      projects,
+      threads,
+      approvals,
       logger,
       runtimeMetadataPath,
       stop,

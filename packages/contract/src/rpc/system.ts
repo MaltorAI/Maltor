@@ -6,6 +6,9 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 
 import { DaemonInstanceIdSchema, IdempotencyKeySchema } from "../ids";
+import { approvalsContract } from "./approvals";
+import { projectsContract } from "./projects";
+import { threadsContract } from "./threads";
 
 export const SystemCapabilitiesSchema = z.object({
   acpV1: z.boolean(),
@@ -57,10 +60,36 @@ export const systemContract = {
   echo: oc.input(SystemEchoInputSchema).output(SystemEchoOutputSchema),
 };
 
+/**
+ * System-only base contract implemented by the core HTTP transport host.
+ * Kept separate from `domainContract` so daemon composition wires domain RPC
+ * vertical slices independently of the low-level HTTP transport host.
+ */
 export const contract = {
   system: systemContract,
 };
 
-export type Contract = typeof contract;
+/**
+ * Domain RPC contract slices wired by `apps/daemon/src/compose/http.ts`.
+ */
+export const domainContract = {
+  projects: projectsContract,
+  threads: threadsContract,
+  approvals: approvalsContract,
+};
+
+/**
+ * Complete daemon oRPC contract surface exposed at `/rpc/*`.
+ */
+export const daemonContract = {
+  system: systemContract,
+  projects: projectsContract,
+  threads: threadsContract,
+  approvals: approvalsContract,
+};
+
+export type DaemonContract = typeof daemonContract;
+export type DomainContract = typeof domainContract;
+export type Contract = DaemonContract;
 export type ContractInputs = InferContractRouterInputs<Contract>;
 export type ContractOutputs = InferContractRouterOutputs<Contract>;

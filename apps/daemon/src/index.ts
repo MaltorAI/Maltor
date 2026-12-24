@@ -1,5 +1,17 @@
+export type { AgentSpawnSpecResolver } from "./compose/acp";
 export type { DaemonHandle, DaemonOptions } from "./compose/daemon";
 export { startDaemon } from "./compose/daemon";
+export type { ApprovalGate } from "./features/approvals/index";
+export type { ProjectService } from "./features/projects/index";
+export type {
+  AgentSessionLease,
+  AgentSessionProvider,
+  AgentSessionProviderContext,
+  NewThreadEvent,
+  RunCoordinator,
+} from "./features/runs/index";
+export { toContractAgentEvent } from "./features/runs/index";
+export type { ThreadService } from "./features/threads/index";
 export {
   createDomainError,
   httpStatusForErrorCode,
@@ -55,12 +67,24 @@ export type {
 } from "./infrastructure/pty/pool";
 export { PtyPool } from "./infrastructure/pty/pool";
 export type {
+  AppendThreadEventInput,
+  IdempotentTurnPair,
+  SqliteApprovalRepository,
   SqliteClient,
+  SqliteEventRepository,
+  SqliteProjectRepository,
+  SqliteThreadRepository,
+  SqliteTurnRepository,
   SystemMetaRepository,
 } from "./infrastructure/sqlite/client";
 export {
   backupDatabase,
+  createApprovalRepository,
+  createEventRepository,
+  createProjectRepository,
   createSystemMetaRepository,
+  createThreadRepository,
+  createTurnRepository,
   openSqliteDatabase,
   SqliteDomainError,
 } from "./infrastructure/sqlite/client";
@@ -74,7 +98,14 @@ export {
   resolveMigrationsFolder,
   runMigrationsWithBackup,
 } from "./infrastructure/sqlite/migrate";
-export { systemMeta } from "./infrastructure/sqlite/schema";
+export {
+  approvals,
+  events,
+  projects,
+  systemMeta,
+  threads,
+  turns,
+} from "./infrastructure/sqlite/schema";
 export type { LogContext } from "./infrastructure/telemetry/context";
 export {
   getLogContext,

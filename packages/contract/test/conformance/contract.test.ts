@@ -1,16 +1,25 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ApprovalIdSchema,
+  ApprovalRequestSchema,
+  ApprovalResolveInputSchema,
   contract,
+  daemonContract,
   DaemonInstanceIdSchema,
   DesktopThemeSourceSchema,
+  DomainError,
   DomainErrorEnvelopeSchema,
+  domainContract,
   EventIdSchema,
   HostConnectionStateSchema,
   HostIdSchema,
   HostStatusPayloadSchema,
   IdempotencyKeySchema,
   LocalDaemonCredentialsSchema,
+  ProjectCreateInputSchema,
+  ProjectIdSchema,
+  ProjectSchema,
   PtyOutputPayloadSchema,
   RunIdSchema,
   SessionIdSchema,
@@ -18,6 +27,13 @@ import {
   SystemEchoOutputSchema,
   SystemHealthOutputSchema,
   SystemInfoOutputSchema,
+  ThreadCreateInputSchema,
+  ThreadEventSchema,
+  ThreadIdSchema,
+  ThreadSchema,
+  ThreadSendMessageInputSchema,
+  TurnIdSchema,
+  TurnSchema,
   WsClientFrameSchema,
   WsServerControlFrameSchema,
   WsServerEventEnvelopeSchema,
@@ -282,5 +298,227 @@ describe("Desktop bridge schemas", () => {
         (theme) => DesktopThemeSourceSchema.safeParse(theme).success
       )
     ).toStrictEqual(invalidThemes.map(() => false));
+  });
+});
+
+describe("domain entities, agent loop contracts, and WS extensions", () => {
+  it("validates Project, Thread, Turn, and Approval branded IDs and entity schemas", () => {
+    const projectId = ProjectIdSchema.parse("proj-1");
+    const threadId = ThreadIdSchema.parse("thd-1");
+    const turnId = TurnIdSchema.parse("turn-1");
+    const approvalId = ApprovalIdSchema.parse("appr-1");
+
+    const project = ProjectSchema.parse({
+      id: projectId,
+      name: "Maltor",
+      directories: ["/workspace/maltor"],
+      createdAt: "2026-12-23T00:00:00.000Z",
+      updatedAt: "2026-12-23T00:00:00.000Z",
+    });
+    expect(project.directories).toStrictEqual(["/workspace/maltor"]);
+
+    const thread = ThreadSchema.parse({
+      id: threadId,
+      projectId,
+      title: "Implement core loop",
+      agentDriver: "acp-v1",
+      model: null,
+      status: "idle",
+      createdAt: "2026-12-23T00:00:00.000Z",
+      updatedAt: "2026-12-23T00:00:00.000Z",
+    });
+    expect(thread.projectId).toBe(projectId);
+
+    const turn = TurnSchema.parse({
+      id: turnId,
+      threadId,
+      role: "assistant",
+      content: "Working on it",
+      status: "streaming",
+      createdAt: "2026-12-23T00:00:00.000Z",
+      completedAt: null,
+    });
+    expect(turn.completedAt).toBeNull();
+
+    const approval = ApprovalRequestSchema.parse({
+      id: approvalId,
+      threadId,
+      turnId,
+      toolName: "shell.exec",
+      summary: "Run pnpm test",
+      risk: "medium",
+      payload: { command: "pnpm test" },
+      status: "pending",
+      createdAt: "2026-12-23T00:00:00.000Z",
+      resolvedAt: null,
+    });
+    expect(approval.status).toBe("pending");
+  });
+
+  it.each([
+    {
+      type: "turn.started",
+      payload: { role: "assistant" },
+    },
+    {
+      type: "text.delta",
+      payload: { delta: "Hello" },
+    },
+    {
+      type: "thinking.delta",
+      payload: { delta: "Planning..." },
+    },
+    {
+      type: "tool.call",
+      payload: {
+        toolCallId: "tc-1",
+        toolName: "read_file",
+        status: "in_progress",
+        input: { path: "README.md" },
+      },
+    },
+    {
+      type: "tool.result",
+      payload: {
+        toolCallId: "tc-1",
+        status: "completed",
+        output: { ok: true },
+        isError: false,
+      },
+    },
+    {
+      type: "approval.requested",
+      payload: {
+        approval: {
+          id: "appr-1",
+          threadId: "thd-1",
+          turnId: "turn-1",
+          toolName: "run_cmd",
+          summary: "Execute command",
+          risk: "high",
+          payload: { toolCallId: "tc-2" },
+          status: "pending",
+          createdAt: "2026-12-23T00:00:00.000Z",
+          resolvedAt: null,
+        },
+      },
+    },
+    {
+      type: "approval.resolved",
+      payload: {
+        approval: {
+          id: "appr-1",
+          threadId: "thd-1",
+          turnId: "turn-1",
+          toolName: "run_cmd",
+          summary: "Execute command",
+          risk: "high",
+          payload: { toolCallId: "tc-2" },
+          status: "approved_once",
+          decisionReason: "Safe diagnostic",
+          createdAt: "2026-12-23T00:00:00.000Z",
+          resolvedAt: "2026-12-23T00:00:05.000Z",
+        },
+        decision: "approved_once",
+        reason: "Safe diagnostic",
+      },
+    },
+    {
+      type: "turn.completed",
+      payload: { stopReason: "end_turn", content: "Done" },
+    },
+    {
+      type: "turn.failed",
+      payload: { message: "Agent exited unexpectedly", code: "AGENT_CRASH" },
+    },
+  ])("validates ThreadEvent variant $type", ({ type, payload }) => {
+    const parsed = ThreadEventSchema.parse({
+      id: "evt-1",
+      seq: 1,
+      threadId: "thd-1",
+      turnId: "turn-1",
+      runId: "run-1",
+      occurredAt: "2026-12-23T00:00:00.000Z",
+      type,
+      payload,
+    });
+    expect(parsed.type).toBe(type);
+  });
+
+  it("exposes projects, threads, and approvals oRPC procedures on daemonContract and domainContract", () => {
+    const procedures = [
+      daemonContract.system.info["~orpc"].outputSchema,
+      daemonContract.projects.list["~orpc"].outputSchema,
+      daemonContract.projects.create["~orpc"].inputSchema,
+      daemonContract.projects.get["~orpc"].inputSchema,
+      daemonContract.projects.update["~orpc"].inputSchema,
+      daemonContract.projects.delete["~orpc"].inputSchema,
+      daemonContract.threads.list["~orpc"].outputSchema,
+      daemonContract.threads.create["~orpc"].inputSchema,
+      daemonContract.threads.get["~orpc"].inputSchema,
+      daemonContract.threads.sendMessage["~orpc"].inputSchema,
+      daemonContract.threads.interrupt["~orpc"].inputSchema,
+      daemonContract.threads.listEvents["~orpc"].inputSchema,
+      daemonContract.approvals.listPending["~orpc"].outputSchema,
+      daemonContract.approvals.resolve["~orpc"].inputSchema,
+    ];
+    expect(procedures.every((schema) => schema !== undefined)).toBeTruthy();
+    expect(domainContract.projects).toBe(daemonContract.projects);
+
+    expect({
+      project: ProjectCreateInputSchema.parse({
+        name: "My Repo",
+        directories: ["/tmp"],
+      }),
+      thread: ThreadCreateInputSchema.parse({ title: "New chat" }),
+      send: ThreadSendMessageInputSchema.parse({
+        threadId: "thd-1",
+        idempotencyKey: "idem-1",
+        content: "hello",
+      }),
+      resolve: ApprovalResolveInputSchema.parse({
+        approvalId: "appr-1",
+        decision: "denied",
+        reason: "Not needed",
+      }),
+    }).toMatchObject({
+      project: { name: "My Repo", directories: ["/tmp"] },
+      thread: { title: "New chat" },
+      send: { threadId: "thd-1", idempotencyKey: "idem-1" },
+      resolve: { decision: "denied", reason: "Not needed" },
+    });
+  });
+
+  it("normalizes afterSeq into lastSeq on WS subscribe frames and rejects mismatched cursors", () => {
+    expect(
+      WsClientFrameSchema.parse({
+        type: "subscribe",
+        channel: "host.status",
+        afterSeq: 7,
+        daemonInstanceId: "daemon-1",
+      })
+    ).toMatchObject({
+      type: "subscribe",
+      channel: "host.status",
+      lastSeq: 7,
+      afterSeq: 7,
+      daemonInstanceId: "daemon-1",
+    });
+
+    expect(
+      WsClientFrameSchema.safeParse({
+        type: "subscribe",
+        channel: "host.status",
+        lastSeq: 5,
+        afterSeq: 7,
+      }).success
+    ).toBeFalsy();
+
+    const err = new DomainError({
+      code: "NOT_FOUND",
+      message: "Project not found",
+      retryable: false,
+    });
+    expect(err.envelope.code).toBe("NOT_FOUND");
   });
 });
