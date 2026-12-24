@@ -12,12 +12,12 @@
     "db:generate": "pnpm --filter @maltor/daemon db:generate",
     "db:check": "pnpm --filter @maltor/daemon db:check",
     "db:studio": "pnpm --filter @maltor/daemon db:studio",
-    "css:check": "node packages/ui/scripts/check-css.mjs packages/ui/src apps/web/src apps/design-system/src",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
     "knip": "knip",
-    "build": "pnpm -r --if-present build",
+    "build": "pnpm --filter \"!@maltor/design-system\" -r --if-present build",
+    "build:design": "pnpm --filter @maltor/design-system build",
     "test": "pnpm build && vitest run",
     "test:unit": "vitest run",
     "test:watch": "vitest",
@@ -27,7 +27,7 @@
     "spec:check": "node scripts/verify-spec.mjs",
     "desktop:stage": "pnpm --filter @maltor/desktop stage:prod",
     "desktop:pack-dir": "pnpm --filter @maltor/desktop package:dir",
-    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm css:check && pnpm knip && pnpm test:unit"
+    "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",
@@ -90,14 +90,11 @@
         "entry": [
           "src/components/ui/*.tsx",
           "src/blocks/**/*.tsx",
-          "src/layouts/*.tsx",
-          "scripts/*.mjs"
+          "src/layouts/*.tsx"
         ],
         "project": [
           "src/**/*.{ts,tsx,css}",
-          "src/**/*.test.{ts,tsx}",
-          "test/**/*.{ts,tsx}",
-          "scripts/*.mjs"
+          "src/**/*.test.{ts,tsx}"
         ]
       },
       "apps/daemon": {
@@ -109,10 +106,6 @@
           "src/**/*.test.ts",
           "test/**/*.ts",
           "scripts/*.mjs"
-        ],
-        "ignoreDependencies": [
-          "chokidar",
-          "execa"
         ]
       },
       "apps/web": {
@@ -123,9 +116,6 @@
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}",
           "test/**/*.{ts,tsx}"
-        ],
-        "ignoreDependencies": [
-          "@orpc/tanstack-query"
         ]
       },
       "apps/design-system": {

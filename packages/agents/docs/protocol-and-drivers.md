@@ -1,7 +1,7 @@
 # Protocol Strategy & Cross-Driver Contracts
 
 > [!IMPORTANT]
-> **Doc-Code Sync Requirement**: Any change modifying protocol handling, driver contracts, multiplexing rules, or cross-driver transport invariants MUST update this document and `zh/protocol-and-drivers.md` in the same PR.
+> **Doc-Code Sync Requirement**: Any change modifying protocol handling, driver contracts, multiplexing rules, or cross-driver transport invariants MUST update this document in the same PR.
 
 > [!NOTE]
 > **Dated Empirical Evidence**: Versioned CLI support matrices, empirical probe timings, and per-CLI flag dossiers live in [CLI Protocol Probes Dossier (2026-12)](../../../docs/research/2026-12-cli-protocol-probes.md). Delivery milestones and open live-verification items live in [Delivery Roadmap](./roadmap.md).

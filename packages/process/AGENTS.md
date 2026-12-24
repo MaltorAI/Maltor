@@ -17,7 +17,7 @@ Zero-dependency Node 24 process-group lifecycle and cross-platform tree-reaping 
 ## Test Layout & Doc-Code Sync
 
 - **Tests**: Co-locate pure unit tests in `src/**/*.test.ts`; place multi-process suites under `test/{integration,conformance,chaos}/`.
-- **Doc-Code Sync**: Any change to spawn flags, reaping signals/grace periods, PID-reuse checks, `.cmd` launching, or lock ownership MUST update this file and [`packages/agents/docs/runtime-policies.md`](../agents/docs/runtime-policies.md) (plus its `zh/` mirror) in the same PR.
+- **Doc-Code Sync**: Any change to spawn flags, reaping signals/grace periods, PID-reuse checks, `.cmd` launching, or lock ownership MUST update this file and [`packages/agents/docs/runtime-policies.md`](../agents/docs/runtime-policies.md) in the same PR.
 
 ## References
 

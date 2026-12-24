@@ -31,3 +31,6 @@ test-results/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local personal archives / translations (untracked)
+.local/

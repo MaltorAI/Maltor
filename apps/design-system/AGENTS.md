@@ -18,7 +18,7 @@ Lightweight, English-only, auto-discovered Fixture Workbench (`pnpm dev:design`,
 - **Workspace & runtime boundary**: Import ONLY `@maltor/ui` (`@maltor/ui/*`) from the workspace. Zero `@maltor/contract`, `@maltor/web`, `@maltor/daemon`, `@maltor/desktop`, `@maltor/agents`, `@maltor/process`, `i18next`, `react-i18next`, `zustand`, `msw`, or `node:*` imports under `src/`.
 - **Zero manual registry**: Adding or removing a fixture is strictly adding or deleting a `src/fixtures/<group>/<name>.fixture.tsx` file. Never reintroduce a manual catalog registry or bilingual i18n dictionary.
 - **Minimal UI chrome**: Keep the workbench shell clean and icon-first with Tooltips; never add meta/status footers or decorative stress badges. Put CJK/mixed-language and overflow inputs directly inside fixture case data.
-- **Semantic tokens & pure `oklch` CSS**: Enforce `outtrue/semantic-tokens-only`, `outtrue/no-theme-overrides`, `outtrue/no-template-classname`, and `pnpm css:check`. Use `font-sans` and `font-mono` only.
+- **Semantic tokens & pure `oklch` CSS**: Enforce `outtrue/semantic-tokens-only`, `outtrue/no-theme-overrides`, and `outtrue/no-template-classname`. Use `font-sans` and `font-mono` only.
 
 ## References
 

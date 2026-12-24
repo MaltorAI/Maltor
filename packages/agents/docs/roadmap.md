@@ -3,7 +3,7 @@
 > [!NOTE]
 > **Scope**: This roadmap tracks **only** the stateless agent compute substrate (`packages/agents`), the process lifecycle substrate (`packages/process`), and the minimal host seams in `apps/daemon` required to run them reliably. It is **not** a whole-product Maltor roadmap.
 >
-> **Doc-Code Sync**: Update item status and the verification tracker in this file (and its `zh/` mirror) in the same PR whenever a milestone lands or a live probe resolves an open unknown.
+> **Doc-Code Sync**: Update item status and the verification tracker in this file in the same PR whenever a milestone lands or a live probe resolves an open unknown.
 
 ```mermaid
 flowchart LR

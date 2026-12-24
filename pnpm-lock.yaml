@@ -234,9 +234,6 @@ catalogs:
     '@orpc/server':
       specifier: ^1.17.3
       version: 1.17.3
-    '@orpc/tanstack-query':
-      specifier: ^1.17.3
-      version: 1.17.3
     '@pierre/diffs':
       specifier: ^1.7.3
       version: 1.7.3
@@ -294,9 +291,6 @@ catalogs:
     '@xterm/xterm':
       specifier: ^6.0.0
       version: 6.0.0
-    chokidar:
-      specifier: ^6.0.1
-      version: 6.0.1
     class-variance-authority:
       specifier: ^0.7.1
       version: 0.7.1
@@ -321,9 +315,6 @@ catalogs:
     electron-vite:
       specifier: ^6.0.0
       version: 6.0.0
-    execa:
-      specifier: ^10.2.1
-      version: 10.2.1
     happy-dom:
       specifier: ^21.0.4
       version: 21.0.4
@@ -494,15 +485,9 @@ importers:
       '@orpc/server':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.9.1)(ws@8.23.2)
-      chokidar:
-        specifier: 'catalog:'
-        version: 6.0.1
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(zod@4.6.7)
-      execa:
-        specifier: 'catalog:'
-        version: 10.2.1
       hono:
         specifier: 'catalog:'
         version: 5.0.3
@@ -644,9 +629,6 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/tanstack-query':
-        specifier: 'catalog:'
-        version: 1.17.3(@opentelemetry/api@1.9.1)(@orpc/client@1.17.3(@opentelemetry/api@1.9.1))(@tanstack/query-core@5.108.7)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)
@@ -1599,12 +1581,6 @@ packages:
 
   '@orpc/standard-server@1.17.3':
     resolution: {integrity: sha512-Tsi2+q0wliCRsZbwIlUjXkd9emscNisYESgXq7MNDHpni1NJLMMHFL+1HdIV3/EC1v6bMm3fG68GyWKzETi5TQ==}
-
-  '@orpc/tanstack-query@1.17.3':
-    resolution: {integrity: sha512-Ob4IiDSZHsVkdmAUorhuUq1EuDHRNRaW969LTnBuZA5ext7No5bz244AfSjQIKa9BH1sgwAj9cw21CHMdJiGyw==}
-    peerDependencies:
-      '@orpc/client': 1.17.3
-      '@tanstack/query-core': '>=5.80.2'
 
   '@oxc-parser/binding-android-arm-eabi@0.162.0':
     resolution: {integrity: sha512-zQPzW27l3cG4C35bgQRErvfJnpeeO3A0Aj8raXQMH7619SS+Wjlg+m3hB2QQXGPrGP+ea3ZyAI9YLwXcwP3aBA==}
@@ -3203,10 +3179,6 @@ packages:
 
   character-reference-invalid@2.0.1:
     resolution: {integrity: sha512-iBZ4F4wRbyORVsu0jPV7gXkOsGYjGHPmAyv+HiHG8gi5PtC9KI2j1+v8/tlibRvjoWX027ypmG/n0HtO5t7unw==}
-
-  chokidar@6.0.1:
-    resolution: {integrity: sha512-DdCUGv60+pqzfkIoaZhg1n+tbyRB7BpSoBgcTX0d+rIVjrOqOC0VjBjkqMN207DzuCyzSpKOS4rqNCTS7VMCpA==}
-    engines: {node: '>= 20.19.0'}
 
   chownr@3.0.0:
     resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
@@ -5509,10 +5481,6 @@ packages:
   readable-stream@2.3.8:
     resolution: {integrity: sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==}
 
-  readdirp@5.1.1:
-    resolution: {integrity: sha512-Kko+Y5XQ6fM+Ce3dq3m9YGxnacYZYl9cA1wZjaF3Vbry2L3i1qVg8+CAgNPsXRArPMUMCaOR7oa9Nqntc43JKA==}
-    engines: {node: '>= 20.19.0'}
-
   real-require@1.0.0:
     resolution: {integrity: sha512-P4nbQYQfePJxRSmY+v/KINxVucm4NF3p3s7pJveMTtom52FR4YGltUQLB8idDXwDDWW+eYrWDFbuzUnjoWHF7g==}
 
@@ -7282,14 +7250,6 @@ snapshots:
     transitivePeerDependencies:
       - '@opentelemetry/api'
 
-  '@orpc/tanstack-query@1.17.3(@opentelemetry/api@1.9.1)(@orpc/client@1.17.3(@opentelemetry/api@1.9.1))(@tanstack/query-core@5.108.7)':
-    dependencies:
-      '@orpc/client': 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/shared': 1.17.3(@opentelemetry/api@1.9.1)
-      '@tanstack/query-core': 5.108.7
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-
   '@oxc-parser/binding-android-arm-eabi@0.162.0':
     optional: true
 
@@ -8502,10 +8462,6 @@ snapshots:
   character-entities@2.0.2: {}
 
   character-reference-invalid@2.0.1: {}
-
-  chokidar@6.0.1:
-    dependencies:
-      readdirp: 5.1.1
 
   chownr@3.0.0: {}
 
@@ -11014,8 +10970,6 @@ snapshots:
       safe-buffer: 5.1.2
       string_decoder: 1.1.1
       util-deprecate: 1.0.2
-
-  readdirp@5.1.1: {}
 
   real-require@1.0.0: {}
 

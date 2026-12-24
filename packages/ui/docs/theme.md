@@ -44,7 +44,7 @@ flowchart LR
 
 | Layer | Controls | Source of Truth | Storage Key |
 | --- | --- | --- | --- |
-| **UI ThemePack** | Surface elevation (`S0–S2`), text, hairlines, buttons, focus ring, status families (44 pure OKLCH tokens) + `--radius` | `styles/globals.css` + `theme/catalog.ts` | `maltor.web.theme`, `maltor.web.theme.pack`, `maltor.web.theme.custom` |
+| **UI ThemePack** | Surface elevation (Recessed, Canvas/Card, Interactive), text, hairlines, buttons, focus ring, status families (44 pure OKLCH tokens) + `--radius` | `styles/globals.css` + `theme/catalog.ts` | `maltor.web.theme`, `maltor.web.theme.pack`, `maltor.web.theme.custom` |
 | **Code, Diff & Terminal Theme** | Syntax highlighting, `@pierre/diffs` unified/split diff colors, and terminal surface/cursor/selection/ANSI 16 colors | `theme/code-themes.ts` + `shiki/themes/*.mjs` (lazy-loaded) | `maltor.web.theme.code` |
 | **Font Channels** | UI & Prose (`Sans`), Code & Terminal (`Mono`), Prose size (`13–16px`), Code/Terminal size (`12–16px`), code ligatures toggle (no preset pairs) | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
 
@@ -87,7 +87,7 @@ flowchart TD
 
 ### Code Blocks & Diffs (`@pierre/diffs` + Shiki)
 
-`@maltor/ui/blocks/code/code-block` (`CodeBlock`) and `@maltor/ui/blocks/code/diff-view` (`DiffView`) are pure-presentational `L3` blocks with zero store or i18n coupling:
+`@maltor/ui/blocks/code/code-block` (`CodeBlock`) and `@maltor/ui/blocks/code/diff-view` (`DiffView`) are pure-presentational Blocks with zero store or i18n coupling:
 
 - **Explicit Shadow DOM theme sync**: `@pierre/diffs` defaults to `pierre-light`/`pierre-dark` with `themeType: "system"`. Both blocks always pass explicit `options.theme = { light: pair.light, dark: pair.dark }` and `options.themeType = appearance` via props (`buildPierreFileOptions` / `buildPierreDiffOptions`) so switching Maltor's appearance or code theme updates immediately even when OS color scheme differs.
 - **Shadow DOM typography inheritance**: `packages/ui/src/styles/globals.css` binds `--diffs-font-family: var(--app-font-mono)`, `--diffs-header-font-family: var(--app-font-sans)`, `--diffs-font-size: var(--app-code-size)`, and `--diffs-font-features` (respecting `html[data-code-ligatures="on"]`) on `:root`, so `@pierre/diffs` Shadow DOM surfaces follow Maltor's font presets, code size, and ligatures automatically.
@@ -146,9 +146,9 @@ When switching appearance (`light`/`dark`), UI ThemePack, or Code & Terminal The
 
 | Guardrail | Mechanism | Enforcement |
 | --- | --- | --- |
-| **Pure OKLCH CSS** | Rejects `#hex`, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()` across `packages/ui/src`, `apps/web/src`, `apps/design-system/src` | `pnpm css:check` |
+| **Pure OKLCH CSS** | Rejects `#hex`, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()` across `packages/ui/src`, `apps/web/src`, `apps/design-system/src` | Code review |
 | **Perceptual Gamut Reduction** | Binary-searches OKLCH chroma (`oklchToHex`) until linear sRGB channels fit `[0, 1]` before gamma encoding, preserving hue and lightness | `theme/color-math.ts` + unit tests |
-| **WCAG Contrast Guard** | Measures only rendered UI pairs, thresholded by content kind (1.4.3 text `>= 4.5:1`, 1.4.3 large text `>= 3:1`, 1.4.11 non-text graphics/boundaries/focus rings `>= 3:1`), compositing translucent stacks such as dark `bg-input/30` / `bg-input/50` in encoded sRGB before relative luminance; `ring` is verified across all 6 bearing surfaces (`background`, `card`, `popover`, `muted`, `accent`, `sidebar`); `DEFAULT_*` token mirrors are asserted 1:1 against every whitelisted token in `globals.css` | `theme/contrast.ts`, `theme/contrast.test.ts`, `test/conformance/check-css.test.ts` (CI blocking for built-ins; non-blocking warning for custom packs) |
+| **WCAG Contrast Guard** | Measures only rendered UI pairs, thresholded by content kind (1.4.3 text `>= 4.5:1`, 1.4.3 large text `>= 3:1`, 1.4.11 non-text graphics/boundaries/focus rings `>= 3:1`), compositing translucent stacks such as dark `bg-input/30` / `bg-input/50` in encoded sRGB before relative luminance; `ring` is verified across all 6 bearing surfaces (`background`, `card`, `popover`, `muted`, `accent`, `sidebar`); `DEFAULT_*` token mirrors are asserted 1:1 against every whitelisted token in `globals.css` | `theme/contrast.ts`, `theme/contrast.test.ts` (built-in packs; custom packs report non-blocking warnings) |
 
 All built-in UI packs produce zero contrast violations in both appearances. Status solid icons are checked on `subtle`, `background`, `card`, `popover`, `muted`, and `sidebar`. `--destructive` is decoupled from `--status-danger-foreground` and uses the upstream shadcn literals (`oklch(0.577 0.245 27.325)` light / `oklch(0.704 0.191 22.216)` dark); `evaluateThemePackContrast` performs no inheritance, and gates `--destructive` on `background`/`card` text and light solid invalid borders (translucent `/10`/`/20`/`/30` fills, dark `/50` invalid borders, and sRGB gamut on `--destructive` are accepted upstream deviations). WCAG contrast composites encoded sRGB values. Linear-light conversion is used only by gamut conversion helpers.
 

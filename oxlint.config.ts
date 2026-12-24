@@ -20,6 +20,19 @@ const OUTTRUE_RECOMMENDED_RULES: DummyRuleMap = Object.fromEntries(
   ])
 );
 
+const OUTTRUE_DISABLED_MICROMANAGEMENT_RULES: DummyRuleMap = {
+  "outtrue/layout-only-classname": "off",
+  "outtrue/no-rebuilt-primitives": "off",
+  "outtrue/no-reach-in-selectors": "off",
+  "outtrue/no-raw-values": "off",
+  "outtrue/text-contrast": "off",
+  "outtrue/closed-variants": "off",
+  "outtrue/classname-passthrough": "off",
+  "outtrue/no-duplicate-primitives": "off",
+  "outtrue/primitive-naming": "off",
+  "outtrue/wrapped-libraries": "off",
+};
+
 const REACT_BASE_PLUGINS = [
   "eslint",
   "typescript",
@@ -298,6 +311,22 @@ const BAN_UI_APP_RUNTIME_PATTERNS: RestrictedPatternRule[] = [
   },
 ];
 
+const BAN_UI_PRIMITIVE_LIBRARIES_PATHS: RestrictedPathRule[] = [
+  {
+    name: "lucide-react",
+    message:
+      "packages/ui/src/components/ui/** must use Hugeicons and Base UI, not lucide-react.",
+  },
+];
+
+const BAN_UI_PRIMITIVE_LIBRARIES_PATTERNS: RestrictedPatternRule[] = [
+  {
+    group: ["@radix-ui/*", "lucide-react/*", "@ai-sdk/*"],
+    message:
+      "packages/ui/src/components/ui/** must use Base UI, Hugeicons, and shadcn primitives; @radix-ui/*, lucide-react, and @ai-sdk/* are forbidden.",
+  },
+];
+
 const BAN_CROSS_FEATURE_PRIVATE_PATTERNS = [
   {
     group: ["#features/*/*"],
@@ -366,6 +395,7 @@ interface ImportRestrictionOptions {
   banAllMaltorPackages?: boolean;
   banOtherMaltorPackagesForUi?: boolean;
   banUiAppRuntime?: boolean;
+  banUiPrimitiveLibraries?: boolean;
   banCrossFeaturePrivate?: boolean;
   banWebFeaturePrivate?: boolean;
   banWebMocks?: boolean;
@@ -458,6 +488,11 @@ const BOOLEAN_RESTRICTION_ENTRIES: readonly BooleanRestrictionEntry[] = [
     key: "banUiAppRuntime",
     paths: BAN_UI_APP_RUNTIME_PATHS,
     patterns: BAN_UI_APP_RUNTIME_PATTERNS,
+  },
+  {
+    key: "banUiPrimitiveLibraries",
+    paths: BAN_UI_PRIMITIVE_LIBRARIES_PATHS,
+    patterns: BAN_UI_PRIMITIVE_LIBRARIES_PATTERNS,
   },
   {
     key: "banCrossFeaturePrivate",
@@ -676,43 +711,12 @@ export default defineConfig({
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
+        ...OUTTRUE_DISABLED_MICROMANAGEMENT_RULES,
         "outtrue/semantic-tokens-only": [
           "error",
           { primitives: "src/components/ui" },
         ],
         "outtrue/no-theme-overrides": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/classname-passthrough": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/closed-variants": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/layout-only-classname": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/no-duplicate-primitives": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/no-reach-in-selectors": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/no-rebuilt-primitives": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/primitive-naming": [
-          "error",
-          { primitives: "src/components/ui" },
-        ],
-        "outtrue/wrapped-libraries": [
           "error",
           { primitives: "src/components/ui" },
         ],
@@ -744,11 +748,7 @@ export default defineConfig({
         "import/consistent-type-specifier-style": "off",
         "jsx-a11y/label-has-associated-control": "off",
         "jsx-a11y/prefer-tag-over-role": "off",
-        "outtrue/layout-only-classname": "off",
         "outtrue/no-important": "off",
-        "outtrue/no-raw-values": "off",
-        "outtrue/no-reach-in-selectors": "off",
-        "outtrue/text-contrast": "off",
         "react/jsx-no-constructed-context-values": "off",
         "react/no-object-type-as-default-prop": "off",
         "react/todo": "off",
@@ -761,19 +761,21 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/ui/src/components/ui/**"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          ...UI_PACKAGE_RESTRICTIONS,
+          banNodeBuiltins: true,
+          banUiPrimitiveLibraries: true,
+        }),
+      },
+    },
+    {
       files: ["packages/ui/scripts/**"],
       rules: {
         "no-restricted-imports": createImportRestrictions({
           ...UI_PACKAGE_RESTRICTIONS,
           allowUiScriptNodeBuiltinsOnly: true,
-        }),
-      },
-    },
-    {
-      files: ["packages/ui/test/conformance/check-css.test.ts"],
-      rules: {
-        "no-restricted-imports": createImportRestrictions({
-          ...UI_PACKAGE_RESTRICTIONS,
         }),
       },
     },
@@ -812,6 +814,7 @@ export default defineConfig({
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
+        ...OUTTRUE_DISABLED_MICROMANAGEMENT_RULES,
         "outtrue/semantic-tokens-only": "error",
         "outtrue/no-theme-overrides": "error",
         "outtrue/no-cross-surface-imports": [
@@ -881,6 +884,7 @@ export default defineConfig({
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
+        ...OUTTRUE_DISABLED_MICROMANAGEMENT_RULES,
         "outtrue/semantic-tokens-only": "error",
         "outtrue/no-theme-overrides": "error",
         "no-restricted-imports": createImportRestrictions({

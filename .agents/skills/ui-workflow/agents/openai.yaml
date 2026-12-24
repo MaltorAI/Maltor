@@ -1,4 +1,0 @@
-interface:
-  display_name: "UI Workflow"
-  short_description: "Resume, prototype and verify reusable UI in code across projects"
-  default_prompt: "Use $ui-workflow to resume the current UI decision, compare options in code, and identify the next check."

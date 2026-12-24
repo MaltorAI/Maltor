@@ -3,14 +3,14 @@
 ## 语义状态色 Option A（已确认）
 
 - **决定**：四个状态族统一使用固定 hue 的 `solid` / `subtle` / `border` / `foreground` 四槽位。`solid` 只用于图形标记和图标，`foreground` 用于 `subtle`、中性与半透明表面上的文字，`border` 用于边界。`--destructive` 与 `--status-danger-foreground` 解耦，恢复 shadcn 官方上游字面值（亮 `oklch(0.577 0.245 27.325)`，暗 `oklch(0.704 0.191 22.216)`），不再级联继承；主题包仅覆盖 `status-danger-foreground` 时不影响 `destructive`。
-- **理由**：同一状态族保持色相一致，同时把实底图形与文本对比度职责分开。Toast、状态卡片、Composer 托盘和 S0 侧栏的真实渲染表面都纳入 WCAG 2.2 对比度检查。
+- **理由**：同一状态族保持色相一致，同时把实底图形与文本对比度职责分开。Toast、状态卡片、Composer 托盘和 Recessed 侧栏的真实渲染表面都纳入 WCAG 2.2 对比度检查。
 - **否决 Option B**：让 `solid` 同时承担实底和白色文字配对，会把图形色强行当作文本背景，并与实际组件渲染不符，增加主题包的对比度缺口。
 - **验证**：Default、Parchment、Pine Mist 三个内置主题包在亮色和暗色下均为 0 条 WCAG 违规。
 - **下一步检查**：随状态组件和主题包变更继续运行 `pnpm check`、`pnpm spec:check`，并复核 Toast、状态卡片、Composer 托盘与侧栏的浅深色截图。
 
 ## 回到这里
 
-**交付模式：纯 Code-First。** 仓库代码是 `L0–L4` 的唯一事实来源（纯展示包 `packages/ui`，`@maltor/ui`），视觉与令牌规范见 [设计系统宪章](./DESIGN.md)；L1/L2「控件 8 种微观交互态」与 L3 动态区块验证（`state-machine` `?__state` + `variant` `?__variant` + `break` 极端压测）统一在独立画廊应用 `apps/design-system`（`pnpm dev:design`，默认 `127.0.0.1:14311`）验收；L5–L6 默认在 `apps/web` 的 `dev:mock` 里用 `?__variant` 临时切换比较，确认后立即删除未选分支。质量由 4 门基线把关：架构不变量与 `pnpm check` → 纯 Props `packages/ui` 组件 + 独立 `apps/design-system` 工作台 → `better-*` 七域自检修复 HIGH/MEDIUM → 1280×800 / 390×844 × 浅深真实浏览器截图与独立只读视觉评审。
+**交付模式：纯 Code-First。** 仓库代码是 Foundations / Primitives / Components / Blocks / Layouts 的唯一事实来源（纯展示包 `packages/ui`，`@maltor/ui`），视觉与令牌规范见 [设计系统宪章](./DESIGN.md)；Primitives / Components「控件 8 种微观交互态」与 Blocks 动态区块验证（`state-machine` `?__state` + `variant` `?__variant` + `break` 极端压测）统一在独立画廊应用 `apps/design-system`（`pnpm dev:design`，默认 `127.0.0.1:14311`）验收；页面级场景默认在 `apps/web` 的 `dev:mock` 里用 `?__variant` 临时切换比较，确认后立即删除未选分支。质量由 4 门基线把关：架构不变量与 `pnpm check` → 纯 Props `packages/ui` 组件 + 独立 `apps/design-system` 工作台 → `better-*` 七域自检修复 HIGH/MEDIUM → 1280×800 / 390×844 × 浅深真实浏览器截图与独立只读视觉评审。
 
 **Figma 组件扩展已冻结，Code Connect 已移除。** 详见文末归档链接。
 
@@ -45,7 +45,7 @@
   - **否决早期 `shadcn / ui.elevenlabs.io` 无边框 + 全页单 `iframe` 布局**：单 `iframe` 写死高度容易裁切浮层并阻断组件页多维度流畅阅读；无边框大宽幅缺少清晰的结构锚点。
   - **否决顶栏 `Search ⌘K`**：内部工作台无需引入重型命令搜索原语（`command`）；未来条目超过 40–50 个时仅在左栏顶部加轻量过滤框即可。
   - **否决 `Show code / Copy` 示例代码块**：`apps/design-system` 面向内部验收与 Coding Agent，非对外抄码官网，静态示例代码会制造易漂移的第二事实来源；页头改为展示只读真实包导出路径与客观规格表。
-- **左栏正式信息架构（界面禁止暴露 `L0–L5` 内部编号）**：自上而下固定 4 组 `Foundations`（首位含 `Introduction`、以及 `Colors`、`Typography`、`Sizing & Space`、`Materials`、`Statuses`）→ `Components`（统一承接基础控件与复合组件，内部按需仅用 `Primitive` / `Composite` 正式称呼）→ `Blocks` → `Layouts`；架构注册表原生预留第 5 组 `Scenarios`（跨 Block + Layout 的完整场景，空组自动隐藏，首个场景注册即自动显现）。
+- **左栏正式信息架构（界面禁止暴露内部层级编号）**：自上而下固定 4 组 `Foundations`（首位含 `Introduction`、以及 `Colors`、`Typography`、`Sizing & Space`、`Materials`、`Statuses`）→ `Components`（统一承接基础控件与复合组件，内部按需仅用 `Primitive` / `Composite` 正式称呼）→ `Blocks` → `Layouts`；架构注册表原生预留第 5 组 `Scenarios`（跨 Block + Layout 的完整场景，空组自动隐藏，首个场景注册即自动显现）。
 - **混合双模式渲染与多端形态差异验收**：
   - `Foundations` 与 `Components` 采用原生内联多段画布（零 iframe 开销、0ms 热响应全局主题与字体）。
   - `Blocks`、`Layouts` 与 `Scenarios` 将端形态切换（`Desktop | Tablet 768px | Mobile 390×844` 真视口 `iframe` 沙箱，支持未来透传 `@maltor/ui` 触控/移动端独立布局与交互分支）提升为一等主控，与状态机分支（`?__state=`）、结构候选（`?__variant=`）及极端压测（`?__break=1`）正交组合，并保留 `/preview/<slug>` 独立全屏验收入口。
@@ -54,15 +54,15 @@
   - **Font（界面与正文 + 代码与终端，移除 `Official Font Pairs` 组合概念）**：顶栏 `Popover` 提供两个独立下拉——**界面字体（UI & Prose / `--app-font-sans`）**（`Inter` 默认 / `Geist` / `IBM Plex Sans` / `System`）与**代码与终端字体（Code & Terminal / `--app-font-mono`）**（`JetBrains Mono` 默认 / `Geist Mono` / `IBM Plex Mono` / `System`），配独立代码连字开关（终端通过 `[data-terminal-surface="true"]` 永远关闭连字）与恢复默认；同步清理 `@maltor/ui/fonts` 底层未被引用的 `OFFICIAL_FONT_PAIRS` / `setFontPair` / `activePairId`。
   - **Theme、代码/终端配色与自定义主题（已在 `FEAT-07` 升级为统一 Shiki 内置主题 + `@pierre/diffs`）**：
   - 顶栏 `Popover` 同时承载 **Interface Theme Pack**（内置与已保存自定义包）与独立的 **Code & Terminal Theme**（精选 Shiki 内置亮/暗主题对：默认 `GitHub` `github-light`/`github-dark`，另含 `Vitesse`、`Catppuccin`、`Rosé Pine`，随亮/暗外观自动切换；旧值 `default` 读取时迁移至 `github`），底部入口呼出基于 Base UI `modal={false}` 的**桌面非阻塞右侧抽屉**（移动端降级为模态 `Sheet`），支持核心 OKLCH 可视化调色、实时 WCAG 对比度警告检测、JSON 导入/导出与破坏性二次确认删除；草稿编辑走 `themeStore` 瞬态覆盖（零 `localStorage` 写入、取消即还原）。
-  - 代码块与 Diff 通过纯展示懒加载组件 `@maltor/ui/blocks/code/{code-block,diff-view}` 接入 `@pierre/diffs` + `shiki`（主题与语言按需懒加载、不进首屏 chunk），终端通过 `resolveTerminalTheme()` 从同一份 Shiki 主题 JSON 提取 ANSI 16 色、表面、光标与保留 alpha 的选区（`apps/web` xterm 设置 `minimumContrastRatio: 4.5`）；移除了早期 `FEAT-02` 手写的 35 令牌 CSS 调色板与 CSS 变量桥。独立文档沉淀在 [packages/ui/docs/theme.md](../packages/ui/docs/theme.md)（中文镜像见 [packages/ui/docs/zh/theme.md](../packages/ui/docs/zh/theme.md)）。
+  - 代码块与 Diff 通过纯展示懒加载组件 `@maltor/ui/blocks/code/{code-block,diff-view}` 接入 `@pierre/diffs` + `shiki`（主题与语言按需懒加载、不进首屏 chunk），终端通过 `resolveTerminalTheme()` 从同一份 Shiki 主题 JSON 提取 ANSI 16 色、表面、光标与保留 alpha 的选区（`apps/web` xterm 设置 `minimumContrastRatio: 4.5`）；移除了早期 `FEAT-02` 手写的 35 令牌 CSS 调色板与 CSS 变量桥。独立文档沉淀在 [packages/ui/docs/theme.md](../packages/ui/docs/theme.md)。
   - **否决继续手写维护 35 令牌 OKLCH 代码调色板**：手写语法映射无法覆盖多语言 TextMate 细粒度作用域，且与 `@pierre/diffs` / Shiki 内置主题脱节；改为统一采用 Shiki 官方内置亮/暗主题对并按需懒加载，同时保留 UI `ThemePack` 纯 OKLCH 体系。
   - **Language**：`EN / 中文` 即时切换（验收中英混排与 CJK fallback）。
 - **字体加载策略沿用 Option A**：`main.tsx` 首次绘制前同步应用偏好，仅静态导入 `Inter` 与 `JetBrains Mono`，其余预设本地按需动态加载，零 CDN、无内联脚本；V1 不含本地字体枚举/上传或 OpenMono。
 - **回切 `base-nova` 原语基座与无边框统一焦点环（已确认，`FEAT-06`）**：
-  - **决定**：将 `packages/ui/components.json` 切回 **`base-nova`**（Base UI，不开启 `--pointer`），官方 CLI 重新落盘全部 19 个原语，保留 `h-8` 32px 紧凑高度与 Maltor 全部 OKLCH 令牌；通过 `globals.css` 唯一 `@utility focus-ring`（含 `data-focus-ring="inset"` 内嵌变体）统一修复无边框可聚焦控件（Toggle `default` 及 ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）缺少不透明核心的问题，不新增任何静止态边框；全包 19 个原语共保留 10 处带 `// @maltor-extension <id>:` 注释的显式项目扩展（`button.tsx` `sidebar-item-variant`、`toggle.tsx` `unified-focus-ring`、`scroll-area.tsx` `edge-fade-and-viewport-ref` + `inset-focus-ring`、`resizable.tsx` `expanded-hit-target` + `seamless-handle-appearance` + `imperative-ref-exports`、`sheet.tsx` `non-modal-overlay-toggle`、`tabs.tsx` `sliding-tabs-indicator`、`toast.tsx` `semantic-status-toast-icons`），由根级 `scripts/ui-primitives-sync.test.ts` 校验（原 100% 覆盖规则已于 `FEAT-09` 放宽为原语卫生与子集真实性校验）。
+  - **决定**：将 `packages/ui/components.json` 切回 **`base-nova`**（Base UI，不开启 `--pointer`），官方 CLI 重新落盘全部 19 个原语，保留 `h-8` 32px 紧凑高度与 Maltor 全部 OKLCH 令牌；通过 `globals.css` 唯一 `@utility focus-ring`（含 `data-focus-ring="inset"` 内嵌变体）统一修复无边框可聚焦控件（Toggle `default` 及 ToggleGroup / SegmentedControl、Button `sidebar`、`sidebar-rail` 导航行、ScrollArea viewport）缺少不透明核心的问题，不新增任何静止态边框；全包 19 个原语共保留 10 处带 `// @maltor-extension <id>:` 注释的显式项目扩展（`button.tsx` `sidebar-item-variant`、`toggle.tsx` `unified-focus-ring`、`scroll-area.tsx` `edge-fade-and-viewport-ref` + `inset-focus-ring`、`resizable.tsx` `expanded-hit-target` + `seamless-handle-appearance` + `imperative-ref-exports`、`sheet.tsx` `non-modal-overlay-toggle`、`tabs.tsx` `sliding-tabs-indicator`、`toast.tsx` `semantic-status-toast-icons`），由 `oxlint.config.ts` 守卫零 `@radix-ui/*`/`lucide-react`/`@ai-sdk/*` 导入。
   - **理由**：`base-nova` 的克制描边输入框与紧凑层级更贴合主流 Agent 应用的设置页与侧栏惯例；同时在对话框与对话流场景保持去边框轻盈感，并借助 `1px` 不透明核心 + `3px` 50% 柔晕获得一致的聚焦呼吸感。
   - **否决 `base-rhea`**：曾于 `FEAT-03` 试用的 `base-rhea` 柔底无框大圆角胶囊（`rounded-2xl bg-input/50`、`ring-ring/30`）在设置页与密集控件区缺乏清晰边界锚点，与主流 Agent 应用桌面惯例割裂，且无边框控件的 `/30` 焦点柔晕对比度仅约 `1.44:1`（不足 3:1），故回切并否决。
-  - 引入 L0 动效令牌、`data-theme-switching` 1 帧主题切换防拖影抑制、`motion`（`LazyMotion` + `domMax` + `MotionConfig reducedMotion="user"`）及 L2 纯 Props 组件 `SegmentedControl` 与 `ColorChip`。
+  - 引入 Foundations 动效令牌、`data-theme-switching` 1 帧主题切换防拖影抑制、`motion`（`LazyMotion` + `domMax` + `MotionConfig reducedMotion="user"`）及 Components 纯 Props 组件 `SegmentedControl` 与 `ColorChip`。
   - 在 `@maltor/ui/fonts` 新增正文（`13–16px`，默认 `14px`）与代码/终端（`12–16px`，默认 `13px`）双字号并完善全量 GFM `prose.css`；**否决 Web 端自建 CSS 界面缩放**（浏览器自带 `Cmd +/-/0`，CSS `transform`/`zoom` 会破坏浮层和 xterm 坐标；Electron 整窗缩放归属后续 `apps/desktop` `webFrame.setZoomFactor()`）。
   - `apps/design-system` 按内容分层呈现：Foundations 采用 Geist 三栏查表（视觉实物 | Token/类名 | 白话用途），Components 保持交互画布为主、按需配简洁规格/Token 表并显式展示 `Maltor Extensions`，`ViewportSandbox` 收拢为一体化单框舞台。
 - **Button / 表单高度治理节奏**：`base-nova` 延续 `24 / 28 / 32 / 36px`（`xs / sm / default / lg`）并在 `Foundations / Sizing & Space` 文档化；统一的共享控制高度语义令牌（`--control-height-*`）、`Input` 多尺码、UI Density 与移动端 `44px` 触控热区作为后续独立 `@maltor/ui` 切片推进。
@@ -72,7 +72,7 @@
   - 通过官方 `shadcn add` 在 `packages/ui/src/components/ui/` 落盘 7 个 `base-nova` 聊天底层原语（`message-scroller`、`message`、`bubble`、`marker`、`trace`、`attachment`、`collapsible`），以 `@shadcn/react` `message-scroller` 正式替代 `use-stick-to-bottom`，不引入 `shadcn code-block`（继续沿用 `FEAT-07` 与 `@streamdown/code` 单一 Shiki 4 链路）。
 - **`apps/design-system` 轻量化按需工作台定位（`FEAT-09`，已落地）**：
   - `apps/design-system` 收敛为轻量化、按需使用的 Web 集成前组件与区块验证工作台：未来新增上游 `shadcn` 原语**不再**承担 100% 展台目录与双语文档同步税；可复用设置/应用区块沉淀在 `packages/ui/src/blocks/`，跨特性组合场景统一在 `apps/web` `dev:mock` 联调。
-  - `scripts/ui-primitives-sync.test.ts` 改为校验 `packages/ui/src/components/ui/*.tsx` 零 `@radix-ui/*`/`lucide-react`/`@ai-sdk/*` 导入、`// @maltor-extension <id>: <why>` 规范与单文件内 `<id>` 去重，以及 `apps/design-system/src/catalog/registry.ts` 登记项为磁盘真实子集（不再强制 100% 相等）。
+  - `oxlint.config.ts` 在 `packages/ui/src/components/ui/**` 守卫零 `@radix-ui/*`/`lucide-react`/`@ai-sdk/*` 导入；保持 `// @maltor-extension <id>: <why>` 项目扩展约定，并继续支持 `apps/design-system` 按需展台（不再强制 100% 覆盖）。
 - **下一步检查**：完成 `FEAT-09` 门禁（`pnpm check`、`pnpm spec:check --id FEAT-09`、首屏 chunk 零泄漏核对）与独立审计，并在 `pnpm dev:design` 的 `/blocks/markdown` 中做浅/深色与 `390px` 移动端流式吐字动效/光标、半截未闭合语法、受控 `file://` 徽章回调与静态本地图片复核。
 
 ## 侧栏与会话树

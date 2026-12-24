@@ -1,7 +1,7 @@
 # `@maltor/agents` Substrate Architecture
 
 > [!IMPORTANT]
-> **Doc-Code Sync Requirement**: Any change altering package dependency boundaries, core driver seams, or the daemon orchestration split MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change altering package dependency boundaries, core driver seams, or the daemon orchestration split MUST update this document in the same PR.
 
 ## 1. Parallel Package Topology
 

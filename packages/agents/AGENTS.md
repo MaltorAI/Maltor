@@ -18,7 +18,7 @@ Stateless multi-driver agent compute substrate unifying ACP v1 and native CLI pr
 ## Test Layout & Doc-Code Sync
 
 - **Tests**: Co-locate pure unit tests in `src/**/*.test.ts`; place protocol, integration, and fault-injection suites under `test/{conformance,integration,chaos}/`.
-- **Doc-Code Sync**: Any change to driver contracts, capabilities, protocol mappings, or policy thresholds MUST update [`packages/agents/docs/`](./docs/README.md) AND its 1:1 `zh/` mirror in the same PR.
+- **Doc-Code Sync**: Any change to driver contracts, capabilities, protocol mappings, or policy thresholds MUST update [`packages/agents/docs/`](./docs/README.md) in the same PR.
 
 ## References
 

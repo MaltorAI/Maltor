@@ -1,6 +1,6 @@
 # Maltor
 
-[English](./README.md) | [文档中心](./docs/zh/README.md)
+[English](./README.md) | [Documentation (English)](./docs/README.md)
 
 Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求讨论转化为显式任务图，并通过 Agent Client Protocol (ACP) 与内置 MCP 服务器在隔离的 Git worktree 中执行任务。
 
@@ -62,5 +62,5 @@ Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求
 
 ## 文档导航
 
-- [文档中心](./docs/zh/README.md) — 架构概览、技术栈基线、ACP 指南、工程备忘、架构决策记录（ADR）与代码模式。
+- [文档索引（英文）](./docs/README.md) — 架构概览、技术栈基线、ACP 指南、工程备忘、架构决策记录（ADR）与代码模式。
 - [Agent 指引](./AGENTS.md) — 面向编码 Agent 的渐进式披露入口（英文）。

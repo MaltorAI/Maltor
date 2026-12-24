@@ -67,7 +67,7 @@ flowchart TD
     Process["packages/process (@maltor/process)<br/>Pure Node.js Process Groups & Reaping"]
     Agents["packages/agents (@maltor/agents)<br/>Stateless Agent Substrate (ACP v1 / Native)"]
     Contract["packages/contract (@maltor/contract)<br/>Zod v4 + @orpc/contract + WS Envelopes"]
-    UI["packages/ui (@maltor/ui)<br/>Pure Presentational L0-L4 Tokens, Primitives & Blocks"]
+    UI["packages/ui (@maltor/ui)<br/>Pure Presentational Foundations, Primitives, Components, Blocks & Layouts"]
     Daemon["apps/daemon (@maltor/daemon)<br/>Stateful Host + Composition Root"]
     Web["apps/web (@maltor/web)"]
     Desktop["apps/desktop (@maltor/desktop)"]
@@ -91,7 +91,7 @@ For capability-package deep dives, see:
 
 - [Agent Substrate (`packages/agents/docs/README.md`)](../../packages/agents/docs/README.md) — protocol superset, driver matrix, runtime policies, and roadmap.
 - [`@maltor/process` Rules (`packages/process/AGENTS.md`)](../../packages/process/AGENTS.md) — detached process-group spawning and cross-platform tree reaping invariants.
-- [`@maltor/ui` Rules (`packages/ui/AGENTS.md`)](../../packages/ui/AGENTS.md) — pure presentational `L0–L4` design tokens, `ThemePack` engine, primitives, blocks, and layouts.
+- [`@maltor/ui` Rules (`packages/ui/AGENTS.md`)](../../packages/ui/AGENTS.md) — pure presentational Foundations, Primitives, Components, Blocks, and Layouts.
 
 ### Daemon Logical Layers (`@maltor/daemon`)
 

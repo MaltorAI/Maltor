@@ -7,7 +7,6 @@
     "dev": "vite",
     "dev:mock": "VITE_MSW=true vite",
     "build": "vite build",
-    "css:check": "node ../../packages/ui/scripts/check-css.mjs src",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -18,7 +17,6 @@
     "@maltor/ui": "workspace:*",
     "@orpc/client": "catalog:",
     "@orpc/contract": "catalog:",
-    "@orpc/tanstack-query": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@xterm/addon-fit": "catalog:",

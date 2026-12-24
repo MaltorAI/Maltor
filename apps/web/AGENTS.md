@@ -2,7 +2,7 @@
 
 ## Role
 
-React 19 responsive Web Shell. Supports concurrent multi-host connections via `HostConnectionPool` and `activeHostId`, consuming `@maltor/contract` for protocol schemas and `@maltor/ui` for pure presentational `L0–L4` design tokens, `ThemePack` engine, primitives, blocks, and layouts.
+React 19 responsive Web Shell. Supports concurrent multi-host connections via `HostConnectionPool` and `activeHostId`, consuming `@maltor/contract` for protocol schemas and `@maltor/ui` for pure presentational Foundations, Primitives, Components, Blocks, and Layouts.
 
 ## Directory Blueprint (`apps/web/src/`)
 
@@ -27,7 +27,7 @@ React 19 responsive Web Shell. Supports concurrent multi-host connections via `H
   - Follow `.agents/skills/shadcn/SKILL.md`: use Base UI `render` prop (never Radix `asChild`), Base UI `toast` (`@maltor/ui/components/ui/toast`, never `sonner`), `Field`/`FieldGroup` for forms, `data-icon="inline-start" | "inline-end"` on button icons, and `cn`. Never install `cmdk`; keep `"rsc": false` in `components.json`.
 - **Semantic tokens & pure `oklch` CSS**:
   - Never use raw Tailwind color palettes (`bg-red-500`, `text-slate-400`; `outtrue/semantic-tokens-only`) or `dark:*` color overrides (`outtrue/no-theme-overrides`). Always use semantic tokens (`bg-card`, `text-muted-foreground`, `text-destructive`).
-  - All CSS property color values under `src/` must use `oklch(...)` or semantic CSS variables (no hex, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`), verified by `pnpm css:check`.
+  - All CSS property color values under `src/` must use `oklch(...)` or semantic CSS variables (no hex, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`).
 - **Dev-only mocking & showcase separation**: Never statically import `msw` or `@/mocks/*` outside `src/mocks/**`. Only `src/main.tsx` lazy-loads `./mocks/browser`, gated behind `import.meta.env.DEV && import.meta.env.VITE_MSW === "true"` (`outtrue/dev-only-imports`). Keep design-system showcase work inside standalone `apps/design-system` (`pnpm dev:design`), never inside `apps/web`.
 - **Terminal streaming**: Never put PTY output chunks in React state; pipe WS chunks via direct ref to `@xterm/xterm`.
 - **i18n parity**: Maintain typed EN + `zh-CN` (`i18next`) resources in lockstep.

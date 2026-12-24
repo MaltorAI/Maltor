@@ -1,7 +1,7 @@
 # Runtime Policies
 
 > [!IMPORTANT]
-> **Doc-Code Sync Requirement**: Single canonical specification for Maltor's runtime policies across `@maltor/agents`, `@maltor/process`, and `apps/daemon`. Any code change modifying a policy, state transition, security invariant, or numeric threshold MUST update this document and `zh/runtime-policies.md` in the same PR.
+> **Doc-Code Sync Requirement**: Single canonical specification for Maltor's runtime policies across `@maltor/agents`, `@maltor/process`, and `apps/daemon`. Any code change modifying a policy, state transition, security invariant, or numeric threshold MUST update this document in the same PR.
 
 For delivery sequencing, see [Delivery Roadmap](./roadmap.md).
 
@@ -33,7 +33,7 @@ stateDiagram-v2
     Terminated --> Cold: "next turn revives via resume or handoff"
 ```
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 2. Binary Discovery vs. Profile Capability Probe
 
@@ -47,7 +47,7 @@ Maltor separates fast binary discovery from protocol-level capability probing so
 - **Three Layer 2 probe guards**: (1) **On-demand only** (profile creation, manual refresh, post-login — never in boot loops, timers, or UI switches); (2) **Auto re-probe after `auth_required` login**; (3) **OAuth token-rotation race prevention** (pass `--offline`/`--no-approve` where supported and terminate via graceful stdin EOF, never abrupt `SIGKILL`).
 - **3-tier `/` slash-command routing**: (1) **Maltor built-ins** (`/handoff`, `/rewind`, `/spec`, `/compact`) intercepted by `apps/daemon`; (2) **Local Skills** (`.agents/skills/*/SKILL.md`, scanned in ~10 ms); (3) **CLI native commands** served from the Layer 2 cache verbatim.
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 3. Session Continuation, Restart Recovery & Session Fork
 
@@ -74,7 +74,7 @@ Maltor separates lossless same-engine branching from bounded cross-engine handof
 
 - **Context Rewind fallback**: When `nativeContextRewind` is unavailable (all ACP v1 drivers), restore the Git checkpoint (`git write-tree` / `commitSha`), terminate the old process, and revive via bounded Context Handoff.
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 4. Approval Lease, Permission Ceilings & Backpressure
 
@@ -89,7 +89,7 @@ Maltor separates lossless same-engine branching from bounded cross-engine handof
 | **Stderr ring buffer** | Bounded **4 KB** `sanitizedStderrTail` per process, guaranteed flush on EOF |
 | **Unified secret redaction** | Single `redactSecrets(text)` pipeline MUST sanitize **BOTH** `onWireTrace` / `acp-trace/*.ndjson` **AND** `stderr` / `sanitizedStderrTail` |
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 5. Multimodal Token Optimization & Prompt Framing
 
@@ -99,7 +99,7 @@ Enforced in `apps/daemon` before dispatching prompts to `@maltor/agents`:
 - **Image sizing & multi-turn decay**: Resize pre-dispatch images to a default max long edge of **1568 px** (~1,600 tokens) while keeping originals locally. Retain full inline images only for the most recent **1–2 turns**; replace earlier images with compact tombstones (`[Archived image: attachmentId + brief description]`).
 - **Prompt section budget**: Keep injected orchestration, instruction, and framing sections **`<= 4,000` UTF-8 bytes** so CLIs with ~4 KB section caps never silently truncate critical rules.
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 6. Cross-Driver Safety & Profile Isolation
 
@@ -111,7 +111,7 @@ Low-level cross-driver transport, `JsonLineFramer`, `~`/Keychain literal path, l
 | **`L1 isolated_config_dir`** | Same OS user with isolated config dir + `.maltor-profile-marker` safety file | Never copy/parse private OAuth credential files; never override `HOME` (breaks macOS Keychain); prefer `--bare` for headless API-key Claude runs |
 | **`L2 os_sandbox`** | OS-level isolation (Seatbelt / Bubblewrap / container) | True defense against malicious prompt injection and unauthorized host access |
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 7. Cross-Agent Subagent Orchestration Policy Baseline
 
@@ -155,7 +155,7 @@ Low-level cross-driver transport, `JsonLineFramer`, `~`/Keychain literal path, l
 - **Daemon restart reconciliation**: On daemon boot, reconcile persisted in-flight subagent runs via `@maltor/process` identity checks (reaping any surviving orphans), mark interrupted subagents as `interrupted_by_restart` preserving history and child branches (**never auto-resume silently on restart**), emit a coalesced parent status notice, and provide explicit **Resume / Discard** controls.
 - **Unified projection & routing**: Store both `origin: "provider_native" | "app_owned"` in one `subagents` table (`working | waiting_for_children | result_available`, with `endOrphanedNativeSubagent` orphan cleanup). Mark `provider_native` subagents **`readOnly: true`**. Prefer native subagents for same-provider, same-model, shared-checkout work; use `delegate_task` for cross-provider, custom settings, `isolation: "worktree"`, or async work.
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## 8. Anti-Hang Watchdog, Bounded Execution & Stuck-Loop Protection
 
@@ -191,7 +191,7 @@ Monitor the **last 20 events** since the last user message or resume:
 - **One nudge before `STUCK`**: Inject **one** actionable nudge on first trigger; if the loop persists, transition to `STUCK` and notify the user or parent.
 - **Recursive stop tree & stop-mark coverage**: Cancelling a parent recursively stops all descendants, cancels queued wakeups/jobs, suppresses late reports, stamps a stop mark so asynchronously arriving children terminate immediately, and escalates cooperative abort timeouts to `@maltor/process` `killProcessTree`.
 
-> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document and its `zh/` mirror in the same PR.
+> **Doc-Code Sync Requirement**: Any change to this policy or its thresholds MUST update this document in the same PR.
 
 ## Related Documents
 
