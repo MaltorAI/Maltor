@@ -10,6 +10,7 @@ export const en = {
       "Add a local or remote maltord host to start working with projects and threads.",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
+    resizeSidebar: "Resize sidebar",
     removeHost: "Remove host",
     reconnect: "Reconnect",
     language: "Language",
@@ -48,6 +49,8 @@ export const en = {
     swapPanes: "Swap primary and inspect panes",
     toggleInspect: "Toggle inspect pane",
     toggleTerminal: "Toggle docked terminal",
+    resizeInspect: "Resize inspect pane",
+    resizeTerminal: "Resize terminal pane",
     inspectTitle: "Inspect",
     inspectDiffTab: "Diff",
     inspectContextTab: "Context",
@@ -145,6 +148,9 @@ export const en = {
     codeLigaturesHint:
       "Applies to code blocks and diffs; terminal always disables ligatures.",
     openDiagnostics: "Open Multi-Host Diagnostics",
+  },
+  zoom: {
+    level: "Zoom {{percent}}%",
   },
   connection: {
     states: {

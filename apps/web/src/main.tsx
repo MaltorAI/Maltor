@@ -7,7 +7,10 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
 import { bootstrapInitialHosts, HostConnectionPool } from "./features/hosts";
-import { restoreDesktopZoomFactor } from "./features/settings";
+import {
+  initDesktopZoomSync,
+  restoreDesktopZoomFactor,
+} from "./features/settings";
 import "./i18n";
 
 import "./index.css";
@@ -39,6 +42,7 @@ themeStore.initialize(
         },
       }
 );
+initDesktopZoomSync();
 restoreDesktopZoomFactor();
 fontStore.initialize();
 syncThemeColorMeta();

@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Project, ProjectId, Thread, ThreadId } from "@maltor/contract";
+import { IconButton } from "@maltor/ui/components/icon-button";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -22,7 +23,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { NewProjectDialog, NewThreadDialog } from "./dialogs";
+import { NewProjectDialog } from "./dialogs";
 
 const MAX_VISIBLE_THREADS_PER_GROUP = 5;
 
@@ -76,16 +77,12 @@ export interface WorkspaceSidebarNavProps {
   readonly activeThreadId: ThreadId | null;
   readonly pendingApprovalsCountByThreadId: ReadonlyMap<string, number>;
   readonly isCreatingProject: boolean;
-  readonly isCreatingThread: boolean;
   readonly onSelectThread: (threadId: ThreadId) => void;
   readonly onCreateProject: (input: {
     name: string;
     directories: string[];
   }) => Promise<unknown>;
-  readonly onCreateThread: (input: {
-    title: string;
-    projectId: ProjectId | null;
-  }) => Promise<unknown>;
+  readonly onOpenNewThread: (projectId: ProjectId | null) => void;
   readonly onOpenSettings: () => void;
   readonly onToggleDiagnostics: () => void;
 }
@@ -93,6 +90,7 @@ export interface WorkspaceSidebarNavProps {
 /**
  * Three-zone `SidebarRail` housing the host selector strip, `+ New Thread` / `+ New Project`
  * actions, 5-row truncated project-grouped threads, and the borderless 48px Settings/Diagnostics footer.
+ * All leading icons and group labels align vertically to the `x = 16px` redline.
  */
 export const WorkspaceSidebarNav = ({
   hostHeaderSlot,
@@ -103,23 +101,14 @@ export const WorkspaceSidebarNav = ({
   activeThreadId,
   pendingApprovalsCountByThreadId,
   isCreatingProject,
-  isCreatingThread,
   onSelectThread,
   onCreateProject,
-  onCreateThread,
+  onOpenNewThread,
   onOpenSettings,
   onToggleDiagnostics,
 }: WorkspaceSidebarNavProps) => {
   const { t } = useTranslation();
   const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const [newThreadOpen, setNewThreadOpen] = useState(false);
-  const [threadTargetProjectId, setThreadTargetProjectId] =
-    useState<ProjectId | null>(null);
-
-  const openNewThreadForProject = (projectId: ProjectId | null) => {
-    setThreadTargetProjectId(projectId);
-    setNewThreadOpen(true);
-  };
 
   const unassignedThreads = threads.filter((item) => item.projectId === null);
 
@@ -129,7 +118,7 @@ export const WorkspaceSidebarNav = ({
         bottom={
           <div className="flex w-full items-center justify-between gap-1.5">
             <Button
-              className="min-w-0 flex-1 justify-start"
+              className="-ml-2 min-w-0 flex-1 justify-start px-2 has-data-[icon=inline-start]:pl-2"
               data-testid="settings-trigger"
               onClick={onOpenSettings}
               size="sm"
@@ -163,14 +152,15 @@ export const WorkspaceSidebarNav = ({
           </div>
         }
         top={
-          <div className="flex flex-col gap-2 px-3">
+          <div className="flex flex-col gap-2 px-2">
             {hostHeaderSlot}
             <div className="grid grid-cols-2 gap-1.5">
               <Button
+                className="justify-start px-2 has-data-[icon=inline-start]:pl-2"
                 data-testid="new-thread-trigger"
                 disabled={!isConnected}
                 onClick={() => {
-                  openNewThreadForProject(projects[0]?.id ?? null);
+                  onOpenNewThread(projects[0]?.id ?? null);
                 }}
                 size="sm"
                 type="button"
@@ -185,6 +175,7 @@ export const WorkspaceSidebarNav = ({
                 <span className="truncate">{t("workspace.newThread")}</span>
               </Button>
               <Button
+                className="justify-start px-2 has-data-[icon=inline-start]:pl-2"
                 data-testid="new-project-trigger"
                 disabled={!isConnected}
                 onClick={() => {
@@ -231,21 +222,15 @@ export const WorkspaceSidebarNav = ({
                       {pendingCount > 0 ? (
                         <Badge variant="outline">{pendingCount}</Badge>
                       ) : null}
-                      <Button
-                        aria-label={`${t("workspace.newThread")}: ${project.name}`}
+                      <IconButton
+                        icon={Add01Icon}
+                        label={`${t("workspace.newThread")}: ${project.name}`}
                         onClick={() => {
-                          openNewThreadForProject(project.id);
+                          onOpenNewThread(project.id);
                         }}
                         size="icon-xs"
-                        type="button"
-                        variant="ghost"
-                      >
-                        <HugeiconsIcon
-                          aria-hidden="true"
-                          icon={Add01Icon}
-                          strokeWidth={2}
-                        />
-                      </Button>
+                        strokeWidth={2}
+                      />
                     </div>
                   }
                 >
@@ -341,14 +326,6 @@ export const WorkspaceSidebarNav = ({
         onCreateProject={onCreateProject}
         onOpenChange={setNewProjectOpen}
         open={newProjectOpen}
-      />
-      <NewThreadDialog
-        defaultProjectId={threadTargetProjectId}
-        isSubmitting={isCreatingThread}
-        onCreateThread={onCreateThread}
-        onOpenChange={setNewThreadOpen}
-        open={newThreadOpen}
-        projects={projects}
       />
     </>
   );

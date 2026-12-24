@@ -2,6 +2,7 @@ import { Button } from "@maltor/ui/components/ui/button";
 import { Toaster } from "@maltor/ui/components/ui/toast";
 import { TooltipProvider } from "@maltor/ui/components/ui/tooltip";
 import { MotionProvider } from "@maltor/ui/motion/provider";
+import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
@@ -13,6 +14,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import type { HostConnectionPool } from "@/features/hosts";
 import { HostPoolProvider } from "@/features/hosts";
 import { i18n } from "@/i18n";
+import { resolveHotkeyPlatform } from "@/lib/shortcuts";
 import { bindViewportHeight } from "@/lib/viewport";
 import { createWebRouter } from "@/pages/router";
 
@@ -40,6 +42,16 @@ export interface AppProps {
 
 export const App = ({ pool, queryClient }: AppProps) => {
   const router = useMemo(() => createWebRouter(), []);
+  const hotkeysDefaultOptions = useMemo(
+    () => ({
+      platform: resolveHotkeyPlatform(),
+      hotkey: {
+        conflictBehavior: "error" as const,
+        ignoreInputs: "auto" as const,
+      },
+    }),
+    []
+  );
 
   useEffect(() => bindViewportHeight(), []);
 
@@ -48,13 +60,15 @@ export const App = ({ pool, queryClient }: AppProps) => {
       <ErrorBoundary FallbackComponent={ShellErrorFallback}>
         <QueryClientProvider client={queryClient}>
           <MotionProvider>
-            <TooltipProvider>
-              <Toaster>
-                <HostPoolProvider pool={pool}>
-                  <RouterProvider router={router} />
-                </HostPoolProvider>
-              </Toaster>
-            </TooltipProvider>
+            <HotkeysProvider defaultOptions={hotkeysDefaultOptions}>
+              <TooltipProvider>
+                <Toaster>
+                  <HostPoolProvider pool={pool}>
+                    <RouterProvider router={router} />
+                  </HostPoolProvider>
+                </Toaster>
+              </TooltipProvider>
+            </HotkeysProvider>
           </MotionProvider>
         </QueryClientProvider>
       </ErrorBoundary>

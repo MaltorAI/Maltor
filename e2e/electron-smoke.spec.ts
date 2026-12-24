@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import type { ElectronApplication } from "@playwright/test";
+import type { ElectronApplication, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 
 import type { DesktopThemeSource } from "../packages/contract/src/desktop-bridge";
@@ -39,8 +39,201 @@ const readDaemonLock = (lockPath: string): LockPayload => {
   };
 };
 
+const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
+  const dragProbe = await page.evaluate(() => {
+    const sidebarHeader = document.querySelector(
+      '[data-slot="workspace-shell-sidebar-header"]'
+    );
+    const mainTitlebar = document.querySelector(
+      '[data-slot="desktop-panes-main-header"] [data-slot="workspace-titlebar"]'
+    );
+    if (sidebarHeader === null || mainTitlebar === null) {
+      throw new Error("Missing titlebar roots for drag probe");
+    }
+
+    const sidebarActions = sidebarHeader.querySelector(
+      '[data-slot="workspace-shell-sidebar-header-actions"]'
+    );
+    const mainTitleHeading = mainTitlebar.querySelector(
+      '[data-testid="workspace-header-title"]'
+    );
+    const mainActions = mainTitlebar.querySelector(
+      '[data-slot="workspace-shell-header-actions"]'
+    );
+    if (
+      sidebarActions === null ||
+      mainTitleHeading === null ||
+      mainActions === null
+    ) {
+      throw new Error("Missing titlebar slots for drag probe");
+    }
+
+    const sidebarRect = sidebarHeader.getBoundingClientRect();
+    const sidebarActionsRect = sidebarActions.getBoundingClientRect();
+    const sidebarBrand = sidebarHeader.querySelector("span");
+    const sidebarLeftBound =
+      sidebarBrand === null
+        ? sidebarRect.left + 80
+        : sidebarBrand.getBoundingClientRect().right + 8;
+    const sidebarEmptyX = Math.max(
+      sidebarLeftBound,
+      Math.min(
+        sidebarActionsRect.left - 8,
+        (sidebarLeftBound + sidebarActionsRect.left) / 2
+      )
+    );
+    const sidebarEmptyY = (sidebarRect.top + sidebarRect.bottom) / 2;
+    const sidebarHit = document.elementFromPoint(sidebarEmptyX, sidebarEmptyY);
+
+    const mainRect = mainTitlebar.getBoundingClientRect();
+    const titleRect = mainTitleHeading.getBoundingClientRect();
+    const mainActionsRect = mainActions.getBoundingClientRect();
+    const mainEmptyX = (titleRect.right + mainActionsRect.left) / 2;
+    const mainEmptyY = (mainRect.top + mainRect.bottom) / 2;
+    const mainHit = document.elementFromPoint(mainEmptyX, mainEmptyY);
+
+    const [sidebarEffective = "none", mainEffective = "none"] = [
+      sidebarHit,
+      mainHit,
+    ].map((hit) => {
+      let current: Element | null = hit;
+      while (current !== null) {
+        const style = window.getComputedStyle(current);
+        const region =
+          style.getPropertyValue("-webkit-app-region").trim() ||
+          style.getPropertyValue("app-region").trim();
+        if (region === "drag" || region === "no-drag") {
+          return region;
+        }
+        current = current.parentElement;
+      }
+      return "none";
+    });
+
+    const buttonSelectors = [
+      '[data-slot="workspace-shell-sidebar-trigger"]',
+      '[data-testid="header-new-thread-trigger"]',
+      '[data-testid="workspace-swap-panes"]',
+      '[data-testid="workspace-toggle-inspect"]',
+      '[data-testid="workspace-toggle-terminal"]',
+    ];
+    const buttonRegions = buttonSelectors.map((selector) => {
+      const btn = document.querySelector(selector);
+      const style = btn === null ? null : window.getComputedStyle(btn);
+      const region =
+        style === null
+          ? ""
+          : style.getPropertyValue("-webkit-app-region").trim() ||
+            style.getPropertyValue("app-region").trim();
+      return {
+        selector,
+        region,
+      };
+    });
+
+    const borderWidths = {
+      sidebarHeader: window.getComputedStyle(sidebarHeader).borderBottomWidth,
+      mainHeader: window.getComputedStyle(
+        document.querySelector('[data-slot="desktop-panes-main-header"]') ??
+          mainTitlebar
+      ).borderBottomWidth,
+      mainTitlebar: window.getComputedStyle(mainTitlebar).borderBottomWidth,
+    };
+
+    return {
+      sidebarHitTag:
+        sidebarHit instanceof HTMLElement
+          ? `${sidebarHit.tagName}[data-slot=${sidebarHit.dataset.slot ?? ""}]`
+          : (sidebarHit?.tagName ?? "null"),
+      mainHitTag:
+        mainHit instanceof HTMLElement
+          ? `${mainHit.tagName}[data-slot=${mainHit.dataset.slot ?? ""}]`
+          : (mainHit?.tagName ?? "null"),
+      sidebarEffective,
+      mainEffective,
+      buttonRegions,
+      borderWidths,
+    };
+  });
+
+  expect(
+    dragProbe.sidebarEffective,
+    `sidebar hit ${dragProbe.sidebarHitTag}`
+  ).toBe("drag");
+  expect(dragProbe.mainEffective, `main hit ${dragProbe.mainHitTag}`).toBe(
+    "drag"
+  );
+  for (const entry of dragProbe.buttonRegions) {
+    expect(entry.region, `${entry.selector} must be no-drag`).toBe("no-drag");
+  }
+  expect(dragProbe.borderWidths).toStrictEqual({
+    sidebarHeader: "0px",
+    mainHeader: "0px",
+    mainTitlebar: "0px",
+  });
+};
+
+const verifyCenterlineAlignment = async (page: Page): Promise<void> => {
+  const centerlineReport = await page.evaluate(() => {
+    const headerSelectors = [
+      '[data-slot="workspace-shell-sidebar-header"]',
+      '[data-slot="desktop-panes-main-header"]',
+      '[data-slot="desktop-panes-inspect-header"]',
+    ];
+    const violations: { header: string; element: string; delta: number }[] = [];
+    let checkedCount = 0;
+
+    for (const selector of headerSelectors) {
+      const header = document.querySelector(selector);
+      if (header === null) {
+        continue;
+      }
+      const headerRect = header.getBoundingClientRect();
+      if (headerRect.width <= 0 || headerRect.height <= 0) {
+        continue;
+      }
+      const headerCenterY = (headerRect.top + headerRect.bottom) / 2;
+      const items = header.querySelectorAll(
+        'button, h1, [data-slot="segmented-control"], [data-slot="tabs-list"]'
+      );
+      for (const item of items) {
+        // Skip segmented-control / tabs-list internal buttons since their wrapper is already measured.
+        if (
+          item.tagName === "BUTTON" &&
+          item.closest(
+            '[data-slot="segmented-control"], [data-slot="tabs-list"]'
+          ) !== null
+        ) {
+          continue;
+        }
+        const rect = item.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) {
+          continue;
+        }
+        checkedCount += 1;
+        const delta = Math.abs((rect.top + rect.bottom) / 2 - headerCenterY);
+        if (delta > 1.5) {
+          violations.push({
+            header: selector,
+            element:
+              item instanceof HTMLElement
+                ? (item.dataset.testid ?? item.dataset.slot ?? item.tagName)
+                : item.tagName,
+            delta,
+          });
+        }
+      }
+    }
+
+    return { checkedCount, violations };
+  });
+
+  expect(centerlineReport.checkedCount).toBeGreaterThanOrEqual(6);
+  expect(centerlineReport.violations).toStrictEqual([]);
+};
+
 test.describe("Electron Desktop Real Smoke E2E", () => {
-  test("launches real Electron 45 app://maltor shell, enforces preload bridge, runs Slice 1 workspace + diagnostics echo on utilityProcess maltord, and reaps child + lockfile on quit", async () => {
+  test("launches real Electron 45 app://maltor shell, enforces preload bridge, physical geometry, Route A zoom sync + toast, platform shortcuts, tooltips, and child reaping", async () => {
     const tempDataDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "maltor-e2e-electron-")
     );
@@ -79,7 +272,7 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         .poll(() => page.url(), { timeout: 20_000 })
         .toMatch(/^app:\/\/maltor\//u);
 
-      // Verify strict preload bridge surface and renderer sandbox/contextIsolation.
+      // 1. Verify strict preload bridge surface (including onShellCommand & onZoomChange) and sandbox isolation.
       const securityProbe = await page.evaluate(() => {
         const win = globalThis as Record<string, unknown>;
         const bridge = win.__MALTOR_DESKTOP__;
@@ -99,6 +292,8 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         "getLocalDaemonCredentials",
         "getZoomFactor",
         "onFullscreenChange",
+        "onShellCommand",
+        "onZoomChange",
         "openExternal",
         "pickDirectory",
         "platform",
@@ -114,6 +309,8 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         process.platform === "darwin" || process.platform === "win32"
           ? process.platform
           : "linux";
+      const modKey = expectedPlatform === "darwin" ? "Meta" : "Control";
+
       const bridgeRuntimeProbe = await page.evaluate(async () => {
         const bridge = window.__MALTOR_DESKTOP__;
         if (bridge === undefined) {
@@ -142,6 +339,19 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         resetZoom: 1,
         currentZoom: 1,
       });
+
+      // Wait for async IPC zoom echo to settle back to 100% before physical geometry checks.
+      await expect
+        .poll(
+          async () =>
+            await page.evaluate(() =>
+              window
+                .getComputedStyle(document.documentElement)
+                .getPropertyValue("--desktop-zoom")
+                .trim()
+            )
+        )
+        .toBe("1");
 
       // Verify native Flush WorkspaceShell chrome matches OS platform.
       await expect(
@@ -183,17 +393,152 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       recordedDaemonPid = lockInfo.pid;
       expect(isPidAlive(recordedDaemonPid)).toBe(true);
 
-      // Verify Slice 1 workspace thread creation and Electron Settings zoom controls.
+      // Create a thread so full workspace titlebar & actions are mounted.
       await page.getByTestId("new-thread-trigger").click();
       await page.getByTestId("new-thread-title-input").fill("Electron Thread");
       await page.getByTestId("new-thread-submit").click();
       await expect(page.getByTestId("workspace-header-title")).toHaveText(
         "Electron Thread"
       );
+      await expect(page.getByTestId("new-thread-dialog")).toHaveCount(0);
+      await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0);
 
-      await page.getByTestId("settings-trigger").click();
+      // 2. Drag Region Multi-Point Probe + 3a. Flush Zero Horizontal Divider.
+      await verifyTitlebarGeometryAndRegions(page);
+
+      // 3b. Open Inspect pane and assert full-height vertical divider reaches y = 0 (top <= 1px) with zero border-b.
+      await page.getByTestId("workspace-toggle-inspect").click();
+      await expect(page.getByTestId("workspace-inspect-pane")).toBeVisible();
+      const inspectHeaderBorderBottom = await page.evaluate(() => {
+        const inspectHeader = document.querySelector(
+          '[data-slot="desktop-panes-inspect-header"]'
+        );
+        return inspectHeader === null
+          ? null
+          : window.getComputedStyle(inspectHeader).borderBottomWidth;
+      });
+      expect(inspectHeaderBorderBottom).toBe("0px");
+
+      const inspectResizer = page.locator(
+        '[data-slot="desktop-panes-inspect-resizer"]'
+      );
+      await expect(inspectResizer).toBeVisible();
+      const inspectResizerTop = await inspectResizer.evaluate(
+        (el) => el.getBoundingClientRect().top
+      );
+      expect(inspectResizerTop).toBeLessThanOrEqual(1);
+
+      // 4a. Titlebar centerline alignment (±1.5px) across sidebar, main, and inspect headers at 100% zoom.
+      await verifyCenterlineAlignment(page);
+
+      // 4b. Route A zoom stability + live --desktop-zoom sync + single-slot toast + live Settings sync via Mod+,.
+      await page.evaluate(() => {
+        const bridge = window.__MALTOR_DESKTOP__;
+        if (bridge === undefined) {
+          throw new Error("Missing __MALTOR_DESKTOP__ bridge");
+        }
+        bridge.setZoomFactor(0.8);
+      });
+
+      await expect
+        .poll(
+          async () =>
+            await page.evaluate(() =>
+              window
+                .getComputedStyle(document.documentElement)
+                .getPropertyValue("--desktop-zoom")
+                .trim()
+            )
+        )
+        .toBe("0.8");
+
+      const physicalHeaderHeight = await page.evaluate(() => {
+        const header = document.querySelector(
+          '[data-slot="desktop-panes-main-header"]'
+        );
+        if (header === null) {
+          throw new Error("Missing main header");
+        }
+        return header.getBoundingClientRect().height * 0.8;
+      });
+      expect(physicalHeaderHeight).toBeGreaterThanOrEqual(37);
+      expect(physicalHeaderHeight).toBeLessThanOrEqual(39);
+
+      await expect(
+        page.locator('[data-slot="toast"]', { hasText: "80%" })
+      ).toBeVisible();
+
+      // Open Settings via platform shortcut (Meta+, on macOS, Control+, on Win/Linux) and verify live 80% readout.
+      await page.keyboard.press(`${modKey}+Comma`);
       await expect(page.getByTestId("settings-zoom-controls")).toBeVisible();
+      await expect(page.getByTestId("settings-zoom-value")).toHaveText("80%");
       await page.keyboard.press("Escape");
+      await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
+
+      // Reset zoom back to 100%.
+      await page.evaluate(() => {
+        const bridge = window.__MALTOR_DESKTOP__;
+        if (bridge === undefined) {
+          throw new Error("Missing __MALTOR_DESKTOP__ bridge");
+        }
+        bridge.setZoomFactor(1);
+      });
+      await expect
+        .poll(
+          async () =>
+            await page.evaluate(() =>
+              window
+                .getComputedStyle(document.documentElement)
+                .getPropertyValue("--desktop-zoom")
+                .trim()
+            )
+        )
+        .toBe("1");
+
+      // 5. Platform shortcut (Mod+B) & collapsed sidebar dual-slot guard.
+      await page.keyboard.press(`${modKey}+b`);
+      await expect(
+        page.locator('[data-slot="workspace-shell"]')
+      ).toHaveAttribute("data-sidebar-open", "false");
+      await expect(
+        page
+          .locator('[data-slot="desktop-panes-main-header"]')
+          .getByTestId("header-new-thread-trigger")
+      ).toBeVisible();
+
+      await page.keyboard.press(`${modKey}+b`);
+      await expect(
+        page.locator('[data-slot="workspace-shell"]')
+      ).toHaveAttribute("data-sidebar-open", "true");
+      await expect(
+        page
+          .locator('[data-slot="workspace-shell-sidebar-header"]')
+          .getByTestId("header-new-thread-trigger")
+      ).toBeVisible();
+
+      // 6. Tooltip pit-of-success guard on titlebar IconButtons.
+      await page.mouse.move(10, 400);
+      await expect(
+        page.locator('[data-slot="tooltip-content"][data-open]')
+      ).toHaveCount(0);
+
+      await page
+        .locator('[data-slot="workspace-shell-sidebar-trigger"]')
+        .hover();
+      await expect(
+        page.locator('[data-slot="tooltip-content"][data-open]')
+      ).toBeVisible();
+
+      await page.mouse.move(10, 400);
+      await expect(
+        page.locator('[data-slot="tooltip-content"][data-open]')
+      ).toHaveCount(0);
+
+      await page.getByTestId("workspace-toggle-inspect").hover();
+      await expect(
+        page.locator('[data-slot="tooltip-content"][data-open]')
+      ).toBeVisible();
+      await page.mouse.move(10, 400);
 
       // Navigate to Diagnostics route and verify utilityProcess daemon identity, capabilities, and echo.
       await page.getByTestId("diagnostics-nav-trigger").click();

@@ -119,9 +119,6 @@
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}",
           "test/**/*.{ts,tsx}"
-        ],
-        "ignoreDependencies": [
-          "@tanstack/react-hotkeys"
         ]
       },
       "apps/design-system": {

@@ -1,13 +1,21 @@
 import {
   BubbleChatIcon,
+  ComputerTerminal01Icon,
   MessageAdd01Icon,
+  PanelRightIcon,
   Shield01Icon,
+  SquareArrowLeftRightIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApprovalDecision, ApprovalRequest } from "@maltor/contract";
-import { AssistantTurn } from "@maltor/ui/blocks/chat/assistant-turn";
+import {
+  AssistantTurn,
+  ChatDetailLevelControl,
+} from "@maltor/ui/blocks/chat/assistant-turn";
 import type { ComposerScenarioState } from "@maltor/ui/blocks/composer/tray-well";
 import { TrayWellComposer } from "@maltor/ui/blocks/composer/tray-well";
+import { IconButton } from "@maltor/ui/components/icon-button";
+import { Badge } from "@maltor/ui/components/ui/badge";
 import { Bubble, BubbleContent } from "@maltor/ui/components/ui/bubble";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Message, MessageContent } from "@maltor/ui/components/ui/message";
@@ -20,18 +28,22 @@ import {
   MessageScrollerViewport,
 } from "@maltor/ui/components/ui/message-scroller";
 import { DesktopPanes } from "@maltor/ui/layouts/desktop-panes";
+import { WorkspaceTitlebar } from "@maltor/ui/layouts/workspace-shell";
 import type { CodeThemeId } from "@maltor/ui/theme";
 import { themeStore } from "@maltor/ui/theme";
 import type { ReactNode } from "react";
-import { lazy, Suspense, useSyncExternalStore } from "react";
+import { lazy, Suspense, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+
+import { formatAppShortcut } from "@/lib/shortcuts";
 
 import type { WorkspaceController } from "../hooks";
 import type {
   ProjectedConversationItem,
   WorkspaceHostTransport,
 } from "../types";
-import { WorkspaceInspectPane } from "./inspect-pane";
+import type { InspectPaneTab } from "./inspect-pane";
+import { WorkspaceInspectPane, WorkspaceInspectTabs } from "./inspect-pane";
 
 const LazyDockedTerminal = lazy(async () => {
   const module = await import("./docked-terminal");
@@ -376,24 +388,51 @@ export const WorkspaceStage = ({
   addHostSlot,
 }: WorkspaceStageProps) => {
   const { t } = useTranslation();
+  const [inspectTab, setInspectTab] = useState<InspectPaneTab>("diff");
   const theme = useSyncExternalStore(
     themeStore.subscribe,
     themeStore.getSnapshot
   );
 
+  const mainTitle = (
+    <div className="inline-flex min-w-0 items-center gap-2">
+      <h1
+        className="text-foreground truncate text-sm leading-none font-semibold"
+        data-testid="workspace-header-title"
+      >
+        {controller.activeThread?.title ?? t("workspace.title")}
+      </h1>
+      {controller.activeProject === null ? null : (
+        <Badge className="hidden md:inline-flex" variant="outline">
+          {controller.activeProject.name}
+        </Badge>
+      )}
+    </div>
+  );
+
   if (transport === null) {
     return (
-      <div
-        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
-        data-testid="workspace-no-host"
-      >
-        <p className="text-foreground text-sm font-medium">
-          {t("app.noActiveHost")}
-        </p>
-        <p className="text-muted-foreground max-w-sm text-xs">
-          {t("app.noActiveHostHint")}
-        </p>
-        {addHostSlot}
+      <div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
+        {isCompact ? null : (
+          <header
+            className="bg-background shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center justify-between gap-2"
+            data-slot="desktop-panes-main-header"
+          >
+            <WorkspaceTitlebar leadingEdge title={mainTitle} trailingEdge />
+          </header>
+        )}
+        <div
+          className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
+          data-testid="workspace-no-host"
+        >
+          <p className="text-foreground text-sm font-medium">
+            {t("app.noActiveHost")}
+          </p>
+          <p className="text-muted-foreground max-w-sm text-xs">
+            {t("app.noActiveHostHint")}
+          </p>
+          {addHostSlot}
+        </div>
       </div>
     );
   }
@@ -411,19 +450,87 @@ export const WorkspaceStage = ({
     return primaryColumn;
   }
 
+  const mainIsLeading = !controller.inspectOpen || !controller.swapped;
+  const mainIsTrailing = !controller.inspectOpen || controller.swapped;
+  const inspectIsLeading = controller.inspectOpen && controller.swapped;
+  const inspectIsTrailing = controller.inspectOpen && !controller.swapped;
+
+  const detailLevelControl = (
+    <ChatDetailLevelControl
+      labels={{
+        ariaLabel: t("workspace.detailAriaLabel"),
+        balanced: t("workspace.detailBalanced"),
+        compact: t("workspace.detailCompact"),
+        verbose: t("workspace.detailVerbose"),
+      }}
+      layoutId="desktop-workspace-detail-level"
+      onValueChange={(nextLevel) => {
+        controller.setDetailLevel(nextLevel);
+      }}
+      size="sm"
+      testId="workspace-detail-level"
+      value={controller.detailLevel}
+    />
+  );
+
+  const windowActions = (
+    <>
+      <IconButton
+        active={controller.inspectOpen && controller.swapped}
+        data-testid="workspace-swap-panes"
+        icon={SquareArrowLeftRightIcon}
+        label={t("workspace.swapPanes")}
+        onClick={() => {
+          controller.toggleSwapped();
+        }}
+        shortcut={formatAppShortcut("swapPanes")}
+        titlebar
+      />
+      <IconButton
+        active={controller.inspectOpen}
+        data-testid="workspace-toggle-inspect"
+        icon={PanelRightIcon}
+        label={t("workspace.toggleInspect")}
+        onClick={() => {
+          controller.toggleInspect();
+        }}
+        shortcut={formatAppShortcut("toggleInspect")}
+        titlebar
+      />
+      <IconButton
+        active={controller.terminalOpen}
+        data-testid="workspace-toggle-terminal"
+        icon={ComputerTerminal01Icon}
+        label={t("workspace.toggleTerminal")}
+        onClick={() => {
+          controller.toggleTerminal();
+        }}
+        shortcut={formatAppShortcut("toggleTerminal")}
+        titlebar
+      />
+    </>
+  );
+
+  const pendingApprovalsCount = controller.projected.allApprovals.filter(
+    (item) => item.status === "pending"
+  ).length;
+
   return (
     <DesktopPanes
       inspect={
         controller.inspectOpen ? (
           <WorkspaceInspectPane
+            activeTab={inspectTab}
             appearance={theme.resolvedTheme}
             approvals={controller.projected.allApprovals}
             codeThemeId={theme.codeThemeId}
             diffs={controller.projected.diffs}
+            hideTabHeader
             hostLabel={transport.hostLabel}
             onResolveApproval={(decision, id) => {
               controller.resolveApproval(decision, id);
             }}
+            onTabChange={setInspectTab}
             project={controller.activeProject}
             submittingApproval={controller.submittingApproval}
             thread={controller.activeThread}
@@ -432,8 +539,42 @@ export const WorkspaceStage = ({
           <div />
         )
       }
+      inspectHeader={
+        <WorkspaceTitlebar
+          actions={inspectIsTrailing ? windowActions : undefined}
+          leading={
+            <WorkspaceInspectTabs
+              activeTab={inspectTab}
+              compact
+              diffCount={controller.projected.diffs.length}
+              onTabChange={setInspectTab}
+              pendingApprovalsCount={pendingApprovalsCount}
+            />
+          }
+          leadingEdge={inspectIsLeading}
+          trailingEdge={inspectIsTrailing}
+        />
+      }
       inspectOpen={controller.inspectOpen}
+      inspectResizeLabel={t("workspace.resizeInspect")}
       main={primaryColumn}
+      mainHeader={
+        <WorkspaceTitlebar
+          actions={
+            mainIsTrailing ? (
+              <>
+                {detailLevelControl}
+                {windowActions}
+              </>
+            ) : (
+              detailLevelControl
+            )
+          }
+          leadingEdge={mainIsLeading}
+          title={mainTitle}
+          trailingEdge={mainIsTrailing}
+        />
+      }
       swapped={controller.swapped}
       terminal={
         controller.terminalOpen ? (
@@ -460,6 +601,7 @@ export const WorkspaceStage = ({
         )
       }
       terminalOpen={controller.terminalOpen}
+      terminalResizeLabel={t("workspace.resizeTerminal")}
     />
   );
 };

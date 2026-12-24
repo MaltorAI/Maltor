@@ -7,6 +7,7 @@ import {
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { IconButton } from "@maltor/ui/components/icon-button";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
@@ -62,8 +63,9 @@ import {
   DESKTOP_ZOOM_MAX,
   DESKTOP_ZOOM_MIN,
   DESKTOP_ZOOM_STEP,
+  getDesktopZoomSnapshot,
   hasDesktopZoomBridge,
-  readDesktopZoomFactor,
+  subscribeDesktopZoom,
 } from "../zoom";
 
 export type SettingsTab = "appearance" | "typography" | "hosts";
@@ -106,19 +108,15 @@ const renderAccentSwatch = (
   );
 };
 
-interface AppearanceTabContentProps {
-  readonly zoomFactor: number;
-  readonly onZoomChange: (factor: number) => void;
-}
-
-const AppearanceTabContent = ({
-  zoomFactor,
-  onZoomChange,
-}: AppearanceTabContentProps) => {
+const AppearanceTabContent = () => {
   const { t } = useTranslation();
   const theme = useSyncExternalStore(
     themeStore.subscribe,
     themeStore.getSnapshot
+  );
+  const zoomFactor = useSyncExternalStore(
+    subscribeDesktopZoom,
+    getDesktopZoomSnapshot
   );
   const allPacks = [...theme.builtinPacks, ...theme.customPacks];
   const showDesktopZoom = hasDesktopZoomBridge();
@@ -268,54 +266,38 @@ const AppearanceTabContent = ({
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                aria-label={t("settings.zoomOut")}
+              <IconButton
                 data-testid="settings-zoom-out"
                 disabled={zoomFactor <= DESKTOP_ZOOM_MIN}
+                icon={Remove01Icon}
+                label={t("settings.zoomOut")}
                 onClick={() => {
-                  onZoomChange(
-                    applyDesktopZoomFactor(zoomFactor - DESKTOP_ZOOM_STEP)
-                  );
+                  applyDesktopZoomFactor(zoomFactor - DESKTOP_ZOOM_STEP);
                 }}
                 size="icon-sm"
-                type="button"
-                variant="outline"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={Remove01Icon}
-                  strokeWidth={2}
-                />
-              </Button>
+                strokeWidth={2}
+              />
               <span
                 className="text-foreground min-w-12 text-center font-mono text-xs tabular-nums"
                 data-testid="settings-zoom-value"
               >
                 {Math.round(zoomFactor * 100)}%
               </span>
-              <Button
-                aria-label={t("settings.zoomIn")}
+              <IconButton
                 data-testid="settings-zoom-in"
                 disabled={zoomFactor >= DESKTOP_ZOOM_MAX}
+                icon={Add01Icon}
+                label={t("settings.zoomIn")}
                 onClick={() => {
-                  onZoomChange(
-                    applyDesktopZoomFactor(zoomFactor + DESKTOP_ZOOM_STEP)
-                  );
+                  applyDesktopZoomFactor(zoomFactor + DESKTOP_ZOOM_STEP);
                 }}
                 size="icon-sm"
-                type="button"
-                variant="outline"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={Add01Icon}
-                  strokeWidth={2}
-                />
-              </Button>
+                strokeWidth={2}
+              />
               <Button
                 data-testid="settings-zoom-reset"
                 onClick={() => {
-                  onZoomChange(applyDesktopZoomFactor(1));
+                  applyDesktopZoomFactor(1);
                 }}
                 size="sm"
                 type="button"
@@ -533,16 +515,20 @@ export const SettingsDialog = ({
 }: SettingsDialogProps) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
-  const [zoomFactor, setZoomFactor] = useState<number>(() =>
-    readDesktopZoomFactor()
-  );
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setActiveTab(initialTab);
+    }
+  }
 
   useFocusScope("dialog-drawer", open);
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
       setActiveTab(initialTab);
-      setZoomFactor(readDesktopZoomFactor());
     }
     onOpenChange(nextOpen);
   };
@@ -589,10 +575,7 @@ export const SettingsDialog = ({
           </TabsList>
 
           <TabsContent className="pt-3" value="appearance">
-            <AppearanceTabContent
-              onZoomChange={setZoomFactor}
-              zoomFactor={zoomFactor}
-            />
+            <AppearanceTabContent />
           </TabsContent>
 
           <TabsContent className="pt-3" value="typography">

@@ -9,6 +9,7 @@ export const zhCN = {
     noActiveHostHint: "请添加本地或远程 maltord 主机以开始使用项目和会话。",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
+    resizeSidebar: "调整侧栏宽度",
     removeHost: "移除主机",
     reconnect: "重新连接",
     language: "语言",
@@ -47,6 +48,8 @@ export const zhCN = {
     swapPanes: "互换主栏与检查栏",
     toggleInspect: "切换检查栏",
     toggleTerminal: "切换底部终端",
+    resizeInspect: "调整检查栏宽度",
+    resizeTerminal: "调整终端高度",
     inspectTitle: "检查",
     inspectDiffTab: "变更",
     inspectContextTab: "上下文",
@@ -137,6 +140,9 @@ export const zhCN = {
     codeLigatures: "代码连字",
     codeLigaturesHint: "应用于代码块与 Diff；终端表面始终禁用连字。",
     openDiagnostics: "打开多主机诊断面板",
+  },
+  zoom: {
+    level: "界面缩放 {{percent}}%",
   },
   connection: {
     states: {

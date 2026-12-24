@@ -1,8 +1,8 @@
 import { Delete02Icon, ServerStack01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
+import { IconButton } from "@maltor/ui/components/icon-button";
 import { Badge } from "@maltor/ui/components/ui/badge";
-import { Button } from "@maltor/ui/components/ui/button";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -72,19 +72,13 @@ const HostListItem = ({
             </span>
           </span>
         </button>
-        <Button
-          aria-label={`${t("app.removeHost")}: ${live.label}`}
+        <IconButton
+          icon={Delete02Icon}
+          label={`${t("app.removeHost")}: ${live.label}`}
           onClick={handleRemove}
           size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Delete02Icon}
-            strokeWidth={2}
-          />
-        </Button>
+          strokeWidth={2}
+        />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">

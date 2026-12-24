@@ -5,7 +5,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId, PtyOutputPayload } from "@maltor/contract";
-import { Button } from "@maltor/ui/components/ui/button";
+import { IconButton } from "@maltor/ui/components/icon-button";
 import { OFFICIAL_MONO_PRESETS } from "@maltor/ui/fonts/presets";
 import { fontStore } from "@maltor/ui/fonts/store";
 import type { OfficialMonoFontPresetId } from "@maltor/ui/fonts/types";
@@ -25,6 +25,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { focusScopeManager } from "@/lib/focus-scope";
+import { formatAppShortcut } from "@/lib/shortcuts";
 
 const SYSTEM_MONO_FALLBACK =
   'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Noto Sans Mono CJK SC", monospace';
@@ -238,34 +239,21 @@ export const DockedWorkspaceTerminal = ({
           <span className="truncate">{t("workspace.terminalTitle")}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Button
-            aria-label={t("terminal.clearTerminal")}
+          <IconButton
+            icon={Delete02Icon}
+            label={t("terminal.clearTerminal")}
             onClick={() => {
               terminalRef.current?.clear();
             }}
             size="icon-xs"
-            type="button"
-            variant="ghost"
-          >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Delete02Icon}
-              strokeWidth={1.75}
-            />
-          </Button>
-          <Button
-            aria-label={t("workspace.closeTerminal")}
+          />
+          <IconButton
+            icon={Cancel01Icon}
+            label={t("workspace.closeTerminal")}
             onClick={onClose}
+            shortcut={formatAppShortcut("toggleTerminal")}
             size="icon-xs"
-            type="button"
-            variant="ghost"
-          >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Cancel01Icon}
-              strokeWidth={1.75}
-            />
-          </Button>
+          />
         </div>
       </div>
       <div
