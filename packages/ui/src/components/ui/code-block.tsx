@@ -182,9 +182,12 @@ function CodeBlockContent({
       data-wrap={wrap || undefined}
       data-numbered={lineNumbers || undefined}
       dir="ltr"
+      // Ensure keyboard users can focus and scroll overflowed code blocks (WCAG 2.1.1).
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={props.tabIndex ?? 0}
       style={{ counterReset: `line ${startLine - 1}`, ...style }}
       className={cn(
-        "scroll-fade-x data-wrap:scroll-fade-y min-h-0 min-w-0 scrollbar-thin overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
+        "scroll-fade-x data-wrap:scroll-fade-y focus-visible:ring-focus-ring/45 min-h-0 min-w-0 scrollbar-thin overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 focus-visible:ring-2 focus-visible:ring-inset data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
         "group-data-[appearance=dark]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-dark) group-data-[appearance=light]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-light) group-[:not([data-appearance])]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-light) dark:group-[:not([data-appearance])]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-dark)",
         className
       )}

@@ -815,7 +815,6 @@ const InteractiveTokenAnatomyMap = () => {
                 </button>
               </div>
               <button
-                aria-label="Inspect subpixel hairline divider"
                 className={cn(
                   "focus-ring border-border border-hairline w-full border-t py-1 text-left transition-shadow",
                   ringClassFor(["border", "hairline"])
@@ -1087,7 +1086,7 @@ const InteractiveTokenAnatomyMap = () => {
                 const isPinned = lockedToken === spec.id;
                 return (
                   <button
-                    aria-label={`Inspect ${spec.cssVar}`}
+                    aria-labelledby={`token-row-label-${spec.id}`}
                     aria-pressed={isPinned}
                     className={cn(
                       "focus-ring flex w-full items-start gap-3 px-3 py-2 text-left transition-colors",
@@ -1126,7 +1125,10 @@ const InteractiveTokenAnatomyMap = () => {
                         spec.swatchClass
                       )}
                     />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      className="flex min-w-0 flex-1 flex-col gap-0.5"
+                      id={`token-row-label-${spec.id}`}
+                    >
                       <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                         <code className="font-mono text-xs font-semibold">
                           {spec.cssVar}

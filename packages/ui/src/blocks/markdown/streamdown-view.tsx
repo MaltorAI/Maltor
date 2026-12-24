@@ -763,6 +763,60 @@ export const useStreamdownViewConfig = ({
   return { resolvedLabels, streamdownProps };
 };
 
+const SCROLLABLE_STREAMDOWN_SELECTOR =
+  '.maltor-prose [data-streamdown="code-block-body"] > pre, .maltor-prose [data-streamdown="table-wrapper"] > div';
+const INTERACTIVE_DESCENDANT_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const syncKeyboardScrollableRegions = (): void => {
+  if (typeof document === "undefined") {
+    return;
+  }
+  for (const element of document.querySelectorAll<HTMLElement>(
+    SCROLLABLE_STREAMDOWN_SELECTOR
+  )) {
+    const hasInteractiveChild =
+      element.querySelector(INTERACTIVE_DESCENDANT_SELECTOR) !== null;
+    if (hasInteractiveChild) {
+      if (element.getAttribute("tabindex") === "0") {
+        element.removeAttribute("tabindex");
+      }
+    } else if (!element.hasAttribute("tabindex")) {
+      // Allow keyboard-only scrolling on overflowed Streamdown code/table regions (WCAG 2.1.1).
+      element.tabIndex = 0;
+    }
+  }
+};
+
+let activeStreamdownMounts = 0;
+let sharedScrollableObserver: MutationObserver | null = null;
+
+const acquireScrollableRegionSync = (): (() => void) => {
+  syncKeyboardScrollableRegions();
+  activeStreamdownMounts += 1;
+  if (
+    activeStreamdownMounts === 1 &&
+    typeof MutationObserver !== "undefined" &&
+    typeof document !== "undefined" &&
+    document.body !== null
+  ) {
+    sharedScrollableObserver = new MutationObserver(() => {
+      syncKeyboardScrollableRegions();
+    });
+    sharedScrollableObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  }
+  return () => {
+    activeStreamdownMounts = Math.max(0, activeStreamdownMounts - 1);
+    if (activeStreamdownMounts === 0 && sharedScrollableObserver !== null) {
+      sharedScrollableObserver.disconnect();
+      sharedScrollableObserver = null;
+    }
+  };
+};
+
 /**
  * Lazy-loaded Streamdown renderer wiring curated 28-language Shiki highlighting,
  * static KaTeX/CJK plugins, lazy closed-fence Mermaid rendering, Hugeicons,
@@ -797,6 +851,8 @@ export const StreamdownView = ({
     onLinkOpen,
     onFileOpen,
   });
+
+  useEffect(() => acquireScrollableRegionSync(), []);
 
   return (
     <MarkdownLabelsContext value={resolvedLabels}>
