@@ -24,17 +24,7 @@ import { Input } from "@maltor/ui/components/ui/input";
 import { Label } from "@maltor/ui/components/ui/label";
 import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
 import { Switch } from "@maltor/ui/components/ui/switch";
-import type {
-  ShellBreakpoint,
-  ShellPlatform,
-} from "@maltor/ui/layouts/app-shell";
-import {
-  AppShell,
-  AppShellSidebarTrigger,
-  AppShellTitlebar,
-  AppShellTitlebarMain,
-  AppShellTitlebarSidebar,
-} from "@maltor/ui/layouts/app-shell";
+import { DesktopPanes } from "@maltor/ui/layouts/desktop-panes";
 import {
   SidebarBranch,
   SidebarChildItem,
@@ -42,44 +32,39 @@ import {
   SidebarItem,
   SidebarRail,
 } from "@maltor/ui/layouts/sidebar-rail";
-import type { WorkspaceSideState } from "@maltor/ui/layouts/workspace-panes";
-import { WorkspacePanes } from "@maltor/ui/layouts/workspace-panes";
+import type { ShellChrome } from "@maltor/ui/layouts/workspace-shell";
+import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
 import { useId, useState } from "react";
 
-interface AppShellPlatformCaseProps {
-  readonly platform: ShellPlatform;
+interface WorkspaceShellCaseProps {
+  readonly chrome: ShellChrome;
   readonly windowTitle: string;
 }
 
-const AppShellPlatformCase = ({
-  platform,
+const WorkspaceShellCase = ({
+  chrome,
   windowTitle,
-}: AppShellPlatformCaseProps) => {
+}: WorkspaceShellCaseProps) => {
   const draftId = useId();
   const prefSwitchId = useId();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [mobileImmersive, setMobileImmersive] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prefChecked, setPrefChecked] = useState(true);
   const [activeNav, setActiveNav] = useState("thread-main");
   const [branchExpanded, setBranchExpanded] = useState(true);
-  const [breakpoint, setBreakpoint] = useState<ShellBreakpoint>("wide");
-  const [sideState, setSideState] = useState<WorkspaceSideState>("split");
+  const [inspectOpen, setInspectOpen] = useState(true);
   const [terminalOpen, setTerminalOpen] = useState(false);
 
-  const isCompact = breakpoint === "compact";
-  const showMacTrafficLights =
-    platform === "mac-desktop" && !isFullscreen && !isCompact;
-  const showWinWco =
-    platform === "win-linux-desktop" && !isFullscreen && !isCompact;
+  const showMacTrafficLights = chrome === "mac-desktop" && !isFullscreen;
+  const showWinWco = chrome === "win-linux-desktop" && !isFullscreen;
 
   return (
     <div className="relative size-full">
       {showMacTrafficLights ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-1.5"
+          className="pointer-events-none absolute top-3.5 left-3.5 z-30 flex items-center gap-1.5"
         >
           <span className="bg-destructive size-2.5 rounded-full" />
           <span className="bg-warning size-2.5 rounded-full" />
@@ -90,7 +75,7 @@ const AppShellPlatformCase = ({
       {showWinWco ? (
         <div
           aria-hidden="true"
-          className="border-border bg-muted/60 text-muted-foreground pointer-events-none absolute top-1.5 right-2 z-20 flex h-6 items-center gap-2 rounded-md border px-2 font-mono text-xs"
+          className="border-border bg-muted/60 text-muted-foreground pointer-events-none absolute top-1.5 right-2 z-30 flex h-6 items-center gap-2 rounded-md border px-2 font-mono text-xs"
         >
           <span>−</span>
           <span>□</span>
@@ -98,54 +83,73 @@ const AppShellPlatformCase = ({
         </div>
       ) : null}
 
-      <AppShell
+      <WorkspaceShell
+        chrome={chrome}
         className="h-full"
-        isFullscreen={isFullscreen}
-        mobileImmersive={mobileImmersive}
-        mobileNav={
-          <div className="grid grid-cols-3 gap-1 px-2 py-1.5">
+        headerActions={
+          <>
             <Button
+              aria-label="Toggle inspect pane"
+              aria-pressed={inspectOpen}
               onClick={() => {
-                setSideState("hidden");
+                setInspectOpen((prev) => !prev);
               }}
-              size="sm"
+              size="icon-sm"
               type="button"
-              variant={sideState === "expanded" ? "ghost" : "secondary"}
+              variant={inspectOpen ? "secondary" : "ghost"}
             >
-              Workspace
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={PanelRightIcon}
+                strokeWidth={1.75}
+              />
             </Button>
             <Button
+              aria-label="Toggle terminal"
+              aria-pressed={terminalOpen}
               onClick={() => {
-                setSideState((prev) =>
-                  prev === "expanded" ? "hidden" : "expanded"
-                );
+                setTerminalOpen((prev) => !prev);
               }}
-              size="sm"
+              size="icon-sm"
               type="button"
-              variant={sideState === "expanded" ? "secondary" : "ghost"}
+              variant={terminalOpen ? "secondary" : "ghost"}
             >
-              Changes
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={ComputerTerminal01Icon}
+                strokeWidth={1.75}
+              />
             </Button>
             <Button
+              aria-label="Open settings"
               onClick={() => {
                 setSettingsOpen(true);
               }}
-              size="sm"
+              size="icon-sm"
               type="button"
               variant="ghost"
             >
-              Settings
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={Settings01Icon}
+                strokeWidth={1.75}
+              />
             </Button>
-          </div>
+          </>
         }
-        onBreakpointChange={setBreakpoint}
+        headerTitle={
+          <span className="text-muted-foreground truncate text-xs">
+            {windowTitle}
+          </span>
+        }
+        isFullscreen={isFullscreen}
         overlays={
           <Dialog onOpenChange={setSettingsOpen} open={settingsOpen}>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Global Settings</DialogTitle>
                 <DialogDescription>
-                  Mounted in AppShell overlays without unmounting workspace
+                  Mounted in WorkspaceShell overlays without unmounting canvas
                   state.
                 </DialogDescription>
               </DialogHeader>
@@ -173,7 +177,6 @@ const AppShellPlatformCase = ({
             </DialogContent>
           </Dialog>
         }
-        platform={platform}
         sidebar={
           <SidebarRail
             bottom={
@@ -268,7 +271,7 @@ const AppShellPlatformCase = ({
                   </Button>
                 }
               >
-                Layout Skeleton
+                Flush Shell Refactor
               </SidebarItem>
 
               {branchExpanded ? (
@@ -288,86 +291,38 @@ const AppShellPlatformCase = ({
                       setActiveNav("sub-1");
                     }}
                   >
-                    AppShell & Panes
+                    WorkspaceShell & Panes
                   </SidebarChildItem>
                 </SidebarBranch>
               ) : null}
             </SidebarGroup>
           </SidebarRail>
         }
-        titlebar={
-          <AppShellTitlebar>
-            <AppShellTitlebarSidebar>
-              <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-                <span className="text-foreground truncate text-xs font-semibold">
-                  Maltor
-                </span>
-                <AppShellSidebarTrigger />
-              </div>
-            </AppShellTitlebarSidebar>
-
-            <AppShellTitlebarMain>
-              <span className="text-muted-foreground truncate text-xs">
-                {windowTitle}
-              </span>
-
-              <div className="shell-titlebar-no-drag flex shrink-0 items-center gap-1">
-                <Button
-                  aria-label="Toggle changes pane"
-                  aria-pressed={sideState !== "hidden"}
-                  onClick={() => {
-                    setSideState((prev) =>
-                      prev === "hidden" ? "split" : "hidden"
-                    );
-                  }}
-                  size="icon-sm"
-                  type="button"
-                  variant={sideState === "hidden" ? "ghost" : "secondary"}
-                >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={PanelRightIcon}
-                    strokeWidth={1.75}
-                  />
-                </Button>
-                <Button
-                  aria-label="Toggle terminal"
-                  aria-pressed={terminalOpen}
-                  onClick={() => {
-                    setTerminalOpen((prev) => !prev);
-                  }}
-                  size="icon-sm"
-                  type="button"
-                  variant={terminalOpen ? "secondary" : "ghost"}
-                >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={ComputerTerminal01Icon}
-                    strokeWidth={1.75}
-                  />
-                </Button>
-                <Button
-                  aria-label="Open settings"
-                  onClick={() => {
-                    setSettingsOpen(true);
-                  }}
-                  size="icon-sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={Settings01Icon}
-                    strokeWidth={1.75}
-                  />
-                </Button>
-              </div>
-            </AppShellTitlebarMain>
-          </AppShellTitlebar>
+        sidebarHeader={
+          <span className="text-foreground truncate text-xs font-semibold">
+            Maltor
+          </span>
         }
-        toggleSidebarLabel="Toggle sidebar"
       >
-        <WorkspacePanes
+        <DesktopPanes
+          inspect={
+            <ScrollArea
+              className="h-full min-h-0"
+              edgeFade="vertical"
+              viewportClassName="p-4"
+            >
+              <div className="flex flex-col gap-2 text-xs">
+                <span className="text-foreground font-medium">Changes</span>
+                <span className="text-muted-foreground font-mono">
+                  workspace-shell.tsx (+240)
+                </span>
+                <span className="text-muted-foreground font-mono">
+                  desktop-panes.tsx (+190)
+                </span>
+              </div>
+            </ScrollArea>
+          }
+          inspectOpen={inspectOpen}
           main={
             <ScrollArea
               className="h-full min-h-0"
@@ -376,44 +331,25 @@ const AppShellPlatformCase = ({
             >
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="outline">{platform}</Badge>
-                    <Badge variant="secondary">{breakpoint}</Badge>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {platform === "web" ? null : (
-                      <Button
-                        aria-pressed={isFullscreen}
-                        onClick={() => {
-                          setIsFullscreen((prev) => !prev);
-                        }}
-                        size="xs"
-                        type="button"
-                        variant={isFullscreen ? "secondary" : "outline"}
-                      >
-                        {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-                      </Button>
-                    )}
-                    {isCompact ? (
-                      <Button
-                        aria-pressed={mobileImmersive}
-                        onClick={() => {
-                          setMobileImmersive((prev) => !prev);
-                        }}
-                        size="xs"
-                        type="button"
-                        variant={mobileImmersive ? "secondary" : "outline"}
-                      >
-                        Immersive
-                      </Button>
-                    ) : null}
-                  </div>
+                  <Badge variant="outline">{chrome}</Badge>
+                  {chrome === "web" ? null : (
+                    <Button
+                      aria-pressed={isFullscreen}
+                      onClick={() => {
+                        setIsFullscreen((prev) => !prev);
+                      }}
+                      size="xs"
+                      type="button"
+                      variant={isFullscreen ? "secondary" : "outline"}
+                    >
+                      {isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                    </Button>
+                  )}
                 </div>
 
                 <div className="border-border bg-muted/30 flex flex-col gap-2 rounded-xl border p-3">
                   <Label htmlFor={draftId}>
-                    Draft (survives sidebar & modal)
+                    Draft (survives sidebar collapse &amp; overlays)
                   </Label>
                   <Input
                     defaultValue="Type here, then collapse sidebar or open Settings."
@@ -423,26 +359,6 @@ const AppShellPlatformCase = ({
               </div>
             </ScrollArea>
           }
-          onSideStateChange={setSideState}
-          onTerminalOpenChange={setTerminalOpen}
-          side={
-            <ScrollArea
-              className="h-full min-h-0"
-              edgeFade="vertical"
-              viewportClassName="p-4"
-            >
-              <div className="flex flex-col gap-2 text-xs">
-                <span className="text-foreground font-medium">Changes</span>
-                <span className="text-muted-foreground font-mono">
-                  app-shell.tsx (+18 -4)
-                </span>
-                <span className="text-muted-foreground font-mono">
-                  sidebar-rail.tsx (+6 -2)
-                </span>
-              </div>
-            </ScrollArea>
-          }
-          sideState={sideState}
           terminal={
             <ScrollArea
               className="h-full min-h-0"
@@ -459,7 +375,7 @@ const AppShellPlatformCase = ({
           }
           terminalOpen={terminalOpen}
         />
-      </AppShell>
+      </WorkspaceShell>
     </div>
   );
 };
@@ -468,21 +384,21 @@ export const layout = "fullscreen" as const;
 
 export default {
   "macOS Desktop": () => (
-    <AppShellPlatformCase
-      platform="mac-desktop"
-      windowTitle="macOS · hiddenInset traffic lights"
+    <WorkspaceShellCase
+      chrome="mac-desktop"
+      windowTitle="macOS · flush traffic-light reservation"
     />
   ),
   "Windows / Linux Desktop": () => (
-    <AppShellPlatformCase
-      platform="win-linux-desktop"
+    <WorkspaceShellCase
+      chrome="win-linux-desktop"
       windowTitle="Windows / Linux · WCO titlebar inset"
     />
   ),
   Web: () => (
-    <AppShellPlatformCase
-      platform="web"
-      windowTitle="Web · flush browser titlebar"
+    <WorkspaceShellCase
+      chrome="web"
+      windowTitle="Web · zero native window-control inset"
     />
   ),
 };

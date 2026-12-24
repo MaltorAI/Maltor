@@ -318,7 +318,7 @@ const SidebarRailSpecimen = ({
                   ) : null}
                 </SidebarGroup>
 
-                <SidebarGroup label="Recent">
+                <SidebarGroup label="Recent" maxVisible={5}>
                   {RECENT_ITEMS.map((item) => (
                     <SidebarItem
                       active={activeId === item.id}
@@ -336,6 +336,17 @@ const SidebarRailSpecimen = ({
                       onClick={() => {
                         setActiveId(item.id);
                       }}
+                      preview={
+                        <div className="flex flex-col gap-1">
+                          <span className="text-foreground font-medium">
+                            {item.label}
+                          </span>
+                          <span className="text-muted-foreground">
+                            Read-only hover preview · last activity {item.time}{" "}
+                            ago
+                          </span>
+                        </div>
+                      }
                       trailing={item.time}
                     >
                       {item.label}

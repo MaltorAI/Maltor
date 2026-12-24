@@ -1,18 +1,23 @@
 import type {
   AriaAttributes,
   MouseEventHandler,
+  PointerEventHandler,
   ReactNode,
   RefObject,
 } from "react";
 import {
   createContext,
+  Fragment,
+  isValidElement,
   use,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "../components/ui/button";
 import { ScrollArea } from "../components/ui/scroll-area";
@@ -21,6 +26,9 @@ import { cn } from "../lib/utils";
 const SHORT_WINDOW_MAX_HEIGHT_PX = 600;
 const SCROLL_FADE_EPSILON_PX = 1;
 const COARSE_POINTER_MEDIA_QUERY = "(pointer: coarse)";
+const DEFAULT_PREVIEW_OPEN_DELAY_MS = 600;
+const DEFAULT_PREVIEW_CLOSE_DELAY_MS = 300;
+const PREVIEW_OFFSET_PX = 8;
 
 /** Row density setting for `SidebarRail` (`"auto"` tracks `(pointer: coarse)`). */
 export type SidebarDensity = "desktop" | "touch" | "auto";
@@ -198,7 +206,7 @@ const useScrollEdgeFades = (
   return fadeState;
 };
 
-/** Props for the pure-slot three-zone `SidebarRail` L4 layout. */
+/** Props for the pure-slot three-zone `SidebarRail` layout. */
 export interface SidebarRailProps {
   /** Row density mode (`"desktop"` = 32px, `"touch"` = 44px, `"auto"` tracks `(pointer: coarse)`). Defaults to `"auto"`. */
   density?: SidebarDensity;
@@ -215,10 +223,10 @@ export interface SidebarRailProps {
 }
 
 /**
- * Pure-slot three-zone left navigation rail reusable across desktop `AppShell` and mobile drawers.
+ * Pure-slot three-zone left navigation rail reusable across desktop `WorkspaceShell` and mobile `CompactShell` drawers.
  *
  * Implements Zone 1 (`top`, short-window compactable), Zone 2 (`children`, scroll-tracked
- * pure-OKLCH top/bottom edge fades), and Zone 3 (`bottom`, borderless 48px footer).
+ * edge fades), and Zone 3 (`bottom`, borderless 48px footer).
  */
 export const SidebarRail = ({
   density = "auto",
@@ -290,7 +298,7 @@ export const SidebarRail = ({
           </ScrollArea>
         </div>
 
-        {/* Footer intentionally omits any top border/divider per specs/LAYOUT.md §4.3. */}
+        {/* Footer intentionally omits any top border/divider per specs/UI.md. */}
         {hasRenderableNode(bottom) ? (
           <div
             className="flex min-h-[var(--shell-sidebar-footer-height)] shrink-0 items-center px-4 py-2"
@@ -312,23 +320,105 @@ export interface SidebarGroupProps {
   trailing?: ReactNode;
   /** Group navigation items and nested `SidebarBranch` containers. */
   children: ReactNode;
+  /** Optional maximum visible rows before truncating with a toggle button (e.g. `5`), always keeping any active row visible. */
+  maxVisible?: number;
+  /** Controlled expanded state when `maxVisible` is set. */
+  expanded?: boolean;
+  /** Initial expanded state in uncontrolled truncation mode. Defaults to `false`. */
+  defaultExpanded?: boolean;
+  /** Called when the user toggles truncated rows open or closed. */
+  onExpandedChange?: (expanded: boolean) => void;
+  /** Custom label builder for the "Show more" trigger when truncated. */
+  showMoreLabel?: (hiddenCount: number) => ReactNode;
+  /** Custom label for the "Show less" trigger when expanded. */
+  showLessLabel?: ReactNode;
   /** Optional accessible label for the group container. */
   "aria-label"?: string;
   /** Optional class name merged onto the group root (`px-4`). */
   className?: string;
 }
 
+const defaultShowMoreLabel = (hiddenCount: number): ReactNode =>
+  `Show more (${hiddenCount})`;
+
+const isNodeArray = (value: ReactNode): value is readonly ReactNode[] =>
+  Array.isArray(value);
+
+const flattenRenderableNodes = (node: ReactNode): ReactNode[] => {
+  if (node === null || node === undefined || typeof node === "boolean") {
+    return [];
+  }
+  if (isNodeArray(node)) {
+    const out: ReactNode[] = [];
+    for (const item of node) {
+      out.push(...flattenRenderableNodes(item));
+    }
+    return out;
+  }
+  if (
+    isValidElement<{ children?: ReactNode }>(node) &&
+    node.type === Fragment
+  ) {
+    return flattenRenderableNodes(node.props.children);
+  }
+  return [node];
+};
+
+const isActiveRowElement = (node: ReactNode): boolean =>
+  isValidElement<{ active?: boolean }>(node) && node.props.active === true;
+
 /**
- * Horizontal redline container (`px-4` = `16px`) with `2px` (`gap-0.5`) vertical row spacing.
+ * Horizontal redline container (`px-4` = `16px`) with `2px` (`gap-0.5`) vertical row spacing
+ * and optional active-preserving row truncation (`maxVisible`, e.g., `5` rows + "Show more").
  */
 export const SidebarGroup = ({
   label,
   trailing,
   children,
+  maxVisible,
+  expanded,
+  defaultExpanded = false,
+  onExpandedChange,
+  showMoreLabel = defaultShowMoreLabel,
+  showLessLabel = "Show less",
   "aria-label": ariaLabel,
   className,
 }: SidebarGroupProps) => {
+  const railContext = use(SidebarRailContext);
+  const [uncontrolledExpanded, setUncontrolledExpanded] =
+    useState(defaultExpanded);
+
   const hasHeader = hasRenderableNode(label) || hasRenderableNode(trailing);
+  const isExpanded = expanded ?? uncontrolledExpanded;
+
+  const setExpanded = (next: boolean): void => {
+    if (expanded === undefined) {
+      setUncontrolledExpanded(next);
+    }
+    onExpandedChange?.(next);
+  };
+
+  let renderedChildren: ReactNode = children;
+  let toggleLabel: ReactNode = null;
+
+  if (maxVisible !== undefined && maxVisible > 0) {
+    const items = flattenRenderableNodes(children);
+    if (items.length > maxVisible) {
+      if (isExpanded) {
+        renderedChildren = items;
+        toggleLabel = showLessLabel;
+      } else {
+        const visible = items.slice(0, maxVisible);
+        const overflowActive = items
+          .slice(maxVisible)
+          .filter((item) => isActiveRowElement(item));
+        const combined = [...visible, ...overflowActive];
+        const hiddenCount = items.length - combined.length;
+        renderedChildren = combined;
+        toggleLabel = hiddenCount > 0 ? showMoreLabel(hiddenCount) : null;
+      }
+    }
+  }
 
   return (
     <section
@@ -354,7 +444,26 @@ export const SidebarGroup = ({
       ) : null}
 
       <div className="flex flex-col gap-0.5" data-slot="sidebar-group-list">
-        {children}
+        {renderedChildren}
+        {hasRenderableNode(toggleLabel) ? (
+          <div className="-mx-2 flex min-w-0 items-center">
+            <Button
+              aria-expanded={isExpanded}
+              className="text-muted-foreground min-w-0 flex-1 text-xs"
+              data-slot="sidebar-group-toggle"
+              onClick={() => {
+                setExpanded(!isExpanded);
+              }}
+              size={
+                railContext.density === "touch" ? "sidebar-touch" : "sidebar"
+              }
+              type="button"
+              variant="sidebar"
+            >
+              {toggleLabel}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </section>
   );
@@ -372,6 +481,12 @@ export interface SidebarItemProps {
   trailing?: ReactNode;
   /** Interactive trailing action (e.g., `···` button) rendered as a sibling to avoid nested `<button>`. */
   trailingAction?: ReactNode;
+  /** Optional strictly read-only hover preview shown after `previewOpenDelay` on fine pointers (skipped on touch). */
+  preview?: ReactNode;
+  /** Hover delay before opening read-only `preview` in ms. Defaults to `600`. */
+  previewOpenDelay?: number;
+  /** Leave delay before closing read-only `preview` in ms. Defaults to `300`. */
+  previewCloseDelay?: number;
   /** Marks the row as active/selected. */
   active?: boolean;
   /** Optional per-item density override; defaults to the enclosing `SidebarRail` density. */
@@ -536,11 +651,123 @@ const SidebarRowTrigger = ({
   );
 };
 
+interface HoverPreviewState {
+  open: boolean;
+  position: { left: number; top: number };
+  closeImmediately: () => void;
+  handlePointerEnter: PointerEventHandler<HTMLElement>;
+  handlePointerLeave: PointerEventHandler<HTMLElement>;
+}
+
+const useHoverPreview = (
+  anchorRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+  openDelay: number,
+  closeDelay: number
+): HoverPreviewState => {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ left: number; top: number }>({
+    left: 0,
+    top: 0,
+  });
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelTimers = useCallback((): void => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const closeImmediately = useCallback((): void => {
+    cancelTimers();
+    setOpen(false);
+  }, [cancelTimers]);
+
+  useEffect(() => {
+    if (!enabled) {
+      cancelTimers();
+    }
+    return cancelTimers;
+  }, [cancelTimers, enabled]);
+
+  const effectiveOpen = enabled && open;
+
+  useEffect(() => {
+    if (!effectiveOpen || globalThis.window === undefined) {
+      return () => {
+        // No Escape listener needed while closed.
+      };
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        closeImmediately();
+      }
+    };
+    globalThis.window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      globalThis.window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [closeImmediately, effectiveOpen]);
+
+  const handlePointerEnter: PointerEventHandler<HTMLElement> = (event) => {
+    if (!enabled || event.pointerType === "touch") {
+      return;
+    }
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (effectiveOpen || openTimerRef.current !== null) {
+      return;
+    }
+    openTimerRef.current = setTimeout(() => {
+      openTimerRef.current = null;
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (rect !== undefined) {
+        setPosition({ left: rect.right + PREVIEW_OFFSET_PX, top: rect.top });
+      }
+      setOpen(true);
+    }, openDelay);
+  };
+
+  const handlePointerLeave: PointerEventHandler<HTMLElement> = (event) => {
+    if (!enabled || event.pointerType === "touch") {
+      return;
+    }
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (!effectiveOpen) {
+      return;
+    }
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpen(false);
+    }, closeDelay);
+  };
+
+  return {
+    closeImmediately,
+    handlePointerEnter,
+    handlePointerLeave,
+    open: effectiveOpen,
+    position,
+  };
+};
+
 /**
  * Primary navigation row aligned to `x = 8px` pill (`-mx-2`), `x = 16px` icon (`size-4`, center `24px`),
  * and `x = 40px` label (`16 + 16 + 8`).
  *
  * Sibling `trailingAction` is mounted outside the primary trigger to guarantee zero nested `<button>` elements.
+ * Optional `preview` renders a strictly read-only floating card (`600ms` open / `300ms` close) on fine pointers.
  */
 export const SidebarItem = ({
   children,
@@ -548,6 +775,9 @@ export const SidebarItem = ({
   badge,
   trailing,
   trailingAction,
+  preview,
+  previewOpenDelay = DEFAULT_PREVIEW_OPEN_DELAY_MS,
+  previewCloseDelay = DEFAULT_PREVIEW_CLOSE_DELAY_MS,
   active = false,
   density,
   disabled = false,
@@ -561,51 +791,96 @@ export const SidebarItem = ({
   className,
 }: SidebarItemProps) => {
   const railContext = use(SidebarRailContext);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const resolvedDensity = density ?? railContext.density;
   const hasTrailingAction = hasRenderableNode(trailingAction);
+  const previewEnabled =
+    hasRenderableNode(preview) && resolvedDensity !== "touch";
+
+  const hoverPreview = useHoverPreview(
+    rowRef,
+    previewEnabled,
+    previewOpenDelay,
+    previewCloseDelay
+  );
+
+  const handleRowClick: MouseEventHandler<HTMLElement> | undefined =
+    onClick === undefined
+      ? undefined
+      : (event) => {
+          hoverPreview.closeImmediately();
+          onClick(event);
+        };
 
   return (
-    // Never combine `-mx-2` with `w-full`; flex stretch keeps the 8px outset exact inside `px-4` groups.
-    <div
-      className={cn(
-        "group/sidebar-item relative -mx-2 flex min-w-0 items-center rounded-md",
-        hasTrailingAction
-          ? "hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent"
-          : undefined,
-        className
-      )}
-      data-active={active ? "true" : undefined}
-      data-density={resolvedDensity}
-      data-slot="sidebar-item"
-    >
-      <SidebarRowTrigger
-        active={active}
-        ariaCurrent={ariaCurrent}
-        ariaExpanded={ariaExpanded}
-        ariaLabel={ariaLabel}
-        badge={badge}
-        density={resolvedDensity}
-        disabled={disabled}
-        href={href}
-        icon={icon}
-        leadingSpacer={false}
-        onClick={onClick}
-        rel={rel}
-        target={target}
-        trailing={trailing}
+    <>
+      {/* Never combine `-mx-2` with `w-full`; flex stretch keeps the 8px outset exact inside `px-4` groups. */}
+      <div
+        className={cn(
+          "group/sidebar-item relative -mx-2 flex min-w-0 items-center rounded-md",
+          hasTrailingAction
+            ? "hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent"
+            : undefined,
+          className
+        )}
+        data-active={active ? "true" : undefined}
+        data-density={resolvedDensity}
+        data-slot="sidebar-item"
+        onPointerEnter={hoverPreview.handlePointerEnter}
+        onPointerLeave={hoverPreview.handlePointerLeave}
+        ref={rowRef}
       >
-        {children}
-      </SidebarRowTrigger>
-
-      {hasTrailingAction ? (
-        <div
-          className="flex shrink-0 items-center pr-1"
-          data-slot="sidebar-item-action"
+        <SidebarRowTrigger
+          active={active}
+          ariaCurrent={ariaCurrent}
+          ariaExpanded={ariaExpanded}
+          ariaLabel={ariaLabel}
+          badge={badge}
+          density={resolvedDensity}
+          disabled={disabled}
+          href={href}
+          icon={icon}
+          leadingSpacer={false}
+          onClick={handleRowClick}
+          rel={rel}
+          target={target}
+          trailing={trailing}
         >
-          {trailingAction}
-        </div>
-      ) : null}
-    </div>
+          {children}
+        </SidebarRowTrigger>
+
+        {hasTrailingAction ? (
+          <div
+            className="flex shrink-0 items-center pr-1"
+            data-slot="sidebar-item-action"
+            onPointerDown={() => {
+              hoverPreview.closeImmediately();
+            }}
+          >
+            {trailingAction}
+          </div>
+        ) : null}
+      </div>
+
+      {previewEnabled && hoverPreview.open && globalThis.document !== undefined
+        ? createPortal(
+            <div
+              className="bg-popover text-popover-foreground border-border fixed z-50 w-72 rounded-lg border p-3 text-xs shadow-md"
+              data-slot="sidebar-item-preview"
+              onPointerEnter={hoverPreview.handlePointerEnter}
+              onPointerLeave={hoverPreview.handlePointerLeave}
+              role="tooltip"
+              style={{
+                left: `${hoverPreview.position.left}px`,
+                top: `${hoverPreview.position.top}px`,
+              }}
+            >
+              {preview}
+            </div>,
+            globalThis.document.body
+          )
+        : null}
+    </>
   );
 };
 

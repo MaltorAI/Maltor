@@ -807,4 +807,194 @@ describe("sidebar-rail", () => {
       lastIsAnchor: true,
     });
   });
+
+  it("truncates SidebarGroup at maxVisible=5 while keeping active overflow item deduplicated and expandable", () => {
+    const items = Array.from({ length: 8 }, (_, idx) => ({
+      active: idx === 6,
+      id: `session-${idx + 1}`,
+      label: `Session ${idx + 1}`,
+    }));
+
+    act(() => {
+      root.render(
+        <SidebarRail density="desktop">
+          <SidebarGroup label="Recent" maxVisible={5}>
+            {items.map((item) => (
+              <SidebarItem active={item.active} key={item.id}>
+                {item.label}
+              </SidebarItem>
+            ))}
+          </SidebarGroup>
+        </SidebarRail>
+      );
+    });
+
+    const initialLabels = [
+      ...container.querySelectorAll('[data-slot="sidebar-item-label"]'),
+    ].map((node) => node.textContent);
+    const toggleBtn = requireHtmlElement(
+      container,
+      '[data-slot="sidebar-group-toggle"]'
+    );
+    const initialToggleText = toggleBtn.textContent;
+
+    act(() => {
+      toggleBtn.click();
+    });
+
+    const expandedLabels = [
+      ...container.querySelectorAll('[data-slot="sidebar-item-label"]'),
+    ].map((node) => node.textContent);
+    const expandedToggleText = toggleBtn.textContent;
+
+    expect({
+      expandedCount: expandedLabels.length,
+      expandedToggleText,
+      initialLabels,
+      initialToggleText,
+    }).toStrictEqual({
+      expandedCount: 8,
+      expandedToggleText: "Show less",
+      initialLabels: [
+        "Session 1",
+        "Session 2",
+        "Session 3",
+        "Session 4",
+        "Session 5",
+        "Session 7",
+      ],
+      initialToggleText: "Show more (2)",
+    });
+  });
+
+  it("opens read-only hover preview after 600ms, closes after 300ms or Escape, and skips touch density", () => {
+    vi.useFakeTimers();
+    try {
+      const onSelect = vi.fn<() => void>();
+
+      act(() => {
+        root.render(
+          <SidebarRail density="desktop">
+            <SidebarGroup label="Sessions">
+              <SidebarItem
+                onClick={onSelect}
+                preview={
+                  <span data-testid="preview-body">Read-only summary</span>
+                }
+              >
+                Hover Target
+              </SidebarItem>
+            </SidebarGroup>
+          </SidebarRail>
+        );
+      });
+
+      const item = requireHtmlElement(container, '[data-slot="sidebar-item"]');
+
+      act(() => {
+        item.dispatchEvent(
+          new PointerEvent("pointerover", {
+            bubbles: true,
+            pointerType: "mouse",
+          })
+        );
+        vi.advanceTimersByTime(599);
+      });
+      const openAt599 =
+        document.querySelector('[data-slot="sidebar-item-preview"]') !== null;
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      const openAt600 =
+        document.querySelector('[data-testid="preview-body"]') !== null;
+
+      act(() => {
+        item.dispatchEvent(
+          new PointerEvent("pointerout", {
+            bubbles: true,
+            pointerType: "mouse",
+          })
+        );
+        vi.advanceTimersByTime(299);
+      });
+      const stillOpenAt299 =
+        document.querySelector('[data-slot="sidebar-item-preview"]') !== null;
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      const closedAt300 =
+        document.querySelector('[data-slot="sidebar-item-preview"]') === null;
+
+      // Escape closes immediately.
+      act(() => {
+        item.dispatchEvent(
+          new PointerEvent("pointerover", {
+            bubbles: true,
+            pointerType: "mouse",
+          })
+        );
+        vi.advanceTimersByTime(600);
+      });
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      });
+      const closedOnEscape =
+        document.querySelector('[data-slot="sidebar-item-preview"]') === null;
+
+      // Touch density never opens hover preview.
+      act(() => {
+        root.render(
+          <SidebarRail density="touch">
+            <SidebarGroup label="Sessions">
+              <SidebarItem
+                onClick={onSelect}
+                preview={
+                  <span data-testid="preview-body">Read-only summary</span>
+                }
+              >
+                Touch Target
+              </SidebarItem>
+            </SidebarGroup>
+          </SidebarRail>
+        );
+      });
+      const touchItem = requireHtmlElement(
+        container,
+        '[data-slot="sidebar-item"]'
+      );
+      act(() => {
+        touchItem.dispatchEvent(
+          new PointerEvent("pointerover", {
+            bubbles: true,
+            pointerType: "mouse",
+          })
+        );
+        vi.advanceTimersByTime(700);
+      });
+      const openOnTouch =
+        document.querySelector('[data-slot="sidebar-item-preview"]') !== null;
+
+      expect({
+        closedAt300,
+        closedOnEscape,
+        onSelectCalls: onSelect.mock.calls.length,
+        openAt599,
+        openAt600,
+        openOnTouch,
+        stillOpenAt299,
+      }).toStrictEqual({
+        closedAt300: true,
+        closedOnEscape: true,
+        onSelectCalls: 0,
+        openAt599: false,
+        openAt600: true,
+        openOnTouch: false,
+        stillOpenAt299: true,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

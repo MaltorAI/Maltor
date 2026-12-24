@@ -19,18 +19,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
-import {
-  AppShell,
-  AppShellSidebarTrigger,
-  AppShellTitlebar,
-  AppShellTitlebarMain,
-  AppShellTitlebarSidebar,
-} from "@maltor/ui/layouts/app-shell";
+import { CompactShell } from "@maltor/ui/layouts/compact-shell";
 import {
   SidebarGroup,
   SidebarItem,
   SidebarRail,
 } from "@maltor/ui/layouts/sidebar-rail";
+import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
 import type { AccentId } from "@maltor/ui/theme";
 import { ACCENT_PRESETS, themeStore } from "@maltor/ui/theme";
 import { cn } from "cn";
@@ -45,6 +40,36 @@ import type {
   WorkbenchViewport,
 } from "./routing";
 import { buildPreviewHref, buildWorkbenchHref, navigateTo } from "./routing";
+
+const COMPACT_MEDIA_QUERY = "(max-width: 767px)";
+
+const subscribeCompactViewport = (onStoreChange: () => void): (() => void) => {
+  if (
+    globalThis.window === undefined ||
+    typeof globalThis.window.matchMedia !== "function"
+  ) {
+    return () => {
+      // No-op outside browser environments.
+    };
+  }
+  const media = globalThis.window.matchMedia(COMPACT_MEDIA_QUERY);
+  media.addEventListener("change", onStoreChange);
+  return () => {
+    media.removeEventListener("change", onStoreChange);
+  };
+};
+
+const getCompactViewportSnapshot = (): boolean => {
+  if (
+    globalThis.window === undefined ||
+    typeof globalThis.window.matchMedia !== "function"
+  ) {
+    return false;
+  }
+  return globalThis.window.matchMedia(COMPACT_MEDIA_QUERY).matches;
+};
+
+const getCompactViewportServerSnapshot = (): boolean => false;
 
 interface AccentSwatchPickerProps {
   readonly value: AccentId;
@@ -235,13 +260,19 @@ interface WorkbenchShellProps {
 }
 
 /**
- * Lightweight Maltor Fixture Workbench.
+ * Lightweight Maltor Fixture Workbench built on Flush `WorkspaceShell` (`>= 768px`) and `CompactShell` (`< 768px`).
  * Left sidebar auto-discovers `src/fixtures/<group>/<name>.fixture.tsx`;
  * right workspace defaults to decluttered open Grid view and switches to isolated Focus iframe on demand.
  */
 export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
   const [filter, setFilter] = useState("");
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const isCompact = useSyncExternalStore(
+    subscribeCompactViewport,
+    getCompactViewportSnapshot,
+    getCompactViewportServerSnapshot
+  );
 
   const themeSnapshot = useSyncExternalStore(
     themeStore.subscribe,
@@ -327,263 +358,275 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
 
   const FixtureToolbar = activeFixture.toolbar;
 
-  return (
-    <AppShell
-      defaultSidebarWidth={228}
-      mobileDrawerOpen={mobileDrawerOpen}
-      mobileDrawerTitle="Fixtures"
-      onMobileDrawerOpenChange={setMobileDrawerOpen}
-      platform="web"
-      sidebar={
-        <SidebarRail
-          top={
-            <div className="px-4">
-              <Input
-                aria-label="Filter fixtures"
-                onChange={(event) => {
-                  setFilter(event.target.value);
-                }}
-                placeholder="Filter..."
-                type="search"
-                value={filter}
-              />
-            </div>
-          }
+  const sidebarContent = (
+    <SidebarRail
+      top={
+        <div className="px-4">
+          <Input
+            aria-label="Filter fixtures"
+            onChange={(event) => {
+              setFilter(event.target.value);
+            }}
+            placeholder="Filter..."
+            type="search"
+            value={filter}
+          />
+        </div>
+      }
+    >
+      {visibleGroups.map((group) => (
+        <SidebarGroup
+          key={group.id}
+          label={<span className="font-normal">{group.label}</span>}
         >
-          {visibleGroups.map((group) => (
-            <SidebarGroup
-              key={group.id}
-              label={<span className="font-normal">{group.label}</span>}
+          {group.fixtures.map((item) => (
+            <SidebarItem
+              active={item.id === activeFixture.id}
+              key={item.id}
+              onClick={() => {
+                handleSelectFixture(item.id);
+              }}
+              trailing={
+                <span className="font-mono tabular-nums">
+                  {item.cases.length}
+                </span>
+              }
             >
-              {group.fixtures.map((item) => (
-                <SidebarItem
-                  active={item.id === activeFixture.id}
-                  key={item.id}
-                  onClick={() => {
-                    handleSelectFixture(item.id);
-                  }}
-                  trailing={
-                    <span className="font-mono tabular-nums">
-                      {item.cases.length}
-                    </span>
-                  }
-                >
-                  <span className="font-medium">{item.label}</span>
-                </SidebarItem>
-              ))}
-            </SidebarGroup>
+              <span className="font-medium">{item.label}</span>
+            </SidebarItem>
           ))}
-        </SidebarRail>
-      }
-      titlebar={
-        <AppShellTitlebar>
-          <AppShellTitlebarSidebar>
-            <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="bg-primary text-primary-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-semibold select-none"
-                >
-                  M
-                </span>
-                <span className="text-foreground hidden truncate text-sm font-semibold sm:inline">
-                  Maltor
-                </span>
-              </div>
+        </SidebarGroup>
+      ))}
+    </SidebarRail>
+  );
 
-              <Tooltip>
-                <TooltipTrigger render={<AppShellSidebarTrigger />} />
-                <TooltipContent>Toggle sidebar</TooltipContent>
-              </Tooltip>
-            </div>
-          </AppShellTitlebarSidebar>
+  const headerTitle = (
+    <div className="flex min-w-0 items-center gap-1.5 text-xs">
+      <span className="text-muted-foreground hidden font-mono sm:inline">
+        {activeFixture.group}
+      </span>
+      <span
+        aria-hidden="true"
+        className="text-muted-foreground/50 hidden sm:inline"
+      >
+        /
+      </span>
+      <span className="text-foreground truncate font-medium">
+        {activeFixture.name}
+      </span>
+    </div>
+  );
 
-          <AppShellTitlebarMain>
-            <div className="shell-titlebar-no-drag flex min-w-0 items-center gap-1.5 text-xs">
-              <span className="text-muted-foreground hidden font-mono sm:inline">
-                {activeFixture.group}
-              </span>
-              <span
+  const headerActions = (
+    <>
+      <SegmentedControl<WorkbenchViewMode>
+        ariaLabel="View mode"
+        iconOnly
+        layoutId="workbench-view-mode"
+        onValueChange={handleViewModeChange}
+        options={[
+          {
+            value: "grid",
+            label: "Grid",
+            testId: "mode-grid",
+            icon: (
+              <HugeiconsIcon
                 aria-hidden="true"
-                className="text-muted-foreground/50 hidden sm:inline"
-              >
-                /
-              </span>
-              <span className="text-foreground truncate font-medium">
-                {activeFixture.name}
-              </span>
-            </div>
-
-            <div className="shell-titlebar-no-drag flex shrink-0 items-center gap-1.5">
-              <SegmentedControl<WorkbenchViewMode>
-                ariaLabel="View mode"
-                iconOnly
-                layoutId="workbench-view-mode"
-                onValueChange={handleViewModeChange}
-                options={[
-                  {
-                    value: "grid",
-                    label: "Grid",
-                    testId: "mode-grid",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={GridViewIcon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                  {
-                    value: "focus",
-                    label: "Focus",
-                    testId: "mode-focus",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={SquareIcon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                ]}
-                size="sm"
-                testId="view-mode-toggle"
-                value={viewMode}
+                className="size-3.5"
+                icon={GridViewIcon}
+                strokeWidth={1.75}
               />
-
-              <SegmentedControl<WorkbenchViewport>
-                ariaLabel="Viewport"
-                className={
-                  viewMode === "grid"
-                    ? "opacity-60 transition-opacity hover:opacity-100"
-                    : ""
-                }
-                iconOnly
-                layoutId="workbench-viewport"
-                onValueChange={handleViewportChange}
-                options={[
-                  {
-                    value: "desktop",
-                    label: "Desktop (100%)",
-                    testId: "viewport-desktop",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={ComputerIcon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                  {
-                    value: "tablet",
-                    label: "Tablet (768px)",
-                    testId: "viewport-tablet",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={Tablet01Icon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                  {
-                    value: "mobile",
-                    label: "Mobile (390px)",
-                    testId: "viewport-mobile",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={SmartPhone01Icon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                ]}
-                size="sm"
-                testId="viewport-toggle"
-                value={viewport}
+            ),
+          },
+          {
+            value: "focus",
+            label: "Focus",
+            testId: "mode-focus",
+            icon: (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={SquareIcon}
+                strokeWidth={1.75}
               />
+            ),
+          },
+        ]}
+        size="sm"
+        testId="view-mode-toggle"
+        value={viewMode}
+      />
 
-              <AccentSwatchPicker
-                appearance={themeSnapshot.resolvedTheme}
-                onChange={(nextAccent) => {
-                  themeStore.setAccent(nextAccent);
-                }}
-                value={themeSnapshot.accentId}
+      <SegmentedControl<WorkbenchViewport>
+        ariaLabel="Viewport"
+        className={
+          viewMode === "grid"
+            ? "opacity-60 transition-opacity hover:opacity-100"
+            : ""
+        }
+        iconOnly
+        layoutId="workbench-viewport"
+        onValueChange={handleViewportChange}
+        options={[
+          {
+            value: "desktop",
+            label: "Desktop (100%)",
+            testId: "viewport-desktop",
+            icon: (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={ComputerIcon}
+                strokeWidth={1.75}
               />
+            ),
+          },
+          {
+            value: "tablet",
+            label: "Tablet (768px)",
+            testId: "viewport-tablet",
+            icon: (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={Tablet01Icon}
+                strokeWidth={1.75}
+              />
+            ),
+          },
+          {
+            value: "mobile",
+            label: "Mobile (390px)",
+            testId: "viewport-mobile",
+            icon: (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={SmartPhone01Icon}
+                strokeWidth={1.75}
+              />
+            ),
+          },
+        ]}
+        size="sm"
+        testId="viewport-toggle"
+        value={viewport}
+      />
 
-              <SegmentedControl<"light" | "dark">
-                ariaLabel="Appearance"
-                iconOnly
-                layoutId="workbench-appearance"
-                onValueChange={(picked) => {
-                  themeStore.setTheme(picked);
-                }}
-                options={[
-                  {
-                    value: "light",
-                    label: "Light",
-                    testId: "appearance-light",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={Sun03Icon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                  {
-                    value: "dark",
-                    label: "Dark",
-                    testId: "appearance-dark",
-                    icon: (
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={Moon02Icon}
-                        strokeWidth={1.75}
-                      />
-                    ),
-                  },
-                ]}
-                size="sm"
-                testId="appearance-toggle"
-                value={themeSnapshot.resolvedTheme}
+      <AccentSwatchPicker
+        appearance={themeSnapshot.resolvedTheme}
+        onChange={(nextAccent) => {
+          themeStore.setAccent(nextAccent);
+        }}
+        value={themeSnapshot.accentId}
+      />
+
+      <SegmentedControl<"light" | "dark">
+        ariaLabel="Appearance"
+        iconOnly
+        layoutId="workbench-appearance"
+        onValueChange={(picked) => {
+          themeStore.setTheme(picked);
+        }}
+        options={[
+          {
+            value: "light",
+            label: "Light",
+            testId: "appearance-light",
+            icon: (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={Sun03Icon}
+                strokeWidth={1.75}
               />
-            </div>
-          </AppShellTitlebarMain>
-        </AppShellTitlebar>
+            ),
+          },
+          {
+            value: "dark",
+            label: "Dark",
+            testId: "appearance-dark",
+            icon: (
+              <HugeiconsIcon
+                aria-hidden="true"
+                className="size-3.5"
+                icon={Moon02Icon}
+                strokeWidth={1.75}
+              />
+            ),
+          },
+        ]}
+        size="sm"
+        testId="appearance-toggle"
+        value={themeSnapshot.resolvedTheme}
+      />
+    </>
+  );
+
+  const stageContent = (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {FixtureToolbar === undefined ? null : (
+        <div
+          className="border-border bg-muted/25 flex shrink-0 flex-wrap items-center justify-end gap-2 border-b px-4 py-2"
+          data-testid="fixture-toolbar"
+        >
+          <FixtureToolbar />
+        </div>
+      )}
+
+      {viewMode === "focus" && activeCase !== null ? (
+        <FocusStage
+          activeCase={activeCase}
+          fixture={activeFixture}
+          key={activeFixture.id}
+          onSelectCase={handleSelectFocusCase}
+          viewport={viewport}
+        />
+      ) : (
+        <GridStage fixture={activeFixture} onFocusCase={handleFocusCase} />
+      )}
+    </div>
+  );
+
+  if (isCompact) {
+    return (
+      <CompactShell
+        headerActions={headerActions}
+        headerTitle={headerTitle}
+        onSidebarOpenChange={setMobileDrawerOpen}
+        sidebar={sidebarContent}
+        sidebarOpen={mobileDrawerOpen}
+        sidebarTitle="Fixtures"
+      >
+        {stageContent}
+      </CompactShell>
+    );
+  }
+
+  return (
+    <WorkspaceShell
+      chrome="web"
+      defaultSidebarWidth={228}
+      headerActions={headerActions}
+      headerTitle={headerTitle}
+      sidebar={sidebarContent}
+      sidebarHeader={
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="bg-primary text-primary-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-semibold select-none"
+          >
+            M
+          </span>
+          <span className="text-foreground truncate text-sm font-semibold">
+            Maltor
+          </span>
+        </div>
       }
+      sidebarLabel="Fixtures"
       toggleSidebarLabel="Toggle sidebar"
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {FixtureToolbar === undefined ? null : (
-          <div
-            className="border-border bg-muted/25 flex shrink-0 flex-wrap items-center justify-end gap-2 border-b px-4 py-2"
-            data-testid="fixture-toolbar"
-          >
-            <FixtureToolbar />
-          </div>
-        )}
-
-        {viewMode === "focus" && activeCase !== null ? (
-          <FocusStage
-            activeCase={activeCase}
-            fixture={activeFixture}
-            key={activeFixture.id}
-            onSelectCase={handleSelectFocusCase}
-            viewport={viewport}
-          />
-        ) : (
-          <GridStage fixture={activeFixture} onFocusCase={handleFocusCase} />
-        )}
-      </div>
-    </AppShell>
+      {stageContent}
+    </WorkspaceShell>
   );
 };

@@ -189,9 +189,8 @@
 
   --radius: 0.625rem;
 
-  /* Active shell layout variables still read by layouts/* */
+  /* Active shell layout variables read by layouts/* */
   --shell-titlebar-height: 2.375rem;
-  --shell-radius: 0.75rem;
   --shell-sidebar-footer-height: 3rem;
   --shell-branch-elbow-radius: 0.4375rem;
   --shell-keyboard-inset: 0px;
@@ -515,7 +514,7 @@ html[data-theme-switching="true"] *::after {
   );
 }
 
-[data-platform="win-linux-desktop"] .shell-titlebar-wco-right {
+[data-chrome="win-linux-desktop"] .shell-titlebar-wco-right {
   padding-right: max(
     1rem,
     calc(
@@ -532,7 +531,7 @@ html[data-theme-switching="true"] *::after {
 .shell-safe-bottom {
   padding-bottom: max(
     env(safe-area-inset-bottom, 0px),
-    var(--shell-keyboard-inset, 0px)
+    var(--keyboard-inset, var(--shell-keyboard-inset, 0px))
   );
 }
 
@@ -558,57 +557,5 @@ html[data-theme-switching="true"] *::after {
     oklch(0 0 0 / 1) var(--scroll-fade-top-size),
     oklch(0 0 0 / 1) calc(100% - var(--scroll-fade-bottom-size)),
     oklch(0 0 0 / 0) 100%
-  );
-}
-
-.shell-scroll-fade-top,
-[data-fade-top="true"]:not([data-slot="sidebar-rail-scroll"]) {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    oklch(0 0 0) 0.875rem,
-    oklch(0 0 0) 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    oklch(0 0 0) 0.875rem,
-    oklch(0 0 0) 100%
-  );
-}
-
-.shell-scroll-fade-bottom,
-[data-fade-bottom="true"]:not([data-slot="sidebar-rail-scroll"]) {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    oklch(0 0 0) 0,
-    oklch(0 0 0) calc(100% - 0.875rem),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    oklch(0 0 0) 0,
-    oklch(0 0 0) calc(100% - 0.875rem),
-    transparent 100%
-  );
-}
-
-.shell-scroll-fade-both,
-[data-fade-top="true"][data-fade-bottom="true"]:not(
-    [data-slot="sidebar-rail-scroll"]
-  ) {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    oklch(0 0 0) 0.875rem,
-    oklch(0 0 0) calc(100% - 0.875rem),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    oklch(0 0 0) 0.875rem,
-    oklch(0 0 0) calc(100% - 0.875rem),
-    transparent 100%
   );
 }
