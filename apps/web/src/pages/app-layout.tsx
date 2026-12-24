@@ -1,58 +1,56 @@
 import {
+  ArrowLeftRightIcon,
+  ComputerTerminal01Icon,
   LanguagesIcon,
-  MonitorIcon,
-  Moon02Icon,
-  Sun03Icon,
+  PanelRightIcon,
+  ServerStack01Icon,
+  Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
+import { ChatDetailLevelControl } from "@maltor/ui/blocks/chat/assistant-turn";
+import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@maltor/ui/components/ui/dialog";
 import { CompactShell } from "@maltor/ui/layouts/compact-shell";
 import type { ShellChrome } from "@maltor/ui/layouts/workspace-shell";
 import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
-import type { ThemePreference } from "@maltor/ui/theme";
 import { themeStore } from "@maltor/ui/theme";
-import { Outlet } from "@tanstack/react-router";
-import { useState, useSyncExternalStore } from "react";
+import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
   AddHostDialog,
+  ConnectionStatusBadge,
   HostList,
   useHostLiveState,
   useHostPool,
   useHostPoolSnapshot,
 } from "@/features/hosts";
-import { useFocusScope } from "@/hooks/use-focus-scope";
+import type { SettingsTab } from "@/features/settings";
+import { SettingsDialog } from "@/features/settings";
+import type {
+  WorkspaceController,
+  WorkspaceHostTransport,
+} from "@/features/workspace";
+import {
+  useWorkspaceController,
+  WorkspaceInspectPane,
+  WorkspaceSidebarNav,
+} from "@/features/workspace";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
+import { WorkspaceRouteContext } from "@/pages/workspace-context";
 
 const COMPACT_MEDIA_QUERY = "(max-width: 767px)";
 
-const NEXT_THEME: Record<ThemePreference, ThemePreference> = {
-  system: "light",
-  light: "dark",
-  dark: "system",
-};
-
 const resolveAppChrome = (): ShellChrome => {
-  if (
-    globalThis.window === undefined ||
-    globalThis.window.__MALTOR_DESKTOP__ === undefined
-  ) {
+  const desktopBridge = globalThis.window?.__MALTOR_DESKTOP__;
+  if (desktopBridge === undefined) {
     return "web";
   }
-  return /mac/iu.test(globalThis.navigator.userAgent)
+  return desktopBridge.platform === "darwin"
     ? "mac-desktop"
     : "win-linux-desktop";
 };
@@ -85,107 +83,253 @@ const getCompactViewportSnapshot = (): boolean => {
 
 const getCompactViewportServerSnapshot = (): boolean => false;
 
-interface MobileHostSwitcherDialogProps {
-  hostIds: readonly HostId[];
-  activeHostId: HostId | null;
-  onSelectHost: (hostId: HostId) => void;
-  onRemoveHost: (hostId: HostId) => void;
+const useDesktopFullscreen = (): boolean => {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+    if (bridge === undefined) {
+      return () => {
+        // Web shell has no native fullscreen chrome reservation.
+      };
+    }
+    let active = true;
+    const loadInitial = async (): Promise<void> => {
+      try {
+        const current = await bridge.getFullscreenState();
+        if (active) {
+          setIsFullscreen(current);
+        }
+      } catch {
+        // Ignore bridge read failures during early shutdown.
+      }
+    };
+    void loadInitial();
+    const unsubscribe = bridge.onFullscreenChange((nextFullscreen) => {
+      setIsFullscreen(nextFullscreen);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  return isFullscreen;
+};
+
+interface DesktopHeaderActionsProps {
+  readonly isDiagnosticsRoute: boolean;
+  readonly controller: WorkspaceController;
+  readonly onBackToWorkspace: () => void;
+  readonly onToggleLanguage: () => void;
 }
 
-const MobileHostSwitcherDialog = ({
-  hostIds,
-  activeHostId,
-  onSelectHost,
-  onRemoveHost,
-}: MobileHostSwitcherDialogProps) => {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
+const DesktopHeaderActions = ({
+  isDiagnosticsRoute,
+  controller,
+  onBackToWorkspace,
+  onToggleLanguage,
+}: DesktopHeaderActionsProps) => {
+  const { t, i18n } = useTranslation();
 
-  useFocusScope("dialog-drawer", open);
-
-  const handleSelect = (hostId: HostId) => {
-    onSelectHost(hostId);
-    setOpen(false);
-  };
+  if (isDiagnosticsRoute) {
+    return (
+      <>
+        <Button
+          onClick={onBackToWorkspace}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {t("workspace.backToWorkspace")}
+        </Button>
+        <Button
+          data-testid="language-toggle"
+          onClick={onToggleLanguage}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <HugeiconsIcon
+            aria-hidden="true"
+            data-icon="inline-start"
+            icon={LanguagesIcon}
+            strokeWidth={1.75}
+          />
+          {i18n.language === "zh-CN" ? "中文" : "EN"}
+        </Button>
+      </>
+    );
+  }
 
   return (
-    <Dialog onOpenChange={setOpen} open={open}>
-      <DialogTrigger
-        render={
-          <Button
-            data-testid="mobile-host-switcher-trigger"
-            size="sm"
-            type="button"
-            variant="outline"
-          />
-        }
+    <>
+      <ChatDetailLevelControl
+        labels={{
+          ariaLabel: t("workspace.detailAriaLabel"),
+          balanced: t("workspace.detailBalanced"),
+          compact: t("workspace.detailCompact"),
+          verbose: t("workspace.detailVerbose"),
+        }}
+        layoutId="desktop-workspace-detail-level"
+        onValueChange={(nextLevel) => {
+          controller.setDetailLevel(nextLevel);
+        }}
+        size="sm"
+        testId="workspace-detail-level"
+        value={controller.detailLevel}
+      />
+      <Button
+        aria-label={t("workspace.swapPanes")}
+        aria-pressed={controller.swapped}
+        data-testid="workspace-swap-panes"
+        onClick={() => {
+          controller.toggleSwapped();
+        }}
+        size="icon-sm"
+        type="button"
+        variant={controller.swapped ? "secondary" : "ghost"}
       >
-        {t("app.switchHost")} ({hostIds.length})
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("hostSwitcherDialog.title")}</DialogTitle>
-          <DialogDescription>
-            {t("hostSwitcherDialog.description")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-3">
-          <HostList
-            activeHostId={activeHostId}
-            hostIds={hostIds}
-            onRemoveHost={onRemoveHost}
-            onSelectHost={handleSelect}
-          />
-        </div>
-        <DialogFooter>
-          <AddHostDialog
-            onHostAdded={() => {
-              setOpen(false);
-            }}
-          />
-          <DialogClose
-            render={<Button size="sm" type="button" variant="ghost" />}
-          >
-            {t("hostSwitcherDialog.close")}
-          </DialogClose>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <HugeiconsIcon
+          aria-hidden="true"
+          icon={ArrowLeftRightIcon}
+          strokeWidth={1.75}
+        />
+      </Button>
+      <Button
+        aria-label={t("workspace.toggleInspect")}
+        aria-pressed={controller.inspectOpen}
+        data-testid="workspace-toggle-inspect"
+        onClick={() => {
+          controller.toggleInspect();
+        }}
+        size="icon-sm"
+        type="button"
+        variant={controller.inspectOpen ? "secondary" : "ghost"}
+      >
+        <HugeiconsIcon
+          aria-hidden="true"
+          icon={PanelRightIcon}
+          strokeWidth={1.75}
+        />
+      </Button>
+      <Button
+        aria-label={t("workspace.toggleTerminal")}
+        aria-pressed={controller.terminalOpen}
+        data-testid="workspace-toggle-terminal"
+        onClick={() => {
+          controller.toggleTerminal();
+        }}
+        size="icon-sm"
+        type="button"
+        variant={controller.terminalOpen ? "secondary" : "ghost"}
+      >
+        <HugeiconsIcon
+          aria-hidden="true"
+          icon={ComputerTerminal01Icon}
+          strokeWidth={1.75}
+        />
+      </Button>
+    </>
   );
+};
+
+const resolveHeaderTitle = (options: {
+  readonly isDiagnosticsRoute: boolean;
+  readonly activeHostLabel: string | null;
+  readonly activeThreadTitle: string | null;
+  readonly diagnosticsLabel: string;
+  readonly workspaceLabel: string;
+}): string => {
+  if (options.isDiagnosticsRoute) {
+    return options.activeHostLabel === null
+      ? options.diagnosticsLabel
+      : `${options.activeHostLabel} · ${options.diagnosticsLabel}`;
+  }
+  return options.activeThreadTitle ?? options.workspaceLabel;
 };
 
 export const AppLayout = () => {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const isDiagnosticsRoute = pathname.startsWith("/diagnostics");
+
   const pool = useHostPool();
   const snapshot = useHostPoolSnapshot();
-  const activeLive = useHostLiveState(snapshot.activeHostId);
+  const { activeHostId } = snapshot;
+  const activeLive = useHostLiveState(activeHostId);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
 
   const isCompact = useSyncExternalStore(
     subscribeCompactViewport,
     getCompactViewportSnapshot,
     getCompactViewportServerSnapshot
   );
-
   const theme = useSyncExternalStore(
     themeStore.subscribe,
     themeStore.getSnapshot
   );
 
   const chrome = resolveAppChrome();
+  const isFullscreen = useDesktopFullscreen();
+  const activeRpc =
+    activeHostId === null ? undefined : pool.getRpcClient(activeHostId);
+
+  const transport = useMemo<WorkspaceHostTransport | null>(() => {
+    if (
+      activeHostId === null ||
+      activeLive === null ||
+      activeRpc === undefined
+    ) {
+      return null;
+    }
+    return {
+      hostId: activeHostId,
+      hostLabel: activeLive.label,
+      hostBaseUrl: activeLive.baseUrl,
+      isConnected: activeLive.state === "connected",
+      rpc: activeRpc,
+      onThreadEvent: (listener) => pool.onThreadEvent(activeHostId, listener),
+      onApprovalUpdated: (listener) =>
+        pool.onApprovalUpdated(activeHostId, listener),
+      onPtyOutput: (listener) => pool.onPtyOutput(activeHostId, listener),
+    };
+  }, [activeHostId, activeLive, activeRpc, pool]);
+
+  const controller = useWorkspaceController(transport);
+
+  const routeContextValue = useMemo(
+    () => ({
+      transport,
+      controller,
+      isCompact,
+    }),
+    [controller, isCompact, transport]
+  );
+
+  const navigateTo = (to: "/" | "/diagnostics"): void => {
+    // oxlint-disable-next-line typescript/no-floating-promises -- Router transition triggered by user click.
+    navigate({ to });
+  };
+
+  const openSettings = (tab: SettingsTab = "appearance"): void => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+    setMobileNavOpen(false);
+  };
 
   const handleSelectHost = (hostId: HostId) => {
     pool.setActiveHost(hostId);
-    setMobileNavOpen(false);
   };
 
   const handleRemoveHost = (hostId: HostId) => {
     pool.removeHost(hostId);
-  };
-
-  const handleCycleTheme = () => {
-    themeStore.setTheme(NEXT_THEME[theme.theme]);
   };
 
   const handleToggleLanguage = () => {
@@ -195,129 +339,209 @@ export const AppLayout = () => {
     setAppLanguage(nextLanguage);
   };
 
-  const renderThemeIcon = () => {
-    if (theme.theme === "dark") {
-      return (
+  const hostHeaderSlot = (
+    <div className="border-sidebar-border bg-background/60 flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5">
+      <button
+        className="focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded text-left outline-none"
+        data-testid="sidebar-host-trigger"
+        onClick={() => {
+          openSettings("hosts");
+        }}
+        type="button"
+      >
         <HugeiconsIcon
           aria-hidden="true"
-          data-icon="inline-start"
-          icon={Moon02Icon}
-          strokeWidth={2}
+          className="text-muted-foreground size-3.5 shrink-0"
+          icon={ServerStack01Icon}
+          strokeWidth={1.75}
         />
-      );
-    }
-    if (theme.theme === "light") {
-      return (
-        <HugeiconsIcon
-          aria-hidden="true"
-          data-icon="inline-start"
-          icon={Sun03Icon}
-          strokeWidth={2}
-        />
-      );
-    }
-    return (
-      <HugeiconsIcon
-        aria-hidden="true"
-        data-icon="inline-start"
-        icon={MonitorIcon}
-        strokeWidth={2}
-      />
-    );
-  };
-
-  const headerTitle = (
-    <div className="flex min-w-0 items-baseline gap-2">
-      <h1 className="text-foreground truncate text-sm font-semibold">
-        {activeLive === null ? t("app.noActiveHost") : activeLive.label}
-      </h1>
-      {activeLive === null ? null : (
-        <span className="text-muted-foreground hidden truncate text-xs sm:inline">
-          {activeLive.baseUrl}
+        <span className="text-sidebar-foreground min-w-0 flex-1 truncate text-xs font-medium">
+          {activeLive === null ? t("app.noActiveHost") : activeLive.label}
         </span>
+      </button>
+      {activeLive === null ? (
+        <Badge variant="outline">0</Badge>
+      ) : (
+        <ConnectionStatusBadge state={activeLive.state} />
       )}
     </div>
   );
 
-  const headerActions = (
-    <>
-      <Button
-        onClick={handleCycleTheme}
-        size="sm"
-        type="button"
-        variant="outline"
-      >
-        {renderThemeIcon()}
-        <span className="hidden sm:inline">{t(`theme.${theme.theme}`)}</span>
-      </Button>
-      <Button
-        data-testid="language-toggle"
-        onClick={handleToggleLanguage}
-        size="sm"
-        type="button"
-        variant="outline"
-      >
-        <HugeiconsIcon
-          aria-hidden="true"
-          data-icon="inline-start"
-          icon={LanguagesIcon}
-          strokeWidth={2}
-        />
-        {i18n.language === "zh-CN" ? "中文" : "EN"}
-      </Button>
-    </>
+  const sidebarContent = (
+    <WorkspaceSidebarNav
+      activeThreadId={controller.effectiveThreadId}
+      hostHeaderSlot={hostHeaderSlot}
+      isConnected={transport?.isConnected === true}
+      isCreatingProject={controller.isCreatingProject}
+      isCreatingThread={controller.isCreatingThread}
+      isDiagnosticsRoute={isDiagnosticsRoute}
+      onCreateProject={async (input) => await controller.createProject(input)}
+      onCreateThread={async (input) => {
+        const created = await controller.createThread(input);
+        if (isDiagnosticsRoute) {
+          navigateTo("/");
+        }
+        setMobileNavOpen(false);
+        return created;
+      }}
+      onOpenSettings={() => {
+        openSettings("appearance");
+      }}
+      onSelectThread={(threadId) => {
+        controller.selectThread(threadId);
+        if (isDiagnosticsRoute) {
+          navigateTo("/");
+        }
+        setMobileNavOpen(false);
+      }}
+      onToggleDiagnostics={() => {
+        navigateTo(isDiagnosticsRoute ? "/" : "/diagnostics");
+        setMobileNavOpen(false);
+      }}
+      pendingApprovalsCountByThreadId={
+        controller.pendingApprovalsCountByThreadId
+      }
+      projects={controller.projects}
+      threads={controller.threads}
+    />
   );
 
-  const hostSidebarContent = (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-      <span className="text-muted-foreground px-1 text-xs font-medium">
-        {t("app.hostsHeading")} ({snapshot.hostIds.length})
-      </span>
-      <HostList
-        activeHostId={snapshot.activeHostId}
-        hostIds={snapshot.hostIds}
-        onRemoveHost={handleRemoveHost}
-        onSelectHost={handleSelectHost}
-      />
+  const workspaceTitle = resolveHeaderTitle({
+    isDiagnosticsRoute,
+    activeHostLabel: activeLive?.label ?? null,
+    activeThreadTitle: controller.activeThread?.title ?? null,
+    diagnosticsLabel: t("workspace.diagnosticsNav"),
+    workspaceLabel: t("workspace.title"),
+  });
+
+  const headerTitle = (
+    <div className="flex min-w-0 items-center gap-2">
+      <h1
+        className="text-foreground truncate text-sm font-semibold"
+        data-testid="workspace-header-title"
+      >
+        {workspaceTitle}
+      </h1>
+      {!isDiagnosticsRoute && controller.activeProject !== null ? (
+        <Badge className="hidden md:inline-flex" variant="outline">
+          {controller.activeProject.name}
+        </Badge>
+      ) : null}
     </div>
   );
 
-  if (isCompact) {
-    return (
-      <CompactShell
-        headerActions={headerActions}
-        headerLeading={
-          <MobileHostSwitcherDialog
-            activeHostId={snapshot.activeHostId}
-            hostIds={snapshot.hostIds}
-            onRemoveHost={handleRemoveHost}
-            onSelectHost={handleSelectHost}
-          />
-        }
-        headerTitle={headerTitle}
-        onSidebarOpenChange={setMobileNavOpen}
-        sidebar={
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="border-sidebar-border flex items-center justify-between gap-2 border-b px-3 py-2">
-              <div className="flex min-w-0 flex-col leading-tight">
-                <span className="text-sidebar-foreground truncate text-sm font-semibold">
-                  {t("app.title")}
-                </span>
-                <span className="text-muted-foreground truncate text-xs">
-                  {t("app.subtitle")}
-                </span>
-              </div>
-              <AddHostDialog />
-            </div>
-            {hostSidebarContent}
+  const settingsOverlay = (
+    <SettingsDialog
+      hostsSlot={
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-foreground text-xs font-medium">
+              {t("app.hostsHeading")} ({snapshot.hostIds.length})
+            </span>
+            <AddHostDialog />
           </div>
-        }
-        sidebarOpen={mobileNavOpen}
-        sidebarTitle={t("app.hostsHeading")}
-      >
+          {snapshot.hostIds.length === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              {t("app.noActiveHostHint")}
+            </p>
+          ) : (
+            <HostList
+              activeHostId={activeHostId}
+              hostIds={snapshot.hostIds}
+              onRemoveHost={handleRemoveHost}
+              onSelectHost={handleSelectHost}
+            />
+          )}
+        </div>
+      }
+      initialTab={settingsTab}
+      onOpenChange={setSettingsOpen}
+      onOpenDiagnostics={() => {
+        navigateTo("/diagnostics");
+      }}
+      open={settingsOpen}
+    />
+  );
+
+  const routeOutlet = (
+    <WorkspaceRouteContext value={routeContextValue}>
+      {isDiagnosticsRoute ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Outlet />
         </div>
+      ) : (
+        <Outlet />
+      )}
+    </WorkspaceRouteContext>
+  );
+
+  if (isCompact) {
+    let mobileInspectNode: ReactNode;
+    if (!isDiagnosticsRoute && transport !== null) {
+      mobileInspectNode = controller.mobileInspectOpen ? (
+        <WorkspaceInspectPane
+          appearance={theme.resolvedTheme}
+          approvals={controller.projected.allApprovals}
+          codeThemeId={theme.codeThemeId}
+          diffs={controller.projected.diffs}
+          hostLabel={transport.hostLabel}
+          onResolveApproval={(decision, id) => {
+            controller.resolveApproval(decision, id);
+          }}
+          project={controller.activeProject}
+          submittingApproval={controller.submittingApproval}
+          thread={controller.activeThread}
+        />
+      ) : (
+        <div />
+      );
+    }
+
+    return (
+      <CompactShell
+        headerActions={
+          <>
+            <Button
+              data-testid="language-toggle"
+              onClick={handleToggleLanguage}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {i18n.language === "zh-CN" ? "中文" : "EN"}
+            </Button>
+            <Button
+              aria-label={t("settings.title")}
+              data-testid="mobile-settings-trigger"
+              onClick={() => {
+                openSettings("appearance");
+              }}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={Settings01Icon}
+                strokeWidth={1.75}
+              />
+            </Button>
+          </>
+        }
+        headerTitle={headerTitle}
+        inspect={mobileInspectNode}
+        inspectOpen={controller.mobileInspectOpen}
+        inspectTitle={t("workspace.inspectTitle")}
+        onInspectOpenChange={(open) => {
+          controller.setMobileInspectOpen(open);
+        }}
+        onSidebarOpenChange={setMobileNavOpen}
+        overlays={settingsOverlay}
+        sidebar={sidebarContent}
+        sidebarOpen={mobileNavOpen}
+        sidebarTitle={t("app.title")}
+      >
+        {routeOutlet}
       </CompactShell>
     );
   }
@@ -325,27 +549,35 @@ export const AppLayout = () => {
   return (
     <WorkspaceShell
       chrome={chrome}
-      headerActions={headerActions}
+      headerActions={
+        <DesktopHeaderActions
+          controller={controller}
+          isDiagnosticsRoute={isDiagnosticsRoute}
+          onBackToWorkspace={() => {
+            navigateTo("/");
+          }}
+          onToggleLanguage={handleToggleLanguage}
+        />
+      }
       headerTitle={headerTitle}
+      isFullscreen={isFullscreen}
       onSidebarOpenChange={setSidebarOpen}
-      sidebar={hostSidebarContent}
+      overlays={settingsOverlay}
+      sidebar={sidebarContent}
       sidebarHeader={
         <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
           <span className="text-sidebar-foreground truncate text-sm font-semibold">
             {t("app.title")}
           </span>
-          <AddHostDialog />
         </div>
       }
-      sidebarLabel={t("app.hostsHeading")}
+      sidebarLabel={t("app.title")}
       sidebarOpen={sidebarOpen}
       toggleSidebarLabel={
         sidebarOpen ? t("app.collapseSidebar") : t("app.expandSidebar")
       }
     >
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Outlet />
-      </div>
+      {routeOutlet}
     </WorkspaceShell>
   );
 };

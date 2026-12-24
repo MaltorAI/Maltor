@@ -40,7 +40,7 @@ const readDaemonLock = (lockPath: string): LockPayload => {
 };
 
 test.describe("Electron Desktop Real Smoke E2E", () => {
-  test("launches real Electron 45 app://maltor shell, enforces preload boundary, connects utilityProcess maltord, runs echo, and reaps child + lockfile on quit", async () => {
+  test("launches real Electron 45 app://maltor shell, enforces preload bridge, runs Slice 1 workspace + diagnostics echo on utilityProcess maltord, and reaps child + lockfile on quit", async () => {
     const tempDataDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "maltor-e2e-electron-")
     );
@@ -95,13 +95,61 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       });
 
       expect(securityProbe.bridgeKeys).toStrictEqual([
+        "getFullscreenState",
         "getLocalDaemonCredentials",
+        "getZoomFactor",
+        "onFullscreenChange",
         "openExternal",
         "pickDirectory",
+        "platform",
         "setThemeSource",
+        "setZoomFactor",
+        "showNotification",
       ]);
       expect(securityProbe.requireType).toBe("undefined");
       expect(securityProbe.processType).toBe("undefined");
+
+      // Verify platform, fullscreen state, and clamped zoom factor primitives.
+      const expectedPlatform =
+        process.platform === "darwin" || process.platform === "win32"
+          ? process.platform
+          : "linux";
+      const bridgeRuntimeProbe = await page.evaluate(async () => {
+        const bridge = window.__MALTOR_DESKTOP__;
+        if (bridge === undefined) {
+          throw new Error("Missing __MALTOR_DESKTOP__ bridge");
+        }
+        const fullscreen = await bridge.getFullscreenState();
+        const clampedLow = bridge.setZoomFactor(0.25);
+        const clampedHigh = bridge.setZoomFactor(3);
+        const resetZoom = bridge.setZoomFactor(1);
+        const currentZoom = bridge.getZoomFactor();
+        return {
+          platform: bridge.platform,
+          fullscreen,
+          clampedLow,
+          clampedHigh,
+          resetZoom,
+          currentZoom,
+        };
+      });
+
+      expect(bridgeRuntimeProbe).toStrictEqual({
+        platform: expectedPlatform,
+        fullscreen: false,
+        clampedLow: 0.75,
+        clampedHigh: 1.75,
+        resetZoom: 1,
+        currentZoom: 1,
+      });
+
+      // Verify native Flush WorkspaceShell chrome matches OS platform.
+      await expect(
+        page.locator('[data-slot="workspace-shell"]')
+      ).toHaveAttribute(
+        "data-chrome",
+        expectedPlatform === "darwin" ? "mac-desktop" : "win-linux-desktop"
+      );
 
       // Verify setThemeSource IPC round-trip updates Electron nativeTheme.themeSource cleanly.
       const setDesktopTheme = async (theme: DesktopThemeSource) => {
@@ -124,17 +172,36 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       ).toBe("system");
 
       // Verify automatic bootstrap via window.__MALTOR_DESKTOP__.getLocalDaemonCredentials().
-      await expect(
-        page.getByTestId("connection-status-banner")
-      ).toHaveAttribute("data-connection-state", "connected", {
-        timeout: 20_000,
-      });
+      await expect(page.getByTestId("connection-status-badge")).toHaveAttribute(
+        "data-state",
+        "connected",
+        { timeout: 20_000 }
+      );
 
       await expect.poll(() => fs.existsSync(lockPath)).toBe(true);
       const lockInfo = readDaemonLock(lockPath);
       recordedDaemonPid = lockInfo.pid;
       expect(isPidAlive(recordedDaemonPid)).toBe(true);
 
+      // Verify Slice 1 workspace thread creation and Electron Settings zoom controls.
+      await page.getByTestId("new-thread-trigger").click();
+      await page.getByTestId("new-thread-title-input").fill("Electron Thread");
+      await page.getByTestId("new-thread-submit").click();
+      await expect(page.getByTestId("workspace-header-title")).toHaveText(
+        "Electron Thread"
+      );
+
+      await page.getByTestId("settings-trigger").click();
+      await expect(page.getByTestId("settings-zoom-controls")).toBeVisible();
+      await page.keyboard.press("Escape");
+
+      // Navigate to Diagnostics route and verify utilityProcess daemon identity, capabilities, and echo.
+      await page.getByTestId("diagnostics-nav-trigger").click();
+      await expect(
+        page.getByTestId("connection-status-banner")
+      ).toHaveAttribute("data-connection-state", "connected", {
+        timeout: 20_000,
+      });
       await expect(page.getByTestId("daemon-instance-id")).toHaveText(
         lockInfo.daemonInstanceId
       );

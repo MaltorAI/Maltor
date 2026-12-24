@@ -14,8 +14,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Detect Changed Paths
+    runs-on: ubuntu-24.04
+    outputs:
+      runtime_native: ${{ steps.filter.outputs.runtime_native }}
+      unit_os_matrix: ${{ steps.filter.outputs.unit_os_matrix }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Evaluate path filters
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          runtime_native="false"
+          if [ "${EVENT_NAME}" = "push" ]; then
+            runtime_native="true"
+          else
+            changed_files="$(git diff --name-only "${BASE_SHA}...HEAD")"
+            printf 'Changed files:\n%s\n' "${changed_files}"
+            while IFS= read -r file; do
+              case "${file}" in
+                apps/daemon/*|apps/desktop/*|packages/process/*|packages/agents/*|packages/contract/*|package.json|pnpm-lock.yaml|.github/workflows/*)
+                  runtime_native="true"
+                  break
+                  ;;
+              esac
+            done <<< "${changed_files}"
+          fi
+          echo "runtime_native=${runtime_native}" >> "${GITHUB_OUTPUT}"
+          if [ "${runtime_native}" = "true" ]; then
+            echo 'unit_os_matrix=["ubuntu-24.04","macos-15","windows-2025"]' >> "${GITHUB_OUTPUT}"
+          else
+            echo 'unit_os_matrix=["ubuntu-24.04"]' >> "${GITHUB_OUTPUT}"
+          fi
+
   static:
-    name: Static Checks (Format, Build, Lint, DB, CSS, Knip)
+    name: Static Checks (Format, Build, Design, Lint, DB, Spec, Knip)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -39,24 +82,28 @@ jobs:
       - name: Build workspace
         run: pnpm build
 
+      - name: Build design system workbench
+        run: pnpm build:design
+
       - name: Type-aware lint and typecheck
         run: pnpm lint
 
       - name: Check database migrations and schema drift
         run: pnpm db:check
 
-      - name: CSS token check
-        run: pnpm css:check
+      - name: Check spec and package governance invariants
+        run: pnpm spec:check
 
       - name: Check dead code and unused dependencies
         run: pnpm knip
 
   unit-integration:
     name: Unit & Integration (${{ matrix.os }})
+    needs: [changes]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: ${{ fromJson(needs.changes.outputs.unit_os_matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -115,6 +162,8 @@ jobs:
 
   e2e-electron:
     name: E2E Electron & Staging (${{ matrix.os }})
+    needs: [changes]
+    if: github.event_name == 'push' || needs.changes.outputs.runtime_native == 'true'
     strategy:
       fail-fast: false
       matrix:

@@ -14,6 +14,7 @@ import type {
   RootElementLike,
   StorageLike,
   ThemeEnvironment,
+  ThemeInitializeOptions,
   ThemePackParseResult,
   ThemePreference,
   ThemeSnapshot,
@@ -80,26 +81,10 @@ const defaultScheduleFrame = (onFrame: () => void): (() => void) => {
   };
 };
 
-// Structural lookup avoids coupling @maltor/ui to @maltor/contract's global Window augmentation.
-const defaultSyncDesktopThemeSource = async (
-  theme: ThemePreference
+const noopSyncDesktopThemeSource = async (
+  _theme: ThemePreference
 ): Promise<void> => {
-  if (globalThis.window === undefined) {
-    return;
-  }
-  const bridge: unknown = Reflect.get(globalThis.window, "__MALTOR_DESKTOP__");
-  if (typeof bridge !== "object" || bridge === null) {
-    return;
-  }
-  const setThemeSource: unknown = Reflect.get(bridge, "setThemeSource");
-  if (typeof setThemeSource !== "function") {
-    return;
-  }
-  try {
-    await Promise.resolve(Reflect.apply(setThemeSource, bridge, [theme]));
-  } catch {
-    // Ignore desktop bridge sync errors outside Electron or during shutdown.
-  }
+  // Desktop bridge sync is injected by the consuming shell via `initialize()`.
 };
 
 const readStorageValue = (
@@ -230,8 +215,8 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     environment.rootElement === undefined
       ? getDefaultRootElement()
       : environment.rootElement;
-  const syncDesktop =
-    environment.syncDesktopThemeSource ?? defaultSyncDesktopThemeSource;
+  let syncDesktop =
+    environment.syncDesktopThemeSource ?? noopSyncDesktopThemeSource;
   const scheduleFrame = environment.scheduleFrame ?? defaultScheduleFrame;
 
   const listeners = new Set<() => void>();
@@ -439,6 +424,24 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   };
 
   return {
+    /**
+     * Configures optional host shell hooks (such as Electron native theme sync)
+     * and synchronizes the active document and desktop theme source immediately.
+     */
+    initialize: (options: ThemeInitializeOptions = {}): void => {
+      if (options.syncDesktopThemeSource !== undefined) {
+        syncDesktop = options.syncDesktopThemeSource;
+      }
+      applyToDocument(
+        snapshot.resolvedTheme,
+        snapshot.activePack,
+        snapshot.accentId,
+        snapshot.codeThemeId
+      );
+      void syncDesktop(
+        resolveDesktopThemeSource(persisted.theme, persisted.activePack)
+      );
+    },
     getSnapshot: (): ThemeSnapshot => snapshot,
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);

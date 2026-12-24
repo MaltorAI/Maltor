@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
 import { bootstrapInitialHosts, HostConnectionPool } from "./features/hosts";
+import { restoreDesktopZoomFactor } from "./features/settings";
 import "./i18n";
 
 import "./index.css";
@@ -22,8 +23,23 @@ const syncThemeColorMeta = (): void => {
     DESKTOP_WINDOW_BACKGROUND[themeStore.getSnapshot().resolvedTheme];
 };
 
-// Apply saved theme and font attributes synchronously before first render without inline HTML scripts (CSP safe).
-themeStore.getSnapshot();
+const desktopBridge = globalThis.window?.__MALTOR_DESKTOP__;
+
+// Apply saved theme, desktop bridge sync, zoom factor, and font attributes synchronously before first render (CSP safe).
+themeStore.initialize(
+  desktopBridge === undefined
+    ? {}
+    : {
+        syncDesktopThemeSource: async (theme) => {
+          try {
+            await desktopBridge.setThemeSource(theme);
+          } catch {
+            // Ignore desktop bridge sync errors outside Electron or during shutdown.
+          }
+        },
+      }
+);
+restoreDesktopZoomFactor();
 fontStore.initialize();
 syncThemeColorMeta();
 themeStore.subscribe(syncThemeColorMeta);

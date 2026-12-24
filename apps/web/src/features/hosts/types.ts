@@ -6,6 +6,8 @@ import type {
   HostStatusPayload,
   PtyOutputPayload,
   SystemEchoOutput,
+  ThreadEvent,
+  WsApprovalUpdatedPayload,
   WsChannel,
 } from "@maltor/contract";
 
@@ -39,6 +41,10 @@ export interface HostLiveState {
 }
 
 export type PtyOutputListener = (payload: PtyOutputPayload) => void;
+export type ThreadEventListener = (event: ThreadEvent) => void;
+export type ApprovalUpdatedListener = (
+  payload: WsApprovalUpdatedPayload
+) => void;
 
 export interface WebSocketMessageLike {
   readonly data: unknown;

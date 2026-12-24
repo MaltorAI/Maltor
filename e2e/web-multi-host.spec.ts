@@ -17,7 +17,7 @@ const parseHeartbeatCount = (rawText: string | null): number => {
 const hostListItemByLabel = (page: Page, label: string): Locator =>
   page.locator(`[data-testid="host-list-item"][data-host-label="${label}"]`);
 
-test.describe("Web Multi-Host Real E2E", () => {
+test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
   const spawnedDaemons: DaemonProcessHandle[] = [];
 
   test.afterEach(async () => {
@@ -48,6 +48,14 @@ test.describe("Web Multi-Host Real E2E", () => {
     expect(hostA.daemonInstanceId).not.toBe(hostB.daemonInstanceId);
 
     await page.goto(hostA.baseUrl);
+    await expect(page.locator('[data-slot="workspace-shell"]')).toHaveAttribute(
+      "data-chrome",
+      "web"
+    );
+
+    // Navigate to Multi-Host Diagnostics route from sidebar footer.
+    await page.getByTestId("diagnostics-nav-trigger").click();
+    await expect(page.getByTestId("diagnostics-page")).toBeVisible();
 
     // Add Host A via the real Add Host Dialog (tokens are never passed in URL query strings).
     await page.getByTestId("add-host-trigger").first().click();
@@ -202,5 +210,113 @@ test.describe("Web Multi-Host Real E2E", () => {
       page.getByTestId("echo-result-daemon-instance-id")
     ).toContainText(hostBRestarted.daemonInstanceId);
     await expect(hostAItem).toHaveAttribute("data-host-state", "connected");
+  });
+
+  test("renders flush Slice 1 workspace, creates real project & thread, switches detail density, settings appearance/accent, and toggles inspect swap + terminal", async ({
+    page,
+  }) => {
+    const daemon = await spawnDaemon({
+      webDir: WEB_DIST_DIR,
+    });
+    spawnedDaemons.push(daemon);
+
+    await page.goto(daemon.baseUrl);
+    await expect(page.locator('[data-slot="workspace-shell"]')).toHaveAttribute(
+      "data-chrome",
+      "web"
+    );
+    await expect(page.getByTestId("workspace-page")).toBeVisible();
+
+    // Connect host directly from workspace empty state.
+    await page.getByTestId("add-host-trigger").first().click();
+    await page.getByTestId("add-host-label-input").fill("Local Workspace");
+    await page.getByTestId("add-host-url-input").fill(daemon.baseUrl);
+    await page.getByTestId("add-host-token-input").fill(daemon.token);
+    await page.getByTestId("add-host-submit").click();
+
+    await expect(page.getByTestId("connection-status-badge")).toHaveAttribute(
+      "data-state",
+      "connected",
+      { timeout: 15_000 }
+    );
+
+    // Create a real Project via RPC (/rpc/projects/create).
+    await page.getByTestId("new-project-trigger").click();
+    await page.getByTestId("new-project-name-input").fill("Maltor Core");
+    await page.getByTestId("new-project-submit").click();
+    await expect(
+      page.locator('[data-slot="sidebar-group-header"]', {
+        hasText: "Maltor Core",
+      })
+    ).toBeVisible();
+
+    // Create a real Thread via RPC (/rpc/threads/create) and verify header & sidebar display.
+    await page.getByTestId("new-thread-trigger").click();
+    await page
+      .getByTestId("new-thread-title-input")
+      .fill("Wire Slice 1 Workspace");
+    await page.getByTestId("new-thread-submit").click();
+    await expect(page.getByTestId("workspace-header-title")).toHaveText(
+      "Wire Slice 1 Workspace"
+    );
+
+    // Switch 3-level ChatDetailLevelControl (Compact / Balanced / Verbose) and verify localStorage persistence.
+    await page.getByTestId("workspace-detail-level-compact").click();
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(() =>
+            localStorage.getItem("maltor.web.chat.detailLevel")
+          )
+      )
+      .toBe("compact");
+    await page.getByTestId("workspace-detail-level-verbose").click();
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(() =>
+            localStorage.getItem("maltor.web.chat.detailLevel")
+          )
+      )
+      .toBe("verbose");
+    await page.getByTestId("workspace-detail-level-balanced").click();
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(() =>
+            localStorage.getItem("maltor.web.chat.detailLevel")
+          )
+      )
+      .toBe("balanced");
+
+    // Open Settings modal, switch Appearance + Accent swatch, and verify html attributes.
+    await page.getByTestId("settings-trigger").click();
+    await expect(page.getByTestId("settings-dialog")).toBeVisible();
+    await page.getByTestId("settings-theme-dark").click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+    await page.getByTestId("settings-accent-blue").click();
+    await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
+
+    // Switch back to light + theme accent and close Settings.
+    await page.getByTestId("settings-theme-light").click();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+    await page.getByTestId("settings-accent-theme").click();
+    await expect(page.locator("html")).toHaveAttribute("data-accent", "theme");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
+
+    // Toggle Inspect pane, Pane Swap, and lazy Docked Terminal A.
+    await page.getByTestId("workspace-toggle-inspect").click();
+    await expect(page.getByTestId("workspace-inspect-pane")).toBeVisible();
+    await page.getByTestId("workspace-swap-panes").click();
+    await expect(page.locator('[data-slot="desktop-panes"]')).toHaveAttribute(
+      "data-swapped",
+      "true"
+    );
+
+    await page.getByTestId("workspace-toggle-terminal").click();
+    await expect(page.getByTestId("workspace-docked-terminal")).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });

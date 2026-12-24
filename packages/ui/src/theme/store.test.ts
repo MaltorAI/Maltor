@@ -803,4 +803,21 @@ describe("Theme store lifecycle and persistence", () => {
       finalInlineCount: 0,
     });
   });
+
+  it("injects desktop theme sync callback cleanly via initialize() without inspecting window globals", () => {
+    const { env } = createFakeEnvironment(false);
+    const { syncDesktopThemeSource: _omit, ...envWithoutSync } = env;
+    const store = createThemeStore(envWithoutSync);
+    const syncSpy = vi.fn<
+      (theme: "system" | "light" | "dark") => Promise<void>
+    >(async () => {
+      // Simulated desktop bridge call.
+    });
+
+    store.initialize({ syncDesktopThemeSource: syncSpy });
+    store.setTheme("dark");
+    store.setTheme("light");
+
+    expect(syncSpy.mock.calls).toStrictEqual([["system"], ["dark"], ["light"]]);
+  });
 });

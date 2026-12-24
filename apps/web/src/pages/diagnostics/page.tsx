@@ -33,6 +33,7 @@ import type { HostLiveState } from "@/features/hosts";
 import {
   AddHostDialog,
   ConnectionStatusBadge,
+  HostList,
   hostQueryKeys,
   useHostLiveState,
   useHostPool,
@@ -502,21 +503,59 @@ const ActiveHostDiagnosticPanel = ({
 
 export const DiagnosticsPage = () => {
   const { t } = useTranslation();
+  const pool = useHostPool();
   const snapshot = useHostPoolSnapshot();
 
-  if (snapshot.activeHostId === null) {
-    return (
-      <div className="border-border bg-card flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-10 text-center">
-        <p className="text-foreground text-sm font-medium">
-          {t("app.noActiveHost")}
-        </p>
-        <p className="text-muted-foreground text-xs">
-          {t("app.noActiveHostHint")}
-        </p>
-        <AddHostDialog />
-      </div>
-    );
-  }
+  return (
+    <div
+      className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4"
+      data-testid="diagnostics-page"
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {t("app.hostsHeading")} ({snapshot.hostIds.length})
+          </CardTitle>
+          <CardDescription>
+            {t("hostSwitcherDialog.description")}
+          </CardDescription>
+          <CardAction>
+            <AddHostDialog />
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          {snapshot.hostIds.length === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              {t("app.noActiveHostHint")}
+            </p>
+          ) : (
+            <HostList
+              activeHostId={snapshot.activeHostId}
+              hostIds={snapshot.hostIds}
+              onRemoveHost={(hostId) => {
+                pool.removeHost(hostId);
+              }}
+              onSelectHost={(hostId) => {
+                pool.setActiveHost(hostId);
+              }}
+            />
+          )}
+        </CardContent>
+      </Card>
 
-  return <ActiveHostDiagnosticPanel hostId={snapshot.activeHostId} />;
+      {snapshot.activeHostId === null ? (
+        <div className="border-border bg-card flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed p-10 text-center">
+          <p className="text-foreground text-sm font-medium">
+            {t("app.noActiveHost")}
+          </p>
+          <p className="text-muted-foreground text-xs">
+            {t("app.noActiveHostHint")}
+          </p>
+          <AddHostDialog />
+        </div>
+      ) : (
+        <ActiveHostDiagnosticPanel hostId={snapshot.activeHostId} />
+      )}
+    </div>
+  );
 };

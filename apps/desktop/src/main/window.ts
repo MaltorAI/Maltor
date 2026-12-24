@@ -1,6 +1,7 @@
 import { DESKTOP_TITLEBAR_HEIGHT } from "@maltor/contract";
 import { BrowserWindow, nativeTheme, shell } from "electron";
 
+import { IPC_FULLSCREEN_CHANGE } from "./ipc";
 import type { DesktopLogger } from "./logger";
 import {
   APP_ORIGIN,
@@ -97,6 +98,18 @@ export const createMainWindow = (
   nativeTheme.on("updated", handleThemeUpdated);
   window.on("closed", () => {
     nativeTheme.off("updated", handleThemeUpdated);
+  });
+
+  const emitFullscreenState = (isFullscreen: boolean): void => {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      window.webContents.send(IPC_FULLSCREEN_CHANGE, isFullscreen);
+    }
+  };
+  window.on("enter-full-screen", () => {
+    emitFullscreenState(true);
+  });
+  window.on("leave-full-screen", () => {
+    emitFullscreenState(false);
   });
 
   if (process.platform === "darwin") {

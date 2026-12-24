@@ -2,7 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { DESKTOP_TITLEBAR_HEIGHT } from "@maltor/contract";
+import {
+  clampDesktopZoomFactor,
+  DESKTOP_TITLEBAR_HEIGHT,
+  DesktopNotificationPayloadSchema,
+  DesktopPlatformSchema,
+} from "@maltor/contract";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -280,4 +285,64 @@ describe("desktop shell security helpers", () => {
       ).toStrictEqual(expectedTitleBar);
     }
   );
+
+  it("clamps desktop zoom factors strictly to [0.75, 1.75] and falls back to 1 on non-finite values", () => {
+    expect({
+      belowMin: clampDesktopZoomFactor(0.2),
+      atMin: clampDesktopZoomFactor(0.75),
+      normal: clampDesktopZoomFactor(1.15),
+      aboveMax: clampDesktopZoomFactor(2.5),
+      nan: clampDesktopZoomFactor(Number.NaN),
+      infinity: clampDesktopZoomFactor(Number.POSITIVE_INFINITY),
+    }).toStrictEqual({
+      belowMin: 0.75,
+      atMin: 0.75,
+      normal: 1.15,
+      aboveMax: 1.75,
+      nan: 1,
+      infinity: 1,
+    });
+  });
+
+  it("validates desktop notification payloads with strict length bounds and platform enum", () => {
+    expect(
+      DesktopNotificationPayloadSchema.safeParse({
+        title: "Approval required",
+        body: "Bash tool wants to run pnpm test",
+      }).success
+    ).toBeTruthy();
+
+    expect(
+      DesktopNotificationPayloadSchema.safeParse({
+        title: "   ",
+        body: "Empty title rejected",
+      }).success
+    ).toBeFalsy();
+
+    expect(
+      DesktopNotificationPayloadSchema.safeParse({
+        title: "x".repeat(121),
+        body: "Overlong title rejected",
+      }).success
+    ).toBeFalsy();
+
+    expect(
+      DesktopNotificationPayloadSchema.safeParse({
+        title: "Valid title",
+        body: "y".repeat(501),
+      }).success
+    ).toBeFalsy();
+
+    expect({
+      darwin: DesktopPlatformSchema.safeParse("darwin").success,
+      win32: DesktopPlatformSchema.safeParse("win32").success,
+      linux: DesktopPlatformSchema.safeParse("linux").success,
+      invalid: DesktopPlatformSchema.safeParse("freebsd").success,
+    }).toStrictEqual({
+      darwin: true,
+      win32: true,
+      linux: true,
+      invalid: false,
+    });
+  });
 });

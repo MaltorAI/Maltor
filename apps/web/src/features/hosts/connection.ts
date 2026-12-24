@@ -8,22 +8,29 @@ import type {
 import {
   HostStatusPayloadSchema,
   PtyOutputPayloadSchema,
+  THREAD_EVENT_TYPES,
+  ThreadEventSchema,
   WS_CHANNELS,
+  WsApprovalUpdatedPayloadSchema,
   WsServerControlFrameSchema,
 } from "@maltor/contract";
 import type { StoreApi } from "zustand/vanilla";
 
 import type {
+  ApprovalUpdatedListener,
   CancelTimer,
   ConnectionClock,
   HostLiveState,
   HostProfile,
   PtyOutputListener,
   ResyncReason,
+  ThreadEventListener,
   WebSocketFactory,
   WebSocketLike,
   WebSocketMessageLike,
 } from "./types";
+
+const THREAD_EVENT_TYPE_SET = new Set<string>(THREAD_EVENT_TYPES);
 
 const WS_OPEN_READY_STATE = 1;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -126,6 +133,9 @@ export class HostConnection {
   private readonly activeChannels = new Set<WsChannel>();
   private readonly pendingSubscribes = new Set<WsChannel>();
   private readonly ptyListeners = new Set<PtyOutputListener>();
+  private readonly threadEventListeners = new Set<ThreadEventListener>();
+  private readonly approvalUpdatedListeners =
+    new Set<ApprovalUpdatedListener>();
 
   constructor(options: HostConnectionOptions) {
     this.hostId = options.profile.hostId;
@@ -297,6 +307,20 @@ export class HostConnection {
     };
   }
 
+  onThreadEvent(listener: ThreadEventListener): () => void {
+    this.threadEventListeners.add(listener);
+    return () => {
+      this.threadEventListeners.delete(listener);
+    };
+  }
+
+  onApprovalUpdated(listener: ApprovalUpdatedListener): () => void {
+    this.approvalUpdatedListeners.add(listener);
+    return () => {
+      this.approvalUpdatedListeners.delete(listener);
+    };
+  }
+
   notifyOffline(): void {
     if (this.disposed) {
       return;
@@ -331,6 +355,8 @@ export class HostConnection {
     this.closeCurrentSocket();
     this.clearChannels();
     this.ptyListeners.clear();
+    this.threadEventListeners.clear();
+    this.approvalUpdatedListeners.clear();
   }
 
   private sendFrame(frame: WsClientFrame): void {
@@ -522,26 +548,57 @@ export class HostConnection {
       return;
     }
 
-    const parsedStatus = HostStatusPayloadSchema.safeParse(event.payload);
-    if (parsedStatus.success) {
-      this.store.setState({
-        lastSeqByChannel: {
-          ...snapshot.lastSeqByChannel,
-          [event.stream]: nextSeq,
-        },
-        heartbeatCount: snapshot.heartbeatCount + 1,
-        lastHeartbeat: parsedStatus.data,
-        lastHeartbeatAt: event.occurredAt,
-      });
-      return;
-    }
-
     if (nextSeq !== prevSeq) {
       this.store.setState({
         lastSeqByChannel: {
           ...snapshot.lastSeqByChannel,
           [event.stream]: nextSeq,
         },
+      });
+    }
+
+    if (event.type === "approval.updated") {
+      const parsedApproval = WsApprovalUpdatedPayloadSchema.safeParse(
+        event.payload
+      );
+      if (parsedApproval.success) {
+        for (const listener of this.approvalUpdatedListeners) {
+          listener(parsedApproval.data);
+        }
+      }
+      return;
+    }
+
+    if (
+      event.type === "thread.event" ||
+      THREAD_EVENT_TYPE_SET.has(event.type)
+    ) {
+      const parsedThreadEvent = ThreadEventSchema.safeParse(event.payload);
+      if (parsedThreadEvent.success) {
+        const domainEvent = parsedThreadEvent.data;
+        for (const listener of this.threadEventListeners) {
+          listener(domainEvent);
+        }
+        if (
+          domainEvent.type === "approval.requested" ||
+          domainEvent.type === "approval.resolved"
+        ) {
+          const approvalPayload = { approval: domainEvent.payload.approval };
+          for (const listener of this.approvalUpdatedListeners) {
+            listener(approvalPayload);
+          }
+        }
+      }
+      return;
+    }
+
+    const parsedStatus = HostStatusPayloadSchema.safeParse(event.payload);
+    if (parsedStatus.success) {
+      const current = this.store.getState();
+      this.store.setState({
+        heartbeatCount: current.heartbeatCount + 1,
+        lastHeartbeat: parsedStatus.data,
+        lastHeartbeatAt: event.occurredAt,
       });
     }
   }

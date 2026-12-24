@@ -11,6 +11,37 @@ export const DESKTOP_WINDOW_BACKGROUND = {
   dark: "#0a0a0a",
 } as const;
 
+export const DESKTOP_PLATFORMS = ["darwin", "win32", "linux"] as const;
+
+export const DesktopPlatformSchema = z.enum(DESKTOP_PLATFORMS);
+
+export type DesktopPlatform = z.infer<typeof DesktopPlatformSchema>;
+
+export const DESKTOP_ZOOM_FACTOR_MIN = 0.75;
+export const DESKTOP_ZOOM_FACTOR_MAX = 1.75;
+export const DESKTOP_ZOOM_FACTOR_DEFAULT = 1;
+
+/** Clamps a desktop renderer zoom factor into the safe `0.75..1.75` window range. */
+export const clampDesktopZoomFactor = (factor: number): number => {
+  if (!Number.isFinite(factor)) {
+    return DESKTOP_ZOOM_FACTOR_DEFAULT;
+  }
+  const clamped = Math.min(
+    DESKTOP_ZOOM_FACTOR_MAX,
+    Math.max(DESKTOP_ZOOM_FACTOR_MIN, factor)
+  );
+  return Math.round(clamped * 100) / 100;
+};
+
+export const DesktopNotificationPayloadSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().max(500),
+});
+
+export type DesktopNotificationPayload = z.infer<
+  typeof DesktopNotificationPayloadSchema
+>;
+
 export const LocalDaemonCredentialsSchema = z.object({
   baseUrl: z.url(),
   token: z.string().min(1),
@@ -26,10 +57,16 @@ export const DesktopThemeSourceSchema = z.enum(["system", "light", "dark"]);
 export type DesktopThemeSource = z.infer<typeof DesktopThemeSourceSchema>;
 
 export interface MaltorDesktopBridge {
+  readonly platform: DesktopPlatform;
   getLocalDaemonCredentials: () => Promise<LocalDaemonCredentials>;
   pickDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
   setThemeSource: (theme: DesktopThemeSource) => Promise<void>;
+  getFullscreenState: () => Promise<boolean>;
+  onFullscreenChange: (listener: (isFullscreen: boolean) => void) => () => void;
+  showNotification: (payload: DesktopNotificationPayload) => Promise<void>;
+  getZoomFactor: () => number;
+  setZoomFactor: (factor: number) => number;
 }
 
 declare global {

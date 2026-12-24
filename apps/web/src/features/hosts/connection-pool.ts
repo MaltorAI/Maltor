@@ -10,11 +10,13 @@ import type { HostRpcClient } from "./rpc";
 import { createHostRpcClient } from "./rpc";
 import { HostStoreRegistry } from "./store";
 import type {
+  ApprovalUpdatedListener,
   ConnectionClock,
   HostLiveState,
   HostProfile,
   PtyOutputListener,
   ResyncReason,
+  ThreadEventListener,
   WebSocketFactory,
 } from "./types";
 
@@ -277,6 +279,29 @@ export class HostConnectionPool {
       };
     }
     return connection.onPtyOutput(listener);
+  }
+
+  onThreadEvent(hostId: HostId, listener: ThreadEventListener): () => void {
+    const connection = this.connections.get(hostId);
+    if (connection === undefined) {
+      return () => {
+        // Host not found.
+      };
+    }
+    return connection.onThreadEvent(listener);
+  }
+
+  onApprovalUpdated(
+    hostId: HostId,
+    listener: ApprovalUpdatedListener
+  ): () => void {
+    const connection = this.connections.get(hostId);
+    if (connection === undefined) {
+      return () => {
+        // Host not found.
+      };
+    }
+    return connection.onApprovalUpdated(listener);
   }
 
   disposeAll(): void {

@@ -50,6 +50,7 @@ export type {
   AccentPreset,
   MaltorThemePack,
   ThemeContrastViolation,
+  ThemeInitializeOptions,
   ThemePreference,
   ThemeTokenKey,
   TransientThemePatch,

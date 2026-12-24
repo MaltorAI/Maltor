@@ -1,9 +1,18 @@
-import type { HostConnectionState, PtyOutputPayload } from "@maltor/contract";
+import type {
+  HostConnectionState,
+  PtyOutputPayload,
+  ThreadEvent,
+  WsApprovalUpdatedPayload,
+} from "@maltor/contract";
 import {
+  ApprovalIdSchema,
   DaemonInstanceIdSchema,
   EventIdSchema,
   HOST_CONNECTION_STATES,
   HostIdSchema,
+  RunIdSchema,
+  ThreadIdSchema,
+  TurnIdSchema,
 } from "@maltor/contract";
 import { describe, expect, it } from "vitest";
 
@@ -379,6 +388,121 @@ describe("HostConnection 8-state machine, replay, resync, and ref-piped PTY", ()
     expect(store.getState().subscribedChannels).toStrictEqual(["host.status"]);
     expect(resyncCalls).toStrictEqual([]);
 
+    connection.dispose();
+  });
+
+  it("dispatches live thread events and approval.updated envelopes while advancing host.status cursor", () => {
+    const { store, connection, connectAndAuth } = createConnectionHarness();
+    const ws = connectAndAuth();
+    const threadEvents: ThreadEvent[] = [];
+    const approvalUpdates: WsApprovalUpdatedPayload[] = [];
+
+    const unsubThread = connection.onThreadEvent((event) => {
+      threadEvents.push(event);
+    });
+    const unsubApproval = connection.onApprovalUpdated((payload) => {
+      approvalUpdates.push(payload);
+    });
+
+    const threadId = ThreadIdSchema.parse("thd-live-1");
+    const turnId = TurnIdSchema.parse("turn-live-1");
+    const runId = RunIdSchema.parse("run-live-1");
+    const approvalId = ApprovalIdSchema.parse("appr-live-1");
+
+    const textEvent: ThreadEvent = {
+      id: EventIdSchema.parse("evt-text-1"),
+      seq: 1,
+      threadId,
+      turnId,
+      runId,
+      type: "text.delta",
+      payload: { delta: "Hello from agent" },
+      occurredAt: "2026-12-23T12:00:00.000Z",
+    };
+
+    const approvalRecord = {
+      id: approvalId,
+      threadId,
+      turnId,
+      toolName: "Bash",
+      summary: "Run pnpm test",
+      risk: "medium" as const,
+      payload: { command: "pnpm test" },
+      status: "pending" as const,
+      createdAt: "2026-12-23T12:00:01.000Z",
+      resolvedAt: null,
+    };
+
+    const approvalEvent: ThreadEvent = {
+      id: EventIdSchema.parse("evt-appr-1"),
+      seq: 2,
+      threadId,
+      turnId,
+      runId,
+      type: "approval.requested",
+      payload: { approval: approvalRecord },
+      occurredAt: "2026-12-23T12:00:01.000Z",
+    };
+
+    ws.emitServerFrame({
+      type: "event",
+      event: {
+        daemonInstanceId: INSTANCE_1,
+        stream: "host.status",
+        seq: 6,
+        eventId: EventIdSchema.parse("evt-ws-6"),
+        occurredAt: "2026-12-23T12:00:00.000Z",
+        type: "text.delta",
+        payload: textEvent,
+      },
+    });
+
+    ws.emitServerFrame({
+      type: "event",
+      event: {
+        daemonInstanceId: INSTANCE_1,
+        stream: "host.status",
+        seq: 7,
+        eventId: EventIdSchema.parse("evt-ws-7"),
+        occurredAt: "2026-12-23T12:00:01.000Z",
+        type: "approval.requested",
+        payload: approvalEvent,
+      },
+    });
+
+    ws.emitServerFrame({
+      type: "event",
+      event: {
+        daemonInstanceId: INSTANCE_1,
+        stream: "host.status",
+        seq: 8,
+        eventId: EventIdSchema.parse("evt-ws-8"),
+        occurredAt: "2026-12-23T12:00:02.000Z",
+        type: "approval.updated",
+        payload: {
+          approval: {
+            ...approvalRecord,
+            status: "approved_once",
+            resolvedAt: "2026-12-23T12:00:02.000Z",
+          },
+        },
+      },
+    });
+
+    expect({
+      threadEventTypes: threadEvents.map((item) => item.type),
+      approvalStatuses: approvalUpdates.map((item) => item.approval.status),
+      hostStatusSeq: store.getState().lastSeqByChannel["host.status"],
+      heartbeatCount: store.getState().heartbeatCount,
+    }).toStrictEqual({
+      threadEventTypes: ["text.delta", "approval.requested"],
+      approvalStatuses: ["pending", "approved_once"],
+      hostStatusSeq: 8,
+      heartbeatCount: 0,
+    });
+
+    unsubThread();
+    unsubApproval();
     connection.dispose();
   });
 });

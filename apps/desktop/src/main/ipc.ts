@@ -2,9 +2,12 @@ import type {
   DesktopThemeSource,
   LocalDaemonCredentials,
 } from "@maltor/contract/desktop-bridge";
-import { DesktopThemeSourceSchema } from "@maltor/contract/desktop-bridge";
+import {
+  DesktopNotificationPayloadSchema,
+  DesktopThemeSourceSchema,
+} from "@maltor/contract/desktop-bridge";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
-import { dialog, ipcMain, shell } from "electron";
+import { dialog, ipcMain, Notification, shell } from "electron";
 
 import type { DesktopLogger } from "./logger";
 import { isAllowedExternalUrl, isAllowedRendererOrigin } from "./security";
@@ -14,6 +17,9 @@ export const IPC_GET_LOCAL_DAEMON_CREDENTIALS =
 export const IPC_PICK_DIRECTORY = "maltor:pick-directory";
 export const IPC_OPEN_EXTERNAL = "maltor:open-external";
 export const IPC_SET_THEME_SOURCE = "maltor:set-theme-source";
+export const IPC_GET_FULLSCREEN_STATE = "maltor:get-fullscreen-state";
+export const IPC_FULLSCREEN_CHANGE = "maltor:fullscreen-change";
+export const IPC_SHOW_NOTIFICATION = "maltor:show-notification";
 
 export interface RegisterDesktopIpcOptions {
   getCredentials: () => Promise<LocalDaemonCredentials>;
@@ -83,10 +89,38 @@ export const registerDesktopIpcHandlers = (
     options.onSetThemeSource(parsed.data);
   });
 
+  ipcMain.handle(IPC_GET_FULLSCREEN_STATE, (event): boolean => {
+    assertAllowedSender(event, options.devOrigin);
+    const parentWindow = options.getMainWindow();
+    if (parentWindow === null || parentWindow.isDestroyed()) {
+      return false;
+    }
+    return parentWindow.isFullScreen();
+  });
+
+  ipcMain.handle(IPC_SHOW_NOTIFICATION, (event, rawPayload: unknown): void => {
+    assertAllowedSender(event, options.devOrigin);
+    const parsed = DesktopNotificationPayloadSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      options.logger.warn("Blocked invalid notification IPC request");
+      throw new Error(
+        "Notification payload requires a non-empty title (<= 120 chars) and body (<= 500 chars)"
+      );
+    }
+    if (Notification.isSupported()) {
+      new Notification({
+        title: parsed.data.title,
+        body: parsed.data.body,
+      }).show();
+    }
+  });
+
   return () => {
     ipcMain.removeHandler(IPC_GET_LOCAL_DAEMON_CREDENTIALS);
     ipcMain.removeHandler(IPC_PICK_DIRECTORY);
     ipcMain.removeHandler(IPC_OPEN_EXTERNAL);
     ipcMain.removeHandler(IPC_SET_THEME_SOURCE);
+    ipcMain.removeHandler(IPC_GET_FULLSCREEN_STATE);
+    ipcMain.removeHandler(IPC_SHOW_NOTIFICATION);
   };
 };

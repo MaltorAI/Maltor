@@ -168,6 +168,10 @@ export interface RootElementLike {
   dataset?: Record<string, string | undefined>;
 }
 
+export interface ThemeInitializeOptions {
+  syncDesktopThemeSource?: (theme: ThemePreference) => Promise<void>;
+}
+
 export interface ThemeEnvironment {
   storage?: StorageLike | null;
   matchMedia?: ((query: string) => MediaQueryLike) | null;
