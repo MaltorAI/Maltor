@@ -53,6 +53,9 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 const RAW_TRAVERSAL_PATTERN = /(?:^|[/\\])\.\.(?:[/\\]|$)|%2e%2e/iu;
+const IMMUTABLE_STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const NO_CACHE_STATIC_CACHE_CONTROL = "no-cache";
+const CONTENT_HASHED_FILE_PATTERN = /(?:^|\/)[^/]+-[a-z0-9_-]{8,}\.[^/]+$/iu;
 
 export const resolveLazyWebBundle = (
   version: string,
@@ -100,6 +103,67 @@ const isWithinRoot = (rootPath: string, candidatePath: string): boolean =>
   candidatePath === rootPath ||
   candidatePath.startsWith(`${rootPath}${path.sep}`);
 
+const isMissingPathError = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "ENOENT" || error.code === "ENOTDIR");
+
+type StaticFileResolution =
+  | { kind: "file"; filePath: string }
+  | { kind: "forbidden" }
+  | { kind: "missing" };
+
+const resolveStaticFile = async (
+  webRoot: string,
+  candidatePath: string
+): Promise<StaticFileResolution> => {
+  let realFilePath: string;
+  try {
+    realFilePath = await fs.promises.realpath(candidatePath);
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return { kind: "missing" };
+    }
+    throw error;
+  }
+
+  if (!isWithinRoot(webRoot, realFilePath)) {
+    return { kind: "forbidden" };
+  }
+
+  try {
+    const stats = await fs.promises.stat(realFilePath);
+    return stats.isFile()
+      ? { kind: "file", filePath: realFilePath }
+      : { kind: "missing" };
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return { kind: "missing" };
+    }
+    throw error;
+  }
+};
+
+const staticCacheControlForFile = (
+  webRoot: string,
+  filePath: string
+): string => {
+  const relativePath = path
+    .relative(webRoot, filePath)
+    .split(path.sep)
+    .join("/");
+  if (path.posix.extname(relativePath) === ".html") {
+    return NO_CACHE_STATIC_CACHE_CONTROL;
+  }
+  if (
+    relativePath.startsWith("assets/") ||
+    CONTENT_HASHED_FILE_PATTERN.test(relativePath)
+  ) {
+    return IMMUTABLE_STATIC_CACHE_CONTROL;
+  }
+  return NO_CACHE_STATIC_CACHE_CONTROL;
+};
+
 const forbiddenPathResponse = (c: Context): Response =>
   c.json(
     createDomainError("FORBIDDEN_ORIGIN", "Path traversal is forbidden"),
@@ -109,7 +173,7 @@ const forbiddenPathResponse = (c: Context): Response =>
 const mountStaticWebRoutes = (app: Hono, webRoot: string): void => {
   const resolvedWebRoot = fs.realpathSync(webRoot);
 
-  app.on(["GET", "HEAD"], "*", (c) => {
+  app.on(["GET", "HEAD"], "*", async (c) => {
     const rawUrl = c.req.raw.url;
     if (RAW_TRAVERSAL_PATTERN.test(rawUrl)) {
       return forbiddenPathResponse(c);
@@ -147,31 +211,41 @@ const mountStaticWebRoutes = (app: Hono, webRoot: string): void => {
       return forbiddenPathResponse(c);
     }
 
-    const serveFile = (filePath: string): Response => {
-      const realFilePath = fs.realpathSync(filePath);
-      if (!isWithinRoot(resolvedWebRoot, realFilePath)) {
+    const directResolution = await resolveStaticFile(
+      resolvedWebRoot,
+      candidatePath
+    );
+    if (directResolution.kind === "forbidden") {
+      return forbiddenPathResponse(c);
+    }
+
+    let filePath: string;
+    if (directResolution.kind === "file") {
+      ({ filePath } = directResolution);
+    } else {
+      const indexPath = path.join(resolvedWebRoot, "index.html");
+      const indexResolution = await resolveStaticFile(
+        resolvedWebRoot,
+        indexPath
+      );
+      if (indexResolution.kind === "forbidden") {
         return forbiddenPathResponse(c);
       }
-      const headers = new Headers({
-        "content-type": contentTypeForPath(realFilePath),
-      });
-      if (c.req.method === "HEAD") {
-        return new Response(null, { status: 200, headers });
+      if (indexResolution.kind === "missing") {
+        return c.json(createDomainError("NOT_FOUND", "Asset not found"), 404);
       }
-      const body = fs.readFileSync(realFilePath);
-      return new Response(body, { status: 200, headers });
-    };
-
-    if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
-      return serveFile(candidatePath);
+      ({ filePath } = indexResolution);
     }
 
-    const indexPath = path.join(resolvedWebRoot, "index.html");
-    if (fs.existsSync(indexPath) && fs.statSync(indexPath).isFile()) {
-      return serveFile(indexPath);
+    const headers = new Headers({
+      "cache-control": staticCacheControlForFile(resolvedWebRoot, filePath),
+      "content-type": contentTypeForPath(filePath),
+    });
+    if (c.req.method === "HEAD") {
+      return new Response(null, { status: 200, headers });
     }
-
-    return c.json(createDomainError("NOT_FOUND", "Asset not found"), 404);
+    const body = await fs.promises.readFile(filePath);
+    return new Response(body, { status: 200, headers });
   });
 };
 

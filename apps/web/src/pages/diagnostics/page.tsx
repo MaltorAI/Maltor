@@ -26,7 +26,7 @@ import { Input } from "@maltor/ui/components/ui/input";
 import { toast } from "@maltor/ui/components/ui/toast";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { SyntheticEvent } from "react";
-import { useId, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { HostLiveState } from "@/features/hosts";
@@ -39,7 +39,12 @@ import {
   useHostPoolSnapshot,
 } from "@/features/hosts";
 
-import { DiagnosticTerminal } from "./terminal";
+const DiagnosticTerminal = lazy(async () => {
+  const module = await import("./terminal");
+  return {
+    default: module.DiagnosticTerminal,
+  };
+});
 
 const createIdempotencyKey = () =>
   IdempotencyKeySchema.parse(
@@ -481,7 +486,16 @@ const ActiveHostDiagnosticPanel = ({
         />
         <EchoProbeCard hostId={hostId} isConnected={isConnected} live={live} />
       </div>
-      <DiagnosticTerminal hostId={hostId} />
+      <Suspense
+        fallback={
+          <div
+            aria-busy="true"
+            className="border-border bg-card h-64 w-full animate-pulse rounded-lg border"
+          />
+        }
+      >
+        <DiagnosticTerminal hostId={hostId} />
+      </Suspense>
     </div>
   );
 };

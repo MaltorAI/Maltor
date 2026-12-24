@@ -9,7 +9,7 @@ import {
   SystemHealthOutputSchema,
   SystemInfoOutputSchema,
 } from "@maltor/contract";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createOriginHostPolicy } from "#infrastructure/auth/origin-host";
@@ -329,8 +329,9 @@ describe("http host, auth, oRPC, MCP, and optional --web", () => {
     expect(parsedPing.message).toBe("check");
   });
 
-  it("serves static files and SPA fallback with --web <dir>", async () => {
+  it("serves static assets asynchronously with immutable asset and no-cache HTML headers", async () => {
     const webDir = makeTempDir();
+    fs.mkdirSync(path.join(webDir, "assets"), { recursive: true });
     fs.writeFileSync(
       path.join(webDir, "index.html"),
       "<!doctype html><html><body>Maltor SPA</body></html>",
@@ -341,26 +342,78 @@ describe("http host, auth, oRPC, MCP, and optional --web", () => {
       "console.log('maltor');",
       "utf-8"
     );
+    fs.writeFileSync(
+      path.join(webDir, "assets", "index-abc12345.js"),
+      "console.log('hashed asset');",
+      "utf-8"
+    );
+    fs.writeFileSync(
+      path.join(webDir, "vendor-abc12345.css"),
+      "body { color: black; }",
+      "utf-8"
+    );
 
     const { host } = createTestHost({ web: webDir });
     expect(host.capabilities.webStatic).toBeTruthy();
 
-    const assetRes = await host.app.request("http://127.0.0.1:14310/app.js", {
-      headers: { host: HOST_HEADER },
-    });
-    const assetText = await assetRes.text();
-    expect(assetRes.status).toBe(200);
-    expect(assetText).toContain("maltor");
+    const readFileSyncSpy = vi.spyOn(fs, "readFileSync");
+    const readFileAsyncSpy = vi.spyOn(fs.promises, "readFile");
+    try {
+      const responses = await Promise.all(
+        [
+          "/assets/index-abc12345.js",
+          "/vendor-abc12345.css",
+          "/app.js",
+          "/",
+          "/hosts/local/tasks",
+        ].map(async (requestPath) => {
+          const response = await host.app.request(
+            `http://127.0.0.1:14310${requestPath}`,
+            {
+              headers: { host: HOST_HEADER },
+            }
+          );
+          return {
+            body: await response.text(),
+            cacheControl: response.headers.get("cache-control"),
+            status: response.status,
+          };
+        })
+      );
 
-    const spaRes = await host.app.request(
-      "http://127.0.0.1:14310/hosts/local/tasks",
-      {
-        headers: { host: HOST_HEADER },
-      }
-    );
-    const spaText = await spaRes.text();
-    expect(spaRes.status).toBe(200);
-    expect(spaText).toContain("Maltor SPA");
+      expect(responses).toStrictEqual([
+        {
+          body: "console.log('hashed asset');",
+          cacheControl: "public, max-age=31536000, immutable",
+          status: 200,
+        },
+        {
+          body: "body { color: black; }",
+          cacheControl: "public, max-age=31536000, immutable",
+          status: 200,
+        },
+        {
+          body: "console.log('maltor');",
+          cacheControl: "no-cache",
+          status: 200,
+        },
+        {
+          body: "<!doctype html><html><body>Maltor SPA</body></html>",
+          cacheControl: "no-cache",
+          status: 200,
+        },
+        {
+          body: "<!doctype html><html><body>Maltor SPA</body></html>",
+          cacheControl: "no-cache",
+          status: 200,
+        },
+      ]);
+      expect(readFileSyncSpy).not.toHaveBeenCalled();
+      expect(readFileAsyncSpy).toHaveBeenCalledWith(expect.any(String));
+    } finally {
+      readFileSyncSpy.mockRestore();
+      readFileAsyncSpy.mockRestore();
+    }
   });
 
   it("blocks path traversal and symlink escapes under --web and reports missing lazy bundle", async () => {

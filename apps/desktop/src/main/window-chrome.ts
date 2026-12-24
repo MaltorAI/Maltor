@@ -1,8 +1,8 @@
-// Tracked in FEAT-05: align TITLEBAR_HEIGHT (44px) with --shell-titlebar-height (38px / 2.375rem) and verify macOS/Win/Linux WCO overlays.
-export const TITLEBAR_HEIGHT = 44;
+import {
+  DESKTOP_TITLEBAR_HEIGHT,
+  DESKTOP_WINDOW_BACKGROUND,
+} from "@maltor/contract";
 
-const DARK_WINDOW_BACKGROUND = "#0a0a0a";
-const LIGHT_WINDOW_BACKGROUND = "#ffffff";
 const DARK_TITLEBAR_SYMBOL = "#fafafa";
 const LIGHT_TITLEBAR_SYMBOL = "#171717";
 
@@ -32,7 +32,9 @@ type WindowTitleBarOptions =
 export const getWindowBackgroundColor = (
   shouldUseDarkColors: boolean
 ): string =>
-  shouldUseDarkColors ? DARK_WINDOW_BACKGROUND : LIGHT_WINDOW_BACKGROUND;
+  shouldUseDarkColors
+    ? DESKTOP_WINDOW_BACKGROUND.dark
+    : DESKTOP_WINDOW_BACKGROUND.light;
 
 export const getWindowTitleBarOptions = (
   shouldUseDarkColors: boolean,
@@ -44,7 +46,7 @@ export const getWindowTitleBarOptions = (
       titleBarStyle: "hiddenInset",
       trafficLightPosition: {
         x: TRAFFIC_LIGHT_X,
-        y: Math.round(TITLEBAR_HEIGHT / 2 - TRAFFIC_LIGHT_HALF_HEIGHT),
+        y: Math.round(DESKTOP_TITLEBAR_HEIGHT / 2 - TRAFFIC_LIGHT_HALF_HEIGHT),
       },
     };
   }
@@ -57,7 +59,7 @@ export const getWindowTitleBarOptions = (
       symbolColor: shouldUseDarkColors
         ? DARK_TITLEBAR_SYMBOL
         : LIGHT_TITLEBAR_SYMBOL,
-      height: TITLEBAR_HEIGHT,
+      height: DESKTOP_TITLEBAR_HEIGHT,
     },
   };
 };

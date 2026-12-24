@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { DESKTOP_TITLEBAR_HEIGHT } from "@maltor/contract";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -14,7 +15,6 @@ import {
 import {
   getWindowBackgroundColor,
   getWindowTitleBarOptions,
-  TITLEBAR_HEIGHT,
 } from "./window-chrome";
 
 const tempDirs: string[] = [];
@@ -168,7 +168,7 @@ describe("desktop shell security helpers", () => {
 
     const assetRefs = [
       ...indexHtml.matchAll(
-        /<(?:script|link)\b[^>]*(?:src|href)=["'](?<asset>[^"']+)["']/giu
+        /<(?:script|link)\b[^>]*(?:src|href)=["'](?<asset>[^"']+\.(?:js|css))["']/giu
       ),
     ].map((match) => match.groups?.asset ?? "");
 
@@ -195,7 +195,7 @@ describe("desktop shell security helpers", () => {
       expectedBackground: "#ffffff",
       expectedTitleBar: {
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 16, y: 16 },
+        trafficLightPosition: { x: 16, y: 13 },
       },
     },
     {
@@ -204,7 +204,7 @@ describe("desktop shell security helpers", () => {
       expectedBackground: "#0a0a0a",
       expectedTitleBar: {
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 16, y: 16 },
+        trafficLightPosition: { x: 16, y: 13 },
       },
     },
     {
@@ -217,7 +217,7 @@ describe("desktop shell security helpers", () => {
         titleBarOverlay: {
           color: "#01000000",
           symbolColor: "#171717",
-          height: 44,
+          height: 38,
         },
       },
     },
@@ -231,7 +231,7 @@ describe("desktop shell security helpers", () => {
         titleBarOverlay: {
           color: "#01000000",
           symbolColor: "#fafafa",
-          height: 44,
+          height: 38,
         },
       },
     },
@@ -245,7 +245,7 @@ describe("desktop shell security helpers", () => {
         titleBarOverlay: {
           color: "#01000000",
           symbolColor: "#171717",
-          height: 44,
+          height: 38,
         },
       },
     },
@@ -259,7 +259,7 @@ describe("desktop shell security helpers", () => {
         titleBarOverlay: {
           color: "#01000000",
           symbolColor: "#fafafa",
-          height: 44,
+          height: 38,
         },
       },
     },
@@ -271,7 +271,7 @@ describe("desktop shell security helpers", () => {
       expectedBackground,
       expectedTitleBar,
     }) => {
-      expect(TITLEBAR_HEIGHT).toBe(44);
+      expect(DESKTOP_TITLEBAR_HEIGHT).toBe(38);
       expect(getWindowBackgroundColor(shouldUseDarkColors)).toBe(
         expectedBackground
       );

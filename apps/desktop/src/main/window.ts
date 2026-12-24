@@ -1,3 +1,4 @@
+import { DESKTOP_TITLEBAR_HEIGHT } from "@maltor/contract";
 import { BrowserWindow, nativeTheme, shell } from "electron";
 
 import type { DesktopLogger } from "./logger";
@@ -9,7 +10,6 @@ import {
 import {
   getWindowBackgroundColor,
   getWindowTitleBarOptions,
-  TITLEBAR_HEIGHT,
 } from "./window-chrome";
 
 export const syncWindowAppearance = (
@@ -105,7 +105,8 @@ export const createMainWindow = (
         window.setWindowButtonPosition({
           x: 16,
           y: Math.round(
-            (TITLEBAR_HEIGHT * window.webContents.getZoomFactor()) / 2 - 6
+            (DESKTOP_TITLEBAR_HEIGHT * window.webContents.getZoomFactor()) / 2 -
+              6
           ),
         });
       }

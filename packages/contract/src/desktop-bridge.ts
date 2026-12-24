@@ -2,6 +2,15 @@ import { z } from "zod";
 
 import { DaemonInstanceIdSchema } from "./ids";
 
+/** Canonical titlebar height in CSS pixels shared by Electron chrome and the web shell. */
+export const DESKTOP_TITLEBAR_HEIGHT = 38;
+
+/** Canonical native window background colors shared across startup and browser chrome. */
+export const DESKTOP_WINDOW_BACKGROUND = {
+  light: "#ffffff",
+  dark: "#0a0a0a",
+} as const;
+
 export const LocalDaemonCredentialsSchema = z.object({
   baseUrl: z.url(),
   token: z.string().min(1),

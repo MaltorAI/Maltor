@@ -6,7 +6,6 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
-import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
@@ -35,7 +34,6 @@ import {
 import { useFocusScope } from "@/hooks/use-focus-scope";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
-import { focusScopeManager } from "@/lib/focus-scope";
 
 const NEXT_THEME: Record<ThemePreference, ThemePreference> = {
   system: "light",
@@ -124,10 +122,6 @@ export const AppLayout = () => {
     themeStore.subscribe,
     themeStore.getSnapshot
   );
-  const activeScope = useSyncExternalStore(
-    focusScopeManager.subscribe,
-    focusScopeManager.getActiveScope
-  );
 
   const handleSelectHost = (hostId: HostId) => {
     pool.setActiveHost(hostId);
@@ -187,9 +181,6 @@ export const AppLayout = () => {
     <AppShell
       headerActions={
         <>
-          <Badge variant="outline">
-            {t("app.focusScope")}: {t(`focusScope.${activeScope}`)}
-          </Badge>
           <Button
             onClick={handleCycleTheme}
             size="sm"

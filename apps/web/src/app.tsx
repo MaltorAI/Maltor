@@ -1,6 +1,5 @@
 import { Button } from "@maltor/ui/components/ui/button";
 import { Toaster } from "@maltor/ui/components/ui/toast";
-import { MotionProvider } from "@maltor/ui/motion/provider";
 import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
@@ -44,17 +43,15 @@ export const App = ({ pool, queryClient }: AppProps) => {
 
   return (
     <I18nextProvider i18n={i18n}>
-      <MotionProvider>
-        <ErrorBoundary FallbackComponent={ShellErrorFallback}>
-          <QueryClientProvider client={queryClient}>
-            <Toaster>
-              <HostPoolProvider pool={pool}>
-                <RouterProvider router={router} />
-              </HostPoolProvider>
-            </Toaster>
-          </QueryClientProvider>
-        </ErrorBoundary>
-      </MotionProvider>
+      <ErrorBoundary FallbackComponent={ShellErrorFallback}>
+        <QueryClientProvider client={queryClient}>
+          <Toaster>
+            <HostPoolProvider pool={pool}>
+              <RouterProvider router={router} />
+            </HostPoolProvider>
+          </Toaster>
+        </QueryClientProvider>
+      </ErrorBoundary>
     </I18nextProvider>
   );
 };
