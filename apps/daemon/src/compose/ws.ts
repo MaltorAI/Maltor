@@ -1,3 +1,4 @@
+import type { ThreadEvent, WsServerEventEnvelope } from "@maltor/contract";
 import type { Logger } from "pino";
 
 import type { OriginHostPolicy } from "#infrastructure/auth/origin-host";
@@ -9,6 +10,7 @@ import { createWsHub } from "#transport/ws";
 
 export interface ComposedWs {
   wsHub: WsHub;
+  publishThreadEvent: (event: ThreadEvent) => WsServerEventEnvelope;
   startPublishers: () => void;
   stopPublishers: () => void;
   disposeBridge: () => void;
@@ -21,6 +23,8 @@ export const composeWs = (options: {
   ptyPool: PtyPool;
   logger: Logger;
   startedAtMs: number;
+  getActiveRunCount?: () => number;
+  getPendingApprovalCount?: () => number;
 }): ComposedWs => {
   const wsHub = createWsHub({
     daemonInstanceId: options.config.daemonInstanceId,
@@ -40,10 +44,13 @@ export const composeWs = (options: {
     wsHub.flushPtyOutput(ptyId);
   });
 
+  const publishThreadEvent = (event: ThreadEvent): WsServerEventEnvelope =>
+    wsHub.publish("host.status", event.type, event);
+
   const startPublishers = (): void => {
     wsHub.startStatusPublisher(options.config.hostStatusIntervalMs, () => ({
-      activeRuns: 0,
-      pendingApprovals: 0,
+      activeRuns: options.getActiveRunCount?.() ?? 0,
+      pendingApprovals: options.getPendingApprovalCount?.() ?? 0,
       uptimeMs: Math.max(0, Date.now() - options.startedAtMs),
     }));
   };
@@ -59,6 +66,7 @@ export const composeWs = (options: {
 
   return {
     wsHub,
+    publishThreadEvent,
     startPublishers,
     stopPublishers,
     disposeBridge,

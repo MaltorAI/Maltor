@@ -3,11 +3,21 @@ import fs from "node:fs";
 import type { Logger } from "pino";
 
 import type {
+  SqliteApprovalRepository,
   SqliteClient,
+  SqliteEventRepository,
+  SqliteProjectRepository,
+  SqliteThreadRepository,
+  SqliteTurnRepository,
   SystemMetaRepository,
 } from "#infrastructure/sqlite/client";
 import {
+  createApprovalRepository,
+  createEventRepository,
+  createProjectRepository,
   createSystemMetaRepository,
+  createThreadRepository,
+  createTurnRepository,
   openSqliteDatabase,
 } from "#infrastructure/sqlite/client";
 import type { RunMigrationsResult } from "#infrastructure/sqlite/migrate";
@@ -17,6 +27,11 @@ import type { ResolvedDaemonConfig } from "#runtime/env";
 export interface ComposedDb {
   sqlite: SqliteClient;
   systemMeta: SystemMetaRepository;
+  projects: SqliteProjectRepository;
+  threads: SqliteThreadRepository;
+  turns: SqliteTurnRepository;
+  events: SqliteEventRepository;
+  approvals: SqliteApprovalRepository;
   migrationResult: RunMigrationsResult;
   close: () => void;
 }
@@ -49,10 +64,20 @@ export const composeDb = async (
     }
 
     const systemMeta = createSystemMetaRepository(sqlite.drizzleDb);
+    const projects = createProjectRepository(sqlite.drizzleDb);
+    const threads = createThreadRepository(sqlite.drizzleDb);
+    const turns = createTurnRepository(sqlite.drizzleDb);
+    const events = createEventRepository(sqlite.drizzleDb);
+    const approvals = createApprovalRepository(sqlite.drizzleDb);
 
     return {
       sqlite,
       systemMeta,
+      projects,
+      threads,
+      turns,
+      events,
+      approvals,
       migrationResult,
       close: sqlite.close,
     };

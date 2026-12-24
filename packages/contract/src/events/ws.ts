@@ -2,6 +2,11 @@ import { z } from "zod";
 
 import { DomainErrorEnvelopeSchema } from "../errors";
 import { DaemonInstanceIdSchema, EventIdSchema } from "../ids";
+import {
+  ApprovalRequestSchema,
+  THREAD_EVENT_TYPES,
+  ThreadEventSchema,
+} from "./thread";
 
 export const HOST_CONNECTION_STATES = [
   "connecting",
@@ -31,6 +36,7 @@ export const WsClientSubscribeFrameSchema = z.object({
   type: z.literal("subscribe"),
   channel: WsChannelSchema,
   lastSeq: z.number().int().nonnegative().optional(),
+  afterSeq: z.number().int().nonnegative().optional(),
   daemonInstanceId: DaemonInstanceIdSchema.optional(),
 });
 
@@ -44,12 +50,40 @@ export const WsClientPingFrameSchema = z.object({
   timestamp: z.iso.datetime().optional(),
 });
 
-export const WsClientFrameSchema = z.discriminatedUnion("type", [
+const RawWsClientFrameSchema = z.discriminatedUnion("type", [
   WsClientAuthFrameSchema,
   WsClientSubscribeFrameSchema,
   WsClientUnsubscribeFrameSchema,
   WsClientPingFrameSchema,
 ]);
+
+/**
+ * Validated WebSocket client frame. Accepts both `lastSeq` and `afterSeq` on
+ * `subscribe` frames and normalizes `afterSeq` into `lastSeq` for cursor replay.
+ */
+export const WsClientFrameSchema = RawWsClientFrameSchema.refine(
+  (frame) =>
+    frame.type !== "subscribe" ||
+    frame.lastSeq === undefined ||
+    frame.afterSeq === undefined ||
+    frame.lastSeq === frame.afterSeq,
+  {
+    message:
+      "subscribe frame lastSeq and afterSeq must match when both are set",
+  }
+).transform((frame) => {
+  if (
+    frame.type === "subscribe" &&
+    frame.lastSeq === undefined &&
+    frame.afterSeq !== undefined
+  ) {
+    return {
+      ...frame,
+      lastSeq: frame.afterSeq,
+    };
+  }
+  return frame;
+});
 
 export type WsClientFrame = z.infer<typeof WsClientFrameSchema>;
 
@@ -67,6 +101,42 @@ export const PtyOutputPayloadSchema = z.object({
 });
 
 export type PtyOutputPayload = z.infer<typeof PtyOutputPayloadSchema>;
+
+export const WsApprovalUpdatedPayloadSchema = z.object({
+  approval: ApprovalRequestSchema,
+});
+
+export type WsApprovalUpdatedPayload = z.infer<
+  typeof WsApprovalUpdatedPayloadSchema
+>;
+
+export { THREAD_EVENT_TYPES as WS_THREAD_EVENT_TYPES } from "./thread";
+
+export const WsThreadEventEnvelopeSchema = z.object({
+  daemonInstanceId: DaemonInstanceIdSchema,
+  stream: WsChannelSchema,
+  seq: z.number().int().nonnegative(),
+  eventId: EventIdSchema,
+  occurredAt: z.iso.datetime(),
+  type: z.enum(THREAD_EVENT_TYPES),
+  payload: ThreadEventSchema,
+});
+
+export type WsThreadEventEnvelope = z.infer<typeof WsThreadEventEnvelopeSchema>;
+
+export const WsApprovalUpdatedEnvelopeSchema = z.object({
+  daemonInstanceId: DaemonInstanceIdSchema,
+  stream: WsChannelSchema,
+  seq: z.number().int().nonnegative(),
+  eventId: EventIdSchema,
+  occurredAt: z.iso.datetime(),
+  type: z.literal("approval.updated"),
+  payload: WsApprovalUpdatedPayloadSchema,
+});
+
+export type WsApprovalUpdatedEnvelope = z.infer<
+  typeof WsApprovalUpdatedEnvelopeSchema
+>;
 
 export const WsServerEventEnvelopeSchema = z.object({
   daemonInstanceId: DaemonInstanceIdSchema,

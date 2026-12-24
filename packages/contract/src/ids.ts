@@ -30,3 +30,15 @@ export type EventId = z.infer<typeof EventIdSchema>;
 export const IdempotencyKeySchema =
   createIdSchema<"IdempotencyKey">("IdempotencyKey");
 export type IdempotencyKey = z.infer<typeof IdempotencyKeySchema>;
+
+export const ProjectIdSchema = createIdSchema<"ProjectId">("ProjectId");
+export type ProjectId = z.infer<typeof ProjectIdSchema>;
+
+export const ThreadIdSchema = createIdSchema<"ThreadId">("ThreadId");
+export type ThreadId = z.infer<typeof ThreadIdSchema>;
+
+export const TurnIdSchema = createIdSchema<"TurnId">("TurnId");
+export type TurnId = z.infer<typeof TurnIdSchema>;
+
+export const ApprovalIdSchema = createIdSchema<"ApprovalId">("ApprovalId");
+export type ApprovalId = z.infer<typeof ApprovalIdSchema>;
