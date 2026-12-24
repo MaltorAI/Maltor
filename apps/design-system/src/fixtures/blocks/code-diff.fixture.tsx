@@ -47,7 +47,7 @@ const CodeBlockCase = () => {
   );
 
   return (
-    <div className="border-hairline overflow-hidden rounded-xl border">
+    <div className="border-border overflow-hidden rounded-xl border">
       <CodeBlock
         appearance={snapshot.resolvedTheme}
         codeThemeId={snapshot.codeThemeId}
@@ -65,7 +65,7 @@ const UnifiedDiffCase = () => {
   );
 
   return (
-    <div className="border-hairline overflow-hidden rounded-xl border">
+    <div className="border-border overflow-hidden rounded-xl border">
       <DiffView
         appearance={snapshot.resolvedTheme}
         codeThemeId={snapshot.codeThemeId}
@@ -84,7 +84,7 @@ const SplitDiffCase = () => {
   );
 
   return (
-    <div className="border-hairline overflow-hidden rounded-xl border">
+    <div className="border-border overflow-hidden rounded-xl border">
       <DiffView
         appearance={snapshot.resolvedTheme}
         codeThemeId={snapshot.codeThemeId}

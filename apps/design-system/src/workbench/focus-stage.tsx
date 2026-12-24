@@ -68,6 +68,7 @@ export const FocusStage = ({
       type: PREVIEW_SYNC_MESSAGE_TYPE,
       theme: themeSnapshot.theme,
       activePackId: themeSnapshot.activePack.id,
+      accentId: themeSnapshot.accentId,
       codeThemeId: themeSnapshot.codeThemeId,
       sansPresetId: fontSnapshot.preferences.sansPresetId,
       monoPresetId: fontSnapshot.preferences.monoPresetId,
@@ -80,6 +81,7 @@ export const FocusStage = ({
   }, [
     themeSnapshot.theme,
     themeSnapshot.activePack.id,
+    themeSnapshot.accentId,
     themeSnapshot.codeThemeId,
     fontSnapshot.preferences.sansPresetId,
     fontSnapshot.preferences.monoPresetId,
@@ -120,7 +122,7 @@ export const FocusStage = ({
         "bg-background overflow-hidden",
         viewport === "desktop" && "size-full",
         viewport === "tablet" &&
-          "border-hairline mx-auto h-full min-h-140 w-192 shrink-0 rounded-xl border shadow-xs",
+          "border-border mx-auto h-full min-h-140 w-192 shrink-0 rounded-xl border shadow-xs",
         viewport === "mobile" &&
           "border-border mx-auto h-211 w-97.5 shrink-0 rounded-2xl border shadow-xs"
       )}
@@ -142,7 +144,7 @@ export const FocusStage = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div
-        className="border-hairline bg-sidebar/40 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5"
+        className="border-border bg-sidebar/40 flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5"
         data-testid="focus-case-bar"
       >
         <nav

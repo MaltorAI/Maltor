@@ -16,12 +16,11 @@ const STATUS_FAMILIES = [
     label: "Syncing",
     description:
       "Active progress, background sync, and informational read-only notices.",
-    cardClass:
-      "border-status-info-border bg-status-info-subtle text-status-info-foreground",
-    iconClass: "text-status-info",
-    dotClass: "bg-status-info",
-    pillClass: "border-status-info-border bg-card text-status-info-foreground",
-    tokens: "--status-info / -subtle / -border / -foreground",
+    cardClass: "border-info/25 bg-info/10 text-info-foreground",
+    iconClass: "text-info",
+    dotClass: "bg-info",
+    pillClass: "border-info/25 bg-card text-info-foreground",
+    tokens: "--info / --info-foreground (+ /10 fill, /25 border)",
     icon: InformationCircleIcon,
   },
   {
@@ -29,13 +28,11 @@ const STATUS_FAMILIES = [
     title: "Success",
     label: "Healthy",
     description: "Completed runs, passing checks, and reachable hosts.",
-    cardClass:
-      "border-status-success-border bg-status-success-subtle text-status-success-foreground",
-    iconClass: "text-status-success",
-    dotClass: "bg-status-success",
-    pillClass:
-      "border-status-success-border bg-card text-status-success-foreground",
-    tokens: "--status-success / -subtle / -border / -foreground",
+    cardClass: "border-success/25 bg-success/10 text-success-foreground",
+    iconClass: "text-success",
+    dotClass: "bg-success",
+    pillClass: "border-success/25 bg-card text-success-foreground",
+    tokens: "--success / --success-foreground (+ /10 fill, /25 border)",
     icon: CheckmarkCircle02Icon,
   },
   {
@@ -44,28 +41,25 @@ const STATUS_FAMILIES = [
     label: "Approval Needed",
     description:
       "Blocking approval prompts, elevated permissions, or degraded links.",
-    cardClass:
-      "border-status-warning-border bg-status-warning-subtle text-status-warning-foreground",
-    iconClass: "text-status-warning",
-    dotClass: "bg-status-warning",
-    pillClass:
-      "border-status-warning-border bg-card text-status-warning-foreground",
-    tokens: "--status-warning / -subtle / -border / -foreground",
+    cardClass: "border-warning/25 bg-warning/10 text-warning-foreground",
+    iconClass: "text-warning",
+    dotClass: "bg-warning",
+    pillClass: "border-warning/25 bg-card text-warning-foreground",
+    tokens: "--warning / --warning-foreground (+ /10 fill, /25 border)",
     icon: Alert02Icon,
   },
   {
-    key: "danger",
-    title: "Danger",
+    key: "destructive",
+    title: "Destructive",
     label: "Failed",
     description:
       "Run failures, unreachable daemons, and irreversible destructive alerts.",
     cardClass:
-      "border-status-danger-border bg-status-danger-subtle text-status-danger-foreground",
-    iconClass: "text-status-danger",
-    dotClass: "bg-status-danger",
-    pillClass:
-      "border-status-danger-border bg-card text-status-danger-foreground",
-    tokens: "--status-danger / -subtle / -border / -foreground",
+      "border-destructive/25 bg-destructive/10 text-destructive-foreground",
+    iconClass: "text-destructive",
+    dotClass: "bg-destructive",
+    pillClass: "border-destructive/25 bg-card text-destructive-foreground",
+    tokens: "--destructive / --destructive-foreground (+ /10 fill, /25 border)",
     icon: MultiplicationSignCircleIcon,
   },
 ] as const;

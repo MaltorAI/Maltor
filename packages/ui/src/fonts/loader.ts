@@ -23,25 +23,18 @@ const isLazyFontPresetId = (
 // into an on-demand chunk without bloating the first-paint bundle.
 const DEFAULT_FONT_CHUNK_IMPORTERS: FontChunkImporters = {
   geist: async () => {
-    await Promise.all([
-      import("@fontsource-variable/geist"),
-      import("@fontsource-variable/geist/wght-italic.css"),
-    ]);
+    await import("./geist-latin.css");
   },
   "geist-mono": async () => {
-    await import("@fontsource-variable/geist-mono");
+    await import("./geist-mono-latin.css");
   },
   "ibm-plex-sans": async () => {
-    // V1 loads only Latin/Latin-Ext subsets so CJK falls back to system fonts and Cyrillic/Greek/Vietnamese stay unloaded.
+    // Load only Latin subsets so CJK falls back to system fonts and Cyrillic/Greek/Vietnamese stay unloaded.
     await import("./ibm-plex-sans-latin.css");
   },
   "ibm-plex-mono": async () => {
-    // Load only weights 400/500/600; never import the full static package.
-    await Promise.all([
-      import("@fontsource/ibm-plex-mono/400.css"),
-      import("@fontsource/ibm-plex-mono/500.css"),
-      import("@fontsource/ibm-plex-mono/600.css"),
-    ]);
+    // Load only Latin woff2 weights 400/500/600; never pull legacy .woff or unused subsets.
+    await import("./ibm-plex-mono-latin.css");
   },
 };
 

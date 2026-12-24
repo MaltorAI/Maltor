@@ -15,9 +15,9 @@ export interface ColorChipProps {
 }
 
 /**
- * Integrated soft-filled color pill combining a live native `<input type="color">` circular swatch
+ * Integrated color pill combining a live native `<input type="color">` circular swatch
  * (rendering `hexValue` directly without inline styles, preserving Safari/iOS hit testing and
- * visible keyboard focus) with the `base-rhea` soft-filled `Input` primitive.
+ * visible keyboard focus) with the `Input` primitive.
  */
 export const ColorChip = ({
   value,
@@ -36,7 +36,7 @@ export const ColorChip = ({
     )}
     data-slot="color-chip"
   >
-    <span className="border-hairline-strong has-focus-visible:ring-ring has-focus-visible:ring-offset-background absolute left-1.5 z-10 size-5 shrink-0 overflow-hidden rounded-full border has-focus-visible:ring-2 has-focus-visible:ring-offset-1">
+    <span className="border-foreground/20 has-focus-visible:ring-focus-ring has-focus-visible:ring-offset-background absolute left-1.5 z-10 size-5 shrink-0 overflow-hidden rounded-full border has-focus-visible:ring-2 has-focus-visible:ring-offset-1">
       <input
         aria-label={pickerAriaLabel}
         className="block size-full cursor-pointer border-0 bg-transparent p-0 outline-none"

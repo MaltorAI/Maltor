@@ -14,27 +14,26 @@ const SHELL_METRICS = [
   {
     key: "sidebar",
     sample: "240px",
-    token: "--shell-sidebar-width (216–400px)",
+    token: "216–400px resizable panel",
     usage:
       "Resizable desktop navigation rail; 8px arrow steps and double-click reset.",
   },
   {
-    key: "inset",
-    sample: "6px / 12px",
-    token: "--shell-inset / --shell-radius",
-    usage:
-      "Recessed outer reveal (6px) and rounded workspace container (12px).",
+    key: "footer",
+    sample: "48px",
+    token: "--shell-sidebar-footer-height",
+    usage: "Fixed borderless bottom footer zone inside SidebarRail.",
   },
   {
     key: "side",
     sample: "288–320px",
-    token: "--shell-side-width (min 260px)",
+    token: "min 260px split column",
     usage: "Default split inspector column width next to the main workspace.",
   },
   {
     key: "terminal",
     sample: "234px",
-    token: "--shell-terminal-height (min 140px)",
+    token: "min 140px docked panel",
     usage: "Bottom docked terminal height within the primary workspace column.",
   },
 ] as const;
@@ -113,16 +112,18 @@ export default {
           key: "touch",
           cells: [
             <div
-              className="border-hairline-strong bg-muted inline-flex h-11 items-center rounded-md border px-3 text-sm font-medium"
+              className="border-foreground/20 bg-muted inline-flex h-11 items-center rounded-md border px-3 text-sm font-medium"
               key="ex"
             >
               Touch Target (44px)
             </div>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
-              <code className="text-foreground">h-11 / sidebar-touch</code>
+              <code className="text-foreground">
+                h-11 / pointer-coarse:after:min-h-11
+              </code>
               <span className="text-muted-foreground">44px minimum</span>
             </div>,
-            "Coarse-pointer mobile navigation rows and primary touch actions.",
+            "Coarse-pointer invisible 44px hit targets on Button, SelectTrigger, Toggle, and touch rows.",
           ],
         },
       ]}
@@ -131,7 +132,7 @@ export default {
 
   "Shell Metrics": () => (
     <TokenTable
-      headers={["Value", "Token", "Usage"]}
+      headers={["Value", "Metric / Token", "Usage"]}
       rows={SHELL_METRICS.map((metric) => ({
         key: metric.key,
         cells: [

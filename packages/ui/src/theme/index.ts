@@ -1,3 +1,10 @@
+export {
+  ACCENT_PRESETS,
+  DEFAULT_ACCENT_ID,
+  isAccentId,
+  normalizeAccentId,
+  resolveAccentTokens,
+} from "./accents";
 export { BUILTIN_THEME_PACKS } from "./catalog";
 export {
   CODE_THEME_IDS,
@@ -28,6 +35,7 @@ export {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
   evaluateThemePackContrast,
+  parseGlobalsCssTokens,
 } from "./contrast";
 export { isValidOklchColor, parseThemePack } from "./schema";
 export { createThemeStore, themeStore } from "./store";
@@ -38,6 +46,8 @@ export type {
   TerminalThemeColors,
 } from "./terminal";
 export type {
+  AccentId,
+  AccentPreset,
   MaltorThemePack,
   ThemeContrastViolation,
   ThemePreference,

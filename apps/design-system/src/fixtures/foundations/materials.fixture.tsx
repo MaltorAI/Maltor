@@ -22,7 +22,7 @@ const RADIUS_STEPS = [
     className: "rounded-lg",
     formula: "var(--radius)",
     basePx: "10px",
-    usage: "Default buttons, inputs, select triggers, and inner tiles.",
+    usage: "Default buttons, inputs, select triggers, and nested cards.",
   },
   {
     name: "rounded-xl",
@@ -48,40 +48,56 @@ const RADIUS_STEPS = [
 ] as const;
 
 export default {
-  Hairlines: () => (
+  "Retina Hairline & Borders": () => (
     <TokenTable
       headers={["Example", "Token / Class", "Usage"]}
       rows={[
         {
-          key: "hairline",
+          key: "hairline-width",
           cells: [
             <div
-              className="border-hairline bg-card h-10 w-36 rounded-xl border"
-              key="ex"
-            />,
-            <div className="flex flex-col gap-0.5 font-mono" key="tok">
-              <code className="text-foreground font-medium">--hairline</code>
-              <span className="text-muted-foreground">border-hairline</span>
-            </div>,
-            "Default 7% light / 8% dark perimeter for cards, panels, and dividers.",
-          ],
-        },
-        {
-          key: "hairline-strong",
-          cells: [
-            <div
-              className="border-hairline-strong bg-card h-10 w-36 rounded-xl border"
+              className="border-border border-hairline bg-card h-10 w-36 rounded-xl border"
               key="ex"
             />,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
               <code className="text-foreground font-medium">
-                --hairline-strong
+                --hairline / border-hairline
               </code>
               <span className="text-muted-foreground">
-                border-hairline-strong
+                1px @ 1x · 0.5px @ 2x · 0.333px @ 3x
               </span>
             </div>,
-            "18% light / 20% dark outline for hover, active resize handles, and composer focus.",
+            "True physical-pixel border width applied via --default-border-width and @utility border-hairline.",
+          ],
+        },
+        {
+          key: "border",
+          cells: [
+            <div
+              className="border-border bg-card h-10 w-36 rounded-xl border"
+              key="ex"
+            />,
+            <div className="flex flex-col gap-0.5 font-mono" key="tok">
+              <code className="text-foreground font-medium">--border</code>
+              <span className="text-muted-foreground">border-border</span>
+            </div>,
+            "Default neutral border color for cards, tables, and structural dividers.",
+          ],
+        },
+        {
+          key: "emphasized-border",
+          cells: [
+            <div
+              className="border-foreground/20 bg-card h-10 w-36 rounded-xl border"
+              key="ex"
+            />,
+            <div className="flex flex-col gap-0.5 font-mono" key="tok">
+              <code className="text-foreground font-medium">
+                border-foreground/20
+              </code>
+              <span className="text-muted-foreground">bg-foreground/20</span>
+            </div>,
+            "Emphasized neutral outline for hover handles, scroll thumbs, and focused composer well.",
           ],
         },
       ]}
@@ -96,7 +112,7 @@ export default {
         cells: [
           <div
             className={cn(
-              "border-hairline-strong bg-muted h-10 w-24 border",
+              "border-foreground/20 bg-muted h-10 w-24 border",
               step.className
             )}
             key="ex"
@@ -115,12 +131,12 @@ export default {
 
   "Concentric Pairing": () => (
     <div className="bg-muted inline-flex rounded-2xl border border-transparent p-1.5">
-      <div className="bg-card border-hairline rounded-xl border px-4 py-3 text-xs">
+      <div className="bg-card border-border rounded-xl border px-4 py-3 text-xs">
         <p className="text-foreground font-medium">
           outerRadius = innerRadius + padding
         </p>
         <p className="text-muted-foreground mt-1 font-mono">
-          rounded-2xl + p-1.5 → rounded-xl
+          rounded-2xl + p-1.5 → rounded-xl (Card nests to rounded-lg)
         </p>
       </div>
     </div>

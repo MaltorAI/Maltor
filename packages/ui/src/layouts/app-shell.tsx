@@ -904,7 +904,7 @@ const AppShellBody = ({
                 "bg-background text-foreground flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
                 isCompact
                   ? undefined
-                  : "border-hairline rounded-[var(--shell-radius)] border"
+                  : "border-border rounded-[var(--shell-radius)] border"
               )}
               data-slot="app-shell-workspace"
               inert={hasCompactOverlay || undefined}
@@ -1253,7 +1253,7 @@ const AppShellFrame = (props: AppShellFrameProps) => {
 
         {showMobileNav ? (
           <nav
-            className="border-hairline bg-sidebar text-sidebar-foreground shell-safe-bottom shrink-0 border-t"
+            className="border-border bg-sidebar text-sidebar-foreground shell-safe-bottom shrink-0 border-t"
             data-slot="app-shell-mobile-nav"
           >
             {mobileNav}

@@ -14,6 +14,7 @@ const THEME_STORAGE_KEYS = new Set([
   "maltor.web.theme",
   "maltor.web.theme.pack",
   "maltor.web.theme.custom",
+  "maltor.web.theme.accent",
   "maltor.web.theme.code",
 ]);
 
@@ -22,6 +23,7 @@ const applySyncPayloadTransiently = (payload: PreviewSyncPayload): void => {
   themeStore.applyTransientThemeState({
     theme: payload.theme,
     activePackId: payload.activePackId,
+    accentId: payload.accentId,
     codeThemeId: payload.codeThemeId,
   });
 

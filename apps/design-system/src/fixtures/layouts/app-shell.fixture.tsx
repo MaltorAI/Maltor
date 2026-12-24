@@ -81,16 +81,16 @@ const AppShellPlatformCase = ({
           aria-hidden="true"
           className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-1.5"
         >
-          <span className="bg-status-danger size-2.5 rounded-full" />
-          <span className="bg-status-warning size-2.5 rounded-full" />
-          <span className="bg-status-success size-2.5 rounded-full" />
+          <span className="bg-destructive size-2.5 rounded-full" />
+          <span className="bg-warning size-2.5 rounded-full" />
+          <span className="bg-success size-2.5 rounded-full" />
         </div>
       ) : null}
 
       {showWinWco ? (
         <div
           aria-hidden="true"
-          className="border-hairline bg-muted/60 text-muted-foreground pointer-events-none absolute top-1.5 right-2 z-20 flex h-6 items-center gap-2 rounded-md border px-2 font-mono text-xs"
+          className="border-border bg-muted/60 text-muted-foreground pointer-events-none absolute top-1.5 right-2 z-20 flex h-6 items-center gap-2 rounded-md border px-2 font-mono text-xs"
         >
           <span>−</span>
           <span>□</span>
@@ -149,7 +149,7 @@ const AppShellPlatformCase = ({
                   state.
                 </DialogDescription>
               </DialogHeader>
-              <div className="border-hairline flex items-center justify-between gap-3 rounded-lg border p-3">
+              <div className="border-border flex items-center justify-between gap-3 rounded-lg border p-3">
                 <Label htmlFor={prefSwitchId}>Auto-save drafts</Label>
                 <Switch
                   checked={prefChecked}
@@ -411,7 +411,7 @@ const AppShellPlatformCase = ({
                   </div>
                 </div>
 
-                <div className="border-hairline bg-muted/30 flex flex-col gap-2 rounded-xl border p-3">
+                <div className="border-border bg-muted/30 flex flex-col gap-2 rounded-xl border p-3">
                   <Label htmlFor={draftId}>
                     Draft (survives sidebar & modal)
                   </Label>

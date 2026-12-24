@@ -273,7 +273,7 @@ const IncompleteSyntaxCase = () => {
     <div className="mx-auto grid w-full max-w-3xl grid-cols-1 gap-3 md:grid-cols-2">
       {INCOMPLETE_SAMPLES.map((sample) => (
         <section
-          className="border-hairline bg-muted/20 min-w-0 rounded-lg border p-3.5"
+          className="border-border bg-muted/20 min-w-0 rounded-lg border p-3.5"
           key={sample.id}
         >
           <p className="text-muted-foreground mb-2 font-mono text-xs">

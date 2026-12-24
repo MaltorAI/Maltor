@@ -12,13 +12,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Button } from "@maltor/ui/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@maltor/ui/components/ui/card";
 import { Input } from "@maltor/ui/components/ui/input";
 import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
 import {
@@ -38,7 +31,9 @@ import {
   SidebarItem,
   SidebarRail,
 } from "@maltor/ui/layouts/sidebar-rail";
-import { themeStore } from "@maltor/ui/theme";
+import type { AccentId } from "@maltor/ui/theme";
+import { ACCENT_PRESETS, themeStore } from "@maltor/ui/theme";
+import { cn } from "cn";
 import { useState, useSyncExternalStore } from "react";
 
 import type { DiscoveredFixture } from "./fixtures";
@@ -51,11 +46,89 @@ import type {
 } from "./routing";
 import { buildPreviewHref, buildWorkbenchHref, navigateTo } from "./routing";
 
+interface AccentSwatchPickerProps {
+  readonly value: AccentId;
+  readonly appearance: "light" | "dark";
+  readonly onChange: (next: AccentId) => void;
+}
+
+const resolveAccentSwatchColor = (
+  swatch: { readonly light: string; readonly dark: string } | undefined,
+  appearance: "light" | "dark"
+): string | undefined => {
+  if (swatch === undefined) {
+    return undefined;
+  }
+  return appearance === "dark" ? swatch.dark : swatch.light;
+};
+
+const AccentSwatchPicker = ({
+  value,
+  appearance,
+  onChange,
+}: AccentSwatchPickerProps) => (
+  <fieldset
+    aria-label="Accent color"
+    className="bg-muted m-0 inline-flex h-7 items-center gap-1 rounded-full border-0 px-1.5"
+    data-testid="accent-swatch-picker"
+  >
+    {ACCENT_PRESETS.map((preset) => {
+      const isSelected = preset.id === value;
+      const swatchColor = resolveAccentSwatchColor(preset.swatch, appearance);
+
+      return (
+        <Tooltip key={preset.id}>
+          <TooltipTrigger
+            render={
+              <button
+                aria-label={`Accent: ${preset.name}`}
+                aria-pressed={isSelected}
+                className={cn(
+                  "focus-ring relative inline-flex size-4.5 items-center justify-center rounded-full transition-[opacity,scale] motion-safe:not-disabled:active:scale-95",
+                  isSelected
+                    ? "ring-foreground ring-offset-muted ring-1.5 ring-offset-1"
+                    : "opacity-80 hover:opacity-100"
+                )}
+                data-accent-option={preset.id}
+                onClick={() => {
+                  onChange(preset.id);
+                }}
+                type="button"
+              />
+            }
+          >
+            {swatchColor === undefined ? (
+              <span
+                aria-hidden="true"
+                className="border-foreground/25 bg-background relative size-3.5 overflow-hidden rounded-full border"
+              >
+                <span className="bg-foreground absolute inset-y-0 right-0 w-1/2" />
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="border-foreground/15 size-3.5 rounded-full border"
+                style={{ backgroundColor: swatchColor }}
+              />
+            )}
+          </TooltipTrigger>
+          <TooltipContent>
+            {preset.id === "theme"
+              ? "Theme Default (follows pack)"
+              : preset.name}
+          </TooltipContent>
+        </Tooltip>
+      );
+    })}
+  </fieldset>
+);
+
 interface GridStageProps {
   readonly fixture: DiscoveredFixture;
   readonly onFocusCase: (caseName: string) => void;
 }
 
+/** Open, decluttered grid stage using airy whitespace and crisp Retina hairline dividers instead of nested cards. */
 const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
   const isFullscreen = fixture.layout === "fullscreen";
 
@@ -64,17 +137,27 @@ const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
       className="min-h-0 flex-1"
       data-testid="grid-stage"
       edgeFade="vertical"
-      viewportClassName="p-4 md:p-5"
+      viewportClassName="px-6 py-6 md:px-10 md:py-8"
     >
-      <div className="flex flex-col gap-4">
-        {fixture.cases.map((item) => {
+      <div className="divide-border mx-auto flex w-full max-w-6xl flex-col divide-y">
+        {fixture.cases.map((item, index) => {
           const standaloneHref = buildPreviewHref(fixture.id, item.name);
           return (
-            <Card data-case-card={item.name} key={item.name} size="sm">
-              <CardHeader className="items-center">
-                <CardTitle className="min-w-0">{item.name}</CardTitle>
+            <section
+              className={cn(
+                "min-w-0",
+                index === 0 ? "pb-9" : "py-9",
+                index === fixture.cases.length - 1 && index > 0 && "pb-4"
+              )}
+              data-case-card={item.name}
+              key={item.name}
+            >
+              <header className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-foreground min-w-0 truncate text-sm font-semibold tracking-tight">
+                  {item.name}
+                </h2>
 
-                <CardAction className="flex shrink-0 items-center gap-0.5 self-center">
+                <div className="flex shrink-0 items-center gap-0.5">
                   <Tooltip>
                     <TooltipTrigger
                       render={
@@ -127,19 +210,19 @@ const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
                     </TooltipTrigger>
                     <TooltipContent>Open standalone</TooltipContent>
                   </Tooltip>
-                </CardAction>
-              </CardHeader>
+                </div>
+              </header>
 
-              <CardContent className="min-w-0">
+              <div className="min-w-0">
                 {isFullscreen ? (
-                  <div className="border-hairline relative h-135 overflow-hidden rounded-lg border">
+                  <div className="border-border relative h-135 overflow-hidden rounded-xl border">
                     {item.render({ isolated: false })}
                   </div>
                 ) : (
                   item.render({ isolated: false })
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </section>
           );
         })}
       </div>
@@ -153,8 +236,8 @@ interface WorkbenchShellProps {
 
 /**
  * Lightweight Maltor Fixture Workbench.
- * Left recessed sidebar auto-discovers `src/fixtures/<group>/<name>.fixture.tsx`;
- * right rounded workspace defaults to Grid view and switches to isolated Focus iframe on demand.
+ * Left sidebar auto-discovers `src/fixtures/<group>/<name>.fixture.tsx`;
+ * right workspace defaults to decluttered open Grid view and switches to isolated Focus iframe on demand.
  */
 export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
   const [filter, setFilter] = useState("");
@@ -426,6 +509,14 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
                 value={viewport}
               />
 
+              <AccentSwatchPicker
+                appearance={themeSnapshot.resolvedTheme}
+                onChange={(nextAccent) => {
+                  themeStore.setAccent(nextAccent);
+                }}
+                value={themeSnapshot.accentId}
+              />
+
               <SegmentedControl<"light" | "dark">
                 ariaLabel="Appearance"
                 iconOnly
@@ -474,7 +565,7 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {FixtureToolbar === undefined ? null : (
           <div
-            className="border-hairline bg-muted/25 flex shrink-0 flex-wrap items-center justify-end gap-2 border-b px-3 py-1.5"
+            className="border-border bg-muted/25 flex shrink-0 flex-wrap items-center justify-end gap-2 border-b px-4 py-2"
             data-testid="fixture-toolbar"
           >
             <FixtureToolbar />

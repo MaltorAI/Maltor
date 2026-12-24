@@ -179,41 +179,41 @@ const ButtonsAndStatusCase = () => (
     <Separator />
 
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      <span className="border-status-info-border bg-status-info-subtle text-status-info-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
+      <span className="border-info/25 bg-info/10 text-info-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
         <HugeiconsIcon
           aria-hidden="true"
-          className="text-status-info size-3.5"
+          className="text-info size-3.5"
           icon={InformationCircleIcon}
           strokeWidth={1.75}
         />
         Info
       </span>
-      <span className="border-status-success-border bg-status-success-subtle text-status-success-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
+      <span className="border-success/25 bg-success/10 text-success-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
         <HugeiconsIcon
           aria-hidden="true"
-          className="text-status-success size-3.5"
+          className="text-success size-3.5"
           icon={CheckmarkCircle02Icon}
           strokeWidth={1.75}
         />
         Success
       </span>
-      <span className="border-status-warning-border bg-status-warning-subtle text-status-warning-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
+      <span className="border-warning/25 bg-warning/10 text-warning-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
         <HugeiconsIcon
           aria-hidden="true"
-          className="text-status-warning size-3.5"
+          className="text-warning size-3.5"
           icon={Alert02Icon}
           strokeWidth={1.75}
         />
         Warning
       </span>
-      <span className="border-status-danger-border bg-status-danger-subtle text-status-danger-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
+      <span className="border-destructive/25 bg-destructive/10 text-destructive-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
         <HugeiconsIcon
           aria-hidden="true"
-          className="text-status-danger size-3.5"
+          className="text-destructive size-3.5"
           icon={Alert02Icon}
           strokeWidth={1.75}
         />
-        Danger
+        Destructive
       </span>
     </div>
   </div>
@@ -588,7 +588,7 @@ const TabsAndOverlaysCase = () => {
                 </span>
               </CollapsibleTrigger>
               <CollapsibleContent className="mt-2">
-                <div className="border-hairline flex flex-col gap-1 rounded-lg border p-2.5 font-mono text-xs">
+                <div className="border-border flex flex-col gap-1 rounded-lg border p-2.5 font-mono text-xs">
                   <span className="truncate">markdown/markdown.tsx</span>
                   <span className="truncate">composer/tray-well.tsx</span>
                 </div>
@@ -605,7 +605,7 @@ const TabsAndOverlaysCase = () => {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="border-hairline overflow-hidden rounded-lg border">
+            <div className="border-border overflow-hidden rounded-lg border">
               <ScrollArea className="h-28" edgeFade="vertical">
                 <div className="flex flex-col gap-1 p-2.5 font-mono text-xs">
                   {Array.from({ length: 12 }, (_, idx) => (
@@ -835,7 +835,7 @@ const MessageScrollerCase = () => {
           Reset
         </Button>
       </div>
-      <div className="border-hairline h-68 rounded-xl border p-3">
+      <div className="border-border h-68 rounded-xl border p-3">
         <MessageScrollerProvider autoScroll>
           <MessageScroller>
             <MessageScrollerViewport>

@@ -2,8 +2,9 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
+// @maltor-extension tactile-press-and-coarse-hit-target: Add tactile scale-[0.97] active feedback and invisible 44px coarse-pointer touch target.
 const buttonVariants = cva(
-  "group/button focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button focus-visible:border-focus-ring focus-visible:ring-focus-ring/45 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 relative inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,scale,translate] outline-none select-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-2 motion-safe:not-disabled:active:scale-[0.97] pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-1/2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -19,10 +20,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         // @maltor-extension sidebar-item-variant: Support 8px-radius borderless sidebar navigation row styling with unified focus-ring without violating outtrue/layout-only-classname.
         sidebar:
-          "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground focus-ring justify-start rounded-md border-0 bg-clip-border font-normal focus-visible:ring-4 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0 data-[active=true]:font-medium",
+          "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground focus-ring justify-start rounded-md border-0 bg-clip-border font-normal data-[active=true]:font-medium motion-safe:not-disabled:active:scale-100",
         // @maltor-extension inline-badge-variant: Support inline prose file-reference badge styling with unified focus-ring without violating outtrue/no-rebuilt-primitives or layout-only-classname.
         "inline-badge":
-          "focus-ring bg-muted/70 hover:bg-accent border-hairline text-foreground rounded-md border align-baseline font-sans text-xs leading-snug font-medium focus-visible:ring-4 active:translate-y-0 active:not-aria-[haspopup]:translate-y-0",
+          "focus-ring bg-muted/70 hover:bg-accent border-border text-foreground rounded-md border align-baseline font-sans text-xs leading-snug font-medium motion-safe:not-disabled:active:scale-100",
       },
       size: {
         default:

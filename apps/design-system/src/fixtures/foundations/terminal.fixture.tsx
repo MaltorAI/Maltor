@@ -78,7 +78,7 @@ const TerminalPreviewCase = () => {
 
   return (
     <div
-      className="border-hairline flex flex-col gap-1.5 rounded-xl border p-4 font-mono [font-size:var(--app-code-size)] leading-relaxed"
+      className="border-border flex flex-col gap-1.5 rounded-xl border p-4 font-mono [font-size:var(--app-code-size)] leading-relaxed"
       data-terminal-surface="true"
       style={{
         backgroundColor: resolvedTerminal.background,
@@ -128,12 +128,12 @@ const AnsiPaletteCase = () => {
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
       {ANSI_SWATCHES.map((key) => (
         <div
-          className="border-hairline bg-card flex flex-col gap-1 rounded-lg border p-2"
+          className="border-border bg-card flex flex-col gap-1 rounded-lg border p-2"
           key={key}
         >
           <span
             aria-hidden="true"
-            className="border-hairline h-5 w-full rounded-sm border"
+            className="border-border h-5 w-full rounded-sm border"
             style={{ backgroundColor: resolvedTerminal[key] }}
           />
           <span className="text-foreground truncate font-mono text-xs">

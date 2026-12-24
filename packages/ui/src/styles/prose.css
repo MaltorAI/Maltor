@@ -36,7 +36,11 @@
   .maltor-prose :is(del, s) {
     color: var(--muted-foreground);
     text-decoration: line-through;
-    text-decoration-color: var(--hairline-strong);
+    text-decoration-color: color-mix(
+      in oklab,
+      var(--foreground) 25%,
+      transparent
+    );
   }
 
   .maltor-prose a {
@@ -44,9 +48,12 @@
     color: var(--foreground);
     text-decoration: underline;
     text-underline-offset: 3px;
-    text-decoration-color: var(--hairline-strong);
-    transition: text-decoration-color var(--duration-instant, 100ms)
-      var(--ease-out, ease-out);
+    text-decoration-color: color-mix(
+      in oklab,
+      var(--foreground) 25%,
+      transparent
+    );
+    transition: text-decoration-color 120ms var(--ease-out-quint);
   }
 
   .maltor-prose a:hover {
@@ -97,7 +104,8 @@
   }
 
   .maltor-prose blockquote {
-    border-left: 3px solid var(--hairline-strong);
+    border-left: 3px solid
+      color-mix(in oklab, var(--foreground) 20%, transparent);
     padding-left: 0.9em;
     color: var(--muted-foreground);
   }
@@ -108,7 +116,7 @@
 
   .maltor-prose hr {
     border: 0;
-    border-top: 1px solid var(--hairline);
+    border-top: var(--hairline) solid var(--border);
     margin-block: 1.25em;
   }
 
@@ -119,7 +127,7 @@
 
   .maltor-prose :not(pre) > code {
     background: var(--muted);
-    border: 1px solid var(--hairline);
+    border: var(--hairline) solid var(--border);
     border-radius: 0.35em;
     padding: 0.1em 0.35em;
     font-size: 0.9em;
@@ -137,7 +145,7 @@
 
   .maltor-prose pre:not([data-streamdown="code-block-body"] pre) {
     background: var(--card);
-    border: 1px solid var(--hairline);
+    border: var(--hairline) solid var(--border);
     border-radius: var(--radius-lg);
     padding: 0.85rem 1rem;
   }
@@ -157,7 +165,7 @@
     border-spacing: 0;
     font-size: 0.92em;
     font-variant-numeric: tabular-nums;
-    border: 1px solid var(--hairline);
+    border: var(--hairline) solid var(--border);
     border-radius: var(--radius-md);
   }
 
@@ -169,13 +177,13 @@
     font-weight: 500;
     text-align: left;
     padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: var(--hairline) solid var(--border);
     color: var(--foreground);
   }
 
   .maltor-prose td {
     padding: 0.5rem 0.75rem;
-    border-top: 1px solid var(--hairline);
+    border-top: var(--hairline) solid var(--border);
     color: var(--foreground);
   }
 
@@ -202,7 +210,7 @@
   /* Streamdown table wrapper provides horizontal scrolling on narrow viewports with single outer frame. */
   .maltor-prose [data-streamdown="table-wrapper"] {
     max-width: 100%;
-    border-color: var(--hairline);
+    border-color: var(--border);
     border-radius: var(--radius-md);
     background: var(--card);
     padding: 0;
@@ -233,7 +241,7 @@
   }
 
   .maltor-prose [data-streamdown="code-block-body"] {
-    border-color: var(--hairline);
+    border-color: var(--border);
   }
 
   .maltor-prose .katex-display {

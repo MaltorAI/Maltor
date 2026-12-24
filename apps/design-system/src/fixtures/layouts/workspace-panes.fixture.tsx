@@ -154,11 +154,11 @@ const WorkspacePanesWorkbench = () => {
         </aside>
 
         <div className="flex min-w-0 flex-1 pr-1.5 pb-1.5 pl-1.5 md:pl-0">
-          <div className="border-hairline bg-background flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border">
+          <div className="border-border bg-background flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border">
             <WorkspacePanes
               main={
                 <div className="bg-background flex h-full min-h-0 flex-col">
-                  <div className="border-hairline flex h-9 shrink-0 items-center justify-between border-b px-3">
+                  <div className="border-border flex h-9 shrink-0 items-center justify-between border-b px-3">
                     <span className="text-foreground text-xs font-medium">
                       Main · Session
                     </span>
@@ -194,7 +194,7 @@ const WorkspacePanesWorkbench = () => {
                       </Message>
                     </div>
                   </ScrollArea>
-                  <div className="border-hairline shrink-0 border-t p-3">
+                  <div className="border-border shrink-0 border-t p-3">
                     <Input
                       aria-label="Session draft"
                       defaultValue="Unsent draft stays intact across pane swaps…"
@@ -208,7 +208,7 @@ const WorkspacePanesWorkbench = () => {
               onTerminalOpenChange={setTerminalOpen}
               side={
                 <div className="bg-background flex h-full min-h-0 flex-col">
-                  <div className="border-hairline flex h-9 shrink-0 items-center justify-between border-b px-3">
+                  <div className="border-border flex h-9 shrink-0 items-center justify-between border-b px-3">
                     <span className="text-foreground text-xs font-medium">
                       Side · Changes
                     </span>
@@ -222,7 +222,7 @@ const WorkspacePanesWorkbench = () => {
                     <div className="flex flex-col gap-1.5">
                       {CHANGED_FILES.map((file) => (
                         <div
-                          className="border-hairline bg-card flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
+                          className="border-border bg-card flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
                           key={file.path}
                         >
                           <span className="text-foreground flex min-w-0 items-center gap-1.5 font-mono">
@@ -235,10 +235,10 @@ const WorkspacePanesWorkbench = () => {
                             <span className="truncate">{file.path}</span>
                           </span>
                           <span className="shrink-0 font-mono tabular-nums">
-                            <span className="text-status-success-foreground">
+                            <span className="text-success-foreground">
                               {file.added}
                             </span>{" "}
-                            <span className="text-status-danger-foreground">
+                            <span className="text-destructive-foreground">
                               {file.removed}
                             </span>
                           </span>
@@ -252,7 +252,7 @@ const WorkspacePanesWorkbench = () => {
               swapped={swapped}
               terminal={
                 <div className="bg-muted/20 flex h-full min-h-0 flex-col">
-                  <div className="border-hairline flex h-8 shrink-0 items-center justify-between border-b px-3">
+                  <div className="border-border flex h-8 shrink-0 items-center justify-between border-b px-3">
                     <span className="text-foreground font-mono text-xs font-medium">
                       Terminal
                     </span>
@@ -262,7 +262,7 @@ const WorkspacePanesWorkbench = () => {
                   </div>
                   <div className="flex flex-col gap-1 p-3 font-mono text-xs">
                     <span className="text-foreground">$ pnpm check</span>
-                    <span className="text-status-success-foreground">
+                    <span className="text-success-foreground">
                       ✓ 33 test files passed
                     </span>
                     <span className="text-muted-foreground">

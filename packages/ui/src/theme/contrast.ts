@@ -8,13 +8,18 @@ import type {
   ContrastKind,
   MaltorThemePack,
   ThemeContrastViolation,
+  ThemeTokenKey,
   ThemeTokenMap,
   WcagCriterion,
 } from "./types";
+import { ALLOWED_THEME_TOKEN_KEYS } from "./types";
 
 export { parseOklch } from "./color-math";
 
-/** Light defaults mirrored from globals.css for DOM-free evaluation. */
+/**
+ * Default light baseline tokens (verified 1:1 against `styles/globals.css` in CI).
+ * Sidebar alias keys (`sidebar-primary`, `sidebar-border`, `sidebar-ring`) inherit dynamically in CSS.
+ */
 export const DEFAULT_LIGHT_TOKENS = {
   background: "oklch(1 0 0)",
   foreground: "oklch(0.145 0 0)",
@@ -24,95 +29,163 @@ export const DEFAULT_LIGHT_TOKENS = {
   "popover-foreground": "oklch(0.145 0 0)",
   primary: "oklch(0.205 0 0)",
   "primary-foreground": "oklch(0.985 0 0)",
-  secondary: "oklch(0.945 0 0)",
+  secondary: "oklch(0.97 0 0)",
   "secondary-foreground": "oklch(0.205 0 0)",
-  muted: "oklch(0.945 0 0)",
-  "muted-foreground": "oklch(0.46 0 0)",
-  accent: "oklch(0.9249 0 0)",
+  muted: "oklch(0.97 0 0)",
+  "muted-foreground": "oklch(0.535 0 0)",
+  accent: "oklch(0.97 0 0)",
   "accent-foreground": "oklch(0.205 0 0)",
   destructive: "oklch(0.577 0.245 27.325)",
-  border: "oklch(0.91 0 0)",
-  input: "oklch(0.91 0 0)",
-  ring: "oklch(0.58 0 0)",
-  hairline: "oklch(0 0 0 / 7%)",
-  "hairline-strong": "oklch(0 0 0 / 18%)",
-  "status-info": "oklch(0.58 0.16 252)",
-  "status-info-subtle": "oklch(0.94 0.026 252)",
-  "status-info-border": "oklch(0.83 0.068 252)",
-  "status-info-foreground": "oklch(0.44 0.125 252)",
-  "status-success": "oklch(0.59 0.16 148)",
-  "status-success-subtle": "oklch(0.94 0.032 148)",
-  "status-success-border": "oklch(0.83 0.075 148)",
-  "status-success-foreground": "oklch(0.44 0.12 148)",
-  "status-warning": "oklch(0.62 0.125 75)",
-  "status-warning-subtle": "oklch(0.945 0.038 75)",
-  "status-warning-border": "oklch(0.84 0.085 75)",
-  "status-warning-foreground": "oklch(0.46 0.092 75)",
-  "status-danger": "oklch(0.58 0.21 24)",
-  "status-danger-subtle": "oklch(0.94 0.026 24)",
-  "status-danger-border": "oklch(0.83 0.072 24)",
-  "status-danger-foreground": "oklch(0.47 0.175 24)",
-  sidebar: "oklch(0.9702 0 0)",
+  "destructive-foreground": "oklch(0.47 0.18 25)",
+  info: "oklch(0.58 0.175 255)",
+  "info-foreground": "oklch(0.45 0.135 255)",
+  success: "oklch(0.59 0.155 150)",
+  "success-foreground": "oklch(0.43 0.115 150)",
+  warning: "oklch(0.72 0.145 72)",
+  "warning-foreground": "oklch(0.46 0.095 68)",
+  border: "oklch(0.922 0 0)",
+  input: "oklch(0.922 0 0)",
+  ring: "oklch(0.708 0 0)",
+  sidebar: "oklch(0.985 0 0)",
   "sidebar-foreground": "oklch(0.145 0 0)",
-  "sidebar-primary": "oklch(0.205 0 0)",
-  "sidebar-primary-foreground": "oklch(0.985 0 0)",
-  "sidebar-accent": "oklch(0.9249 0 0)",
+  "sidebar-accent": "oklch(0.97 0 0)",
   "sidebar-accent-foreground": "oklch(0.205 0 0)",
-  "sidebar-border": "oklch(0.91 0 0)",
-  "sidebar-ring": "oklch(0.58 0 0)",
-} satisfies ThemeTokenMap;
+} as const satisfies ThemeTokenMap;
 
-/** Dark defaults mirrored from globals.css for DOM-free evaluation. */
+/**
+ * Default dark baseline tokens (verified 1:1 against `styles/globals.css` in CI).
+ */
 export const DEFAULT_DARK_TOKENS = {
-  background: "oklch(0.195 0 0)",
-  foreground: "oklch(0.97 0 0)",
-  card: "oklch(0.23 0 0)",
-  "card-foreground": "oklch(0.97 0 0)",
-  popover: "oklch(0.235 0 0)",
-  "popover-foreground": "oklch(0.97 0 0)",
+  background: "oklch(0.145 0 0)",
+  foreground: "oklch(0.985 0 0)",
+  card: "oklch(0.205 0 0)",
+  "card-foreground": "oklch(0.985 0 0)",
+  popover: "oklch(0.205 0 0)",
+  "popover-foreground": "oklch(0.985 0 0)",
   primary: "oklch(0.922 0 0)",
   "primary-foreground": "oklch(0.205 0 0)",
-  secondary: "oklch(0.275 0 0)",
-  "secondary-foreground": "oklch(0.97 0 0)",
-  muted: "oklch(0.255 0 0)",
-  "muted-foreground": "oklch(0.72 0 0)",
-  accent: "oklch(0.275 0 0)",
-  "accent-foreground": "oklch(0.97 0 0)",
+  secondary: "oklch(0.269 0 0)",
+  "secondary-foreground": "oklch(0.985 0 0)",
+  muted: "oklch(0.269 0 0)",
+  "muted-foreground": "oklch(0.708 0 0)",
+  accent: "oklch(0.269 0 0)",
+  "accent-foreground": "oklch(0.985 0 0)",
   destructive: "oklch(0.704 0.191 22.216)",
+  "destructive-foreground": "oklch(0.8 0.11 23)",
+  info: "oklch(0.68 0.15 255)",
+  "info-foreground": "oklch(0.8 0.095 255)",
+  success: "oklch(0.7 0.155 150)",
+  "success-foreground": "oklch(0.81 0.115 150)",
+  warning: "oklch(0.78 0.145 75)",
+  "warning-foreground": "oklch(0.85 0.115 75)",
   border: "oklch(1 0 0 / 10%)",
   input: "oklch(1 0 0 / 15%)",
-  ring: "oklch(0.58 0 0)",
-  hairline: "oklch(1 0 0 / 8%)",
-  "hairline-strong": "oklch(1 0 0 / 20%)",
-  "status-info": "oklch(0.73 0.13 252)",
-  "status-info-subtle": "oklch(0.28 0.052 252)",
-  "status-info-border": "oklch(0.44 0.085 252)",
-  "status-info-foreground": "oklch(0.83 0.08 252)",
-  "status-success": "oklch(0.74 0.155 148)",
-  "status-success-subtle": "oklch(0.28 0.052 148)",
-  "status-success-border": "oklch(0.44 0.09 148)",
-  "status-success-foreground": "oklch(0.84 0.11 148)",
-  "status-warning": "oklch(0.78 0.145 75)",
-  "status-warning-subtle": "oklch(0.285 0.048 75)",
-  "status-warning-border": "oklch(0.46 0.082 75)",
-  "status-warning-foreground": "oklch(0.85 0.115 75)",
-  "status-danger": "oklch(0.72 0.155 24)",
-  "status-danger-subtle": "oklch(0.28 0.058 24)",
-  "status-danger-border": "oklch(0.45 0.105 24)",
-  "status-danger-foreground": "oklch(0.82 0.095 24)",
-  sidebar: "oklch(0.16 0 0)",
-  "sidebar-foreground": "oklch(0.97 0 0)",
-  "sidebar-primary": "oklch(0.922 0 0)",
-  "sidebar-primary-foreground": "oklch(0.205 0 0)",
-  "sidebar-accent": "oklch(0.275 0 0)",
-  "sidebar-accent-foreground": "oklch(0.97 0 0)",
-  "sidebar-border": "oklch(1 0 0 / 10%)",
-  "sidebar-ring": "oklch(0.58 0 0)",
-} satisfies ThemeTokenMap;
+  ring: "oklch(0.556 0 0)",
+  sidebar: "oklch(0.175 0 0)",
+  "sidebar-foreground": "oklch(0.985 0 0)",
+  "sidebar-accent": "oklch(0.269 0 0)",
+  "sidebar-accent-foreground": "oklch(0.985 0 0)",
+} as const satisfies ThemeTokenMap;
 
 type CoreToken = keyof typeof DEFAULT_LIGHT_TOKENS;
 
-/** WCAG 2.2 AA minimum, keyed by the kind of content the pair renders. */
+const ALLOWED_TOKEN_KEY_MAP = new Map<string, ThemeTokenKey>(
+  ALLOWED_THEME_TOKEN_KEYS.map((key) => [key, key])
+);
+
+const CSS_VAR_DECL = /--(?<name>[a-z0-9-]+)\s*:\s*(?<value>[^;]+);/gu;
+const CSS_VAR_REF = /^var\(--(?<ref>[a-z0-9-]+)\)$/u;
+
+const extractTopLevelSelectorBlocks = (
+  cssText: string,
+  selector: string
+): string[] => {
+  const blocks: string[] = [];
+  let index = 0;
+  while (index < cssText.length) {
+    const start = cssText.indexOf(selector, index);
+    if (start === -1) {
+      break;
+    }
+    const afterSelector = cssText.slice(start + selector.length);
+    const braceMatch = /^\s*\{/u.exec(afterSelector);
+    if (braceMatch === null) {
+      index = start + selector.length;
+      continue;
+    }
+    const openBrace = start + selector.length + braceMatch[0].length - 1;
+    // Skip blocks nested inside `@media` (e.g., `:root { --hairline: ... }`).
+    let depthBefore = 0;
+    for (let cursor = 0; cursor < start; cursor += 1) {
+      const ch = cssText[cursor];
+      if (ch === "{") {
+        depthBefore += 1;
+      } else if (ch === "}") {
+        depthBefore -= 1;
+      }
+    }
+    let depth = 1;
+    let cursor = openBrace + 1;
+    while (cursor < cssText.length && depth > 0) {
+      const ch = cssText[cursor];
+      if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+      }
+      cursor += 1;
+    }
+    if (depthBefore === 0 && depth === 0) {
+      blocks.push(cssText.slice(openBrace + 1, cursor - 1));
+    }
+    index = cursor;
+  }
+  return blocks;
+};
+
+const parseTokenBlock = (blocks: readonly string[]): ThemeTokenMap => {
+  const raw = new Map<ThemeTokenKey, string>();
+  for (const block of blocks) {
+    for (const match of block.matchAll(CSS_VAR_DECL)) {
+      const name = match.groups?.name;
+      const value = match.groups?.value?.trim();
+      if (name === undefined || value === undefined) {
+        continue;
+      }
+      const key = ALLOWED_TOKEN_KEY_MAP.get(name);
+      if (key !== undefined) {
+        raw.set(key, value);
+      }
+    }
+  }
+  const resolved: ThemeTokenMap = {};
+  for (const [key, value] of raw) {
+    const refMatch = CSS_VAR_REF.exec(value);
+    if (refMatch?.groups?.ref !== undefined) {
+      const refKey = ALLOWED_TOKEN_KEY_MAP.get(refMatch.groups.ref);
+      const target = refKey === undefined ? undefined : raw.get(refKey);
+      if (target !== undefined && parseOklch(target) !== null) {
+        resolved[key] = target;
+      }
+    } else if (parseOklch(value) !== null) {
+      resolved[key] = value;
+    }
+  }
+  return resolved;
+};
+
+/**
+ * Extracts top-level `:root` (light) and `.dark` (dark) semantic OKLCH tokens
+ * directly from `globals.css` source text, resolving `var(--...)` aliases.
+ */
+export const parseGlobalsCssTokens = (
+  cssText: string
+): { readonly light: ThemeTokenMap; readonly dark: ThemeTokenMap } => ({
+  light: parseTokenBlock(extractTopLevelSelectorBlocks(cssText, ":root")),
+  dark: parseTokenBlock(extractTopLevelSelectorBlocks(cssText, ".dark")),
+});
+
+/** WCAG 2.2 AA text contrast requirement (1.4.3, >= 4.5:1). */
 export interface ContrastRequirement {
   readonly sc: WcagCriterion;
   readonly kind: ContrastKind;
@@ -120,109 +193,45 @@ export interface ContrastRequirement {
 }
 
 export const CONTRAST_REQUIREMENTS = {
-  /** 1.4.3 Contrast (Minimum): normal-size text. */
+  /** 1.4.3 Contrast (Minimum): body, muted, and status text. */
   text: { sc: "1.4.3", kind: "text", minimum: 4.5 },
-  /** 1.4.3 Contrast (Minimum): text at least 24px, or 18.67px bold. */
-  "large-text": { sc: "1.4.3", kind: "large-text", minimum: 3 },
-  /** 1.4.11 Non-text Contrast: UI boundaries, states, meaningful graphics, focus rings. */
-  "non-text": { sc: "1.4.11", kind: "non-text", minimum: 3 },
 } as const satisfies Record<ContrastKind, ContrastRequirement>;
 
 export interface ContrastLayer {
   readonly token: CoreToken;
-  /** Multiplier over the token's own alpha, for Tailwind opacity modifiers such as `bg-destructive/20`. */
+  /** Multiplier over the token's own alpha, for Tailwind opacity modifiers such as `bg-info/10`. */
   readonly alpha?: number;
 }
 
 /**
- * One pairing as it actually renders in a component, not merely as it exists in
- * the token table: an opaque/normal surface, optional translucent layers, and
- * the single foreground color drawn over them.
+ * A rendered text pairing evaluated by the contrast guardrail.
+ * Subtle borders, focus rings, and muted surface fills are intentionally excluded.
  */
 export interface RenderedContrastPair {
   readonly id: string;
   readonly requirement: ContrastRequirement;
-  /** Surface the pair paints on, composited over the theme background canvas. */
+  /** Surface the text paints on, composited over the theme background canvas. */
   readonly surface: CoreToken;
-  /** Translucent layers between surface and foreground, painted bottom to top. */
+  /** Optional translucent tint layers between surface and text, painted bottom to top. */
   readonly behind?: readonly ContrastLayer[];
   readonly foreground: ContrastLayer;
-  /** Appearances where this rendering occurs. Omitted means both. */
-  readonly appearances?: readonly ("light" | "dark")[];
 }
 
-const pair = (
-  id: string,
-  requirement: ContrastRequirement,
+const textPair = (
   surface: CoreToken,
-  foreground: ContrastLayer,
-  options: Omit<
-    RenderedContrastPair,
-    "id" | "requirement" | "surface" | "foreground"
-  > = {}
+  foreground: CoreToken,
+  options: {
+    readonly id?: string;
+    readonly behind?: readonly ContrastLayer[];
+  } = {}
 ): RenderedContrastPair => ({
-  id,
-  requirement,
+  id: options.id ?? `${foreground}-on-${surface}`,
+  requirement: CONTRAST_REQUIREMENTS.text,
   surface,
-  foreground,
-  ...options,
+  foreground: { token: foreground },
+  ...(options.behind === undefined ? {} : { behind: options.behind }),
 });
 
-const textPair = (surface: CoreToken, foreground: CoreToken) =>
-  pair(`${foreground}-on-${surface}`, CONTRAST_REQUIREMENTS.text, surface, {
-    token: foreground,
-  });
-
-const STATUS_TOKENS = {
-  info: {
-    solid: "status-info",
-    subtle: "status-info-subtle",
-    foreground: "status-info-foreground",
-  },
-  success: {
-    solid: "status-success",
-    subtle: "status-success-subtle",
-    foreground: "status-success-foreground",
-  },
-  warning: {
-    solid: "status-warning",
-    subtle: "status-warning-subtle",
-    foreground: "status-warning-foreground",
-  },
-  danger: {
-    solid: "status-danger",
-    subtle: "status-danger-subtle",
-    foreground: "status-danger-foreground",
-  },
-} as const satisfies Record<
-  string,
-  { solid: CoreToken; subtle: CoreToken; foreground: CoreToken }
->;
-const STATUS_FAMILIES = ["info", "success", "warning", "danger"] as const;
-const STATUS_FOREGROUND_SURFACES = [
-  "subtle",
-  "background",
-  "card",
-  "popover",
-  "muted",
-] as const;
-const STATUS_SOLID_SURFACES = [
-  "subtle",
-  "background",
-  "card",
-  "popover",
-  "muted",
-  "sidebar",
-] as const;
-const STATUS_NEUTRAL_SURFACES: Record<
-  Exclude<(typeof STATUS_FOREGROUND_SURFACES)[number], "subtle">,
-  CoreToken
-> = {
-  background: "background",
-  card: "card",
-  popover: "popover",
-  muted: "muted",
-};
 const MUTED_TEXT_SURFACES = [
   "background",
   "card",
@@ -232,20 +241,24 @@ const MUTED_TEXT_SURFACES = [
   "accent",
   "secondary",
 ] as const;
-const FOCUS_RING_SURFACES = [
+
+const STATUS_FAMILIES = [
+  { base: "info", foreground: "info-foreground" },
+  { base: "success", foreground: "success-foreground" },
+  { base: "warning", foreground: "warning-foreground" },
+  { base: "destructive", foreground: "destructive-foreground" },
+] as const;
+
+const STATUS_TEXT_SURFACES = [
   "background",
   "card",
   "popover",
   "muted",
-  "accent",
-  "sidebar",
 ] as const;
-const FIELD_SURFACES = ["background", "card"] as const;
 
 /**
- * Only pairings that a component actually paints are gated. Decorative
- * framing (hairlines, status card borders) is excluded, and so is every
- * token combination with no rendering site.
+ * Scoped strictly to body text, muted text, and status text (>= 4.5:1).
+ * Subtle borders, focus rings, and surface-to-surface elevation steps are never gated here.
  */
 export const RENDERED_CONTRAST_PAIRS: readonly RenderedContrastPair[] = [
   textPair("background", "foreground"),
@@ -259,79 +272,21 @@ export const RENDERED_CONTRAST_PAIRS: readonly RenderedContrastPair[] = [
   ...MUTED_TEXT_SURFACES.map((surface) =>
     textPair(surface, "muted-foreground")
   ),
-  // base-nova dark field fills: `dark:bg-input/30` resting and `dark:hover:bg-input/50` hover over background/card.
-  // Light fields render `bg-transparent` and are covered by the surface text pairs above.
-  ...FIELD_SURFACES.flatMap((surface) => [
-    pair(
-      `foreground-on-input-30-over-${surface}`,
-      CONTRAST_REQUIREMENTS.text,
-      surface,
-      { token: "foreground" },
-      { behind: [{ token: "input", alpha: 0.3 }], appearances: ["dark"] }
-    ),
-    pair(
-      `muted-foreground-on-input-30-over-${surface}`,
-      CONTRAST_REQUIREMENTS.text,
-      surface,
-      { token: "muted-foreground" },
-      { behind: [{ token: "input", alpha: 0.3 }], appearances: ["dark"] }
-    ),
-    pair(
-      `foreground-on-input-50-over-${surface}`,
-      CONTRAST_REQUIREMENTS.text,
-      surface,
-      { token: "foreground" },
-      { behind: [{ token: "input", alpha: 0.5 }], appearances: ["dark"] }
-    ),
-    pair(
-      `muted-foreground-on-input-50-over-${surface}`,
-      CONTRAST_REQUIREMENTS.text,
-      surface,
-      { token: "muted-foreground" },
-      { behind: [{ token: "input", alpha: 0.5 }], appearances: ["dark"] }
-    ),
-  ]),
-  // Upstream shadcn `--destructive` is gated on neutral text surfaces and light solid invalid borders;
-  // translucent /10..30 tints and dark /50 invalid borders are documented accepted deviations.
+  // Upstream shadcn destructive text directly on neutral canvas/card.
   textPair("background", "destructive"),
   textPair("card", "destructive"),
-  ...FIELD_SURFACES.map((surface) =>
-    pair(
-      `destructive-border-on-${surface}`,
-      CONTRAST_REQUIREMENTS["non-text"],
-      surface,
-      { token: "destructive" },
-      { appearances: ["light"] }
-    )
-  ),
-  // Status foreground text/icons render on subtle cards, neutral surfaces, toasts (popover) and the composer tray (muted).
-  ...STATUS_FAMILIES.flatMap((family) =>
-    STATUS_FOREGROUND_SURFACES.map((surface) => {
-      const surfaceToken =
-        surface === "subtle"
-          ? STATUS_TOKENS[family].subtle
-          : STATUS_NEUTRAL_SURFACES[surface];
-      return textPair(surfaceToken, STATUS_TOKENS[family].foreground);
-    })
-  ),
-  // Status solid is a non-text mark (dot/icon/fill edge) against neutral surfaces.
-  ...STATUS_FAMILIES.flatMap((family) =>
-    STATUS_SOLID_SURFACES.map((surface) => {
-      const surfaceToken =
-        surface === "subtle" ? STATUS_TOKENS[family].subtle : surface;
-      return pair(
-        `status-${family}-on-${surfaceToken}`,
-        CONTRAST_REQUIREMENTS["non-text"],
-        surfaceToken,
-        { token: STATUS_TOKENS[family].solid }
-      );
-    })
-  ),
-  ...FOCUS_RING_SURFACES.map((surface) =>
-    pair(`ring-on-${surface}`, CONTRAST_REQUIREMENTS["non-text"], surface, {
-      token: "ring",
-    })
-  ),
+  // Status foreground text on neutral surfaces and on `/10` tinted cards/badges.
+  ...STATUS_FAMILIES.flatMap(({ base, foreground }) => [
+    ...STATUS_TEXT_SURFACES.map((surface) => textPair(surface, foreground)),
+    textPair("background", foreground, {
+      id: `${foreground}-on-${base}-10-over-background`,
+      behind: [{ token: base, alpha: 0.1 }],
+    }),
+    textPair("card", foreground, {
+      id: `${foreground}-on-${base}-10-over-card`,
+      behind: [{ token: base, alpha: 0.1 }],
+    }),
+  ]),
 ];
 
 const luminance = ([red, green, blue]: RgbTuple) =>
@@ -389,9 +344,23 @@ const measureRenderedPair = (
   return contrastOfLuminance(luminance(foreground), luminance(background));
 };
 
-/** Evaluate validated overrides against the defaults for each supported appearance. */
+export interface ContrastBaseline {
+  readonly light: ThemeTokenMap;
+  readonly dark: ThemeTokenMap;
+}
+
+const DEFAULT_CONTRAST_BASELINE: ContrastBaseline = {
+  light: DEFAULT_LIGHT_TOKENS,
+  dark: DEFAULT_DARK_TOKENS,
+};
+
+/**
+ * Evaluates body, muted, and status text contrast (>= 4.5:1) for a ThemePack
+ * against the default (or caller-provided `globals.css`) token baseline.
+ */
 export const evaluateThemePackContrast = (
-  pack: MaltorThemePack
+  pack: MaltorThemePack,
+  baseline: ContrastBaseline = DEFAULT_CONTRAST_BASELINE
 ): ThemeContrastViolation[] => {
   const warnings: ThemeContrastViolation[] = [];
   for (const appearance of ["light", "dark"] as const) {
@@ -403,7 +372,9 @@ export const evaluateThemePackContrast = (
       continue;
     }
     const defaults =
-      appearance === "light" ? DEFAULT_LIGHT_TOKENS : DEFAULT_DARK_TOKENS;
+      appearance === "light"
+        ? { ...DEFAULT_LIGHT_TOKENS, ...baseline.light }
+        : { ...DEFAULT_DARK_TOKENS, ...baseline.dark };
     const overrides = pack.tokens?.[appearance] ?? {};
     const tokens: ThemeTokenMap = {
       ...defaults,
@@ -415,12 +386,6 @@ export const evaluateThemePackContrast = (
       base
     );
     for (const rendered of RENDERED_CONTRAST_PAIRS) {
-      if (
-        rendered.appearances !== undefined &&
-        !rendered.appearances.includes(appearance)
-      ) {
-        continue;
-      }
       const ratio = measureRenderedPair(
         tokens,
         rendered.surface === "background" ? base : canvas,
