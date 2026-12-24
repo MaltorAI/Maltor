@@ -25,7 +25,7 @@ export interface MarkdownProps {
   readonly mode?: MarkdownRenderMode | undefined;
   /** Indicates whether tokens are actively streaming into `content` (ignored in `"static"` mode). */
   readonly isAnimating?: boolean | undefined;
-  /** Streaming word-reveal animation style (active only when `mode="streaming"` and `isAnimating=true`). */
+  /** Streaming word-reveal animation style (drains cleanly across `isAnimating: true -> false` in `"streaming"` mode). */
   readonly animated?: MarkdownAnimationStyle | undefined;
   /** Streaming tail caret style (active only when `mode="streaming"` and `isAnimating=true`). */
   readonly caret?: MarkdownCaretStyle | undefined;

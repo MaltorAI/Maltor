@@ -3,7 +3,12 @@
 @import "tailwindcss/utilities";
 
 @source "../../../node_modules/streamdown/dist/*.js";
-@source "../../../node_modules/@streamdown/code/dist/*.js";
 @source "../../../node_modules/@streamdown/mermaid/dist/*.js";
 @source "../../../node_modules/@streamdown/math/dist/*.js";
 @source "../../../node_modules/@streamdown/cjk/dist/*.js";
+
+/* Neutralize Streamdown's inline content-visibility/200px intrinsic-size estimate that causes height jumps during streaming. */
+.maltor-prose [data-streamdown="code-block"] {
+  content-visibility: visible !important;
+  contain-intrinsic-size: none !important;
+}

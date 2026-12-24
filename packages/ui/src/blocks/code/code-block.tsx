@@ -1,40 +1,159 @@
+import {
+  CodeBlock as CodeBlockPrimitive,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@maltor/ui/components/ui/code-block";
+import { useHighlightedCode } from "@maltor/ui/hooks/use-highlighted-code";
 import { cn } from "cn";
-import { lazy, Suspense } from "react";
+import type { ReactNode } from "react";
 
 import type { CodeThemeId } from "../../theme/code-themes";
 import { DEFAULT_CODE_THEME_ID } from "../../theme/code-themes";
-import type { CodeLanguage } from "./pierre-file";
+import type { CuratedCodeLanguage } from "./shiki-highlighter";
+import {
+  inferCuratedLanguageFromFilename,
+  resolveCuratedLanguage,
+} from "./shiki-highlighter";
 
-const LazyPierreFile = lazy(async () => {
-  const module = await import("./pierre-file");
-  return { default: module.PierreFile };
-});
+export type CodeLanguage = string;
 
 export interface CodeBlockProps {
-  /** File path or filename used for syntax language detection and header display. */
-  readonly name: string;
-  /** Raw source text to render and syntax-highlight with Shiki. */
+  /** Optional file path, command, or title displayed in the header and used for language inference. */
+  readonly name?: string | undefined;
+  /** Raw source text to render (syntax-highlighted for curated languages, plain text otherwise). */
   readonly contents: string;
-  /** Optional explicit Shiki language override. */
-  readonly lang?: CodeLanguage;
+  /** Optional explicit Shiki language override (falls back gracefully to plain text if unsupported). */
+  readonly lang?: CodeLanguage | undefined;
   /** Curated Shiki theme pair ID (defaults to `"github"`). */
-  readonly codeThemeId?: CodeThemeId;
-  /** Explicit light/dark appearance passed directly to the Shiki renderer. */
-  readonly appearance: "light" | "dark";
-  /** Hide the built-in file header bar. */
-  readonly disableFileHeader?: boolean;
+  readonly codeThemeId?: CodeThemeId | undefined;
+  /** Explicit light/dark appearance passed directly to the Shiki token surface. */
+  readonly appearance?: "light" | "dark" | undefined;
+  /** Visual density (`"sm"` is sized for Trace tool outputs and compact panels). */
+  readonly size?: "default" | "sm" | undefined;
+  /** Surface variant (`"destructive"` styles error stacks and failed command outputs). */
+  readonly variant?: "default" | "destructive" | undefined;
+  /** Hide the header bar completely. */
+  readonly disableFileHeader?: boolean | undefined;
   /** Hide line numbers in the gutter. */
-  readonly disableLineNumbers?: boolean;
+  readonly disableLineNumbers?: boolean | undefined;
+  /** Hide the built-in copy button. */
+  readonly disableCopy?: boolean | undefined;
+  /** Custom starting line number when line numbers are enabled (defaults to `1`). */
+  readonly startLine?: number | undefined;
   /** Horizontal overflow behavior (`"scroll"` or `"wrap"`). */
-  readonly overflow?: "scroll" | "wrap";
+  readonly overflow?: "scroll" | "wrap" | undefined;
+  /** Optional max height (CSS value or px number) enabling vertical scrolling with edge fade. */
+  readonly maxHeight?: number | string | undefined;
+  /** Force plain-text fast path with zero Shiki initialization overhead. */
+  readonly plainText?: boolean | undefined;
+  /** Optional leading icon rendered inside `CodeBlockTitle`. */
+  readonly titleIcon?: ReactNode | undefined;
+  /** Optional additional action controls rendered beside the copy button. */
+  readonly actions?: ReactNode | undefined;
+  /** Accessible label for the copy button (pure-Props i18n boundary). */
+  readonly copyLabel?: string | undefined;
+  /** Accessible label announced after copying (pure-Props i18n boundary). */
+  readonly copiedLabel?: string | undefined;
   /** Optional layout-only wrapper classes. */
-  readonly className?: string;
+  readonly className?: string | undefined;
 }
 
+const formatMaxHeight = (
+  maxHeight: number | string | undefined
+): string | undefined => {
+  if (maxHeight === undefined) {
+    return undefined;
+  }
+  return typeof maxHeight === "number" ? `${maxHeight}px` : maxHeight;
+};
+
+const resolveHighlightedLanguage = ({
+  lang,
+  name,
+  plainText,
+  variant,
+}: Pick<
+  CodeBlockProps,
+  "lang" | "name" | "plainText" | "variant"
+>): CuratedCodeLanguage | null => {
+  if (plainText === true || variant === "destructive") {
+    return null;
+  }
+  if (lang !== undefined) {
+    return resolveCuratedLanguage(lang);
+  }
+  return inferCuratedLanguageFromFilename(name);
+};
+
+interface HighlightedLinesProps {
+  readonly contents: string;
+  readonly language: CuratedCodeLanguage;
+  readonly codeThemeId: CodeThemeId;
+  readonly startLine: number;
+}
+
+const HighlightedCodeLines = ({
+  contents,
+  language,
+  codeThemeId,
+  startLine,
+}: HighlightedLinesProps) => {
+  const lines = useHighlightedCode(contents, language, codeThemeId);
+  const lineEntries = lines.map((line, offset) => ({
+    line,
+    lineNumber: startLine + offset,
+  }));
+
+  return (
+    <>
+      {lineEntries.map((entry) => (
+        <CodeBlockLine key={entry.lineNumber}>{entry.line}</CodeBlockLine>
+      ))}
+    </>
+  );
+};
+
+interface CodeBlockActionSlotProps {
+  readonly actions?: ReactNode | undefined;
+  readonly contents: string;
+  readonly disableCopy: boolean;
+  readonly copyLabel?: string | undefined;
+  readonly copiedLabel?: string | undefined;
+}
+
+const CodeBlockActionSlot = ({
+  actions,
+  contents,
+  disableCopy,
+  copyLabel,
+  copiedLabel,
+}: CodeBlockActionSlotProps) => {
+  if (disableCopy && actions === undefined) {
+    return null;
+  }
+  return (
+    <CodeBlockActions>
+      {actions}
+      {disableCopy ? null : (
+        <CodeBlockCopyButton
+          copiedLabel={copiedLabel}
+          copyLabel={copyLabel}
+          value={contents}
+        />
+      )}
+    </CodeBlockActions>
+  );
+};
+
 /**
- * Pure-presentational Shiki code block backed by lazy-loaded `@pierre/diffs`.
- * Theme and appearance are passed strictly via props with zero app-state coupling,
- * keeping Shiki themes, language grammars, and `@pierre/diffs` out of first-paint chunks.
+ * Pure-presentational general-purpose code block built on the official `shadcn` `CodeBlock`
+ * primitive and Maltor's curated 28-language Shiki core engine (`github` | `vitesse` |
+ * `catppuccin` | `rose-pine`). Plain-text logs, error stacks, and unsupported languages
+ * render through the zero-Shiki fast path without loading any grammar or theme chunks.
  */
 export const CodeBlock = ({
   name,
@@ -42,32 +161,84 @@ export const CodeBlock = ({
   lang,
   codeThemeId = DEFAULT_CODE_THEME_ID,
   appearance,
+  size = "default",
+  variant = "default",
   disableFileHeader = false,
   disableLineNumbers = false,
+  disableCopy = false,
+  startLine = 1,
   overflow = "scroll",
+  maxHeight,
+  plainText = false,
+  titleIcon,
+  actions,
+  copyLabel,
+  copiedLabel,
   className,
-}: CodeBlockProps) => (
-  <div
-    className={cn("min-w-0 overflow-hidden", className)}
-    data-slot="code-block"
-  >
-    <Suspense
-      fallback={
-        <pre className="bg-card text-card-foreground overflow-x-auto p-4 font-mono [font-size:var(--app-code-size)] leading-relaxed">
-          <code>{contents}</code>
-        </pre>
-      }
+}: CodeBlockProps) => {
+  const highlightedLanguage = resolveHighlightedLanguage({
+    lang,
+    name,
+    plainText,
+    variant,
+  });
+  const showHeader =
+    !disableFileHeader && name !== undefined && name.length > 0;
+  const resolvedMaxHeight = formatMaxHeight(maxHeight);
+
+  const actionControls = (
+    <CodeBlockActionSlot
+      actions={actions}
+      contents={contents}
+      copiedLabel={copiedLabel}
+      copyLabel={copyLabel}
+      disableCopy={disableCopy}
+    />
+  );
+
+  return (
+    <CodeBlockPrimitive
+      appearance={appearance}
+      className={className}
+      size={size}
+      variant={variant}
     >
-      <LazyPierreFile
-        appearance={appearance}
-        codeThemeId={codeThemeId}
-        contents={contents}
-        disableFileHeader={disableFileHeader}
-        disableLineNumbers={disableLineNumbers}
-        lang={lang}
-        name={name}
-        overflow={overflow}
-      />
-    </Suspense>
-  </div>
-);
+      {showHeader ? (
+        <CodeBlockHeader>
+          <CodeBlockTitle>
+            {titleIcon}
+            {name}
+          </CodeBlockTitle>
+          {actionControls}
+        </CodeBlockHeader>
+      ) : (
+        actionControls
+      )}
+      <CodeBlockContent
+        className={cn(
+          size === "default" ? "[font-size:var(--app-code-size)]" : undefined,
+          resolvedMaxHeight === undefined ? undefined : "scroll-fade-y"
+        )}
+        lineNumbers={!disableLineNumbers}
+        startLine={startLine}
+        style={
+          resolvedMaxHeight === undefined
+            ? undefined
+            : { maxHeight: resolvedMaxHeight }
+        }
+        wrap={overflow === "wrap"}
+      >
+        {highlightedLanguage === null ? (
+          contents
+        ) : (
+          <HighlightedCodeLines
+            codeThemeId={codeThemeId}
+            contents={contents}
+            language={highlightedLanguage}
+            startLine={startLine}
+          />
+        )}
+      </CodeBlockContent>
+    </CodeBlockPrimitive>
+  );
+};
