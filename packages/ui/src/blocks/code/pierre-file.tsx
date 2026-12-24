@@ -12,12 +12,12 @@ import {
   resolveShikiThemePair,
 } from "../../theme/code-themes";
 
-export type CodeLanguage = SupportedLanguages;
+export type PierreFileLanguage = SupportedLanguages;
 
 export interface PierreFileProps {
   readonly name: string;
   readonly contents: string;
-  readonly lang?: CodeLanguage | undefined;
+  readonly lang?: PierreFileLanguage | undefined;
   readonly codeThemeId?: CodeThemeId | undefined;
   readonly appearance: "light" | "dark";
   readonly disableFileHeader?: boolean | undefined;

@@ -23,19 +23,32 @@ export type MarkdownAnimationStyle = "fade" | "blur" | "none";
 /** Streaming tail caret style exposed as a Settings-ready pure prop. */
 export type MarkdownCaretStyle = "none" | "circle" | "block";
 
-/** Resolves Streamdown's `animated` option; disabled outside active streaming turns. */
+const FADE_ANIMATE_OPTION: AnimateOptions = {
+  animation: "fadeIn",
+  duration: 150,
+  sep: "word",
+};
+
+const BLUR_ANIMATE_OPTION: AnimateOptions = {
+  animation: "blurIn",
+  duration: 180,
+  sep: "word",
+};
+
+/**
+ * Resolves Streamdown's `animated` option.
+ * Kept active and referentially stable across `isAnimating: true -> false` in `"streaming"`
+ * mode so Streamdown's native animation drain (`Promise.allSettled(p.finished)`) can finish
+ * active `sd-*` transitions without wiping memoized blocks or snapping text abruptly.
+ */
 export const buildMarkdownAnimatedOption = (
   animated: MarkdownAnimationStyle = "fade",
-  mode: MarkdownRenderMode = "streaming",
-  isAnimating = false
+  mode: MarkdownRenderMode = "streaming"
 ): AnimateOptions | false => {
-  if (mode !== "streaming" || !isAnimating || animated === "none") {
+  if (mode !== "streaming" || animated === "none") {
     return false;
   }
-  if (animated === "blur") {
-    return { animation: "blurIn", duration: 180, sep: "word" };
-  }
-  return { animation: "fadeIn", duration: 150, sep: "word" };
+  return animated === "blur" ? BLUR_ANIMATE_OPTION : FADE_ANIMATE_OPTION;
 };
 
 /** Resolves Streamdown's `caret` option; disabled outside active streaming turns. */
@@ -82,11 +95,6 @@ export type MarkdownRemarkPluginList = NonNullable<
 export type MarkdownRemarkPlugin = MarkdownRemarkPluginList[number];
 type RemarkPluginsMap = Readonly<Record<string, MarkdownRemarkPlugin>>;
 
-/** Per-render context read by the remark MDAST Mermaid fence gate plugin. */
-export interface MermaidFenceGateContext {
-  readonly onClosedMermaid: () => void;
-}
-
 interface MdastPositionOffset {
   readonly offset?: number | undefined;
 }
@@ -106,34 +114,37 @@ interface MdastNode {
   children?: MdastNode[] | undefined;
 }
 
-const FENCE_TOKEN_PATTERN = /```|~~~/u;
 const OPENING_FENCE_PATTERN = /^(?<fence>`{3,}|~{3,})/u;
 const BACKTICK_CLOSING_FENCE_PATTERN = /^[ \t>]*(?<fence>`{3,})[ \t]*$/u;
 const TILDE_CLOSING_FENCE_PATTERN = /^[ \t>]*(?<fence>~{3,})[ \t]*$/u;
 const LINE_SPLIT_PATTERN = /\r\n|\r|\n/u;
 const NORMALIZED_BLANK_LINE_PATTERN = /\n[ \t]*\n/u;
+const TRAILING_BLANK_LINE_PATTERN = /\n[ \t]*\n$/u;
+
+/** Internal metastring marker stamped by the MDAST Mermaid gate once CommonMark confirms fence closure. */
+export const MERMAID_CLOSED_META_MARKER = "maltor-mermaid-closed";
+
+// Upstream `remend` misclassifies a literal tab immediately between a blockquote/list marker
+// and a fence token (`>\t``` ` or `-\t``` `) as an unclosed inline code span and injects
+// synthetic closing tokens. Normal fences (` ``` `, `> ``` `, `- ``` `) are unaffected.
+const REMEND_TAB_CONTAINER_FENCE_PATTERN =
+  /(?:^|\n)[ \t]*(?:>[ \t]*|[-+*][ \t]+|\d{1,9}[.)][ \t]+)*(?:[-+*>]|\d{1,9}[.)])\t+(?:`{3,}|~{3,})/u;
 
 /**
- * Disables upstream `remend` preprocessing whenever the trailing streaming block
- * contains a code fence token (` ``` ` or `~~~`). Upstream `remend` misparses
- * tab-indented and nested quote/list fences—injecting synthetic closers or link
- * completions into open fence bodies and collapsing open/closed quote-tab fences
- * to identical memoized strings—while separate trailing top-level prose blocks
- * after closed fences keep full streaming completions.
+ * Keeps `parseIncompleteMarkdown` permanently enabled (`true`) across normal `"streaming"`
+ * turns — including top-level and space-indented code/Mermaid fences — so Streamdown's
+ * incremental `remend` prefix cache never thrashes and incomplete `[label](file:///...` links
+ * never dump raw URLs before collapsing into badges. Only disables `remend` on its known
+ * tab-after-quote/list container fence trap or in `"static"` mode.
  */
 export const shouldParseIncompleteMarkdown = (
   content: string,
-  mode: MarkdownRenderMode,
-  parseBlocksFn: (markdown: string) => string[]
+  mode: MarkdownRenderMode
 ): boolean => {
   if (mode !== "streaming") {
     return false;
   }
-  if (!FENCE_TOKEN_PATTERN.test(content)) {
-    return true;
-  }
-  const blocks = parseBlocksFn(content);
-  return !FENCE_TOKEN_PATTERN.test(blocks.at(-1) ?? "");
+  return !REMEND_TAB_CONTAINER_FENCE_PATTERN.test(content);
 };
 
 const isMdastNode = (value: unknown): value is MdastNode =>
@@ -158,17 +169,29 @@ const extractFileText = (file: unknown): string => {
 const walkMdast = (
   node: MdastNode,
   isRightmost: boolean,
-  visit: (current: MdastNode, currentIsRightmost: boolean) => void
+  inContainer: boolean,
+  visit: (
+    current: MdastNode,
+    currentIsRightmost: boolean,
+    currentInContainer: boolean
+  ) => void
 ): void => {
-  visit(node, isRightmost);
+  visit(node, isRightmost, inContainer);
   if (!Array.isArray(node.children)) {
     return;
   }
+  const childInContainer =
+    inContainer || node.type === "blockquote" || node.type === "listItem";
   const lastIndex = node.children.length - 1;
   for (let index = 0; index <= lastIndex; index += 1) {
     const child = node.children[index];
     if (isMdastNode(child)) {
-      walkMdast(child, isRightmost && index === lastIndex, visit);
+      walkMdast(
+        child,
+        isRightmost && index === lastIndex,
+        childInContainer,
+        visit
+      );
     }
   }
 };
@@ -203,9 +226,10 @@ const hasExplicitClosingFence = (raw: string, value: string): boolean => {
   );
 };
 
-const isClosedMermaidInLastBlock = (
+const isClosedMermaidNode = (
   node: MdastNode,
   isRightmost: boolean,
+  inContainer: boolean,
   blockText: string
 ): boolean => {
   // Any following sibling along the MDAST ancestor chain proves CommonMark exited
@@ -228,52 +252,80 @@ const isClosedMermaidInLastBlock = (
   // Normalize CRLF/CR before checking for a blank line so a single `\r\n`
   // cannot match as two line breaks via regex backtracking.
   const normalizedTail = blockText.slice(end).replaceAll(/\r\n?/gu, "\n");
-  return NORMALIZED_BLANK_LINE_PATTERN.test(normalizedTail);
+  if (NORMALIZED_BLANK_LINE_PATTERN.test(normalizedTail)) {
+    return true;
+  }
+
+  // In list items, remark-parse includes the trailing blank line inside `node.position.end`,
+  // leaving `blockText.slice(end)` empty even when Streamdown split the block on `\n\n`.
+  if (inContainer) {
+    const normalizedBlock = blockText.replaceAll(/\r\n?/gu, "\n");
+    return TRAILING_BLANK_LINE_PATTERN.test(normalizedBlock);
+  }
+
+  return false;
 };
 
-/**
- * Builds a stable, plain-function remark plugin (not a `[plugin, options]` tuple,
- * preserving Streamdown's unified processor cache and `Block` memoization) that gates
- * Mermaid rendering on CommonMark-closed fences parsed by `remark-parse`.
- * Unclosed fences are downgraded to `lang = "text"` in MDAST before `remark-rehype`.
- */
-export const createMermaidFenceGatePlugin = (
-  getContext: () => MermaidFenceGateContext,
-  isLastBlock: boolean
-): MarkdownRemarkPlugin => {
-  const mermaidFenceGatePlugin =
-    () =>
-    (tree: unknown, file: unknown): void => {
-      if (!isMdastNode(tree)) {
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const stampClosedMermaidMeta = (node: MdastNode): void => {
+  const existingData = node.data ?? {};
+  const existingProps = isPlainRecord(existingData.hProperties)
+    ? existingData.hProperties
+    : {};
+  const prevMeta =
+    typeof existingProps.metastring === "string"
+      ? existingProps.metastring
+      : "";
+  let nextMeta = MERMAID_CLOSED_META_MARKER;
+  if (prevMeta.includes(MERMAID_CLOSED_META_MARKER)) {
+    nextMeta = prevMeta;
+  } else if (prevMeta.length > 0) {
+    nextMeta = `${prevMeta} ${MERMAID_CLOSED_META_MARKER}`;
+  }
+  node.data = {
+    ...existingData,
+    hProperties: {
+      ...existingProps,
+      metastring: nextMeta,
+    },
+  };
+};
+
+const mermaidFenceGateRemarkPlugin: MarkdownRemarkPlugin =
+  () =>
+  (tree: unknown, file: unknown): void => {
+    if (!isMdastNode(tree)) {
+      return;
+    }
+
+    const blockText = extractFileText(file);
+
+    walkMdast(tree, true, false, (node, isRightmost, inContainer) => {
+      if (
+        node.type !== "code" ||
+        typeof node.lang !== "string" ||
+        node.lang.toLowerCase() !== "mermaid"
+      ) {
         return;
       }
 
-      const ctx = getContext();
-      const blockText = isLastBlock ? extractFileText(file) : "";
-
-      walkMdast(tree, true, (node, isRightmost) => {
-        if (
-          node.type !== "code" ||
-          typeof node.lang !== "string" ||
-          node.lang.toLowerCase() !== "mermaid"
-        ) {
-          return;
-        }
-
-        if (
-          !isLastBlock ||
-          isClosedMermaidInLastBlock(node, isRightmost, blockText)
-        ) {
-          ctx.onClosedMermaid();
-          return;
-        }
-
+      if (isClosedMermaidNode(node, isRightmost, inContainer, blockText)) {
+        stampClosedMermaidMeta(node);
+      } else {
         node.lang = "text";
-      });
-    };
+      }
+    });
+  };
 
-  return mermaidFenceGatePlugin;
-};
+/**
+ * Returns a single, module-stable plain-function remark plugin (never swapped per block,
+ * preserving Streamdown's unified processor cache and `Block` memoization) that downgrades
+ * unclosed CommonMark Mermaid fences to `lang = "text"` before `remark-rehype`.
+ */
+export const createMermaidFenceGatePlugin = (): MarkdownRemarkPlugin =>
+  mermaidFenceGateRemarkPlugin;
 
 const fileLinkRemarkPlugin: MarkdownRemarkPlugin =
   () =>
@@ -281,7 +333,7 @@ const fileLinkRemarkPlugin: MarkdownRemarkPlugin =
     if (!isMdastNode(tree)) {
       return;
     }
-    walkMdast(tree, true, (node) => {
+    walkMdast(tree, true, false, (node) => {
       if (node.type !== "link" || typeof node.url !== "string") {
         return;
       }
@@ -318,84 +370,3 @@ export const buildMarkdownRemarkPlugins = (
   gatePlugin,
   ...extraPlugins,
 ];
-
-/** Swaps one remark plugin identity for another while preserving plugin ordering and CJK/GFM/math entries. */
-export const swapRemarkPlugin = (
-  plugins: MarkdownRemarkPluginList,
-  fromPlugin: MarkdownRemarkPlugin,
-  toPlugin: MarkdownRemarkPlugin
-): MarkdownRemarkPluginList =>
-  plugins.map((entry) => (entry === fromPlugin ? toPlugin : entry));
-
-/** Per-instance controller coordinating Streamdown block splits, MDAST Mermaid gating, and memo-stable plugin swapping. */
-export interface MermaidGateController {
-  readonly lastBlockPlugin: MarkdownRemarkPlugin;
-  readonly nonLastBlockPlugin: MarkdownRemarkPlugin;
-  readonly parseBlocks: (markdown: string) => string[];
-  readonly resolveBlockRemarkPlugins: (
-    index: number,
-    remarkPlugins: MarkdownRemarkPluginList | undefined
-  ) => MarkdownRemarkPluginList | undefined;
-  readonly hasClosedMermaid: () => boolean;
-}
-
-/** Creates an isolated Mermaid fence gate controller for one `StreamdownView` instance. */
-export const createMermaidGateController = (
-  parseBlocksFn: (markdown: string) => string[]
-): MermaidGateController => {
-  let blockCount = 0;
-  let closedMermaidDetected = false;
-  const nonLastPluginsCache = new WeakMap<
-    MarkdownRemarkPluginList,
-    MarkdownRemarkPluginList
-  >();
-
-  const onClosedMermaid = (): void => {
-    closedMermaidDetected = true;
-  };
-
-  const context: MermaidFenceGateContext = {
-    onClosedMermaid,
-  };
-
-  const getContext = (): MermaidFenceGateContext => context;
-
-  const lastBlockPlugin = createMermaidFenceGatePlugin(getContext, true);
-  const nonLastBlockPlugin = createMermaidFenceGatePlugin(getContext, false);
-
-  const parseBlocks = (markdown: string): string[] => {
-    const blocks = parseBlocksFn(markdown);
-    blockCount = blocks.length;
-    return blocks;
-  };
-
-  const resolveBlockRemarkPlugins = (
-    index: number,
-    remarkPlugins: MarkdownRemarkPluginList | undefined
-  ): MarkdownRemarkPluginList | undefined => {
-    if (remarkPlugins === undefined || index === blockCount - 1) {
-      return remarkPlugins;
-    }
-    const cached = nonLastPluginsCache.get(remarkPlugins);
-    if (cached !== undefined) {
-      return cached;
-    }
-    const swapped = swapRemarkPlugin(
-      remarkPlugins,
-      lastBlockPlugin,
-      nonLastBlockPlugin
-    );
-    nonLastPluginsCache.set(remarkPlugins, swapped);
-    return swapped;
-  };
-
-  const hasClosedMermaid = (): boolean => closedMermaidDetected;
-
-  return {
-    lastBlockPlugin,
-    nonLastBlockPlugin,
-    parseBlocks,
-    resolveBlockRemarkPlugins,
-    hasClosedMermaid,
-  };
-};

@@ -1,17 +1,10 @@
 // @vitest-environment happy-dom
 
-import { cjk } from "@streamdown/cjk";
-import { act, createElement, useMemo } from "react";
+import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
-import type { BlockProps, DiagramPlugin } from "streamdown";
-import {
-  Block,
-  defaultRehypePlugins,
-  defaultRemarkPlugins,
-  parseMarkdownIntoBlocks,
-  Streamdown,
-} from "streamdown";
+import type { DiagramPlugin } from "streamdown";
+import { defaultRehypePlugins } from "streamdown";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CODE_THEME_PAIRS } from "../../theme/code-themes";
@@ -21,14 +14,11 @@ import {
   formatFileLinkTitle,
   parseControlledFileLink,
 } from "./file-link";
-import type { MermaidGateController } from "./options";
 import {
   buildMarkdownAnimatedOption,
   buildMarkdownCaretOption,
   buildMarkdownCodeThemePair,
   buildMarkdownMermaidOptions,
-  buildMarkdownRemarkPlugins,
-  createMermaidGateController,
   DEFAULT_MARKDOWN_CONTROLS,
   shouldParseIncompleteMarkdown,
 } from "./options";
@@ -40,7 +30,8 @@ import {
   MALTOR_FILE_LINK_ATTR,
   MALTOR_FILE_LINK_TAG,
 } from "./security";
-import { StreamdownView } from "./streamdown-view";
+import type { StreamdownViewProps } from "./streamdown-view";
+import { StreamdownView, useStreamdownViewConfig } from "./streamdown-view";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -203,118 +194,34 @@ const cleanupMountedRoots = (): void => {
   vi.clearAllMocks();
 };
 
-const createTestHarnessBlock = (controller: MermaidGateController) => {
-  const HarnessBlock = (props: BlockProps) =>
-    createElement(Block, {
-      ...props,
-      remarkPlugins: controller.resolveBlockRemarkPlugins(
-        props.index,
-        props.remarkPlugins
-      ),
-    });
-  HarnessBlock.displayName = "TestMermaidGatedBlock";
-  return HarnessBlock;
-};
-
-interface StreamdownGateHarnessProps {
-  readonly content: string;
-  readonly mode: MarkdownRenderMode;
-  readonly controller: MermaidGateController;
-  readonly mermaidPlugin?: DiagramPlugin | undefined;
-}
-
-const StreamdownGateHarness = ({
-  content,
-  mode,
-  controller,
-  mermaidPlugin,
-}: StreamdownGateHarnessProps) => {
-  const BlockComponent = useMemo(
-    () => createTestHarnessBlock(controller),
-    [controller]
-  );
-  const parseIncompleteMarkdown = useMemo(
-    () => shouldParseIncompleteMarkdown(content, mode, parseMarkdownIntoBlocks),
-    [content, mode]
-  );
-  const remarkPlugins = useMemo(
-    () =>
-      buildMarkdownRemarkPlugins(
-        defaultRemarkPlugins,
-        controller.lastBlockPlugin
-      ),
-    [controller]
-  );
-  const plugins = useMemo(
-    () => ({
-      cjk,
-      ...(mermaidPlugin === undefined ? {} : { mermaid: mermaidPlugin }),
-    }),
-    [mermaidPlugin]
-  );
-
-  return createElement(
-    Streamdown,
-    {
-      BlockComponent,
-      controls: DEFAULT_MARKDOWN_CONTROLS,
-      mode,
-      parseIncompleteMarkdown,
-      parseMarkdownIntoBlocksFn: controller.parseBlocks,
-      plugins,
-      remarkPlugins,
-    },
-    content
-  );
-};
-
-const renderGatedStreamdown = async (
+const renderStreamdownMermaidGate = async (
   content: string,
   mode: MarkdownRenderMode = "streaming"
 ): Promise<{
-  readonly coldDetectedClosedMermaid: boolean;
-  readonly coldMermaidBlocks: number;
-  readonly warmDetectedClosedMermaid: boolean;
-  readonly warmMermaidBlocks: number;
-  readonly warmCodeBlocks: number;
-  readonly warmCodeText: string;
+  readonly mermaidBlocks: number;
+  readonly codeBlocks: number;
+  readonly codeText: string;
 }> => {
-  const coldController = createMermaidGateController(parseMarkdownIntoBlocks);
-  const coldContainer = await mountElement(
-    createElement(StreamdownGateHarness, {
+  const container = await mountElement(
+    createElement(StreamdownView, {
+      appearance: "light",
       content,
-      controller: coldController,
+      isAnimating: mode === "streaming",
       mode,
     })
   );
 
-  const warmController = createMermaidGateController(parseMarkdownIntoBlocks);
-  const warmContainer = await mountElement(
-    createElement(StreamdownGateHarness, {
-      content,
-      controller: warmController,
-      mermaidPlugin: stubMermaidFactory(),
-      mode,
-    })
-  );
-
-  const warmCodeText = [...warmContainer.querySelectorAll("code")]
+  const codeText = [...container.querySelectorAll("code")]
     .map((node) => node.textContent)
     .join("\n");
 
   return {
-    coldDetectedClosedMermaid: coldController.hasClosedMermaid(),
-    coldMermaidBlocks: coldContainer.querySelectorAll(
+    mermaidBlocks: container.querySelectorAll(
       '[data-streamdown="mermaid-block"]'
     ).length,
-    warmDetectedClosedMermaid: warmController.hasClosedMermaid(),
-    warmMermaidBlocks: warmContainer.querySelectorAll(
-      '[data-streamdown="mermaid-block"]'
-    ).length,
-    warmCodeBlocks: warmContainer.querySelectorAll(
-      '[data-streamdown="code-block"]'
-    ).length,
-    warmCodeText,
+    codeBlocks: container.querySelectorAll('[data-streamdown="code-block"]')
+      .length,
+    codeText,
   };
 };
 
@@ -501,7 +408,6 @@ interface MermaidGateCase {
   readonly label: string;
   readonly content: string;
   readonly mode?: MarkdownRenderMode;
-  readonly expectedClosed: boolean;
   readonly expectedMermaidBlocks: number;
   readonly expectedCodeBlocks: number;
 }
@@ -511,28 +417,24 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
   {
     label: "top-level open fence",
     content: ["```mermaid", "flowchart LR", "  A --> B"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "top-level partial closing fence",
     content: ["```mermaid", "flowchart LR", "  A --> B", "``"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "top-level closed backtick fence",
     content: CLOSED_TOP_MERMAID,
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
     label: "top-level closed tilde fence",
     content: ["~~~mermaid", "flowchart LR", "  A --> B", "~~~"].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -546,14 +448,12 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "```",
       "````",
     ].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "4-space indented code block looking like mermaid fence",
     content: ["    ```mermaid", "    graph TD"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -562,7 +462,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     content: [CLOSED_TOP_MERMAID, "", "~~~mermaid", "graph TD", "  C -->"].join(
       "\n"
     ),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 1,
   },
@@ -571,21 +470,18 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
   {
     label: "blockquote space-indented open fence",
     content: ["> ```mermaid", "> graph TD", "> C -->"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "blockquote space-indented closed fence",
     content: ["> ```mermaid", "> graph TD", "> A --> B", "> ```"].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
     label: "blockquote tab-indented open fence",
     content: [">\t```mermaid", ">\tgraph TD", ">\tC -->"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -594,7 +490,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     content: [">\t```mermaid", ">\tgraph TD", ">\tC --> D", ">\t```"].join(
       "\n"
     ),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -607,49 +502,42 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       ">\tgraph TD",
       ">\tC -->",
     ].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 1,
   },
   {
     label: "remend quote-tab trap: trailing >\\t",
     content: ">\t```mermaid\n>\tgraph TD\n>\t",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "remend quote-tab trap: trailing > space",
     content: ">\t```mermaid\n>\tgraph TD\n> ",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "remend quote-tab trap: trailing >",
     content: ">\t```mermaid\n>\tgraph TD\n>",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "remend quote-tab trap: trailing >\\n",
     content: ">\t```mermaid\n>\tgraph TD\n>\n",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "blockquote open fence with single trailing newline",
     content: "> ```mermaid\n> graph TD\n",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "blockquote open fence with trailing empty quote continuation",
     content: "> ```mermaid\n> graph TD\n> ",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -657,7 +545,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label:
       "nested blockquote open fence with partial outer quote continuation prefix",
     content: "> > ```mermaid\n> > graph TD\n> ",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -673,14 +560,12 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       ">\tgraph TD",
       ">",
     ].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 1,
   },
   {
     label: "fake 4-space indented closing fence inside blockquote stays open",
     content: ["> ```mermaid", "> A", ">     ```"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -688,7 +573,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label:
       "fake 4-space closing fence inside blockquote followed by real closer",
     content: ["> ```mermaid", "> A", ">     ```", "> ```"].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -701,14 +585,12 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "",
       "Outside blockquote",
     ].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
     label: "blockquote exit via trailing blank line closes fence",
     content: "> ```mermaid\n> A-->B\n\n",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -717,14 +599,12 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
   {
     label: "bullet list open fence",
     content: ["- ```mermaid", "  graph TD", "  C -->"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "bullet list closed fence",
     content: ["- ```mermaid", "  graph TD", "  A --> B", "  ```"].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -737,21 +617,18 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "  graph TD",
       "  C -->",
     ].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 1,
   },
   {
     label: "empty dash list marker followed by open fence stays open",
     content: ["-", " ```mermaid", " graph TD", "A --> B"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "empty ordered list marker followed by open fence stays open",
     content: ["1.", "  ```mermaid", "  graph TD", "A --> B"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -760,28 +637,24 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     content: ["-", "  ```mermaid", "  graph TD", "  A --> B", "  ```"].join(
       "\n"
     ),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
     label: "indented code inside list item is not a mermaid fence",
     content: ["-     ```mermaid", "      graph TD"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "fake 4-space closing fence inside list stays open",
     content: ["- ```mermaid", "  A", "      ```"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
   {
     label: "nested quote-list open fence",
     content: ["> - ```mermaid", ">   graph TD", ">   A -->"].join("\n"),
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -790,7 +663,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     content: ["> - ```mermaid", ">   graph TD", ">   A --> B", ">   ```"].join(
       "\n"
     ),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -800,7 +672,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "\n"
     ),
     mode: "streaming",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -810,7 +681,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "\n"
     ),
     mode: "static",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -819,14 +689,12 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     content: ["- ```mermaid", "  graph TD", "  A --> B", "- Next item"].join(
       "\n"
     ),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
     label: "remend escaping earlier tilde in blockquote preserves closed fence",
     content: ["> 20~25", "> ```mermaid", "> A-->B", "> ```"].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -834,17 +702,15 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label:
       "remend escaping earlier angle bracket in list preserves closed fence",
     content: ["- > 25", "  ```mermaid", "  A-->B", "  ```"].join("\n"),
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
 
-  // Round 4 P1 #1: nested quote/list tab fences must not be corrupted by remend
+  // Nested quote/list tab fences must not be corrupted by remend
   {
     label: "nested quote-list tab open fence with trailing > (streaming)",
     content: "> -\t```mermaid\n>",
     mode: "streaming",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -853,7 +719,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "CRLF open quote-tab fence with single trailing CRLF stays open (static)",
     content: ">\t```mermaid\r\n>\tgraph TD\r\n",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -862,7 +727,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "CRLF open quote-tab fence with single trailing CRLF stays open (streaming)",
     content: ">\t```mermaid\r\n>\tgraph TD\r\n",
     mode: "streaming",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -871,7 +735,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "CRLF blockquote fence with trailing blank CRLF line closes (static)",
     content: ">\t```mermaid\r\n>\tgraph TD\r\n\r\n",
     mode: "static",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -880,7 +743,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "CRLF blockquote fence with trailing blank CRLF line closes (streaming)",
     content: ">\t```mermaid\r\n>\tgraph TD\r\n\r\n",
     mode: "streaming",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -888,7 +750,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "nested quote-list tab open fence with trailing > (static)",
     content: "> -\t```mermaid\n>",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -896,7 +757,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "empty quote-list item followed by tab open fence (streaming)",
     content: "> -\n>\t```mermaid\n>\tA\n>",
     mode: "streaming",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -904,7 +764,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "empty quote-list item followed by tab open fence (static)",
     content: "> -\n>\t```mermaid\n>\tA\n>",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -913,7 +772,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "empty quote-list item tab open fence with blank quote line and continuation (streaming)",
     content: "> -\n>\t```mermaid\n>\tA\n>\n>   B\n",
     mode: "streaming",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -922,17 +780,15 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
       "empty quote-list item tab open fence with blank quote line and continuation (static)",
     content: "> -\n>\t```mermaid\n>\tA\n>\n>   B\n",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
 
-  // Round 4 P2: structural MDAST isRightmost closure parity across streaming and static
+  // Structural MDAST isRightmost closure behavior across streaming and static
   {
     label: "nested quote-list exited by nested blockquote (streaming)",
     content: "> - ```mermaid\n>   A\n> >",
     mode: "streaming",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -940,23 +796,23 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "nested quote-list exited by nested blockquote (static)",
     content: "> - ```mermaid\n>   A\n> >",
     mode: "static",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
-    label: "list exited by following blockquote (streaming)",
+    // In streaming mode, Streamdown splits `- ```mermaid\n  A\n` and `> >` into separate blocks.
+    // Without swapping `remarkPlugins` on settled blocks, the unclosed block stays memoized as a code frame.
+    label:
+      "list exited by following blockquote keeps unclosed block memoized (streaming)",
     content: "- ```mermaid\n  A\n> >",
     mode: "streaming",
-    expectedClosed: true,
-    expectedMermaidBlocks: 1,
-    expectedCodeBlocks: 0,
+    expectedMermaidBlocks: 0,
+    expectedCodeBlocks: 1,
   },
   {
     label: "list exited by following blockquote (static)",
     content: "- ```mermaid\n  A\n> >",
     mode: "static",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -964,7 +820,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "nested blockquote open fence with trailing > space (static)",
     content: "> > ```mermaid\n> > A\n> ",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -972,7 +827,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "blockquote open fence with trailing > space (static)",
     content: "> ```mermaid\n> A\n> ",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -980,7 +834,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "blockquote open fence keeps inner > line as code body (streaming)",
     content: "> ```mermaid\n> A\n> >",
     mode: "streaming",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -988,7 +841,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "blockquote open fence keeps inner > line as code body (static)",
     content: "> ```mermaid\n> A\n> >",
     mode: "static",
-    expectedClosed: false,
     expectedMermaidBlocks: 0,
     expectedCodeBlocks: 1,
   },
@@ -996,7 +848,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "nested quote-list exited by next empty list item (streaming)",
     content: "> - ```mermaid\n>   A\n> -",
     mode: "streaming",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -1004,15 +855,16 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "nested quote-list exited by next empty list item (static)",
     content: "> - ```mermaid\n>   A\n> -",
     mode: "static",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
   {
-    label: "list exited by next empty list item (streaming)",
-    content: "- ```mermaid\n  A\n-",
+    // With remend stably enabled during streaming, a bare trailing `-` (even with a single
+    // trailing space stripped by remend) is protected as a potential setext heading until
+    // text arrives (`- Next` exits the list fence cleanly).
+    label: "list exited by next list item (streaming)",
+    content: "- ```mermaid\n  A\n- Next",
     mode: "streaming",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -1020,7 +872,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
     label: "list exited by next empty list item (static)",
     content: "- ```mermaid\n  A\n-",
     mode: "static",
-    expectedClosed: true,
     expectedMermaidBlocks: 1,
     expectedCodeBlocks: 0,
   },
@@ -1028,99 +879,6 @@ const MERMAID_GATE_CASES: readonly MermaidGateCase[] = [
 
 describe("Streamdown remark MDAST Mermaid fence gate", () => {
   afterEach(cleanupMountedRoots);
-
-  it("enables remend only for streaming trailing prose blocks without fence tokens", () => {
-    expect({
-      streamingPlainProse: shouldParseIncompleteMarkdown(
-        "Streaming **bold",
-        "streaming",
-        parseMarkdownIntoBlocks
-      ),
-      streamingTrailingProseAfterClosedMermaid: shouldParseIncompleteMarkdown(
-        "```mermaid\nA-->B\n```\n\nNext **bold",
-        "streaming",
-        parseMarkdownIntoBlocks
-      ),
-      streamingTrailingFenceBlock: shouldParseIncompleteMarkdown(
-        ">\t```mermaid\n>\tgraph TD\n>",
-        "streaming",
-        parseMarkdownIntoBlocks
-      ),
-      staticPlainProse: shouldParseIncompleteMarkdown(
-        "Static **bold",
-        "static",
-        parseMarkdownIntoBlocks
-      ),
-    }).toStrictEqual({
-      streamingPlainProse: true,
-      streamingTrailingProseAfterClosedMermaid: true,
-      streamingTrailingFenceBlock: false,
-      staticPlainProse: false,
-    });
-  });
-
-  it.each(MERMAID_GATE_CASES)(
-    "$label",
-    async ({
-      content,
-      mode = "streaming",
-      expectedClosed,
-      expectedMermaidBlocks,
-      expectedCodeBlocks,
-    }) => {
-      const result = await renderGatedStreamdown(content, mode);
-
-      expect({
-        coldDetectedClosedMermaid: result.coldDetectedClosedMermaid,
-        coldMermaidBlocks: result.coldMermaidBlocks,
-        warmDetectedClosedMermaid: result.warmDetectedClosedMermaid,
-        warmMermaidBlocks: result.warmMermaidBlocks,
-        warmCodeBlocks: result.warmCodeBlocks,
-      }).toStrictEqual({
-        coldDetectedClosedMermaid: expectedClosed,
-        coldMermaidBlocks: 0,
-        warmDetectedClosedMermaid: expectedClosed,
-        warmMermaidBlocks: expectedMermaidBlocks,
-        warmCodeBlocks: expectedCodeBlocks,
-      });
-    }
-  );
-
-  it("prevents remend from injecting incomplete-link or synthetic closing fence tokens into open tab fences", async () => {
-    const tildeResult = await renderGatedStreamdown(
-      ">\t~~~mermaid\n>\tA[**bold",
-      "streaming"
-    );
-    expect({
-      coldDetectedClosedMermaid: tildeResult.coldDetectedClosedMermaid,
-      warmMermaidBlocks: tildeResult.warmMermaidBlocks,
-      warmCodeBlocks: tildeResult.warmCodeBlocks,
-      hasInjectedIncompleteLink: tildeResult.warmCodeText.includes(
-        "streamdown:incomplete-link"
-      ),
-    }).toStrictEqual({
-      coldDetectedClosedMermaid: false,
-      warmMermaidBlocks: 0,
-      warmCodeBlocks: 1,
-      hasInjectedIncompleteLink: false,
-    });
-
-    const listTabResult = await renderGatedStreamdown(
-      "-\t```mermaid\n\tA -->",
-      "streaming"
-    );
-    expect({
-      coldDetectedClosedMermaid: listTabResult.coldDetectedClosedMermaid,
-      warmMermaidBlocks: listTabResult.warmMermaidBlocks,
-      warmCodeBlocks: listTabResult.warmCodeBlocks,
-      hasSyntheticFenceCloser: listTabResult.warmCodeText.includes("```"),
-    }).toStrictEqual({
-      coldDetectedClosedMermaid: false,
-      warmMermaidBlocks: 0,
-      warmCodeBlocks: 1,
-      hasSyntheticFenceCloser: false,
-    });
-  });
 
   it("defers @streamdown/mermaid import until closure and transitions quote-tab fences cleanly across open, closed, and Replay", async () => {
     const openStream = ">\t```mermaid\n>\tgraph TD\n>";
@@ -1218,9 +976,97 @@ describe("Streamdown remark MDAST Mermaid fence gate", () => {
       codeBlocksOnReplayClose: 0,
     });
   });
+
+  it("keeps remend stably enabled across normal streaming code fences and only guards tab-indented container fences or static mode", () => {
+    expect({
+      streamingPlainProse: shouldParseIncompleteMarkdown(
+        "Streaming **bold",
+        "streaming"
+      ),
+      streamingNormalCodeFence: shouldParseIncompleteMarkdown(
+        "```ts\nconst x = 1;",
+        "streaming"
+      ),
+      streamingSpaceBlockquoteFence: shouldParseIncompleteMarkdown(
+        "> ```mermaid\n> graph TD",
+        "streaming"
+      ),
+      streamingIncompleteFileLinkAfterFence: shouldParseIncompleteMarkdown(
+        "```ts\nconst x = 1;\n```\n\nInspect [markdown.tsx](file:///Users/dev/Maltor/markdown.tsx#L1",
+        "streaming"
+      ),
+      streamingTabContainerFenceTrap: shouldParseIncompleteMarkdown(
+        ">\t```mermaid\n>\tgraph TD\n>",
+        "streaming"
+      ),
+      staticPlainProse: shouldParseIncompleteMarkdown(
+        "Static **bold",
+        "static"
+      ),
+    }).toStrictEqual({
+      streamingPlainProse: true,
+      streamingNormalCodeFence: true,
+      streamingSpaceBlockquoteFence: true,
+      streamingIncompleteFileLinkAfterFence: true,
+      streamingTabContainerFenceTrap: false,
+      staticPlainProse: false,
+    });
+  });
+
+  it.each(MERMAID_GATE_CASES)(
+    "$label",
+    async ({
+      content,
+      mode = "streaming",
+      expectedMermaidBlocks,
+      expectedCodeBlocks,
+    }) => {
+      const result = await renderStreamdownMermaidGate(content, mode);
+
+      expect({
+        mermaidBlocks: result.mermaidBlocks,
+        codeBlocks: result.codeBlocks,
+      }).toStrictEqual({
+        mermaidBlocks: expectedMermaidBlocks,
+        codeBlocks: expectedCodeBlocks,
+      });
+    }
+  );
+
+  it("prevents remend from injecting incomplete-link or synthetic closing fence tokens into open tab fences", async () => {
+    const tildeResult = await renderStreamdownMermaidGate(
+      ">\t~~~mermaid\n>\tA[**bold",
+      "streaming"
+    );
+    expect({
+      mermaidBlocks: tildeResult.mermaidBlocks,
+      codeBlocks: tildeResult.codeBlocks,
+      hasInjectedIncompleteLink: tildeResult.codeText.includes(
+        "streamdown:incomplete-link"
+      ),
+    }).toStrictEqual({
+      mermaidBlocks: 0,
+      codeBlocks: 1,
+      hasInjectedIncompleteLink: false,
+    });
+
+    const listTabResult = await renderStreamdownMermaidGate(
+      "-\t```mermaid\n\tA -->",
+      "streaming"
+    );
+    expect({
+      mermaidBlocks: listTabResult.mermaidBlocks,
+      codeBlocks: listTabResult.codeBlocks,
+      hasSyntheticFenceCloser: listTabResult.codeText.includes("```"),
+    }).toStrictEqual({
+      mermaidBlocks: 0,
+      codeBlocks: 1,
+      hasSyntheticFenceCloser: false,
+    });
+  });
 });
 
-describe("markdown streaming animation and caret pure options", () => {
+describe("markdown streaming animation, caret, and referential stability", () => {
   afterEach(cleanupMountedRoots);
 
   it.each([
@@ -1252,12 +1098,12 @@ describe("markdown streaming animation and caret pure options", () => {
       undefined,
     ],
     [
-      "streaming idle disables animation and caret",
+      "streaming idle preserves animated option for native drain while hiding caret",
       "fade" as const,
       "block" as const,
       "streaming" as const,
       false,
-      false,
+      { animation: "fadeIn", duration: 150, sep: "word" },
       undefined,
     ],
     [
@@ -1281,7 +1127,7 @@ describe("markdown streaming animation and caret pure options", () => {
       expectedCaret
     ) => {
       expect({
-        animated: buildMarkdownAnimatedOption(animated, mode, isAnimating),
+        animated: buildMarkdownAnimatedOption(animated, mode),
         caret: buildMarkdownCaretOption(caret, mode, isAnimating),
       }).toStrictEqual({
         animated: expectedAnimated,
@@ -1290,7 +1136,11 @@ describe("markdown streaming animation and caret pure options", () => {
     }
   );
 
-  it("applies caret and streaming fade only in active streaming mode and strips them in idle/static modes", async () => {
+  it("keeps animated option referentially stable across isAnimating true -> false and strips active spans when idle/static", async () => {
+    const activeOption = buildMarkdownAnimatedOption("fade", "streaming");
+    const drainedOption = buildMarkdownAnimatedOption("fade", "streaming");
+    expect(activeOption).toBe(drainedOption);
+
     const container = await mountElement(
       createElement(StreamdownView, {
         animated: "fade",
@@ -1356,6 +1206,151 @@ describe("markdown streaming animation and caret pure options", () => {
     }).toStrictEqual({
       staticModeCaret: "",
       staticModeAnimatedNodes: 0,
+    });
+  });
+
+  it("keeps plugins, remarkPlugins, rehypePlugins, animated, and parseIncompleteMarkdown referentially stable with zero parseMarkdownIntoBlocksFn or BlockComponent override across an entire stream", async () => {
+    type CapturedConfig = ReturnType<
+      typeof useStreamdownViewConfig
+    >["streamdownProps"];
+    const captured: CapturedConfig[] = [];
+
+    const ConfigProbe = (props: Omit<StreamdownViewProps, "className">) => {
+      const { streamdownProps } = useStreamdownViewConfig(props);
+      captured.push(streamdownProps);
+      return null;
+    };
+
+    const onFileOpen = vi.fn<(target: MarkdownFileLinkTarget) => void>();
+    const onLinkOpen = vi.fn<(url: string) => void>();
+
+    const streamStages: readonly {
+      readonly content: string;
+      readonly isAnimating: boolean;
+    }[] = [
+      { content: "Hello **world", isAnimating: true },
+      { content: "Hello **world** with $E = mc^2$", isAnimating: true },
+      {
+        content:
+          "Hello **world** with $E = mc^2$\n\nInspect [markdown.tsx](file:///Users/dev/Maltor/markdown.tsx#L1",
+        isAnimating: true,
+      },
+      {
+        content:
+          "Hello **world** with $E = mc^2$\n\nInspect [markdown.tsx](file:///Users/dev/Maltor/markdown.tsx#L1-L10)\n\n```ts\nconst x = 1;",
+        isAnimating: true,
+      },
+      {
+        content:
+          "Hello **world** with $E = mc^2$\n\nInspect [markdown.tsx](file:///Users/dev/Maltor/markdown.tsx#L1-L10)\n\n```ts\nconst x = 1;\n```\n\n```mermaid\nflowchart LR\n  A --> B",
+        isAnimating: true,
+      },
+      {
+        content:
+          "Hello **world** with $E = mc^2$\n\nInspect [markdown.tsx](file:///Users/dev/Maltor/markdown.tsx#L1-L10)\n\n```ts\nconst x = 1;\n```\n\n```mermaid\nflowchart LR\n  A --> B\n```",
+        isAnimating: true,
+      },
+      {
+        content:
+          "Hello **world** with $E = mc^2$\n\nInspect [markdown.tsx](file:///Users/dev/Maltor/markdown.tsx#L1-L10)\n\n```ts\nconst x = 1;\n```\n\n```mermaid\nflowchart LR\n  A --> B\n```",
+        isAnimating: false,
+      },
+    ];
+
+    const [firstStage, ...remainingStages] = streamStages;
+    if (firstStage === undefined) {
+      throw new Error("Expected at least one streaming stage.");
+    }
+
+    await mountElement(
+      createElement(ConfigProbe, {
+        animated: "fade",
+        appearance: "light",
+        codeThemeId: "github",
+        content: firstStage.content,
+        isAnimating: firstStage.isAnimating,
+        mode: "streaming",
+        onFileOpen,
+        onLinkOpen,
+      })
+    );
+
+    const rerenderStages = async (
+      stages: readonly (typeof streamStages)[number][]
+    ): Promise<void> => {
+      const [current, ...rest] = stages;
+      if (current === undefined) {
+        return;
+      }
+      await rerenderLastRoot(
+        createElement(ConfigProbe, {
+          animated: "fade",
+          appearance: "light",
+          codeThemeId: "github",
+          content: current.content,
+          isAnimating: current.isAnimating,
+          mode: "streaming",
+          onFileOpen,
+          onLinkOpen,
+        })
+      );
+      await rerenderStages(rest);
+    };
+
+    await rerenderStages(remainingStages);
+
+    const [baseline] = captured;
+    expect(baseline).toBeDefined();
+    if (baseline === undefined) {
+      throw new Error("Expected initial Streamdown config snapshot.");
+    }
+
+    const stabilitySummary = captured.map((entry) => ({
+      samePlugins: Object.is(entry.plugins, baseline.plugins),
+      sameRemarkPlugins: Object.is(entry.remarkPlugins, baseline.remarkPlugins),
+      sameRehypePlugins: Object.is(entry.rehypePlugins, baseline.rehypePlugins),
+      sameAnimated: Object.is(entry.animated, baseline.animated),
+      parseIncompleteMarkdown: entry.parseIncompleteMarkdown,
+      hasCustomBlockSplitFn: entry.parseMarkdownIntoBlocksFn !== undefined,
+      hasCustomBlockComponent: entry.BlockComponent !== undefined,
+      defaultCaretHidden: entry.caret === undefined,
+    }));
+
+    expect(stabilitySummary).toStrictEqual(
+      streamStages.map(() => ({
+        samePlugins: true,
+        sameRemarkPlugins: true,
+        sameRehypePlugins: true,
+        sameAnimated: true,
+        parseIncompleteMarkdown: true,
+        hasCustomBlockSplitFn: false,
+        hasCustomBlockComponent: false,
+        defaultCaretHidden: true,
+      }))
+    );
+  });
+
+  it("handles incomplete local file:// links without dumping raw URLs while streaming", async () => {
+    const onFileOpen = vi.fn<(target: MarkdownFileLinkTarget) => void>();
+    const container = await mountElement(
+      createElement(StreamdownView, {
+        appearance: "light",
+        content:
+          "Inspect [markdown.tsx](file:///Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx#L1",
+        isAnimating: true,
+        mode: "streaming",
+        onFileOpen,
+      })
+    );
+
+    expect({
+      containsLabel: container.textContent.includes("markdown.tsx"),
+      containsRawFileUrlTail: container.textContent.includes(
+        "file:///Users/dev/Maltor"
+      ),
+    }).toStrictEqual({
+      containsLabel: true,
+      containsRawFileUrlTail: false,
     });
   });
 });
@@ -1720,18 +1715,9 @@ describe("controlled file:// link parser and badge security boundary", () => {
     const mermaidSample =
       "```mermaid\nflowchart LR\n  A[Streaming Chunk] --> B{Fence Still Open?";
 
-    // Warm the dynamic math imports before mounting so StreamdownView hydrates synchronously inside act.
-    await Promise.all([
-      import("@streamdown/math"),
-      import("katex/dist/katex.min.css"),
-    ]);
-
     const bold = await mountStreamingStaticPair(boldSample);
     const link = await mountStreamingStaticPair(linkSample);
     const math = await mountStreamingStaticPair(mathSample);
-    await act(async () => {
-      await Promise.resolve();
-    });
     const mermaid = await mountStreamingStaticPair(mermaidSample);
 
     expect({

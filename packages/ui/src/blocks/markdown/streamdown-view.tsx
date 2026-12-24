@@ -1,4 +1,5 @@
 import "streamdown/styles.css";
+import "katex/dist/katex.min.css";
 import "./streamdown-sources.css";
 import {
   ArrowUpRight01Icon,
@@ -25,7 +26,7 @@ import {
   DialogTitle,
 } from "@maltor/ui/components/ui/dialog";
 import { cjk } from "@streamdown/cjk";
-import { createCodePlugin } from "@streamdown/code";
+import { createMathPlugin } from "@streamdown/math";
 import { cn } from "cn";
 import type { ReactElement, SVGProps } from "react";
 import {
@@ -33,26 +34,28 @@ import {
   isValidElement,
   useContext,
   useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type {
-  BlockProps,
   Components,
+  CustomRenderer,
+  CustomRendererProps,
   DiagramPlugin,
   ExtraProps,
   IconMap,
   LinkSafetyModalProps,
-  MathPlugin,
   PluginConfig,
+  StreamdownProps,
   StreamdownTranslations,
 } from "streamdown";
 import {
-  Block,
   defaultRehypePlugins,
   defaultRemarkPlugins,
-  parseMarkdownIntoBlocks,
   Streamdown,
+  StreamdownContext,
 } from "streamdown";
 
 import type { CodeThemeId } from "../../theme/code-themes";
@@ -65,11 +68,7 @@ import {
   parseControlledFileLink,
   shouldAppendFileLinkLocation,
 } from "./file-link";
-import type {
-  MarkdownAnimationStyle,
-  MarkdownCaretStyle,
-  MermaidGateController,
-} from "./options";
+import type { MarkdownAnimationStyle, MarkdownCaretStyle } from "./options";
 import {
   buildMarkdownAnimatedOption,
   buildMarkdownCaretOption,
@@ -77,12 +76,14 @@ import {
   buildMarkdownMermaidOptions,
   buildMarkdownRemarkPlugins,
   createFileLinkRemarkPlugin,
-  createMermaidGateController,
+  createMermaidFenceGatePlugin,
   DEFAULT_MARKDOWN_CONTROLS,
+  MERMAID_CLOSED_META_MARKER,
   shouldParseIncompleteMarkdown,
 } from "./options";
 import type { MarkdownRenderMode } from "./security";
 import { buildMarkdownRehypePlugins, MALTOR_FILE_LINK_TAG } from "./security";
+import { createCuratedStreamdownCodePlugin } from "./streamdown-code-plugin";
 
 export interface MarkdownLabels {
   readonly copyCode?: string | undefined;
@@ -188,12 +189,15 @@ const STREAMDOWN_HUGEICONS: IconMap = {
   ZoomOutIcon: createHugeiconAdapter("StreamdownZoomOutIcon", ZoomOutIcon),
 };
 
-const MATH_SYNTAX_PATTERN = /(?:\$\$|\$[^\s$]|\\\[|\\\()/u;
+// Static math plugin initialized once inside the lazy `streamdown-view` chunk so
+// `plugins`, `remarkPlugins`, and `rehypePlugins` never mutate mid-stream when `$...$` arrives.
+const MATH_PLUGIN = createMathPlugin({
+  singleDollarTextMath: true,
+  errorColor: "var(--destructive-foreground)",
+});
 
 let cachedMermaidPlugin: DiagramPlugin | null = null;
 let inFlightMermaidPlugin: Promise<DiagramPlugin> | null = null;
-let cachedMathPlugin: MathPlugin | null = null;
-let inFlightMathPlugin: Promise<MathPlugin> | null = null;
 
 const loadMermaidPlugin = async (): Promise<DiagramPlugin> => {
   if (cachedMermaidPlugin !== null) {
@@ -220,42 +224,196 @@ const loadMermaidPlugin = async (): Promise<DiagramPlugin> => {
   }
 };
 
-const loadMathPlugin = async (): Promise<MathPlugin> => {
-  if (cachedMathPlugin !== null) {
-    return cachedMathPlugin;
-  }
-  if (inFlightMathPlugin !== null) {
-    return await inFlightMathPlugin;
-  }
-  const pending = (async (): Promise<MathPlugin> => {
-    const [module] = await Promise.all([
-      import("@streamdown/math"),
-      import("katex/dist/katex.min.css"),
-    ]);
-    const plugin = module.createMathPlugin({
-      singleDollarTextMath: true,
-      errorColor: "var(--destructive-foreground)",
-    });
-    cachedMathPlugin = plugin;
-    return plugin;
-  })();
-  inFlightMathPlugin = pending;
-  try {
-    return await pending;
-  } finally {
-    if (inFlightMathPlugin === pending) {
-      inFlightMathPlugin = null;
-    }
-  }
-};
-
-const MermaidBlockGateContext = createContext<MermaidGateController | null>(
-  null
+const MarkdownLabelsContext = createContext<ResolvedMarkdownLabels>(
+  DEFAULT_MARKDOWN_LABELS
 );
 
 const FileOpenHandlerContext = createContext<
   ((target: MarkdownFileLinkTarget) => void) | undefined
 >(undefined);
+
+const mountSanitizedSvg = (
+  container: HTMLDivElement | null,
+  svgMarkup: string
+): void => {
+  if (container === null) {
+    return;
+  }
+  if (svgMarkup.length === 0 || typeof DOMParser === "undefined") {
+    container.replaceChildren();
+    return;
+  }
+  const parsed = new DOMParser().parseFromString(svgMarkup, "text/html");
+  const svgElement = parsed.querySelector("svg");
+  if (svgElement === null) {
+    container.replaceChildren();
+    return;
+  }
+  const imported = document.importNode(svgElement, true);
+  container.replaceChildren(imported);
+};
+
+interface MermaidRenderState {
+  readonly svg: string;
+  readonly error: string | null;
+  readonly loading: boolean;
+}
+
+/**
+ * Custom Streamdown renderer for `mermaid` fences registered up front in `plugins.renderers`.
+ * While a fence is still streaming (`isIncomplete=true`), renders a lightweight plain `<pre>`
+ * frame without importing `@streamdown/mermaid`. Once closed, lazily loads `@streamdown/mermaid`
+ * locally inside this leaf component so `plugins` never mutates and sibling blocks stay memoized.
+ */
+const MermaidCodeRenderer = ({
+  code,
+  isIncomplete,
+  meta,
+}: CustomRendererProps): React.JSX.Element => {
+  // CommonMark MDAST verification takes precedence when Streamdown's top-level fence regex
+  // misclassifies an indented container closing fence (e.g. `  ``` ` inside a bullet list).
+  const effectivelyIncomplete =
+    isIncomplete && !(meta?.includes(MERMAID_CLOSED_META_MARKER) ?? false);
+  const { mermaid } = useContext(StreamdownContext);
+  const labels = useContext(MarkdownLabelsContext);
+  const rawId = useId();
+  const svgHostRef = useRef<HTMLDivElement | null>(null);
+  const mermaidTheme = mermaid?.config?.theme === "dark" ? "dark" : "default";
+
+  const [renderState, setRenderState] = useState<MermaidRenderState>({
+    svg: "",
+    error: null,
+    loading: !effectivelyIncomplete,
+  });
+
+  useEffect(() => {
+    if (effectivelyIncomplete) {
+      return () => {
+        // Defer `@streamdown/mermaid` import until the fence is closed.
+      };
+    }
+
+    let cancelled = false;
+    const renderDiagram = async (): Promise<void> => {
+      setRenderState((prev) =>
+        prev.svg.length > 0
+          ? { ...prev, error: null }
+          : { svg: "", error: null, loading: true }
+      );
+      try {
+        const plugin = await loadMermaidPlugin();
+        if (cancelled) {
+          return;
+        }
+        const instance = plugin.getMermaid({
+          securityLevel: "strict",
+          theme: mermaidTheme,
+        });
+        const diagramId = `maltor-mermaid-${rawId.replaceAll(/[^a-zA-Z0-9_-]/gu, "")}`;
+        const result = await instance.render(diagramId, code);
+        if (!cancelled) {
+          setRenderState({ svg: result.svg, error: null, loading: false });
+        }
+      } catch (error: unknown) {
+        if (!cancelled) {
+          const message =
+            error instanceof Error && error.message.length > 0
+              ? error.message
+              : labels.mermaidError;
+          setRenderState({ svg: "", error: message, loading: false });
+        }
+      }
+    };
+
+    void renderDiagram();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [code, effectivelyIncomplete, mermaidTheme, rawId, labels.mermaidError]);
+
+  useEffect(() => {
+    if (effectivelyIncomplete) {
+      return;
+    }
+    mountSanitizedSvg(svgHostRef.current, renderState.svg);
+  }, [effectivelyIncomplete, renderState.svg]);
+
+  if (effectivelyIncomplete) {
+    return (
+      <div
+        className="border-border bg-sidebar relative my-4 flex w-full flex-col gap-2 rounded-xl border p-2"
+        data-incomplete="true"
+        data-language="mermaid"
+        data-streamdown="code-block"
+        dir="ltr"
+      >
+        <div
+          className="text-muted-foreground flex h-8 items-center text-xs"
+          data-language="mermaid"
+          data-streamdown="code-block-header"
+        >
+          <span className="ms-1 font-mono lowercase">mermaid</span>
+        </div>
+        <div
+          className="border-border bg-background overflow-x-auto rounded-md border p-4 text-sm"
+          data-language="mermaid"
+          data-streamdown="code-block-body"
+        >
+          <pre>
+            <code>{code}</code>
+          </pre>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="border-border bg-sidebar relative my-4 flex w-full flex-col gap-2 rounded-xl border p-2"
+      data-streamdown="mermaid-block"
+      dir="ltr"
+    >
+      <div className="text-muted-foreground flex h-8 items-center text-xs">
+        <span className="ms-1 font-mono lowercase">mermaid</span>
+      </div>
+      <div className="border-border bg-background overflow-x-auto rounded-md border p-4">
+        {renderState.error === null ? (
+          <>
+            {renderState.loading && renderState.svg.length === 0 ? (
+              <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-xs">
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  className="size-4 animate-spin"
+                  icon={Loading03Icon}
+                  strokeWidth={1.75}
+                />
+                <span>{labels.loading}</span>
+              </div>
+            ) : null}
+            <figure
+              aria-label={labels.mermaidAriaLabel}
+              className="m-0 flex justify-center [&_svg]:h-auto [&_svg]:max-w-full"
+              data-streamdown="mermaid"
+              ref={svgHostRef}
+            />
+          </>
+        ) : (
+          <div className="flex flex-col gap-2 text-xs">
+            <p className="text-destructive font-medium">{renderState.error}</p>
+            <pre className="bg-muted/50 border-border overflow-x-auto rounded-md border p-3 font-mono">
+              <code>{code}</code>
+            </pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const STREAMDOWN_RENDERERS: CustomRenderer[] = [
+  { language: "mermaid", component: MermaidCodeRenderer },
+];
 
 const extractPlainText = (value: unknown): string | null => {
   if (typeof value === "string") {
@@ -368,22 +526,22 @@ const FileLinkBadge = (props: Record<string, unknown> & ExtraProps) => {
   );
 };
 
+const MERMAID_FENCE_GATE_PLUGIN = createMermaidFenceGatePlugin();
 const FILE_LINK_REMARK_PLUGIN = createFileLinkRemarkPlugin();
+
+const STATIC_REMARK_PLUGINS_DEFAULT = buildMarkdownRemarkPlugins(
+  defaultRemarkPlugins,
+  MERMAID_FENCE_GATE_PLUGIN
+);
+
+const STATIC_REMARK_PLUGINS_WITH_FILE_LINKS = buildMarkdownRemarkPlugins(
+  defaultRemarkPlugins,
+  MERMAID_FENCE_GATE_PLUGIN,
+  [FILE_LINK_REMARK_PLUGIN]
+);
 
 const FILE_LINK_COMPONENTS: Components = {
   [MALTOR_FILE_LINK_TAG]: FileLinkBadge,
-};
-
-const MermaidGatedBlock = (props: BlockProps) => {
-  const controller = useContext(MermaidBlockGateContext);
-  if (controller === null) {
-    return <Block {...props} />;
-  }
-  const remarkPlugins = controller.resolveBlockRemarkPlugins(
-    props.index,
-    props.remarkPlugins
-  );
-  return <Block {...props} remarkPlugins={remarkPlugins} />;
 };
 
 interface LinkSafetyDialogProps extends LinkSafetyModalProps {
@@ -473,10 +631,13 @@ const resolveMarkdownLabels = (
 };
 
 /**
- * Lazy-loaded Streamdown renderer wiring all 4 plugins (`code`, `mermaid`, `math`, `cjk`),
- * Hugeicons, Base UI link-safety dialog, and strict `rehype-harden` defaults.
+ * Pure hook resolving referentially stable Streamdown props across an entire streaming turn.
+ * Keeps `plugins`, `remarkPlugins`, `rehypePlugins`, and `animated` stable so completed blocks
+ * never invalidate memoization, preserves Streamdown's built-in incremental `remend` cache
+ * (zero `parseMarkdownIntoBlocksFn` / `BlockComponent` overrides), and lets active `sd-*`
+ * animations drain naturally when `isAnimating` transitions `true -> false`.
  */
-export const StreamdownView = ({
+export const useStreamdownViewConfig = ({
   content,
   mode = "streaming",
   isAnimating = false,
@@ -489,78 +650,23 @@ export const StreamdownView = ({
   labels,
   onLinkOpen,
   onFileOpen,
-  className,
-}: StreamdownViewProps) => {
-  const gateController = useMemo(
-    () => createMermaidGateController(parseMarkdownIntoBlocks),
-    []
-  );
-
+}: Omit<StreamdownViewProps, "className">) => {
   const hasFileOpenHandler = onFileOpen !== undefined;
 
   const parseIncompleteMarkdown = useMemo(
-    () => shouldParseIncompleteMarkdown(content, mode, parseMarkdownIntoBlocks),
+    () => shouldParseIncompleteMarkdown(content, mode),
     [content, mode]
   );
 
   const animatedOption = useMemo(
-    () => buildMarkdownAnimatedOption(animated, mode, isAnimating),
-    [animated, mode, isAnimating]
+    () => buildMarkdownAnimatedOption(animated, mode),
+    [animated, mode]
   );
 
   const caretOption = useMemo(
     () => buildMarkdownCaretOption(caret, mode, isAnimating),
     [caret, mode, isAnimating]
   );
-
-  const needsMath = MATH_SYNTAX_PATTERN.test(content);
-
-  const [mermaidPlugin, setMermaidPlugin] = useState<DiagramPlugin | null>(
-    () => cachedMermaidPlugin
-  );
-  const [mathPlugin, setMathPlugin] = useState<MathPlugin | null>(() =>
-    needsMath ? cachedMathPlugin : null
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    if (mermaidPlugin === null && gateController.hasClosedMermaid()) {
-      const hydrateMermaid = async (): Promise<void> => {
-        try {
-          const plugin = await loadMermaidPlugin();
-          if (!cancelled) {
-            setMermaidPlugin(plugin);
-          }
-        } catch {
-          // Keep raw mermaid code block readable if dynamic chunk load fails.
-        }
-      };
-      void hydrateMermaid();
-    }
-    return () => {
-      cancelled = true;
-    };
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    if (needsMath && mathPlugin === null) {
-      const hydrateMath = async (): Promise<void> => {
-        try {
-          const plugin = await loadMathPlugin();
-          if (!cancelled) {
-            setMathPlugin(plugin);
-          }
-        } catch {
-          // Keep raw TeX delimiters readable if dynamic KaTeX chunk load fails.
-        }
-      };
-      void hydrateMath();
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [needsMath, mathPlugin]);
 
   const resolvedLabels = useMemo<ResolvedMarkdownLabels>(
     () => resolveMarkdownLabels(labels),
@@ -573,7 +679,7 @@ export const StreamdownView = ({
   );
 
   const codePlugin = useMemo(
-    () => createCodePlugin({ themes: shikiTheme }),
+    () => createCuratedStreamdownCodePlugin({ themes: shikiTheme }),
     [shikiTheme]
   );
 
@@ -581,21 +687,15 @@ export const StreamdownView = ({
     () => ({
       cjk,
       code: codePlugin,
-      ...(mermaidPlugin === null ? {} : { mermaid: mermaidPlugin }),
-      ...(needsMath && mathPlugin !== null ? { math: mathPlugin } : {}),
+      math: MATH_PLUGIN,
+      renderers: STREAMDOWN_RENDERERS,
     }),
-    [codePlugin, mermaidPlugin, needsMath, mathPlugin]
+    [codePlugin]
   );
 
-  const lastBlockRemarkPlugins = useMemo(
-    () =>
-      buildMarkdownRemarkPlugins(
-        defaultRemarkPlugins,
-        gateController.lastBlockPlugin,
-        hasFileOpenHandler ? [FILE_LINK_REMARK_PLUGIN] : []
-      ),
-    [gateController, hasFileOpenHandler]
-  );
+  const remarkPlugins = hasFileOpenHandler
+    ? STATIC_REMARK_PLUGINS_WITH_FILE_LINKS
+    : STATIC_REMARK_PLUGINS_DEFAULT;
 
   const rehypePlugins = useMemo(
     () =>
@@ -642,32 +742,72 @@ export const StreamdownView = ({
     [resolvedLabels, onLinkOpen]
   );
 
+  const streamdownProps: Omit<StreamdownProps, "children" | "className"> = {
+    animated: animatedOption,
+    caret: caretOption,
+    components: hasFileOpenHandler ? FILE_LINK_COMPONENTS : undefined,
+    controls: DEFAULT_MARKDOWN_CONTROLS,
+    icons: STREAMDOWN_HUGEICONS,
+    isAnimating: mode === "streaming" && isAnimating,
+    linkSafety,
+    mermaid: mermaidOptions,
+    mode,
+    parseIncompleteMarkdown,
+    plugins,
+    rehypePlugins,
+    remarkPlugins,
+    shikiTheme,
+    translations,
+  };
+
+  return { resolvedLabels, streamdownProps };
+};
+
+/**
+ * Lazy-loaded Streamdown renderer wiring curated 28-language Shiki highlighting,
+ * static KaTeX/CJK plugins, lazy closed-fence Mermaid rendering, Hugeicons,
+ * Base UI link-safety dialog, and strict `rehype-harden` defaults.
+ */
+export const StreamdownView = ({
+  content,
+  mode = "streaming",
+  isAnimating = false,
+  animated = "fade",
+  caret = "none",
+  codeThemeId = DEFAULT_CODE_THEME_ID,
+  appearance,
+  allowRelativeImages = false,
+  defaultOrigin,
+  labels,
+  onLinkOpen,
+  onFileOpen,
+  className,
+}: StreamdownViewProps) => {
+  const { resolvedLabels, streamdownProps } = useStreamdownViewConfig({
+    content,
+    mode,
+    isAnimating,
+    animated,
+    caret,
+    codeThemeId,
+    appearance,
+    allowRelativeImages,
+    defaultOrigin,
+    labels,
+    onLinkOpen,
+    onFileOpen,
+  });
+
   return (
-    <FileOpenHandlerContext value={onFileOpen}>
-      <MermaidBlockGateContext value={gateController}>
+    <MarkdownLabelsContext value={resolvedLabels}>
+      <FileOpenHandlerContext value={onFileOpen}>
         <Streamdown
-          animated={animatedOption}
-          BlockComponent={MermaidGatedBlock}
-          caret={caretOption}
+          {...streamdownProps}
           className={cn("maltor-prose min-w-0", className)}
-          components={hasFileOpenHandler ? FILE_LINK_COMPONENTS : undefined}
-          controls={DEFAULT_MARKDOWN_CONTROLS}
-          icons={STREAMDOWN_HUGEICONS}
-          isAnimating={mode === "streaming" && isAnimating}
-          linkSafety={linkSafety}
-          mermaid={mermaidOptions}
-          mode={mode}
-          parseIncompleteMarkdown={parseIncompleteMarkdown}
-          parseMarkdownIntoBlocksFn={gateController.parseBlocks}
-          plugins={plugins}
-          rehypePlugins={rehypePlugins}
-          remarkPlugins={lastBlockRemarkPlugins}
-          shikiTheme={shikiTheme}
-          translations={translations}
         >
           {content}
         </Streamdown>
-      </MermaidBlockGateContext>
-    </FileOpenHandlerContext>
+      </FileOpenHandlerContext>
+    </MarkdownLabelsContext>
   );
 };

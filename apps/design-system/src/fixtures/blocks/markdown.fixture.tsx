@@ -72,9 +72,9 @@ Click to trigger Base UI link-safety dialog: [https://api.maltor.example/v1/work
 
 | Surface | Package | Theme Channel | Lazy Boundary | Security Policy | Verification |
 | --- | --- | --- | --- | --- | --- |
-| Markdown Block | \`@maltor/ui/blocks/markdown/markdown\` | Shiki 4 Pair | \`React.lazy\` + dynamic Mermaid/KaTeX | \`rehype-harden\` strict | Unit + Build |
-| Code & Diff | \`@maltor/ui/blocks/code/code-block\` | Shiki 4 Pair | \`React.lazy\` \`@pierre/diffs\` | Shadow DOM isolated | Unit + Build |
-| Chat Primitives | \`@maltor/ui/components/ui/*\` | OKLCH Tokens | Zero Radix / Zero Lucide | \`@maltor-extension\` hygiene | Sync Gate |
+| Markdown Block | \`@maltor/ui/blocks/markdown/markdown\` | Shiki 4 Pair | \`React.lazy\` + curated 28-lang Shiki | \`rehype-harden\` strict | Unit + Build |
+| Code Block | \`@maltor/ui/components/ui/code-block\` | Shiki 4 Pair | Lazy \`shiki/core\` + plain fast path | Pure Props | Unit + Build |
+| Diff View | \`@maltor/ui/blocks/code/diff-view\` | Shiki 4 Pair | \`React.lazy\` \`@pierre/diffs\` | Shadow DOM isolated | Unit + Build |
 `;
 
 const INCOMPLETE_SAMPLES = [
@@ -102,8 +102,10 @@ const INCOMPLETE_SAMPLES = [
   },
 ] as const;
 
-const STREAM_STEP_CHARS = 16;
-const STREAM_INTERVAL_MS = 35;
+// Realistic token cadence (~240 chars/s, batched at ~28ms rAF intervals) matching SSE LLM streams.
+const STREAM_CHARS_PER_SECOND = 240;
+const STREAM_BATCH_MIN_MS = 28;
+const INITIAL_REPLAY_CHARS = 8;
 
 const formatFileTarget = (target: MarkdownFileLinkTarget): string => {
   if (target.line === undefined) {
@@ -138,27 +140,48 @@ const StreamingCase = () => {
   const [visibleLength, setVisibleLength] = useState(STREAMING_SAMPLE.length);
   const [streaming, setStreaming] = useState(false);
   const [animated, setAnimated] = useState<MarkdownAnimationStyle>("fade");
-  const [caret, setCaret] = useState<MarkdownCaretStyle>("block");
+  const [caret, setCaret] = useState<MarkdownCaretStyle>("none");
 
   useEffect(() => {
     if (!streaming) {
       return () => {
-        // No active timer when paused or finished.
+        // No active animation frame when paused or finished.
       };
     }
-    const timer = globalThis.setInterval(() => {
-      setVisibleLength((prev) => {
-        const next = prev + STREAM_STEP_CHARS;
-        if (next >= STREAMING_SAMPLE.length) {
-          setStreaming(false);
-          return STREAMING_SAMPLE.length;
+
+    let rafId = 0;
+    let lastBatchTime = performance.now();
+    let carryChars = 0;
+    let finished = false;
+
+    const tick = (now: number) => {
+      const elapsedMs = now - lastBatchTime;
+      if (elapsedMs >= STREAM_BATCH_MIN_MS) {
+        lastBatchTime = now;
+        const delta = (elapsedMs / 1000) * STREAM_CHARS_PER_SECOND + carryChars;
+        const wholeChars = Math.floor(delta);
+        carryChars = delta - wholeChars;
+
+        if (wholeChars > 0) {
+          setVisibleLength((prev) => {
+            const next = Math.min(STREAMING_SAMPLE.length, prev + wholeChars);
+            if (next >= STREAMING_SAMPLE.length) {
+              finished = true;
+              setStreaming(false);
+            }
+            return next;
+          });
         }
-        return next;
-      });
-    }, STREAM_INTERVAL_MS);
+      }
+      if (!finished) {
+        rafId = globalThis.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = globalThis.requestAnimationFrame(tick);
 
     return () => {
-      globalThis.clearInterval(timer);
+      globalThis.cancelAnimationFrame(rafId);
     };
   }, [streaming]);
 
@@ -171,7 +194,7 @@ const StreamingCase = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             onClick={() => {
-              setVisibleLength(STREAM_STEP_CHARS);
+              setVisibleLength(INITIAL_REPLAY_CHARS);
               setStreaming(true);
             }}
             size="xs"
@@ -282,7 +305,7 @@ const IncompleteSyntaxCase = () => {
           <Markdown
             animated="fade"
             appearance={snapshot.resolvedTheme}
-            caret="block"
+            caret="none"
             codeThemeId={snapshot.codeThemeId}
             content={sample.content}
             isAnimating
