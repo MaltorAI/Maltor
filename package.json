@@ -23,6 +23,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:web": "playwright test e2e/web-multi-host.spec.ts e2e/mobile-shell.spec.ts",
+    "test:e2e:design": "playwright test e2e/design-system-audit.spec.ts",
     "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
     "spec:check": "node scripts/verify-spec.mjs",
     "desktop:stage": "pnpm --filter @maltor/desktop stage:prod",
@@ -68,9 +69,6 @@
           "scripts/**/*.test.ts",
           "*.config.ts",
           "e2e/**/*.ts"
-        ],
-        "ignoreDependencies": [
-          "@axe-core/playwright"
         ]
       },
       "packages/contract": {
