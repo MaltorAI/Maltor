@@ -1,4 +1,4 @@
-/** Semantic motion durations (seconds) for `motion/react` transitions, paired with CSS `--duration-*` tokens. */
+/** Semantic motion durations (seconds) for `motion/react` transitions. */
 export const MOTION_DURATIONS = {
   instant: 0.1,
   fast: 0.15,
@@ -6,8 +6,8 @@ export const MOTION_DURATIONS = {
   slow: 0.35,
 } as const;
 
-/** Standard ease-out bezier curve for enters, exits, and state changes. */
-export const MOTION_EASE_OUT = [0.2, 0, 0, 1] as const;
+/** Standard ease-out quint curve paired with CSS `--ease-out-quint`. */
+export const MOTION_EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 /** Compact zero-bounce spring for contextual icon swaps and small control states. */
 export const MOTION_SPRING_SNAP = {

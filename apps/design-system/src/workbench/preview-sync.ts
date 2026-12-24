@@ -4,7 +4,7 @@ import type {
   OfficialProseFontSize,
   OfficialSansFontPresetId,
 } from "@maltor/ui/fonts/types";
-import type { CodeThemeId, ThemePreference } from "@maltor/ui/theme";
+import type { AccentId, CodeThemeId, ThemePreference } from "@maltor/ui/theme";
 
 export const PREVIEW_SYNC_MESSAGE_TYPE = "maltor:design-system:sync";
 export const PREVIEW_READY_MESSAGE_TYPE = "maltor:design-system:ready";
@@ -14,6 +14,7 @@ export interface PreviewSyncPayload {
   readonly type: typeof PREVIEW_SYNC_MESSAGE_TYPE;
   readonly theme: ThemePreference;
   readonly activePackId: string;
+  readonly accentId: AccentId;
   readonly codeThemeId: CodeThemeId;
   readonly sansPresetId: OfficialSansFontPresetId;
   readonly monoPresetId: OfficialMonoFontPresetId;
@@ -41,6 +42,7 @@ export const isPreviewSyncPayload = (
     value.type === PREVIEW_SYNC_MESSAGE_TYPE &&
     typeof value.theme === "string" &&
     typeof value.activePackId === "string" &&
+    typeof value.accentId === "string" &&
     typeof value.codeThemeId === "string" &&
     typeof value.sansPresetId === "string" &&
     typeof value.monoPresetId === "string" &&

@@ -1,4 +1,5 @@
 import "streamdown/styles.css";
+import "./streamdown-sources.css";
 import {
   ArrowUpRight01Icon,
   Cancel01Icon,
@@ -233,7 +234,7 @@ const loadMathPlugin = async (): Promise<MathPlugin> => {
     ]);
     const plugin = module.createMathPlugin({
       singleDollarTextMath: true,
-      errorColor: "var(--status-danger-foreground)",
+      errorColor: "var(--destructive-foreground)",
     });
     cachedMathPlugin = plugin;
     return plugin;
@@ -411,7 +412,7 @@ const LinkSafetyDialog = ({
         <DialogTitle>{labels.linkSafetyTitle}</DialogTitle>
         <DialogDescription>{labels.linkSafetyDescription}</DialogDescription>
       </DialogHeader>
-      <div className="bg-muted border-hairline rounded-lg border px-3 py-2 font-mono text-xs break-all">
+      <div className="bg-muted border-border rounded-lg border px-3 py-2 font-mono text-xs break-all">
         {url}
       </div>
       <DialogFooter>

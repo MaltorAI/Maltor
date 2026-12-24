@@ -94,7 +94,7 @@ export const SegmentedControl = <T extends string = string>({
               {isActive ? (
                 <m.span
                   aria-hidden="true"
-                  className="bg-card border-hairline pointer-events-none absolute inset-0 rounded-full border shadow-2xs"
+                  className="bg-card border-border pointer-events-none absolute inset-0 rounded-full border shadow-2xs"
                   layoutDependency={value}
                   layoutId={layoutId}
                   transition={MOTION_SPRING_TAB}

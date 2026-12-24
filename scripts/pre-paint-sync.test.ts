@@ -3,6 +3,14 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { BUILTIN_THEME_PACKS } from "../packages/ui/src/theme/catalog";
+import {
+  DEFAULT_DARK_TOKENS,
+  DEFAULT_LIGHT_TOKENS,
+  evaluateThemePackContrast,
+  parseGlobalsCssTokens,
+} from "../packages/ui/src/theme/contrast";
+
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
 const APP_TARGETS = [
@@ -65,4 +73,23 @@ describe("CSP-safe synchronous theme and font bootstrap", () => {
       });
     }
   );
+
+  it("keeps contrast.ts baseline tokens 1:1 in sync with packages/ui/src/styles/globals.css", () => {
+    const globalsCssPath = path.join(
+      repoRoot,
+      "packages",
+      "ui",
+      "src",
+      "styles",
+      "globals.css"
+    );
+    const cssText = fs.readFileSync(globalsCssPath, "utf-8");
+    const parsed = parseGlobalsCssTokens(cssText);
+
+    expect(parsed.light).toMatchObject(DEFAULT_LIGHT_TOKENS);
+    expect(parsed.dark).toMatchObject(DEFAULT_DARK_TOKENS);
+    for (const pack of BUILTIN_THEME_PACKS) {
+      expect(evaluateThemePackContrast(pack, parsed)).toStrictEqual([]);
+    }
+  });
 });

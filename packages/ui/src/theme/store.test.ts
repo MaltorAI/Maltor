@@ -140,10 +140,10 @@ describe("ThemePack JSON validation", () => {
           light: {
             background: "oklch(0.99 0.005 75)",
             primary: "oklch(0.42 0.09 55)",
-            "status-warning": "oklch(0.9 0.08 85)",
+            "warning-foreground": "oklch(0.9 0.08 85)",
           },
           dark: {
-            background: "oklch(0.2 0.012 70)",
+            background: "oklch(0.16 0.012 70)",
             primary: "oklch(0.84 0.07 75)",
           },
         },
@@ -169,10 +169,10 @@ describe("ThemePack JSON validation", () => {
         light: {
           background: "oklch(0.99 0.005 75)",
           primary: "oklch(0.42 0.09 55)",
-          "status-warning": "oklch(0.9 0.08 85)",
+          "warning-foreground": "oklch(0.9 0.08 85)",
         },
         dark: {
-          background: "oklch(0.2 0.012 70)",
+          background: "oklch(0.16 0.012 70)",
           primary: "oklch(0.84 0.07 75)",
         },
       },
@@ -184,13 +184,13 @@ describe("ThemePack JSON validation", () => {
     });
     expect(
       result.warnings.find(
-        (warning) => warning.pairId === "status-warning-on-background"
+        (warning) => warning.pairId === "warning-foreground-on-background"
       )
     ).toMatchObject({
       appearance: "light",
-      sc: "1.4.11",
-      kind: "non-text",
-      minimum: 3,
+      sc: "1.4.3",
+      kind: "text",
+      minimum: 4.5,
     });
   });
 
@@ -731,6 +731,76 @@ describe("Theme store lifecycle and persistence", () => {
       firstCanceled: true,
       duringSecondSwitch: "true",
       afterFrame: undefined,
+    });
+  });
+
+  it("layers Accent color presets cleanly after ThemePack, persists across reloads, and restores when set back to theme", () => {
+    const { env, inlineStyles, dataset } = createFakeEnvironment(false);
+    const store = createThemeStore(env);
+
+    expect({
+      accentId: store.getSnapshot().accentId,
+      attr: dataset.accent,
+      inlineCount: inlineStyles.size,
+    }).toStrictEqual({
+      accentId: "theme",
+      attr: "theme",
+      inlineCount: 0,
+    });
+
+    // Apply Parchment pack, then layer Blue accent on top.
+    store.setActivePack("parchment");
+    const parchmentPrimary = inlineStyles.get("--primary");
+    store.setAccent("blue");
+    const blueLightPrimary = inlineStyles.get("--primary");
+    const blueLightFg = inlineStyles.get("--primary-foreground");
+
+    // Switching themes keeps the active Accent layered on top.
+    store.setActivePack("pine-mist");
+    const afterPackSwitchPrimary = inlineStyles.get("--primary");
+
+    // Switching appearance switches Accent to its dark pair.
+    store.setTheme("dark");
+    const blueDarkPrimary = inlineStyles.get("--primary");
+
+    // Persists across store reloads; unknown stored values fall back to "theme".
+    const reloaded = createThemeStore(env);
+    const reloadedAccent = reloaded.getSnapshot().accentId;
+
+    // Transient accent override never writes localStorage and clears cleanly.
+    store.applyTransientThemeState({ accentId: "emerald" });
+    const transientAccent = store.getSnapshot().accentId;
+    const transientPrimary = inlineStyles.get("--primary");
+    store.clearTransientThemeState();
+
+    // Setting back to "theme" restores the active ThemePack's primary.
+    store.setAccent("theme");
+    store.resetToDefault();
+
+    expect({
+      parchmentPrimaryDiffersFromBlue: parchmentPrimary !== blueLightPrimary,
+      blueLightPrimary,
+      blueLightFg,
+      afterPackSwitchPrimary,
+      blueDarkDiffersFromLight: blueDarkPrimary !== blueLightPrimary,
+      reloadedAccent,
+      transientAccent,
+      transientDiffersFromBlue: transientPrimary !== blueDarkPrimary,
+      storedAccentAfterReset: env.storage.getItem("maltor.web.theme.accent"),
+      finalAttr: dataset.accent,
+      finalInlineCount: inlineStyles.size,
+    }).toStrictEqual({
+      parchmentPrimaryDiffersFromBlue: true,
+      blueLightPrimary: "oklch(0.52 0.175 256)",
+      blueLightFg: "oklch(0.985 0 0)",
+      afterPackSwitchPrimary: "oklch(0.52 0.175 256)",
+      blueDarkDiffersFromLight: true,
+      reloadedAccent: "blue",
+      transientAccent: "emerald",
+      transientDiffersFromBlue: true,
+      storedAccentAfterReset: "theme",
+      finalAttr: "theme",
+      finalInlineCount: 0,
     });
   });
 });

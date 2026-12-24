@@ -80,7 +80,7 @@ export const TrayWellComposer = ({
             className={cn(
               "px-3 py-2 text-xs",
               state === "error"
-                ? "text-status-danger-foreground"
+                ? "text-destructive-foreground"
                 : "text-muted-foreground"
             )}
           >
@@ -88,10 +88,10 @@ export const TrayWellComposer = ({
           </p>
         )}
       </div>
-      <div className="bg-card border-hairline has-[>textarea:focus]:border-hairline-strong rounded-xl border transition-colors">
+      <div className="bg-card border-border has-[>textarea:focus]:border-foreground/20 rounded-xl border transition-colors">
         <textarea
           aria-label={labels.textareaAriaLabel}
-          className="text-foreground placeholder:text-muted-foreground min-h-28 w-full resize-none bg-transparent px-3 py-3 text-base leading-relaxed outline-none md:text-sm"
+          className="text-foreground placeholder:text-muted-foreground min-h-28 w-full resize-none bg-transparent px-3 py-3 text-[1rem] leading-relaxed outline-none md:text-sm"
           onChange={(event) => {
             onChange(event.target.value);
           }}

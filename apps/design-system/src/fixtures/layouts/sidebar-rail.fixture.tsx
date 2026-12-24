@@ -113,14 +113,14 @@ const SidebarRailSpecimen = ({
         <div className="flex items-start justify-center">
           <div
             className={cn(
-              "border-hairline bg-sidebar flex shrink-0 flex-col overflow-hidden rounded-xl border shadow-xs",
+              "border-border bg-sidebar flex shrink-0 flex-col overflow-hidden rounded-xl border shadow-xs",
               narrow ? "w-54" : "w-60"
             )}
           >
             {showRedlines ? (
               <div
                 aria-hidden="true"
-                className="border-hairline bg-muted/60 relative shrink-0 border-b px-2 pt-1 pb-2"
+                className="border-border bg-muted/60 relative shrink-0 border-b px-2 pt-1 pb-2"
               >
                 <div className="flex items-center justify-between gap-1">
                   {REDLINE_GUIDES.map((guide) => (

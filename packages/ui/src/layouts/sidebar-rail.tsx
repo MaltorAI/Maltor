@@ -717,17 +717,17 @@ export const SidebarChildItem = ({
       >
         {isLast ? (
           <span
-            className="border-hairline-strong absolute top-0 left-0 h-1/2 w-full rounded-bl-[var(--shell-branch-elbow-radius)] border-b border-l"
+            className="border-foreground/20 absolute top-0 left-0 h-1/2 w-full rounded-bl-[var(--shell-branch-elbow-radius)] border-b border-l"
             data-slot="sidebar-branch-elbow"
           />
         ) : (
           <>
             <span
-              className="border-hairline-strong absolute top-0 -bottom-0.5 left-0 border-l"
+              className="border-foreground/20 absolute top-0 -bottom-0.5 left-0 border-l"
               data-slot="sidebar-branch-trunk"
             />
             <span
-              className="border-hairline-strong absolute top-1/4 left-0 h-1/4 w-full rounded-bl-[var(--shell-branch-elbow-radius)] border-b border-l"
+              className="border-foreground/20 absolute top-1/4 left-0 h-1/4 w-full rounded-bl-[var(--shell-branch-elbow-radius)] border-b border-l"
               data-slot="sidebar-branch-elbow"
             />
           </>

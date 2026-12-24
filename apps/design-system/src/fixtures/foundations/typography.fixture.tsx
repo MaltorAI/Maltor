@@ -221,19 +221,19 @@ const TabularNumbersCase = () => {
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="border-hairline bg-card rounded-lg border p-3">
+        <div className="border-border bg-card rounded-lg border p-3">
           <p className="text-muted-foreground text-xs">Context Window</p>
           <p className="text-foreground mt-1 font-mono text-lg font-medium tabular-nums">
             {percent.toFixed(1)}%
           </p>
         </div>
-        <div className="border-hairline bg-card rounded-lg border p-3">
+        <div className="border-border bg-card rounded-lg border p-3">
           <p className="text-muted-foreground text-xs">Elapsed</p>
           <p className="text-foreground mt-1 font-mono text-lg font-medium tabular-nums">
             {elapsedSec}s
           </p>
         </div>
-        <div className="border-hairline bg-card rounded-lg border p-3">
+        <div className="border-border bg-card rounded-lg border p-3">
           <p className="text-muted-foreground text-xs">Tokens</p>
           <p className="text-foreground mt-1 font-mono text-lg font-medium tabular-nums">
             {tokens.toLocaleString("en-US")}
@@ -241,7 +241,7 @@ const TabularNumbersCase = () => {
         </div>
       </div>
 
-      <div className="border-hairline bg-muted/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono [font-size:var(--app-code-size)]">
+      <div className="border-border bg-muted/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 font-mono [font-size:var(--app-code-size)]">
         <span className="text-foreground">
           {"const sync = (a !== b) => a >= b -> a <= b;"}
         </span>
@@ -294,7 +294,7 @@ export default {
                 text-lg font-semibold leading-snug
               </code>
               <span className="text-muted-foreground">
-                18px · 600 · lh 1.375
+                17px (1.0625rem) · 600 · lh 1.45
               </span>
             </div>,
             "Section headings and grouped panels.",
@@ -310,9 +310,11 @@ export default {
               Approval Gate
             </span>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
-              <code className="text-foreground">text-base font-medium</code>
+              <code className="text-foreground">
+                text-base font-medium / font-book (520)
+              </code>
               <span className="text-muted-foreground">
-                16px · 500 · lh 1.375
+                15px (0.9375rem) · 500–520 · lh 1.55
               </span>
             </div>,
             "Card titles and dialog headers.",
@@ -345,19 +347,39 @@ export default {
             </span>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
               <code className="text-foreground">text-sm leading-normal</code>
-              <span className="text-muted-foreground">14px · 400 · lh 1.5</span>
+              <span className="text-muted-foreground">
+                13px (0.8125rem) · 400 · lh 1.5
+              </span>
             </div>,
-            "Default UI chrome, lists, and secondary controls.",
+            "Default dense desktop UI chrome, lists, and secondary controls.",
+          ],
+        },
+        {
+          key: "caption-xs",
+          cells: [
+            <span
+              className="text-muted-foreground text-xs font-medium"
+              key="ex"
+            >
+              Metadata tags, badges, and compact counters
+            </span>,
+            <div className="flex flex-col gap-0.5 font-mono" key="tok">
+              <code className="text-foreground">text-xs font-medium</code>
+              <span className="text-muted-foreground">
+                11px (0.6875rem) · 500 · lh 1.45
+              </span>
+            </div>,
+            "Compact metadata, labels, and timestamps.",
           ],
         },
         {
           key: "input",
           cells: [
-            <span className="text-foreground text-base md:text-sm" key="ex">
-              16px mobile / 14px desktop input text
+            <span className="text-foreground text-[1rem] md:text-sm" key="ex">
+              16px mobile / 13px desktop input text
             </span>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
-              <code className="text-foreground">text-base md:text-sm</code>
+              <code className="text-foreground">text-[1rem] md:text-sm</code>
               <span className="text-muted-foreground">
                 Prevents iOS Safari auto-zoom
               </span>
@@ -393,7 +415,7 @@ export default {
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       {CLI_GLYPHS.map((item) => (
         <div
-          className="border-hairline bg-card flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+          className="border-border bg-card flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
           key={item.id}
         >
           <span className="text-foreground font-mono text-base">

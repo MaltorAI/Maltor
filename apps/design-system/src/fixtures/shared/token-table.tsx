@@ -13,19 +13,23 @@ interface TokenTableProps {
 
 /** Compact three-column reference table (`Example | Token | Usage`) for foundation fixtures. */
 export const TokenTable = ({ headers, rows }: TokenTableProps) => (
-  <div className="border-hairline overflow-hidden rounded-lg border">
+  <div className="border-border overflow-hidden rounded-xl border">
     <ScrollArea className="w-full" viewportClassName="overscroll-y-auto">
       <table className="w-full min-w-136 border-collapse text-left text-xs">
         <thead>
-          <tr className="border-hairline bg-muted/40 text-muted-foreground border-b">
+          <tr className="border-border bg-muted/40 text-muted-foreground border-b">
             {headers.map((header) => (
-              <th className="px-3 py-2 font-medium" key={header} scope="col">
+              <th
+                className="px-3.5 py-2.5 font-medium"
+                key={header}
+                scope="col"
+              >
                 {header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-hairline divide-y">
+        <tbody className="divide-border divide-y">
           {rows.map((row) => (
             <tr className="align-middle" key={row.key}>
               <td className="px-3 py-2.5">{row.cells[0]}</td>

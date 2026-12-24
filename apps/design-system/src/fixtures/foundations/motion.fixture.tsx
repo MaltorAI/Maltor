@@ -69,7 +69,7 @@ const DurationRaceCase = () => {
           </Badge>
         </div>
         <code className="text-muted-foreground font-mono text-xs">
-          cubic-bezier(0.2, 0, 0, 1)
+          --ease-out-quint · cubic-bezier(0.22, 1, 0.36, 1)
         </code>
       </div>
 
@@ -110,7 +110,7 @@ const SpringsAndPressCase = () => {
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-      <div className="border-hairline bg-card flex flex-col gap-3 rounded-xl border p-3.5">
+      <div className="border-border bg-card flex flex-col gap-3 rounded-xl border p-3.5">
         <div>
           <p className="text-foreground text-xs font-medium">
             Zero-Bounce Tab Spring
@@ -133,12 +133,12 @@ const SpringsAndPressCase = () => {
         />
       </div>
 
-      <div className="border-hairline bg-card flex flex-col gap-3 rounded-xl border p-3.5">
+      <div className="border-border bg-card flex flex-col gap-3 rounded-xl border p-3.5">
         <div className="flex items-center justify-between gap-2">
           <div>
             <p className="text-foreground text-xs font-medium">Drawer Spring</p>
             <p className="text-muted-foreground font-mono text-xs">
-              MOTION_SPRING_DRAWER
+              MOTION_SPRING_DRAWER / --ease-drawer
             </p>
           </div>
           <Button
@@ -156,7 +156,7 @@ const SpringsAndPressCase = () => {
           {panelOpen ? (
             <m.div
               animate={{ opacity: 1, y: 0 }}
-              className="border-hairline bg-muted/40 text-muted-foreground rounded-lg border px-3 py-2 text-xs"
+              className="border-border bg-muted/40 text-muted-foreground rounded-lg border px-3 py-2 text-xs"
               exit={{ opacity: 0, y: -6 }}
               initial={{ opacity: 0, y: -6 }}
               transition={
@@ -169,14 +169,16 @@ const SpringsAndPressCase = () => {
         </AnimatePresence>
       </div>
 
-      <div className="border-hairline bg-card flex flex-col gap-3 rounded-xl border p-3.5">
+      <div className="border-border bg-card flex flex-col gap-3 rounded-xl border p-3.5">
         <div>
-          <p className="text-foreground text-xs font-medium">Press Scale</p>
+          <p className="text-foreground text-xs font-medium">
+            Press Scale & Shimmer
+          </p>
           <p className="text-muted-foreground font-mono text-xs">
-            scale: {MOTION_PRESS_SCALE} · taps: {tapCount}
+            active:scale-[0.97] · taps: {tapCount}
           </p>
         </div>
-        <div>
+        <div className="flex flex-wrap items-center gap-3">
           <m.div
             className="inline-block"
             transition={
@@ -195,6 +197,9 @@ const SpringsAndPressCase = () => {
               Press & Hold
             </Button>
           </m.div>
+          <span className="text-shimmer text-xs font-medium">
+            Thinking across worktrees…
+          </span>
         </div>
       </div>
     </div>

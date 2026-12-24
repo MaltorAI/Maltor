@@ -78,7 +78,7 @@ export const buildMarkdownHardenOptions = ({
     allowDataImages: false,
     allowBlob: false,
     blockedImageClass:
-      "inline-flex items-center gap-1 rounded-md border border-hairline bg-muted px-2 py-0.5 text-xs text-muted-foreground",
+      "inline-flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground",
     blockedLinkClass: "text-muted-foreground line-through",
   };
 };
