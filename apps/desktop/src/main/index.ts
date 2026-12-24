@@ -1,19 +1,27 @@
 import path from "node:path";
 
+import { DESKTOP_ZOOM_FACTOR_DEFAULT } from "@maltor/contract";
 import type { BrowserWindow } from "electron";
-import { app, nativeTheme, utilityProcess } from "electron";
+import { app, Menu, nativeTheme, utilityProcess } from "electron";
 
 import { createDaemonManager, resolveDesktopMode } from "./daemon-manager";
 import { registerDesktopIpcHandlers } from "./ipc";
 import { createQuitCoordinator } from "./lifecycle";
 import { initDesktopLogger } from "./logger";
+import { buildApplicationMenu } from "./menu";
 import { createPowerBlocker } from "./power";
 import { mountAppProtocolHandler, registerAppProtocolScheme } from "./protocol";
 import { createSecretStore } from "./secrets";
 import { APP_ORIGIN, DEFAULT_DEV_RENDERER_ORIGIN } from "./security";
 import type { DesktopTrayHandle } from "./tray";
 import { createDesktopTray } from "./tray";
-import { createMainWindow, syncWindowAppearance } from "./window";
+import {
+  applyWindowZoom,
+  createMainWindow,
+  DESKTOP_ZOOM_STEP,
+  sendShellCommand,
+  syncWindowAppearance,
+} from "./window";
 
 const DEV_APP_ID = "ai.maltor.app.dev";
 const PROD_APP_ID = "ai.maltor.app";
@@ -35,6 +43,12 @@ if (mode === "development") {
   );
 }
 
+// Acquire single-instance lock after userData path resolution so isolated dev/test profiles do not collide.
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.exit(0);
+}
+
 registerAppProtocolScheme();
 
 const devOrigin =
@@ -46,6 +60,7 @@ const rendererRoot =
   process.env.MALTOR_RENDERER_DIR ??
   path.resolve(import.meta.dirname, "../renderer");
 const preloadPath = path.resolve(import.meta.dirname, "../preload/index.cjs");
+const userDataPath = app.getPath("userData");
 
 const logger = initDesktopLogger();
 const powerBlocker = createPowerBlocker();
@@ -55,7 +70,7 @@ const daemonManager = createDaemonManager({
   mode,
   env: process.env,
   resourcesPath: process.resourcesPath,
-  userDataPath: app.getPath("userData"),
+  userDataPath,
   allowedOrigins:
     devOrigin === undefined ? [APP_ORIGIN] : [APP_ORIGIN, devOrigin],
   forkProcess: (modulePath, args, forkOptions) => {
@@ -120,6 +135,7 @@ const showOrCreateMainWindow = (): void => {
 
   mainWindow = createMainWindow({
     preloadPath,
+    userDataPath,
     ...(devOrigin === undefined ? {} : { devOrigin }),
     logger,
   });
@@ -127,6 +143,36 @@ const showOrCreateMainWindow = (): void => {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
+};
+
+const openSettingsInMainWindow = (): void => {
+  const wasClosed = mainWindow === null || mainWindow.isDestroyed();
+  showOrCreateMainWindow();
+  const target = mainWindow;
+  if (target === null || target.isDestroyed()) {
+    return;
+  }
+  if (wasClosed || target.webContents.isLoading()) {
+    target.webContents.once("did-finish-load", () => {
+      sendShellCommand(target, "open-settings");
+    });
+    return;
+  }
+  sendShellCommand(target, "open-settings");
+};
+
+const adjustMainWindowZoom = (delta: number): void => {
+  if (mainWindow === null || mainWindow.isDestroyed()) {
+    return;
+  }
+  applyWindowZoom(mainWindow, mainWindow.webContents.getZoomFactor() + delta);
+};
+
+const resetMainWindowZoom = (): void => {
+  if (mainWindow === null || mainWindow.isDestroyed()) {
+    return;
+  }
+  applyWindowZoom(mainWindow, DESKTOP_ZOOM_FACTOR_DEFAULT);
 };
 
 process.once("SIGINT", () => {
@@ -150,8 +196,28 @@ app.on("activate", () => {
   showOrCreateMainWindow();
 });
 
+app.on("second-instance", () => {
+  showOrCreateMainWindow();
+});
+
 const bootstrap = async (): Promise<void> => {
   await app.whenReady();
+
+  Menu.setApplicationMenu(
+    buildApplicationMenu({
+      mode,
+      platform: process.platform,
+      appName: "Maltor",
+      onOpenSettings: openSettingsInMainWindow,
+      onZoomIn: () => {
+        adjustMainWindowZoom(DESKTOP_ZOOM_STEP);
+      },
+      onZoomOut: () => {
+        adjustMainWindowZoom(-DESKTOP_ZOOM_STEP);
+      },
+      onResetZoom: resetMainWindowZoom,
+    })
+  );
 
   const secretStorageAvailable = await secretStore.isAvailable();
   logger.info("Maltor desktop shell starting", {
@@ -186,6 +252,11 @@ const bootstrap = async (): Promise<void> => {
         );
       }
     },
+    onSyncZoomFactor: (factor) => {
+      if (mainWindow !== null) {
+        applyWindowZoom(mainWindow, factor);
+      }
+    },
     ...(devOrigin === undefined ? {} : { devOrigin }),
     logger,
   });
@@ -211,4 +282,6 @@ const runMain = async (): Promise<void> => {
   }
 };
 
-void runMain();
+if (hasSingleInstanceLock) {
+  void runMain();
+}

@@ -6,7 +6,7 @@ import {
   DesktopNotificationPayloadSchema,
   DesktopThemeSourceSchema,
 } from "@maltor/contract/desktop-bridge";
-import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import type { BrowserWindow, IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { dialog, ipcMain, Notification, shell } from "electron";
 
 import type { DesktopLogger } from "./logger";
@@ -19,18 +19,22 @@ export const IPC_OPEN_EXTERNAL = "maltor:open-external";
 export const IPC_SET_THEME_SOURCE = "maltor:set-theme-source";
 export const IPC_GET_FULLSCREEN_STATE = "maltor:get-fullscreen-state";
 export const IPC_FULLSCREEN_CHANGE = "maltor:fullscreen-change";
+export const IPC_SHELL_COMMAND = "maltor:shell-command";
+export const IPC_ZOOM_CHANGE = "maltor:zoom-change";
+export const IPC_SYNC_ZOOM_FACTOR = "maltor:sync-zoom-factor";
 export const IPC_SHOW_NOTIFICATION = "maltor:show-notification";
 
 export interface RegisterDesktopIpcOptions {
   getCredentials: () => Promise<LocalDaemonCredentials>;
   getMainWindow: () => BrowserWindow | null;
   onSetThemeSource: (theme: DesktopThemeSource) => void;
+  onSyncZoomFactor: (factor: number) => void;
   devOrigin?: string;
   logger: DesktopLogger;
 }
 
 const assertAllowedSender = (
-  event: IpcMainInvokeEvent,
+  event: Pick<IpcMainInvokeEvent | IpcMainEvent, "senderFrame">,
   devOrigin: string | undefined
 ): void => {
   const frameUrl = event.senderFrame?.url;
@@ -115,6 +119,27 @@ export const registerDesktopIpcHandlers = (
     }
   });
 
+  const handleSyncZoomFactor = (
+    event: IpcMainEvent,
+    rawFactor: unknown
+  ): void => {
+    try {
+      assertAllowedSender(event, options.devOrigin);
+    } catch {
+      options.logger.warn(
+        "Blocked zoom sync IPC message from unauthorized renderer origin"
+      );
+      return;
+    }
+    if (typeof rawFactor !== "number" || !Number.isFinite(rawFactor)) {
+      options.logger.warn("Blocked invalid zoom factor IPC message");
+      return;
+    }
+    options.onSyncZoomFactor(rawFactor);
+  };
+
+  ipcMain.on(IPC_SYNC_ZOOM_FACTOR, handleSyncZoomFactor);
+
   return () => {
     ipcMain.removeHandler(IPC_GET_LOCAL_DAEMON_CREDENTIALS);
     ipcMain.removeHandler(IPC_PICK_DIRECTORY);
@@ -122,5 +147,6 @@ export const registerDesktopIpcHandlers = (
     ipcMain.removeHandler(IPC_SET_THEME_SOURCE);
     ipcMain.removeHandler(IPC_GET_FULLSCREEN_STATE);
     ipcMain.removeHandler(IPC_SHOW_NOTIFICATION);
+    ipcMain.removeListener(IPC_SYNC_ZOOM_FACTOR, handleSyncZoomFactor);
   };
 };

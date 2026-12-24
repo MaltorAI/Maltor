@@ -10,8 +10,8 @@ import {
   Tablet01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { IconButton } from "@maltor/ui/components/icon-button";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
-import { Button } from "@maltor/ui/components/ui/button";
 import { Input } from "@maltor/ui/components/ui/input";
 import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
 import {
@@ -183,58 +183,29 @@ const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
                 </h2>
 
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          aria-label={`Focus: ${item.name}`}
-                          onClick={() => {
-                            onFocusCase(item.name);
-                          }}
-                          size="icon-xs"
-                          type="button"
-                          variant="ghost"
-                        />
-                      }
-                    >
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={MaximizeScreenIcon}
-                        strokeWidth={1.75}
-                      />
-                    </TooltipTrigger>
-                    <TooltipContent>Focus</TooltipContent>
-                  </Tooltip>
+                  <IconButton
+                    icon={MaximizeScreenIcon}
+                    label={`Focus: ${item.name}`}
+                    onClick={() => {
+                      onFocusCase(item.name);
+                    }}
+                    size="icon-xs"
+                  />
 
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          aria-label={`Open standalone: ${item.name}`}
-                          nativeButton={false}
-                          render={
-                            <a
-                              aria-label={`Open standalone: ${item.name}`}
-                              href={standaloneHref}
-                              rel="noreferrer"
-                              target="_blank"
-                            />
-                          }
-                          size="icon-xs"
-                          variant="ghost"
-                        />
-                      }
-                    >
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        className="size-3.5"
-                        icon={ArrowUpRight01Icon}
-                        strokeWidth={1.75}
+                  <IconButton
+                    icon={ArrowUpRight01Icon}
+                    label={`Open standalone: ${item.name}`}
+                    nativeButton={false}
+                    render={
+                      <a
+                        aria-label={`Open standalone: ${item.name}`}
+                        href={standaloneHref}
+                        rel="noreferrer"
+                        target="_blank"
                       />
-                    </TooltipTrigger>
-                    <TooltipContent>Open standalone</TooltipContent>
-                  </Tooltip>
+                    }
+                    size="icon-xs"
+                  />
                 </div>
               </header>
 
@@ -620,6 +591,7 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
       }
       sidebarLabel="Fixtures"
       toggleSidebarLabel="Toggle sidebar"
+      toggleSidebarShortcut="⌘B"
     >
       {stageContent}
     </WorkspaceShell>

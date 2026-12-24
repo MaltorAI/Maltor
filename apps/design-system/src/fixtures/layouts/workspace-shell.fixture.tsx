@@ -1,15 +1,19 @@
 import {
   ArrowDown01Icon,
+  ArrowLeftRightIcon,
   ArrowRight01Icon,
   ComputerTerminal01Icon,
   File01Icon,
+  FilterHorizontalIcon,
   Folder01Icon,
   Home01Icon,
   InboxIcon,
   PanelRightIcon,
+  PencilEdit02Icon,
   Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { IconButton } from "@maltor/ui/components/icon-button";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -33,7 +37,10 @@ import {
   SidebarRail,
 } from "@maltor/ui/layouts/sidebar-rail";
 import type { ShellChrome } from "@maltor/ui/layouts/workspace-shell";
-import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
+import {
+  WorkspaceShell,
+  WorkspaceTitlebar,
+} from "@maltor/ui/layouts/workspace-shell";
 import { useId, useState } from "react";
 
 interface WorkspaceShellCaseProps {
@@ -53,22 +60,72 @@ const WorkspaceShellCase = ({
   const [prefChecked, setPrefChecked] = useState(true);
   const [activeNav, setActiveNav] = useState("thread-main");
   const [branchExpanded, setBranchExpanded] = useState(true);
+  const [filterOnlyActive, setFilterOnlyActive] = useState(false);
+  const [threadCounter, setThreadCounter] = useState(1);
   const [inspectOpen, setInspectOpen] = useState(true);
+  const [swapped, setSwapped] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
 
   const showMacTrafficLights = chrome === "mac-desktop" && !isFullscreen;
   const showWinWco = chrome === "win-linux-desktop" && !isFullscreen;
+  const mainIsLeading = !inspectOpen || !swapped;
+  const mainIsTrailing = !inspectOpen || swapped;
+
+  const paneActions = (
+    <>
+      <IconButton
+        active={swapped}
+        disabled={!inspectOpen}
+        icon={ArrowLeftRightIcon}
+        label="Swap panes"
+        onClick={() => {
+          setSwapped((prev) => !prev);
+        }}
+        shortcut="⌘⇧S"
+        titlebar
+      />
+      <IconButton
+        active={inspectOpen}
+        icon={PanelRightIcon}
+        label="Toggle inspect pane"
+        onClick={() => {
+          setInspectOpen((prev) => !prev);
+        }}
+        shortcut="⌘."
+        titlebar
+      />
+      <IconButton
+        active={terminalOpen}
+        icon={ComputerTerminal01Icon}
+        label="Toggle terminal"
+        onClick={() => {
+          setTerminalOpen((prev) => !prev);
+        }}
+        shortcut="⌘J"
+        titlebar
+      />
+      <IconButton
+        icon={Settings01Icon}
+        label="Open settings"
+        onClick={() => {
+          setSettingsOpen(true);
+        }}
+        shortcut="⌘,"
+        titlebar
+      />
+    </>
+  );
 
   return (
     <div className="relative size-full">
       {showMacTrafficLights ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-3.5 left-3.5 z-30 flex items-center gap-1.5"
+          className="pointer-events-none absolute top-[13px] left-4 z-30 flex items-center gap-2"
         >
-          <span className="bg-destructive size-2.5 rounded-full" />
-          <span className="bg-warning size-2.5 rounded-full" />
-          <span className="bg-success size-2.5 rounded-full" />
+          <span className="bg-destructive size-3 rounded-full" />
+          <span className="bg-warning size-3 rounded-full" />
+          <span className="bg-success size-3 rounded-full" />
         </div>
       ) : null}
 
@@ -86,62 +143,18 @@ const WorkspaceShellCase = ({
       <WorkspaceShell
         chrome={chrome}
         className="h-full"
-        headerActions={
-          <>
-            <Button
-              aria-label="Toggle inspect pane"
-              aria-pressed={inspectOpen}
-              onClick={() => {
-                setInspectOpen((prev) => !prev);
-              }}
-              size="icon-sm"
-              type="button"
-              variant={inspectOpen ? "secondary" : "ghost"}
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={PanelRightIcon}
-                strokeWidth={1.75}
-              />
-            </Button>
-            <Button
-              aria-label="Toggle terminal"
-              aria-pressed={terminalOpen}
-              onClick={() => {
-                setTerminalOpen((prev) => !prev);
-              }}
-              size="icon-sm"
-              type="button"
-              variant={terminalOpen ? "secondary" : "ghost"}
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={ComputerTerminal01Icon}
-                strokeWidth={1.75}
-              />
-            </Button>
-            <Button
-              aria-label="Open settings"
-              onClick={() => {
-                setSettingsOpen(true);
-              }}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Settings01Icon}
-                strokeWidth={1.75}
-              />
-            </Button>
-          </>
+        collapsedSidebarActions={
+          <IconButton
+            icon={PencilEdit02Icon}
+            label="New thread"
+            onClick={() => {
+              setThreadCounter((prev) => prev + 1);
+            }}
+            shortcut="⌘N"
+            titlebar
+          />
         }
-        headerTitle={
-          <span className="text-muted-foreground truncate text-xs">
-            {windowTitle}
-          </span>
-        }
+        headlessStage
         isFullscreen={isFullscreen}
         overlays={
           <Dialog onOpenChange={setSettingsOpen} open={settingsOpen}>
@@ -235,7 +248,7 @@ const WorkspaceShellCase = ({
               </SidebarGroup>
             }
           >
-            <SidebarGroup label="Maltor">
+            <SidebarGroup label={filterOnlyActive ? "Active Only" : "Maltor"}>
               <SidebarItem
                 active={activeNav === "thread-main"}
                 aria-expanded={branchExpanded}
@@ -251,30 +264,20 @@ const WorkspaceShellCase = ({
                   setActiveNav("thread-main");
                 }}
                 trailingAction={
-                  <Button
-                    aria-label={
-                      branchExpanded ? "Collapse branch" : "Expand branch"
-                    }
+                  <IconButton
+                    icon={branchExpanded ? ArrowDown01Icon : ArrowRight01Icon}
+                    label={branchExpanded ? "Collapse branch" : "Expand branch"}
                     onClick={() => {
                       setBranchExpanded((prev) => !prev);
                     }}
                     size="icon-xs"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <HugeiconsIcon
-                      aria-hidden="true"
-                      className="size-3.5"
-                      icon={branchExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-                      strokeWidth={1.75}
-                    />
-                  </Button>
+                  />
                 }
               >
-                Flush Shell Refactor
+                Flush Shell Refactor (#{threadCounter})
               </SidebarItem>
 
-              {branchExpanded ? (
+              {branchExpanded && !filterOnlyActive ? (
                 <SidebarBranch>
                   <SidebarChildItem
                     active={activeNav === "sub-1"}
@@ -291,7 +294,7 @@ const WorkspaceShellCase = ({
                       setActiveNav("sub-1");
                     }}
                   >
-                    WorkspaceShell & Panes
+                    WorkspaceShell &amp; Panes
                   </SidebarChildItem>
                 </SidebarBranch>
               ) : null}
@@ -303,31 +306,57 @@ const WorkspaceShellCase = ({
             Maltor
           </span>
         }
+        sidebarHeaderActions={
+          <IconButton
+            active={filterOnlyActive}
+            icon={FilterHorizontalIcon}
+            label="Filter threads"
+            onClick={() => {
+              setFilterOnlyActive((prev) => !prev);
+            }}
+            titlebar
+          />
+        }
+        toggleSidebarShortcut="⌘B"
       >
         <DesktopPanes
           inspect={
             <ScrollArea
               className="h-full min-h-0"
               edgeFade="vertical"
-              viewportClassName="p-4"
+              viewportClassName="px-4 py-3"
             >
               <div className="flex flex-col gap-2 text-xs">
-                <span className="text-foreground font-medium">Changes</span>
                 <span className="text-muted-foreground font-mono">
                   workspace-shell.tsx (+240)
                 </span>
                 <span className="text-muted-foreground font-mono">
                   desktop-panes.tsx (+190)
                 </span>
+                <span className="text-muted-foreground font-mono">
+                  icon-button.tsx (+85)
+                </span>
               </div>
             </ScrollArea>
+          }
+          inspectHeader={
+            <WorkspaceTitlebar
+              actions={swapped ? undefined : paneActions}
+              leadingEdge={swapped}
+              title={
+                <span className="text-foreground truncate text-xs font-medium">
+                  Inspect · Changes
+                </span>
+              }
+              trailingEdge={!swapped}
+            />
           }
           inspectOpen={inspectOpen}
           main={
             <ScrollArea
               className="h-full min-h-0"
               edgeFade="vertical"
-              viewportClassName="p-4"
+              viewportClassName="px-4 py-3"
             >
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -349,16 +378,29 @@ const WorkspaceShellCase = ({
 
                 <div className="border-border bg-muted/30 flex flex-col gap-2 rounded-xl border p-3">
                   <Label htmlFor={draftId}>
-                    Draft (survives sidebar collapse &amp; overlays)
+                    Draft (survives collapse, swap &amp; overlays)
                   </Label>
                   <Input
-                    defaultValue="Type here, then collapse sidebar or open Settings."
+                    defaultValue="Collapse sidebar: New Thread surfaces, Filter hides; Inspect hairline reaches y=0."
                     id={draftId}
                   />
                 </div>
               </div>
             </ScrollArea>
           }
+          mainHeader={
+            <WorkspaceTitlebar
+              actions={mainIsTrailing ? paneActions : undefined}
+              leadingEdge={mainIsLeading}
+              title={
+                <span className="text-muted-foreground truncate text-xs">
+                  {windowTitle}
+                </span>
+              }
+              trailingEdge={mainIsTrailing}
+            />
+          }
+          swapped={swapped}
           terminal={
             <ScrollArea
               className="h-full min-h-0"
@@ -386,7 +428,7 @@ export default {
   "macOS Desktop": () => (
     <WorkspaceShellCase
       chrome="mac-desktop"
-      windowTitle="macOS · flush traffic-light reservation"
+      windowTitle="macOS · full-height flush 3-col (y=0 divider)"
     />
   ),
   "Windows / Linux Desktop": () => (

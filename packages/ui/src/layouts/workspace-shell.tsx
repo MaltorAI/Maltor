@@ -1,13 +1,20 @@
-import { SidebarLeft01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import type {
   KeyboardEventHandler,
   PointerEventHandler,
   ReactNode,
 } from "react";
-import { useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import { Button } from "../components/ui/button";
+import { IconButton } from "../components/icon-button";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import { cn } from "../lib/utils";
 
@@ -20,14 +27,82 @@ const TABLET_OVERLAY_BREAKPOINT_PX = 1024;
 /** Explicit host window-chrome mode injected by the consuming app shell. */
 export type ShellChrome = "mac-desktop" | "win-linux-desktop" | "web";
 
+/** Shell chrome & collapsed-sidebar state exposed to full-height stage headers via `useWorkspaceShellControls()`. */
+export interface WorkspaceShellControls {
+  readonly chrome: ShellChrome;
+  readonly isFullscreen: boolean;
+  readonly hasSidebar: boolean;
+  readonly sidebarOpen: boolean;
+  readonly isSidebarDockedOpen: boolean;
+  readonly isSidebarOverlay: boolean;
+  readonly toggleSidebar: () => void;
+  /** Ready-to-render `[SidebarLeftIcon]` + `collapsedSidebarActions` group when sidebar is not docked open. */
+  readonly collapsedControls: ReactNode;
+  /** Left titlebar chrome inset for the leftmost stage column (`shell-titlebar-mac-left`, `shell-titlebar-wco-left`, or `pl-3`). */
+  readonly stageLeftClassName: string;
+  /** Right titlebar chrome inset for the rightmost stage column (`shell-titlebar-wco-right` or `pr-3`). */
+  readonly stageRightClassName: string;
+}
+
+const DEFAULT_SHELL_CONTROLS: WorkspaceShellControls = {
+  chrome: "web",
+  collapsedControls: null,
+  hasSidebar: false,
+  isFullscreen: false,
+  isSidebarDockedOpen: true,
+  isSidebarOverlay: false,
+  sidebarOpen: true,
+  stageLeftClassName: "pl-3",
+  stageRightClassName: "pr-3",
+  toggleSidebar: () => {
+    // No-op outside WorkspaceShell.
+  },
+};
+
+const WorkspaceShellControlsContext = createContext<WorkspaceShellControls>(
+  DEFAULT_SHELL_CONTROLS
+);
+
+/** Reads current `WorkspaceShell` chrome padding and collapsed-sidebar controls for headless full-height column headers. */
+export const useWorkspaceShellControls = (): WorkspaceShellControls =>
+  use(WorkspaceShellControlsContext);
+
+/** Props for the reusable flush titlebar row usable inside `WorkspaceShell` or `DesktopPanes` column headers. */
+export interface WorkspaceTitlebarProps {
+  /** Root element tag (`"div"` default so nesting inside `DesktopPanes` `<header>` stays valid HTML). */
+  readonly as?: "div" | "header";
+  /** True on whichever stage column is currently leftmost (injects collapsed sidebar controls + left OS chrome inset). */
+  readonly leadingEdge?: boolean;
+  /** True on whichever stage column is currently rightmost (injects right OS WCO inset on Win/Linux). */
+  readonly trailingEdge?: boolean;
+  /** Interactive controls placed after collapsed sidebar controls (`no-drag`). */
+  readonly leading?: ReactNode;
+  /** Display title content (stays inside the `drag` region; never wrapped in `no-drag`). */
+  readonly title?: ReactNode;
+  /** Right-aligned interactive actions (`no-drag`). */
+  readonly actions?: ReactNode;
+  readonly className?: string;
+  readonly "data-slot"?: string;
+}
+
 /** Props for the flush desktop/tablet `WorkspaceShell` (`>= 768px`). */
 export interface WorkspaceShellProps {
   /** Native window-control chrome mode (`"web"` default; never inferred inside `@maltor/ui`). */
   chrome?: ShellChrome;
   /** Releases native traffic-light / WCO reservations when fullscreen. */
   isFullscreen?: boolean;
+  /**
+   * Omits the spanning stage header so `children` (for example `DesktopPanes` with `mainHeader` &
+   * `inspectHeader`) spans `y = 0` to `100%` with full-height vertical dividers.
+   */
+  headlessStage?: boolean;
   sidebar?: ReactNode;
+  /** Identity slot rendered at `x = 16px` (`pl-4`) on Win/Linux/Web or fullscreen; hidden on macOS non-fullscreen where traffic lights occupy `x = 16`. */
   sidebarHeader?: ReactNode;
+  /** Sidebar-scoped header actions shown ONLY on the right of the sidebar header when expanded (hidden on collapse). */
+  sidebarHeaderActions?: ReactNode;
+  /** High-frequency actions shown in the sidebar header when expanded AND automatically surfaced beside `[SidebarLeftIcon]` when collapsed. */
+  collapsedSidebarActions?: ReactNode;
   sidebarLabel?: string;
   headerLeading?: ReactNode;
   headerTitle?: ReactNode;
@@ -45,6 +120,8 @@ export interface WorkspaceShellProps {
   /** Optional override for tablet overlay drawer mode; auto-measures `< 1024px` when omitted. */
   sidebarOverlay?: boolean;
   toggleSidebarLabel?: string;
+  /** Optional formatted shortcut badge displayed in the sidebar toggle tooltip (e.g. `"⌘B"`). */
+  toggleSidebarShortcut?: string;
   resizeSidebarLabel?: string;
   className?: string;
 }
@@ -62,23 +139,83 @@ const resolveChromePadding = (
 ) => {
   const reserveMac = chrome === "mac-desktop" && !isFullscreen;
   const reserveWco = chrome === "win-linux-desktop" && !isFullscreen;
-  let sidebarHeader = "px-3";
+
+  let sidebarHeader = "pl-4 pr-2";
   if (reserveMac) {
-    sidebarHeader = "pl-[76px] pr-2";
+    sidebarHeader = "shell-titlebar-mac-left pr-2";
   } else if (reserveWco) {
     sidebarHeader = "shell-titlebar-wco-left pr-2";
   }
+
   let mainLeft = "pl-3";
   if (!isDockedOpen && reserveMac) {
-    mainLeft = "pl-[76px]";
+    mainLeft = "shell-titlebar-mac-left";
   } else if (!isDockedOpen && reserveWco) {
     mainLeft = "shell-titlebar-wco-left";
   }
+
   return {
     mainLeft,
     mainRight: reserveWco ? "shell-titlebar-wco-right" : "pr-3",
+    reserveMac,
     sidebarHeader,
   };
+};
+
+/**
+ * Flush, single-row `38pt` titlebar bar with proper Electron drag/no-drag boundaries.
+ * Middle `flex-1` title space stays draggable; only interactive slots carry `shell-titlebar-no-drag`.
+ */
+export const WorkspaceTitlebar = ({
+  as = "div",
+  leadingEdge = false,
+  trailingEdge = false,
+  leading,
+  title,
+  actions,
+  className,
+  "data-slot": dataSlot = "workspace-titlebar",
+}: WorkspaceTitlebarProps) => {
+  const controls = useWorkspaceShellControls();
+  const Root = as;
+  const leftPadding = leadingEdge ? controls.stageLeftClassName : "pl-3";
+  const rightPadding = trailingEdge ? controls.stageRightClassName : "pr-3";
+
+  return (
+    <Root
+      className={cn(
+        "shell-titlebar-drag flex h-[var(--shell-titlebar-height)] w-full min-w-0 shrink-0 items-center gap-2",
+        leftPadding,
+        rightPadding,
+        className
+      )}
+      data-slot={dataSlot}
+    >
+      {leadingEdge ? controls.collapsedControls : null}
+      {hasNode(leading) ? (
+        <div
+          className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+          data-slot="workspace-shell-header-leading"
+        >
+          {leading}
+        </div>
+      ) : null}
+      <div
+        className="flex min-w-0 flex-1 items-center gap-2 leading-none"
+        data-slot="workspace-shell-header-title"
+      >
+        {title}
+      </div>
+      {hasNode(actions) ? (
+        <div
+          className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+          data-slot="workspace-shell-header-actions"
+        >
+          {actions}
+        </div>
+      ) : null}
+    </Root>
+  );
 };
 
 const useContainerOverlayMode = (
@@ -125,6 +262,7 @@ const useSidebarState = (props: WorkspaceShellProps) => {
   const minWidth = props.minSidebarWidth ?? MIN_SIDEBAR_WIDTH_PX;
   const maxWidth = props.maxSidebarWidth ?? MAX_SIDEBAR_WIDTH_PX;
   const defaultWidth = props.defaultSidebarWidth ?? DEFAULT_SIDEBAR_WIDTH_PX;
+  const { onSidebarOpenChange, onSidebarWidthChange, sidebarOpen } = props;
   const [uncontrolledOpen, setUncontrolledOpen] = useState(
     props.defaultSidebarOpen ?? true
   );
@@ -132,20 +270,26 @@ const useSidebarState = (props: WorkspaceShellProps) => {
     clampWidth(defaultWidth, minWidth, maxWidth)
   );
 
-  const handleOpenChange = (nextOpen: boolean): void => {
-    if (props.sidebarOpen === undefined) {
-      setUncontrolledOpen(nextOpen);
-    }
-    props.onSidebarOpenChange?.(nextOpen);
-  };
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean): void => {
+      if (sidebarOpen === undefined) {
+        setUncontrolledOpen(nextOpen);
+      }
+      onSidebarOpenChange?.(nextOpen);
+    },
+    [onSidebarOpenChange, sidebarOpen]
+  );
 
-  const handleWidthChange = (nextWidth: number): void => {
-    const clamped = clampWidth(nextWidth, minWidth, maxWidth);
-    if (props.sidebarWidth === undefined) {
-      setUncontrolledWidth(clamped);
-    }
-    props.onSidebarWidthChange?.(clamped);
-  };
+  const handleWidthChange = useCallback(
+    (nextWidth: number): void => {
+      const clamped = clampWidth(nextWidth, minWidth, maxWidth);
+      if (props.sidebarWidth === undefined) {
+        setUncontrolledWidth(clamped);
+      }
+      onSidebarWidthChange?.(clamped);
+    },
+    [maxWidth, minWidth, onSidebarWidthChange, props.sidebarWidth]
+  );
 
   return {
     defaultWidth,
@@ -153,7 +297,7 @@ const useSidebarState = (props: WorkspaceShellProps) => {
     handleWidthChange,
     maxWidth,
     minWidth,
-    open: props.sidebarOpen ?? uncontrolledOpen,
+    open: sidebarOpen ?? uncontrolledOpen,
     width: clampWidth(
       props.sidebarWidth ?? uncontrolledWidth,
       minWidth,
@@ -251,16 +395,19 @@ const SidebarResizer = ({
 /**
  * Flush edge-to-edge workspace shell for Desktop Electron, Desktop Web, and Tablet (`>= 768px`).
  *
- * Separates the collapsible resizable sidebar (`--sidebar`, `216–400px`) and main canvas
- * (`--background`) with Retina `--hairline` borders, honors explicit `chrome` insets, and
- * collapses the sidebar into an overlay drawer below `1024px` for tablets.
+ * Uses zero horizontal titlebar dividers (`border-b`), keeps drag/no-drag boundaries clean,
+ * aligns sidebar headers to `x = 16px`, surfaces `collapsedSidebarActions` on collapse, and
+ * supports `headlessStage` so full-height multi-column panes reach `y = 0`.
  */
 export const WorkspaceShell = (props: WorkspaceShellProps) => {
   const {
     chrome = "web",
     isFullscreen = false,
+    headlessStage = false,
     sidebar,
     sidebarHeader,
+    sidebarHeaderActions,
+    collapsedSidebarActions,
     sidebarLabel = "Sidebar",
     headerLeading,
     headerTitle,
@@ -269,6 +416,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
     overlays,
     sidebarOverlay,
     toggleSidebarLabel = "Toggle sidebar",
+    toggleSidebarShortcut,
     resizeSidebarLabel = "Resize sidebar",
     className,
   } = props;
@@ -278,138 +426,207 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
   const state = useSidebarState(props);
   const isOpen = hasSidebar && state.open;
   const isDockedOpen = isOpen && !isOverlay;
+  const isOverlayOpen = isOpen && isOverlay;
   const padding = resolveChromePadding(chrome, isFullscreen, isDockedOpen);
+  const { handleOpenChange } = state;
 
-  const toggleButton = hasSidebar ? (
-    <Button
-      aria-expanded={isOpen}
-      aria-label={toggleSidebarLabel}
-      className="shell-titlebar-no-drag shrink-0"
-      data-slot="workspace-shell-sidebar-trigger"
-      onClick={() => {
-        state.handleOpenChange(!isOpen);
-      }}
-      size="icon-sm"
-      type="button"
-      variant="ghost"
-    >
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={SidebarLeft01Icon}
-        strokeWidth={1.75}
-      />
-    </Button>
-  ) : null;
+  const toggleSidebar = useCallback(() => {
+    handleOpenChange(!isOpen);
+  }, [handleOpenChange, isOpen]);
+
+  const toggleButton = useMemo(
+    () =>
+      hasSidebar ? (
+        <IconButton
+          aria-expanded={isOpen}
+          className="shrink-0"
+          data-slot="workspace-shell-sidebar-trigger"
+          icon={SidebarLeftIcon}
+          label={toggleSidebarLabel}
+          onClick={toggleSidebar}
+          shortcut={toggleSidebarShortcut}
+          titlebar
+        />
+      ) : null,
+    [
+      hasSidebar,
+      isOpen,
+      toggleSidebar,
+      toggleSidebarLabel,
+      toggleSidebarShortcut,
+    ]
+  );
+
+  const showCollapsedActionsInStage =
+    !isDockedOpen && !isOverlayOpen && hasNode(collapsedSidebarActions);
+
+  const collapsedControls = useMemo(() => {
+    if (isDockedOpen) {
+      return null;
+    }
+    if (!hasSidebar && !showCollapsedActionsInStage) {
+      return null;
+    }
+    return (
+      <div
+        className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+        data-slot="workspace-shell-collapsed-controls"
+      >
+        {toggleButton}
+        {showCollapsedActionsInStage ? collapsedSidebarActions : null}
+      </div>
+    );
+  }, [
+    collapsedSidebarActions,
+    hasSidebar,
+    isDockedOpen,
+    showCollapsedActionsInStage,
+    toggleButton,
+  ]);
+
+  const controlsValue = useMemo<WorkspaceShellControls>(
+    () => ({
+      chrome,
+      collapsedControls,
+      hasSidebar,
+      isFullscreen,
+      isSidebarDockedOpen: isDockedOpen,
+      isSidebarOverlay: isOverlay,
+      sidebarOpen: isOpen,
+      stageLeftClassName: padding.mainLeft,
+      stageRightClassName: padding.mainRight,
+      toggleSidebar,
+    }),
+    [
+      chrome,
+      collapsedControls,
+      hasSidebar,
+      isDockedOpen,
+      isFullscreen,
+      isOpen,
+      isOverlay,
+      padding.mainLeft,
+      padding.mainRight,
+      toggleSidebar,
+    ]
+  );
 
   return (
-    <div
-      className={cn(
-        "bg-background text-foreground flex h-dvh min-h-0 w-full overflow-hidden",
-        className
-      )}
-      data-chrome={chrome}
-      data-fullscreen={String(isFullscreen)}
-      data-sidebar-open={String(isOpen)}
-      data-sidebar-overlay={String(isOverlay)}
-      data-slot="workspace-shell"
-      ref={rootRef}
-    >
-      {isDockedOpen ? (
-        <>
-          <aside
-            aria-label={sidebarLabel}
-            className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full min-h-0 shrink-0 flex-col border-r"
-            data-slot="workspace-shell-sidebar"
-            style={{ width: `${state.width}px` }}
-          >
-            <div
-              className={cn(
-                "border-sidebar-border shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center justify-between gap-2 border-b",
-                padding.sidebarHeader
-              )}
-              data-slot="workspace-shell-sidebar-header"
-            >
-              <div className="shell-titlebar-no-drag flex min-w-0 flex-1 items-center gap-2">
-                {sidebarHeader}
-              </div>
-              {toggleButton}
-            </div>
-            <div
-              className="flex min-h-0 flex-1 flex-col overflow-hidden"
-              data-slot="workspace-shell-sidebar-body"
-            >
-              {sidebar}
-            </div>
-          </aside>
-          <SidebarResizer
-            defaultWidth={state.defaultWidth}
-            label={resizeSidebarLabel}
-            maxWidth={state.maxWidth}
-            minWidth={state.minWidth}
-            onWidthChange={state.handleWidthChange}
-            width={state.width}
-          />
-        </>
-      ) : null}
-
-      {hasSidebar && isOverlay ? (
-        <Sheet onOpenChange={state.handleOpenChange} open={isOpen}>
-          <SheetContent
-            className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full w-64 max-w-[85vw] flex-col gap-0 border-r p-0"
-            data-slot="workspace-shell-drawer"
-            showCloseButton={false}
-            side="left"
-          >
-            <SheetTitle className="sr-only">{sidebarLabel}</SheetTitle>
-            <div className="border-sidebar-border flex h-[var(--shell-titlebar-height)] shrink-0 items-center justify-between gap-2 border-b px-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                {sidebarHeader}
-              </div>
-              {toggleButton}
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              {sidebar}
-            </div>
-          </SheetContent>
-        </Sheet>
-      ) : null}
-
+    <WorkspaceShellControlsContext value={controlsValue}>
       <div
-        className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-        data-slot="workspace-shell-main"
+        className={cn(
+          "bg-background text-foreground flex h-dvh min-h-0 w-full overflow-hidden",
+          className
+        )}
+        data-chrome={chrome}
+        data-fullscreen={String(isFullscreen)}
+        data-headless-stage={String(headlessStage)}
+        data-sidebar-open={String(isOpen)}
+        data-sidebar-overlay={String(isOverlay)}
+        data-slot="workspace-shell"
+        ref={rootRef}
       >
-        <header
-          className={cn(
-            "border-border bg-background shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center justify-between gap-2 border-b",
-            padding.mainLeft,
-            padding.mainRight
-          )}
-          data-slot="workspace-shell-header"
-        >
-          <div className="shell-titlebar-no-drag flex min-w-0 flex-1 items-center gap-2">
-            {isDockedOpen ? null : toggleButton}
-            {headerLeading}
-            <div className="flex min-w-0 items-center gap-2">{headerTitle}</div>
-          </div>
-          {hasNode(headerActions) ? (
-            <div
-              className="shell-titlebar-no-drag flex shrink-0 items-center gap-1.5"
-              data-slot="workspace-shell-header-actions"
+        {isDockedOpen ? (
+          <>
+            <aside
+              aria-label={sidebarLabel}
+              className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full min-h-0 shrink-0 flex-col border-r"
+              data-slot="workspace-shell-sidebar"
+              style={{ width: `${state.width}px` }}
             >
-              {headerActions}
-            </div>
-          ) : null}
-        </header>
+              <div
+                className={cn(
+                  "shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2",
+                  padding.sidebarHeader
+                )}
+                data-slot="workspace-shell-sidebar-header"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
+                  {padding.reserveMac ? null : sidebarHeader}
+                </div>
+                <div
+                  className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+                  data-slot="workspace-shell-sidebar-header-actions"
+                >
+                  {collapsedSidebarActions}
+                  {sidebarHeaderActions}
+                  {toggleButton}
+                </div>
+              </div>
+              <div
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                data-slot="workspace-shell-sidebar-body"
+              >
+                {sidebar}
+              </div>
+            </aside>
+            <SidebarResizer
+              defaultWidth={state.defaultWidth}
+              label={resizeSidebarLabel}
+              maxWidth={state.maxWidth}
+              minWidth={state.minWidth}
+              onWidthChange={state.handleWidthChange}
+              width={state.width}
+            />
+          </>
+        ) : null}
 
-        <main
-          className="bg-background relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-          data-slot="workspace-shell-canvas"
+        {hasSidebar && isOverlay ? (
+          <Sheet onOpenChange={state.handleOpenChange} open={isOpen}>
+            <SheetContent
+              className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full w-64 max-w-[85vw] flex-col gap-0 border-r p-0"
+              data-slot="workspace-shell-drawer"
+              showCloseButton={false}
+              side="left"
+            >
+              <SheetTitle className="sr-only">{sidebarLabel}</SheetTitle>
+              <div
+                className="flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 pl-4"
+                data-slot="workspace-shell-drawer-header"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
+                  {sidebarHeader}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {collapsedSidebarActions}
+                  {sidebarHeaderActions}
+                  {toggleButton}
+                </div>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {sidebar}
+              </div>
+            </SheetContent>
+          </Sheet>
+        ) : null}
+
+        <div
+          className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          data-slot="workspace-shell-main"
         >
-          {children}
-        </main>
-      </div>
+          {headlessStage ? null : (
+            <WorkspaceTitlebar
+              actions={headerActions}
+              as="header"
+              className="bg-background"
+              data-slot="workspace-shell-header"
+              leading={headerLeading}
+              leadingEdge
+              title={headerTitle}
+              trailingEdge
+            />
+          )}
 
-      {overlays}
-    </div>
+          <main
+            className="bg-background relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            data-slot="workspace-shell-canvas"
+          >
+            {children}
+          </main>
+        </div>
+
+        {overlays}
+      </div>
+    </WorkspaceShellControlsContext>
   );
 };

@@ -9,8 +9,14 @@ const LIGHT_TITLEBAR_SYMBOL = "#171717";
 // Near-transparent ARGB: #00000000 breaks transparency on Linux WCO titlebar overlays.
 const TRANSPARENT_TITLEBAR_OVERLAY_COLOR = "#01000000";
 
-const TRAFFIC_LIGHT_X = 16;
-const TRAFFIC_LIGHT_HALF_HEIGHT = 6;
+/** Left coordinate locking the red macOS traffic light to the 16px SidebarRail redline. */
+export const TRAFFIC_LIGHT_X = 16;
+
+/**
+ * AppKit wraps each 12pt macOS traffic light inside a 16pt button frame
+ * (2pt top inset + 12pt dot + 2pt bottom inset), so the visual dot center is `y + 8`.
+ */
+export const TRAFFIC_LIGHT_CENTER_OFFSET = 8;
 
 interface WindowTitleBarOverlayOptions {
   color: string;
@@ -29,6 +35,14 @@ type WindowTitleBarOptions =
       titleBarOverlay: WindowTitleBarOverlayOptions;
     };
 
+/** Computes physical macOS traffic-light coordinates centered vertically in `titlebarHeight`. */
+export const getTrafficLightPosition = (
+  titlebarHeight: number = DESKTOP_TITLEBAR_HEIGHT
+): { x: number; y: number } => ({
+  x: TRAFFIC_LIGHT_X,
+  y: Math.round(titlebarHeight / 2 - TRAFFIC_LIGHT_CENTER_OFFSET),
+});
+
 export const getWindowBackgroundColor = (
   shouldUseDarkColors: boolean
 ): string =>
@@ -44,10 +58,7 @@ export const getWindowTitleBarOptions = (
     // Do not set titleBarOverlay on macOS to avoid Chromium/Electron 1-frame resize jitter.
     return {
       titleBarStyle: "hiddenInset",
-      trafficLightPosition: {
-        x: TRAFFIC_LIGHT_X,
-        y: Math.round(DESKTOP_TITLEBAR_HEIGHT / 2 - TRAFFIC_LIGHT_HALF_HEIGHT),
-      },
+      trafficLightPosition: getTrafficLightPosition(),
     };
   }
 

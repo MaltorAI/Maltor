@@ -71,8 +71,10 @@ describe("desktop-panes", () => {
             inspect={
               <StatefulProbe id="inspect-probe" onMount={inspectMounts} />
             }
+            inspectHeader={<span>Inspect Header</span>}
             inspectOpen
             main={<StatefulProbe id="main-probe" onMount={mainMounts} />}
+            mainHeader={<span>Main Header</span>}
             swapped={swapped}
             terminal={
               <StatefulProbe id="terminal-probe" onMount={terminalMounts} />
@@ -88,6 +90,18 @@ describe("desktop-panes", () => {
     const grid = requireEl(container, '[data-slot="desktop-panes"]');
     const primary = requireEl(container, '[data-slot="desktop-panes-primary"]');
     const inspect = requireEl(container, '[data-slot="desktop-panes-inspect"]');
+    const resizer = requireEl(
+      container,
+      '[data-slot="desktop-panes-inspect-resizer"]'
+    );
+    const mainHeader = requireEl(
+      container,
+      '[data-slot="desktop-panes-main-header"]'
+    );
+    const inspectHeader = requireEl(
+      container,
+      '[data-slot="desktop-panes-inspect-header"]'
+    );
     const terminal = requireEl(
       container,
       '[data-slot="desktop-panes-terminal"]'
@@ -104,7 +118,14 @@ describe("desktop-panes", () => {
 
     const initialPlacement = {
       inspectCol: inspect.style.gridColumn,
+      inspectHeaderHasBorderB: inspectHeader.classList.contains("border-b"),
+      inspectHeaderHasDrag: inspectHeader.classList.contains(
+        "shell-titlebar-drag"
+      ),
+      mainHeaderHasBorderB: mainHeader.classList.contains("border-b"),
+      mainHeaderHasDrag: mainHeader.classList.contains("shell-titlebar-drag"),
       primaryCol: primary.style.gridColumn,
+      resizerRow: resizer.style.gridRow,
       terminalInsidePrimary: primary.contains(terminal),
       terminalOutsideInspect: !inspect.contains(terminal),
     };
@@ -139,7 +160,12 @@ describe("desktop-panes", () => {
     }).toStrictEqual({
       initialPlacement: {
         inspectCol: "3",
+        inspectHeaderHasBorderB: false,
+        inspectHeaderHasDrag: true,
+        mainHeaderHasBorderB: false,
+        mainHeaderHasDrag: true,
         primaryCol: "1",
+        resizerRow: "1",
         terminalInsidePrimary: true,
         terminalOutsideInspect: true,
       },

@@ -22,8 +22,12 @@ const KEYBOARD_STEP_PX = 16;
 export interface DesktopPanesProps {
   /** Primary workspace content (chat / task stage); never unmounts across swaps. */
   main: ReactNode;
+  /** Optional flush `38pt` header mounted at `y = 0` inside the primary column (zero `border-b`). */
+  mainHeader?: ReactNode;
   /** Optional secondary inspect pane (diff / review); never unmounts across swaps. */
   inspect?: ReactNode;
+  /** Optional flush `38pt` header mounted at `y = 0` inside the inspect column (zero `border-b`). */
+  inspectHeader?: ReactNode;
   inspectOpen?: boolean;
   /** Optional docked bottom terminal inside the primary column only (Terminal A). */
   terminal?: ReactNode;
@@ -228,13 +232,6 @@ const resolveGridCols = (
     : `minmax(0, 1fr) var(--hairline, 1px) ${width}px`;
 };
 
-/**
- * Single-layer CSS Grid multi-pane stage for Maltor desktop workspaces.
- *
- * Mounts primary (`main` + docked bottom `terminal`) and secondary (`inspect`) subtrees in fixed
- * React child order so toggling `swapped` only updates CSS `grid-column` placement, preserving
- * scroll positions, composer drafts, and live `@xterm/xterm` state with zero remounting.
- */
 const resolvePaneOpts = (props: DesktopPanesProps) => ({
   defaultInspectWidth: props.defaultInspectWidth ?? DEFAULT_INSPECT_WIDTH_PX,
   defaultTerminalHeight:
@@ -249,12 +246,23 @@ const resolvePaneOpts = (props: DesktopPanesProps) => ({
   terminalResizeLabel: props.terminalResizeLabel ?? "Resize terminal pane",
 });
 
+/**
+ * Single-layer CSS Grid multi-pane stage for Maltor desktop workspaces.
+ *
+ * Mounts primary (`mainHeader` + `main` + docked bottom `terminal`) and secondary
+ * (`inspectHeader` + `inspect`) subtrees in fixed React child order so toggling `swapped`
+ * only updates CSS `grid-column` placement, preserving scroll positions, composer drafts,
+ * and live `@xterm/xterm` state with zero remounting while letting the vertical `--hairline`
+ * divider span `y = 0` to `100%`.
+ */
 export const DesktopPanes = (props: DesktopPanesProps) => {
   const opts = resolvePaneOpts(props);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const primaryRef = useRef<HTMLDivElement | null>(null);
   const hasInspect = hasNode(props.inspect);
   const hasTerminal = hasNode(props.terminal);
+  const hasMainHeader = hasNode(props.mainHeader);
+  const hasInspectHeader = hasNode(props.inspectHeader);
   const showInspect = hasInspect && (props.inspectOpen ?? true);
   const showTerminal = hasTerminal && opts.terminalOpen;
 
@@ -317,7 +325,17 @@ export const DesktopPanes = (props: DesktopPanesProps) => {
           data-slot="desktop-panes-main"
           style={{ gridRow: 1 }}
         >
-          {props.main}
+          {hasMainHeader ? (
+            <header
+              className="bg-background shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center justify-between gap-2"
+              data-slot="desktop-panes-main-header"
+            >
+              {props.mainHeader}
+            </header>
+          ) : null}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {props.main}
+          </div>
         </div>
         {hasTerminal ? (
           <ResizablePaneSlot
@@ -356,7 +374,17 @@ export const DesktopPanes = (props: DesktopPanesProps) => {
           size={inspectPane.size}
           visible={showInspect}
         >
-          {props.inspect}
+          {hasInspectHeader ? (
+            <header
+              className="bg-background shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center justify-between gap-2"
+              data-slot="desktop-panes-inspect-header"
+            >
+              {props.inspectHeader}
+            </header>
+          ) : null}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            {props.inspect}
+          </div>
         </ResizablePaneSlot>
       ) : null}
     </div>

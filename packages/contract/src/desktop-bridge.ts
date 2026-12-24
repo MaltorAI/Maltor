@@ -56,6 +56,20 @@ export const DesktopThemeSourceSchema = z.enum(["system", "light", "dark"]);
 
 export type DesktopThemeSource = z.infer<typeof DesktopThemeSourceSchema>;
 
+export const DesktopShellCommandSchema = z.enum(["open-settings"]);
+
+export type DesktopShellCommand = z.infer<typeof DesktopShellCommandSchema>;
+
+export const DesktopWindowStateSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  isMaximized: z.boolean(),
+});
+
+export type DesktopWindowState = z.infer<typeof DesktopWindowStateSchema>;
+
 export interface MaltorDesktopBridge {
   readonly platform: DesktopPlatform;
   getLocalDaemonCredentials: () => Promise<LocalDaemonCredentials>;
@@ -64,6 +78,10 @@ export interface MaltorDesktopBridge {
   setThemeSource: (theme: DesktopThemeSource) => Promise<void>;
   getFullscreenState: () => Promise<boolean>;
   onFullscreenChange: (listener: (isFullscreen: boolean) => void) => () => void;
+  onShellCommand: (
+    listener: (command: DesktopShellCommand) => void
+  ) => () => void;
+  onZoomChange: (listener: (factor: number) => void) => () => void;
   showNotification: (payload: DesktopNotificationPayload) => Promise<void>;
   getZoomFactor: () => number;
   setZoomFactor: (factor: number) => number;

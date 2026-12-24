@@ -190,7 +190,9 @@
   --radius: 0.625rem;
 
   /* Active shell layout variables read by layouts/* */
-  --shell-titlebar-height: 2.375rem;
+  --desktop-zoom: 1;
+  /* Route A physical chrome lock: keeps titlebar locked to 38pt physical height across all Electron zoom levels. */
+  --shell-titlebar-height: calc(38px / var(--desktop-zoom, 1));
   --shell-sidebar-footer-height: 3rem;
   --shell-branch-elbow-radius: 0.4375rem;
   --shell-keyboard-inset: 0px;
@@ -499,9 +501,14 @@ html[data-theme-switching="true"] *::after {
   app-region: no-drag;
 }
 
+/* Locks physical 76pt macOS traffic-light clearance across every Electron zoom level. */
+.shell-titlebar-mac-left {
+  padding-left: calc(76px / var(--desktop-zoom, 1));
+}
+
 /* No left fallback: Win/Linux default to right-side buttons; Linux left/split layouts report titlebar-area-x. */
 .shell-titlebar-wco-left {
-  padding-left: max(0.75rem, calc(env(titlebar-area-x, 0px) + 0.5rem));
+  padding-left: max(1rem, calc(env(titlebar-area-x, 0px) + 0.5rem));
 }
 
 .shell-titlebar-wco-right {

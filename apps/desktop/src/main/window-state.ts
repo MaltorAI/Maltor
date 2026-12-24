@@ -1,0 +1,214 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import type { DesktopWindowState } from "@maltor/contract";
+import { DesktopWindowStateSchema } from "@maltor/contract";
+import type { BrowserWindow } from "electron";
+
+import type { DesktopLogger } from "./logger";
+
+export const DEFAULT_WINDOW_WIDTH = 1280;
+export const DEFAULT_WINDOW_HEIGHT = 820;
+export const MIN_WINDOW_WIDTH = 900;
+export const MIN_WINDOW_HEIGHT = 600;
+export const WINDOW_STATE_FILENAME = "window-state.json";
+
+const WINDOW_STATE_SAVE_DEBOUNCE_MS = 250;
+
+export interface DisplayRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ResolvedWindowState {
+  readonly x?: number;
+  readonly y?: number;
+  readonly width: number;
+  readonly height: number;
+  readonly isMaximized: boolean;
+}
+
+export interface LoadWindowStateOptions {
+  readonly userDataPath: string;
+  readonly getWorkArea: (bounds: DisplayRect) => DisplayRect;
+  readonly logger?: Pick<DesktopLogger, "warn">;
+}
+
+const DEFAULT_WINDOW_STATE: ResolvedWindowState = {
+  width: DEFAULT_WINDOW_WIDTH,
+  height: DEFAULT_WINDOW_HEIGHT,
+  isMaximized: false,
+};
+
+export const resolveWindowStatePath = (userDataPath: string): string =>
+  path.join(userDataPath, WINDOW_STATE_FILENAME);
+
+/** Clamps saved window bounds inside the target display workArea so unplugged monitors never orphan windows. */
+export const clampWindowBoundsToWorkArea = (
+  state: DesktopWindowState,
+  workArea: DisplayRect
+): DesktopWindowState => {
+  const safeWorkWidth = Math.max(1, Math.round(workArea.width));
+  const safeWorkHeight = Math.max(1, Math.round(workArea.height));
+  const minWidth = Math.min(MIN_WINDOW_WIDTH, safeWorkWidth);
+  const minHeight = Math.min(MIN_WINDOW_HEIGHT, safeWorkHeight);
+
+  const width = Math.min(
+    safeWorkWidth,
+    Math.max(minWidth, Math.round(state.width))
+  );
+  const height = Math.min(
+    safeWorkHeight,
+    Math.max(minHeight, Math.round(state.height))
+  );
+
+  const minX = Math.round(workArea.x);
+  const minY = Math.round(workArea.y);
+  const maxX = Math.max(minX, minX + safeWorkWidth - width);
+  const maxY = Math.max(minY, minY + safeWorkHeight - height);
+
+  const x = Math.min(maxX, Math.max(minX, Math.round(state.x)));
+  const y = Math.min(maxY, Math.max(minY, Math.round(state.y)));
+
+  return {
+    x,
+    y,
+    width,
+    height,
+    isMaximized: state.isMaximized,
+  };
+};
+
+/** Loads and validates persisted window bounds from `window-state.json`, falling back cleanly on corrupt files. */
+export const loadWindowState = (
+  options: LoadWindowStateOptions
+): ResolvedWindowState => {
+  const filePath = resolveWindowStatePath(options.userDataPath);
+  if (!fs.existsSync(filePath)) {
+    return DEFAULT_WINDOW_STATE;
+  }
+
+  let rawJson: unknown;
+  try {
+    rawJson = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+  } catch (error) {
+    options.logger?.warn(
+      "Ignoring corrupt window-state.json; falling back to default window bounds",
+      error
+    );
+    return DEFAULT_WINDOW_STATE;
+  }
+
+  const parsed = DesktopWindowStateSchema.safeParse(rawJson);
+  if (!parsed.success) {
+    options.logger?.warn(
+      "Ignoring invalid window-state.json schema; falling back to default window bounds"
+    );
+    return DEFAULT_WINDOW_STATE;
+  }
+
+  const candidate = parsed.data;
+  const workArea = options.getWorkArea({
+    x: Math.round(candidate.x),
+    y: Math.round(candidate.y),
+    width: Math.round(candidate.width),
+    height: Math.round(candidate.height),
+  });
+
+  return clampWindowBoundsToWorkArea(candidate, workArea);
+};
+
+/** Atomically persists validated window bounds to `window-state.json`. */
+export const saveWindowState = (
+  userDataPath: string,
+  state: DesktopWindowState,
+  logger?: Pick<DesktopLogger, "warn">
+): void => {
+  const validated = DesktopWindowStateSchema.parse({
+    x: Math.round(state.x),
+    y: Math.round(state.y),
+    width: Math.round(state.width),
+    height: Math.round(state.height),
+    isMaximized: state.isMaximized,
+  });
+
+  const filePath = resolveWindowStatePath(userDataPath);
+  const tempPath = `${filePath}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(tempPath, `${JSON.stringify(validated, null, 2)}\n`);
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    logger?.warn("Failed to persist desktop window bounds", error);
+  }
+};
+
+/** Persists debounced window bounds on move/resize and flushes immediately before close. */
+export const attachWindowStatePersistence = (
+  window: BrowserWindow,
+  userDataPath: string,
+  logger?: Pick<DesktopLogger, "warn">
+): (() => void) => {
+  let saveTimer: NodeJS.Timeout | null = null;
+  let lastNormalBounds = window.getNormalBounds();
+
+  const captureCurrentState = (): DesktopWindowState => {
+    const isMaximized = window.isMaximized();
+    if (!isMaximized && !window.isFullScreen() && !window.isMinimized()) {
+      lastNormalBounds = window.getNormalBounds();
+    }
+    return {
+      x: lastNormalBounds.x,
+      y: lastNormalBounds.y,
+      width: lastNormalBounds.width,
+      height: lastNormalBounds.height,
+      isMaximized,
+    };
+  };
+
+  const clearPendingTimer = (): void => {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+  };
+
+  const flushSave = (): void => {
+    clearPendingTimer();
+    if (window.isDestroyed()) {
+      return;
+    }
+    saveWindowState(userDataPath, captureCurrentState(), logger);
+  };
+
+  const scheduleSave = (): void => {
+    if (window.isDestroyed()) {
+      return;
+    }
+    captureCurrentState();
+    clearPendingTimer();
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      flushSave();
+    }, WINDOW_STATE_SAVE_DEBOUNCE_MS);
+  };
+
+  window.on("resize", scheduleSave);
+  window.on("move", scheduleSave);
+  window.on("maximize", scheduleSave);
+  window.on("unmaximize", scheduleSave);
+  window.on("close", flushSave);
+
+  return () => {
+    clearPendingTimer();
+    if (!window.isDestroyed()) {
+      window.off("resize", scheduleSave);
+      window.off("move", scheduleSave);
+      window.off("maximize", scheduleSave);
+      window.off("unmaximize", scheduleSave);
+      window.off("close", flushSave);
+    }
+  };
+};

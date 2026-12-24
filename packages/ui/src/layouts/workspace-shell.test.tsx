@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
 
+import {
+  FilterHorizontalIcon,
+  PencilEdit02Icon,
+} from "@hugeicons/core-free-icons";
 import { act, useEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WorkspaceShell } from "./workspace-shell";
+import { IconButton } from "../components/icon-button";
+import { TooltipProvider } from "../components/ui/tooltip";
+import { WorkspaceShell, WorkspaceTitlebar } from "./workspace-shell";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -94,17 +100,19 @@ describe("workspace-shell", () => {
     vi.restoreAllMocks();
   });
 
-  it("applies explicit chrome window-control insets and releases them in fullscreen", () => {
+  it("applies zoom-locked chrome insets, hides macOS sidebar identity, and releases insets in fullscreen", () => {
     act(() => {
       root.render(
-        <WorkspaceShell
-          chrome="mac-desktop"
-          headerTitle={<span>Main</span>}
-          sidebar={<div>Nav</div>}
-          sidebarHeader={<span>Maltor</span>}
-        >
-          <div>Canvas</div>
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="mac-desktop"
+            headerTitle={<span>Main</span>}
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span data-testid="brand">Maltor</span>}
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
 
@@ -117,8 +125,14 @@ describe("workspace-shell", () => {
       '[data-slot="workspace-shell-header"]'
     );
     const macOpenState = {
-      mainHasMacInset: macMainHeader.className.includes("pl-[76px]"),
-      sidebarHasMacInset: macSidebarHeader.className.includes("pl-[76px]"),
+      brandHiddenOnMac:
+        container.querySelector('[data-testid="brand"]') === null,
+      mainHasMacInset: macMainHeader.classList.contains(
+        "shell-titlebar-mac-left"
+      ),
+      sidebarHasMacInset: macSidebarHeader.classList.contains(
+        "shell-titlebar-mac-left"
+      ),
     };
 
     // Collapse sidebar: macOS traffic-light reservation shifts to the main header.
@@ -131,36 +145,50 @@ describe("workspace-shell", () => {
     const macCollapsedMainInset = requireEl(
       container,
       '[data-slot="workspace-shell-header"]'
-    ).className.includes("pl-[76px]");
+    ).classList.contains("shell-titlebar-mac-left");
 
-    // Fullscreen releases traffic-light reservation.
+    // Fullscreen releases traffic-light reservation and reveals sidebar identity when open.
     act(() => {
       root.render(
-        <WorkspaceShell
-          chrome="mac-desktop"
-          isFullscreen
-          sidebar={<div>Nav</div>}
-          sidebarOpen={false}
-        >
-          <div>Canvas</div>
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="mac-desktop"
+            isFullscreen
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span data-testid="brand">Maltor</span>}
+            sidebarOpen
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
-    const macFullscreenMainInset = requireEl(
-      container,
-      '[data-slot="workspace-shell-header"]'
-    ).className.includes("pl-[76px]");
+    const macFullscreenState = {
+      brandVisibleInFullscreen:
+        container.querySelector('[data-testid="brand"]') !== null,
+      sidebarHasMacInset: requireEl(
+        container,
+        '[data-slot="workspace-shell-sidebar-header"]'
+      ).classList.contains("shell-titlebar-mac-left"),
+      sidebarAlignedAt16px: requireEl(
+        container,
+        '[data-slot="workspace-shell-sidebar-header"]'
+      ).classList.contains("pl-4"),
+    };
 
     // Windows/Linux WCO reserves right-side WCO and releases in fullscreen.
     act(() => {
       root.render(
-        <WorkspaceShell
-          chrome="win-linux-desktop"
-          sidebar={<div>Nav</div>}
-          sidebarOpen
-        >
-          <div>Canvas</div>
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="win-linux-desktop"
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span data-testid="brand">Maltor</span>}
+            sidebarOpen
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
     const winHeader = requireEl(
@@ -170,17 +198,21 @@ describe("workspace-shell", () => {
     const winHasWcoRight = winHeader.classList.contains(
       "shell-titlebar-wco-right"
     );
+    const winBrandVisible =
+      container.querySelector('[data-testid="brand"]') !== null;
 
     act(() => {
       root.render(
-        <WorkspaceShell
-          chrome="win-linux-desktop"
-          isFullscreen
-          sidebar={<div>Nav</div>}
-          sidebarOpen
-        >
-          <div>Canvas</div>
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="win-linux-desktop"
+            isFullscreen
+            sidebar={<div>Nav</div>}
+            sidebarOpen
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
     const winFullscreenWcoRight = requireEl(
@@ -188,12 +220,19 @@ describe("workspace-shell", () => {
       '[data-slot="workspace-shell-header"]'
     ).classList.contains("shell-titlebar-wco-right");
 
-    // Web chrome has zero native window-control inset.
+    // Web chrome has zero native window-control inset and aligns brand at pl-4 (16px).
     act(() => {
       root.render(
-        <WorkspaceShell chrome="web" sidebar={<div>Nav</div>} sidebarOpen>
-          <div>Canvas</div>
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="web"
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span data-testid="brand">Maltor</span>}
+            sidebarOpen
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
     const webSidebarHeader = requireEl(
@@ -207,20 +246,226 @@ describe("workspace-shell", () => {
 
     expect({
       macCollapsedMainInset,
-      macFullscreenMainInset,
+      macFullscreenState,
       macOpenState,
+      webAlignedAt16px: webSidebarHeader.classList.contains("pl-4"),
       webHasMacOrWco:
-        webSidebarHeader.className.includes("pl-[76px]") ||
+        webSidebarHeader.classList.contains("shell-titlebar-mac-left") ||
         webMainHeader.classList.contains("shell-titlebar-wco-right"),
+      winBrandVisible,
       winFullscreenWcoRight,
       winHasWcoRight,
     }).toStrictEqual({
       macCollapsedMainInset: true,
-      macFullscreenMainInset: false,
-      macOpenState: { mainHasMacInset: false, sidebarHasMacInset: true },
+      macFullscreenState: {
+        brandVisibleInFullscreen: true,
+        sidebarAlignedAt16px: true,
+        sidebarHasMacInset: false,
+      },
+      macOpenState: {
+        brandHiddenOnMac: true,
+        mainHasMacInset: false,
+        sidebarHasMacInset: true,
+      },
+      webAlignedAt16px: true,
       webHasMacOrWco: false,
+      winBrandVisible: true,
       winFullscreenWcoRight: false,
       winHasWcoRight: true,
+    });
+  });
+
+  it("enforces flush zero border-b, clean drag/no-drag boundaries, and dual sidebar action slot visibility", () => {
+    act(() => {
+      root.render(
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="web"
+            collapsedSidebarActions={
+              <IconButton
+                data-testid="new-thread-action"
+                icon={PencilEdit02Icon}
+                label="New thread"
+                shortcut="⌘N"
+                titlebar
+              />
+            }
+            headerActions={<button type="button">Inspect</button>}
+            headerTitle={<span>Workspace Title</span>}
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span>Maltor</span>}
+            sidebarHeaderActions={
+              <IconButton
+                data-testid="filter-action"
+                icon={FilterHorizontalIcon}
+                label="Filter threads"
+                titlebar
+              />
+            }
+            toggleSidebarShortcut="⌘B"
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
+      );
+    });
+
+    const sidebarHeader = requireEl(
+      container,
+      '[data-slot="workspace-shell-sidebar-header"]'
+    );
+    const mainHeader = requireEl(
+      container,
+      '[data-slot="workspace-shell-header"]'
+    );
+    const titleSlot = requireEl(
+      container,
+      '[data-slot="workspace-shell-header-title"]'
+    );
+    const sidebarTrigger = requireEl(
+      container,
+      '[data-slot="workspace-shell-sidebar-trigger"]'
+    );
+
+    const anyFlexOneHasNoDrag = [
+      ...container.querySelectorAll(".shell-titlebar-no-drag"),
+    ].some((el) => el.classList.contains("flex-1"));
+
+    const expandedState = {
+      anyFlexOneHasNoDrag,
+      filterInSidebar:
+        sidebarHeader.querySelector('[data-testid="filter-action"]') !== null,
+      mainHasBorderB: mainHeader.classList.contains("border-b"),
+      mainHasDrag: mainHeader.classList.contains("shell-titlebar-drag"),
+      newThreadCount: container.querySelectorAll(
+        '[data-testid="new-thread-action"]'
+      ).length,
+      newThreadInSidebar:
+        sidebarHeader.querySelector('[data-testid="new-thread-action"]') !==
+        null,
+      sidebarHasBorderB: sidebarHeader.classList.contains("border-b"),
+      sidebarHasDrag: sidebarHeader.classList.contains("shell-titlebar-drag"),
+      titleHasNoDrag: titleSlot.classList.contains("shell-titlebar-no-drag"),
+      triggerHasNoSecondaryBox:
+        !sidebarTrigger.classList.contains("bg-secondary"),
+    };
+
+    // Collapse sidebar: filter hides, new-thread surfaces beside toggle inside main header.
+    act(() => {
+      sidebarTrigger.click();
+    });
+
+    const collapsedMainHeader = requireEl(
+      container,
+      '[data-slot="workspace-shell-header"]'
+    );
+    const collapsedControls = requireEl(
+      collapsedMainHeader,
+      '[data-slot="workspace-shell-collapsed-controls"]'
+    );
+
+    const collapsedState = {
+      filterHidden:
+        container.querySelector('[data-testid="filter-action"]') === null,
+      newThreadCount: container.querySelectorAll(
+        '[data-testid="new-thread-action"]'
+      ).length,
+      newThreadInCollapsedControls:
+        collapsedControls.querySelector('[data-testid="new-thread-action"]') !==
+        null,
+      toggleInCollapsedControls:
+        collapsedControls.querySelector(
+          '[data-slot="workspace-shell-sidebar-trigger"]'
+        ) !== null,
+    };
+
+    expect({ expandedState, collapsedState }).toStrictEqual({
+      expandedState: {
+        anyFlexOneHasNoDrag: false,
+        filterInSidebar: true,
+        mainHasBorderB: false,
+        mainHasDrag: true,
+        newThreadCount: 1,
+        newThreadInSidebar: true,
+        sidebarHasBorderB: false,
+        sidebarHasDrag: true,
+        titleHasNoDrag: false,
+        triggerHasNoSecondaryBox: true,
+      },
+      collapsedState: {
+        filterHidden: true,
+        newThreadCount: 1,
+        newThreadInCollapsedControls: true,
+        toggleInCollapsedControls: true,
+      },
+    });
+  });
+
+  it("supports headlessStage with WorkspaceTitlebar delegating collapsed controls and chrome insets to leftmost/rightmost columns", () => {
+    act(() => {
+      root.render(
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="mac-desktop"
+            collapsedSidebarActions={
+              <IconButton
+                data-testid="headless-new-thread"
+                icon={PencilEdit02Icon}
+                label="New thread"
+                titlebar
+              />
+            }
+            headlessStage
+            sidebar={<div>Nav</div>}
+            sidebarOpen={false}
+          >
+            <div className="flex size-full">
+              <WorkspaceTitlebar
+                data-slot="left-col-bar"
+                leadingEdge
+                title={<span>Left Column</span>}
+                trailingEdge={false}
+              />
+              <WorkspaceTitlebar
+                data-slot="right-col-bar"
+                leadingEdge={false}
+                title={<span>Right Column</span>}
+                trailingEdge
+              />
+            </div>
+          </WorkspaceShell>
+        </TooltipProvider>
+      );
+    });
+
+    const leftBar = requireEl(container, '[data-slot="left-col-bar"]');
+    const rightBar = requireEl(container, '[data-slot="right-col-bar"]');
+
+    expect({
+      spanningHeaderAbsent:
+        container.querySelector('[data-slot="workspace-shell-header"]') ===
+        null,
+      leftBarHasMacInset: leftBar.classList.contains("shell-titlebar-mac-left"),
+      leftBarHasToggle:
+        leftBar.querySelector(
+          '[data-slot="workspace-shell-sidebar-trigger"]'
+        ) !== null,
+      leftBarHasNewThread:
+        leftBar.querySelector('[data-testid="headless-new-thread"]') !== null,
+      rightBarHasMacInset: rightBar.classList.contains(
+        "shell-titlebar-mac-left"
+      ),
+      rightBarHasToggle:
+        rightBar.querySelector(
+          '[data-slot="workspace-shell-sidebar-trigger"]'
+        ) !== null,
+    }).toStrictEqual({
+      spanningHeaderAbsent: true,
+      leftBarHasMacInset: true,
+      leftBarHasToggle: true,
+      leftBarHasNewThread: true,
+      rightBarHasMacInset: false,
+      rightBarHasToggle: false,
     });
   });
 
@@ -229,14 +474,16 @@ describe("workspace-shell", () => {
 
     act(() => {
       root.render(
-        <WorkspaceShell
-          onSidebarWidthChange={(w) => {
-            widths.push(w);
-          }}
-          sidebar={<div>Nav</div>}
-        >
-          <div>Canvas</div>
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            onSidebarWidthChange={(w) => {
+              widths.push(w);
+            }}
+            sidebar={<div>Nav</div>}
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
 
@@ -329,12 +576,14 @@ describe("workspace-shell", () => {
 
     act(() => {
       root.render(
-        <WorkspaceShell
-          defaultSidebarOpen
-          sidebar={<div data-testid="nav">Nav</div>}
-        >
-          <StatefulCanvas />
-        </WorkspaceShell>
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            defaultSidebarOpen
+            sidebar={<div data-testid="nav">Nav</div>}
+          >
+            <StatefulCanvas />
+          </WorkspaceShell>
+        </TooltipProvider>
       );
     });
 
