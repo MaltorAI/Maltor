@@ -4,9 +4,7 @@ import { Button } from "@maltor/ui/components/ui/button";
 import {
   MOTION_DURATIONS,
   MOTION_EASE_OUT,
-  MOTION_PRESS_SCALE,
   MOTION_SPRING_DRAWER,
-  MOTION_SPRING_SNAP,
 } from "@maltor/ui/motion/presets";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
@@ -179,24 +177,16 @@ const SpringsAndPressCase = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <m.div
-            className="inline-block"
-            transition={
-              prefersReduced ? { duration: 0.01 } : MOTION_SPRING_SNAP
-            }
-            whileTap={{ scale: prefersReduced ? 1 : MOTION_PRESS_SCALE }}
+          <Button
+            onClick={() => {
+              setTapCount((prev) => prev + 1);
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
           >
-            <Button
-              onClick={() => {
-                setTapCount((prev) => prev + 1);
-              }}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Press & Hold
-            </Button>
-          </m.div>
+            Press & Hold
+          </Button>
           <span className="text-shimmer text-xs font-medium">
             Thinking across worktrees…
           </span>

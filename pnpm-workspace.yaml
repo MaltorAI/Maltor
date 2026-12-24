@@ -11,6 +11,7 @@ allowBuilds:
 
 catalog:
   "@agentclientprotocol/sdk": ^2.15.0
+  "@axe-core/playwright": ^4.14.1
   "@base-ui/react": ^1.9.0
   "@commitlint/cli": ^21.3.0
   "@commitlint/config-conventional": ^21.3.0
@@ -35,6 +36,7 @@ catalog:
   "@streamdown/math": ^1.1.0
   "@streamdown/mermaid": ^1.0.6
   "@tailwindcss/vite": ^4.3.5
+  "@tanstack/react-hotkeys": ^1.1.0
   "@tanstack/react-query": ^5.108.7
   "@tanstack/react-router": ^1.171.0
   "@types/node": ^24.19.5
@@ -66,6 +68,7 @@ catalog:
   outtrue: ^0.10.0
   oxfmt: ^0.83.0
   oxlint: ^1.98.0
+  oxlint-tailwindcss: ^1.18.0
   oxlint-tsgolint: ^7.0.2009
   pino: ^10.4.0
   pino-roll: ^4.0.0
@@ -105,3 +108,4 @@ minimumReleaseAgeExclude:
   - "@shikijs/themes@4.8.2"
   - "@shikijs/types@4.8.2"
   - shiki@4.8.2
+  - oxlint-tailwindcss@1.18.0

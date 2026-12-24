@@ -32,8 +32,8 @@ export const DEFAULT_LIGHT_TOKENS = {
   secondary: "oklch(0.97 0 0)",
   "secondary-foreground": "oklch(0.205 0 0)",
   muted: "oklch(0.97 0 0)",
-  "muted-foreground": "oklch(0.535 0 0)",
-  accent: "oklch(0.97 0 0)",
+  "muted-foreground": "oklch(0.525 0 0)",
+  accent: "oklch(0.943 0 0)",
   "accent-foreground": "oklch(0.205 0 0)",
   destructive: "oklch(0.577 0.245 27.325)",
   "destructive-foreground": "oklch(0.47 0.18 25)",
@@ -48,7 +48,7 @@ export const DEFAULT_LIGHT_TOKENS = {
   ring: "oklch(0.708 0 0)",
   sidebar: "oklch(0.985 0 0)",
   "sidebar-foreground": "oklch(0.145 0 0)",
-  "sidebar-accent": "oklch(0.97 0 0)",
+  "sidebar-accent": "oklch(0.943 0 0)",
   "sidebar-accent-foreground": "oklch(0.205 0 0)",
 } as const satisfies ThemeTokenMap;
 
@@ -68,7 +68,7 @@ export const DEFAULT_DARK_TOKENS = {
   "secondary-foreground": "oklch(0.985 0 0)",
   muted: "oklch(0.269 0 0)",
   "muted-foreground": "oklch(0.708 0 0)",
-  accent: "oklch(0.269 0 0)",
+  accent: "oklch(0.285 0 0)",
   "accent-foreground": "oklch(0.985 0 0)",
   destructive: "oklch(0.704 0.191 22.216)",
   "destructive-foreground": "oklch(0.8 0.11 23)",
@@ -83,7 +83,7 @@ export const DEFAULT_DARK_TOKENS = {
   ring: "oklch(0.556 0 0)",
   sidebar: "oklch(0.175 0 0)",
   "sidebar-foreground": "oklch(0.985 0 0)",
-  "sidebar-accent": "oklch(0.269 0 0)",
+  "sidebar-accent": "oklch(0.285 0 0)",
   "sidebar-accent-foreground": "oklch(0.985 0 0)",
 } as const satisfies ThemeTokenMap;
 

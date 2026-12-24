@@ -33,6 +33,54 @@ const OUTTRUE_DISABLED_MICROMANAGEMENT_RULES: DummyRuleMap = {
   "outtrue/wrapped-libraries": "off",
 };
 
+const TAILWIND_ENTRY_POINTS = [
+  { files: "packages/ui/**", use: "packages/ui/src/styles/globals.css" },
+  { files: "apps/web/**", use: "packages/ui/src/styles/globals.css" },
+  {
+    files: "apps/design-system/**",
+    use: "packages/ui/src/styles/globals.css",
+  },
+];
+
+const TAILWIND_RULES: DummyRuleMap = {
+  "tailwindcss/no-unknown-classes": [
+    "error",
+    {
+      allowlist: [
+        "shell-titlebar-drag",
+        "shell-titlebar-no-drag",
+        "shell-titlebar-wco-left",
+        "shell-titlebar-wco-right",
+        "shell-titlebar-mac-left",
+        "shell-safe-top",
+        "shell-safe-bottom",
+        "scroll-area-edge-fade-y",
+        "prose",
+        "not-prose",
+        "streamdown",
+        "group",
+        "peer",
+        "dark",
+        "light",
+      ],
+      ignorePrefixes: ["cn-"],
+    },
+  ],
+  "tailwindcss/no-conflicting-classes": [
+    "error",
+    {
+      // `focus-ring` applies its outline under `:focus-visible`, which outranks
+      // `outline-none`; `border-hairline` overrides `border` via the HiDPI
+      // `--hairline` token, which static resolution flattens to 1px.
+      allow: [
+        ["^outline-none$", "^focus-ring$"],
+        ["^border$", "^border-hairline$"],
+      ],
+    },
+  ],
+  "tailwindcss/no-deprecated-classes": "error",
+};
+
 const REACT_BASE_PLUGINS = [
   "eslint",
   "typescript",
@@ -608,6 +656,9 @@ export default defineConfig({
     typeCheck: true,
   },
   settings: {
+    tailwindcss: {
+      entryPoint: TAILWIND_ENTRY_POINTS,
+    },
     outtrue: {
       primitives: "@maltor/ui/components/ui",
       alias: {
@@ -707,11 +758,12 @@ export default defineConfig({
     {
       files: ["packages/ui/**/*.{ts,tsx,js,jsx}"],
       plugins: [...REACT_BASE_PLUGINS],
-      jsPlugins: outtrueRecommended.jsPlugins,
+      jsPlugins: [...outtrueRecommended.jsPlugins, "oxlint-tailwindcss"],
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
         ...OUTTRUE_DISABLED_MICROMANAGEMENT_RULES,
+        ...TAILWIND_RULES,
         "outtrue/semantic-tokens-only": [
           "error",
           { primitives: "src/components/ui" },
@@ -810,11 +862,12 @@ export default defineConfig({
     {
       files: ["apps/web/**/*.{ts,tsx,js,jsx}"],
       plugins: [...REACT_BASE_PLUGINS],
-      jsPlugins: outtrueRecommended.jsPlugins,
+      jsPlugins: [...outtrueRecommended.jsPlugins, "oxlint-tailwindcss"],
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
         ...OUTTRUE_DISABLED_MICROMANAGEMENT_RULES,
+        ...TAILWIND_RULES,
         "outtrue/semantic-tokens-only": "error",
         "outtrue/no-theme-overrides": "error",
         "outtrue/no-cross-surface-imports": [
@@ -880,11 +933,12 @@ export default defineConfig({
     {
       files: ["apps/design-system/**/*.{ts,tsx,js,jsx}"],
       plugins: [...REACT_BASE_PLUGINS],
-      jsPlugins: outtrueRecommended.jsPlugins,
+      jsPlugins: [...outtrueRecommended.jsPlugins, "oxlint-tailwindcss"],
       rules: {
         ...react.rules,
         ...OUTTRUE_RECOMMENDED_RULES,
         ...OUTTRUE_DISABLED_MICROMANAGEMENT_RULES,
+        ...TAILWIND_RULES,
         "outtrue/semantic-tokens-only": "error",
         "outtrue/no-theme-overrides": "error",
         "no-restricted-imports": createImportRestrictions({

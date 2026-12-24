@@ -111,7 +111,7 @@ const AccentSwatchPicker = ({
                 className={cn(
                   "focus-ring relative inline-flex size-4.5 items-center justify-center rounded-full transition-[opacity,scale] motion-safe:not-disabled:active:scale-95",
                   isSelected
-                    ? "ring-foreground ring-offset-muted ring-1.5 ring-offset-1"
+                    ? "ring-foreground ring-offset-muted ring-[1.5px] ring-offset-1"
                     : "opacity-80 hover:opacity-100"
                 )}
                 data-accent-option={preset.id}
@@ -459,11 +459,6 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
 
       <SegmentedControl<WorkbenchViewport>
         ariaLabel="Viewport"
-        className={
-          viewMode === "grid"
-            ? "opacity-60 transition-opacity hover:opacity-100"
-            : ""
-        }
         iconOnly
         layoutId="workbench-viewport"
         onValueChange={handleViewportChange}

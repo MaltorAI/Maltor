@@ -30,6 +30,7 @@
     "check": "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@commitlint/cli": "catalog:",
     "@commitlint/config-conventional": "catalog:",
     "@playwright/test": "catalog:",
@@ -39,6 +40,7 @@
     "outtrue": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
+    "oxlint-tailwindcss": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:",
     "ultracite": "catalog:",
@@ -66,6 +68,9 @@
           "scripts/**/*.test.ts",
           "*.config.ts",
           "e2e/**/*.ts"
+        ],
+        "ignoreDependencies": [
+          "@axe-core/playwright"
         ]
       },
       "packages/contract": {
@@ -116,6 +121,9 @@
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}",
           "test/**/*.{ts,tsx}"
+        ],
+        "ignoreDependencies": [
+          "@tanstack/react-hotkeys"
         ]
       },
       "apps/design-system": {
