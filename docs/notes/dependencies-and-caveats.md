@@ -35,6 +35,7 @@ Factual engineering caveats and upgrade triggers for Maltor's pinned baseline de
 
 ## 4. Multi-Host Web Push (VAPID)
 
+- Mobile background push and notifications move to the planned native `apps/mobile` Companion (APNs/FCM), which avoids this browser constraint entirely — see [ADR 004](../adrs/004-client-surface-separation.md). The following VAPID limitation is retained as one reason mobile PWA push was rejected, and as a caveat if browser Web Push is ever added.
 - A single PWA origin's `ServiceWorkerRegistration` binds only **one** `applicationServerKey`.
 - Because Maltor supports multiple concurrent `maltord` hosts, multi-host Web Push requires one of:
   1. Shared user VAPID keys across daemons.

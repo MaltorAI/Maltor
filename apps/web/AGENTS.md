@@ -2,7 +2,7 @@
 
 ## Role
 
-React 19 responsive Web Shell. Supports concurrent multi-host connections via `HostConnectionPool` and `activeHostId`, consuming `@maltor/contract` for protocol schemas and `@maltor/ui` for pure presentational Foundations, Primitives, Components, Blocks, and Layouts.
+React 19 desktop & wide-screen Web Workbench — the primary surface for desktop browsers and the `apps/desktop` shell at `>= 768px`. Supports concurrent multi-host connections via `HostConnectionPool` and `activeHostId`, consuming `@maltor/contract` for protocol schemas and `@maltor/ui` for pure presentational Foundations, Primitives, Components, Blocks, and Layouts. `@maltor/ui/layouts/compact-shell` is retained only as a narrow-window (`< 768px`) fallback; dedicated phone UX is deferred to the planned native `apps/mobile` companion (see [ADR 004](../../docs/adrs/004-client-surface-separation.md)).
 
 ## Directory Blueprint (`apps/web/src/`)
 
@@ -29,6 +29,7 @@ React 19 responsive Web Shell. Supports concurrent multi-host connections via `H
   - Never use raw Tailwind color palettes (`bg-red-500`, `text-slate-400`; `outtrue/semantic-tokens-only`) or `dark:*` color overrides (`outtrue/no-theme-overrides`). Always use semantic tokens (`bg-card`, `text-muted-foreground`, `text-destructive`).
   - All CSS property color values under `src/` must use `oklch(...)` or semantic CSS variables (no hex, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`).
 - **Dev-only mocking & showcase separation**: Never statically import `msw` or `@/mocks/*` outside `src/mocks/**`. Only `src/main.tsx` lazy-loads `./mocks/browser`, gated behind `import.meta.env.DEV && import.meta.env.VITE_MSW === "true"` (`outtrue/dev-only-imports`). Keep design-system showcase work inside standalone `apps/design-system` (`pnpm dev:design`), never inside `apps/web`.
+- **Desktop workbench priority**: Never compromise desktop control density (`28-32px`), pointer/hover affordances, or keyboard workflows for mobile phone screens; phone UX belongs to the planned `apps/mobile` companion.
 - **Terminal streaming**: Never put PTY output chunks in React state; pipe WS chunks via direct ref to `@xterm/xterm`.
 - **i18n parity**: Maintain typed EN + `zh-CN` (`i18next`) resources in lockstep.
 
@@ -38,3 +39,4 @@ React 19 responsive Web Shell. Supports concurrent multi-host connections via `H
 - [`@maltor/ui` Rules](../../packages/ui/AGENTS.md)
 - [Tech Stack Baseline](../../docs/tech-stack/README.md)
 - [Dependencies & Caveats](../../docs/notes/dependencies-and-caveats.md)
+- [ADR 004: Client Surface Separation](../../docs/adrs/004-client-surface-separation.md)

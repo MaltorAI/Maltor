@@ -8,7 +8,8 @@ Maltor separates thin UI clients from `maltord` host runtimes. One client can co
 flowchart LR
     subgraph Clients["Clients (Stateless UI Shells)"]
         Desktop["Desktop App (Electron Thin Shell<br/>Bundles apps/web)"]
-        Web["Web / Mobile Shell (Static apps/web)"]
+        Web["Web Workbench (Static apps/web)"]
+        Mobile["Mobile Companion (Planned apps/mobile)"]
     end
 
     subgraph LocalHost["Local Host (macOS / Windows / Linux)"]
@@ -31,6 +32,8 @@ flowchart LR
     Desktop <-->|"HTTPS + WSS (*.ts.net)"| RemoteDaemon
     Web <-->|"HTTP + WS (127.0.0.1)"| LocalDaemon
     Web <-->|"HTTPS + WSS (*.ts.net)"| RemoteDaemon
+    Mobile <-->|"LAN/Tailscale HTTP(S) + WS(S)"| LocalDaemon
+    Mobile <-->|"HTTPS + WSS (*.ts.net)"| RemoteDaemon
 ```
 
 `apps/daemon` (`maltord`) is a pure API and WebSocket runtime. It does **not** bundle `apps/web` at build or publish time. By default, `maltord start` serves pure API/WS only (no static web assets). A single optional flag `--web [path]` (or `"web": true | "<path>"` in `config.json`, also usable with `maltord service install --web`) controls static serving:
@@ -38,7 +41,9 @@ flowchart LR
 - `maltord start --web`: lazily downloads and caches the matching standalone `maltor-web` static archive into `~/.maltor/web/<version>/` on first run and serves it.
 - `maltord start --web <path>`: serves a local/offline custom directory directly without downloading.
 
-For users who do not want to self-host web assets, an optional zero-deploy convenience static PWA shell can be hosted on GitHub Pages or Cloudflare Pages (zero backend, zero relay): the browser connects directly to the user's `maltord` over Tailscale HTTPS. `maltord pair` QR codes carry only a short-lived one-time pairing code, never a long-lived bearer token.
+For users who do not want to self-host web assets, an optional zero-deploy convenience static web workbench can be hosted on GitHub Pages or Cloudflare Pages (zero backend, zero relay): a desktop/wide-screen browser connects directly to the user's `maltord` over Tailscale HTTPS (not a mobile phone PWA). `maltord pair` QR codes carry only a short-lived one-time pairing code, never a long-lived bearer token.
+
+Client surfaces are split by interaction model ([ADR 004](../adrs/004-client-surface-separation.md)): `apps/desktop` and `apps/web` share the Desktop & Wide-Screen Web Workbench (`>= 768px`), while phone workflows belong to a planned native Mobile Companion (`apps/mobile`, roadmap) with native push, one-tap approvals, and camera QR pairing. All three connect directly to `maltord` over `@maltor/contract` and share protocol/connection semantics only, never UI surfaces.
 
 ---
 
@@ -116,7 +121,7 @@ For capability-package deep dives, see:
   - **Local dev Electron**: `maltord` writes port + random session token to `~/.maltor-dev/runtime.json` (`0600`) for `apps/desktop` to read.
   - **Local prod Desktop**: `apps/desktop` spawns `maltord` via `utilityProcess.fork()` and passes ephemeral credentials over process setup.
   - **Remote hosts**: explicit pairing flow issuing revocable, rotatable bearer tokens (stored SHA-256 hashed on the daemon).
-  - **PWA Service Worker**: must never cache authenticated API or blob responses.
+  - **Service Worker (only if static asset caching is used)**: must never cache authenticated API or blob responses.
 - **Media Storage**:
   - Store compressed images under `blobs/<sha256>.webp` and serve them over a host-scoped HTTP endpoint (`/api/blobs/<sha256>`). Never use `blob://` as a persisted URI scheme.
 - **Power & Credential Ownership**:

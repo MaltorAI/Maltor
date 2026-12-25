@@ -4,7 +4,7 @@
 
 Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求讨论转化为显式任务图，并通过 Agent Client Protocol (ACP) 与内置 MCP 服务器在隔离的 Git worktree 中执行任务。
 
-客户端包括轻量化 Electron 桌面端和响应式 Web/Mobile 端，支持同时连接多个本地或远程 `maltord` 宿主机。
+客户端包括轻量化 Electron 桌面端和面向桌面/宽屏的 Web 工作台，均可同时连接多个本地或远程 `maltord` 宿主机。专用原生移动端伙伴应用（`apps/mobile`）已列入路线图。
 
 ## 环境要求
 
@@ -48,7 +48,7 @@ Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求
 | `pnpm lint` | 类型感知 lint 与类型检查（`oxlint --type-aware --type-check`） |
 | `pnpm knip` | 检测未使用的文件、导出与依赖 |
 | `pnpm test` / `pnpm test:watch` | 运行 Vitest 单元与集成测试 |
-| `pnpm test:e2e` | 运行 Playwright Web、Mobile 与 Electron E2E 测试 |
+| `pnpm test:e2e` | 运行 Playwright Web、紧凑视口与 Electron E2E 测试 |
 | `pnpm db:generate` / `pnpm db:check` / `pnpm db:studio` | 生成 Drizzle 迁移、校验零 schema 漂移或打开 Drizzle Studio |
 
 ## 仓库结构
@@ -56,9 +56,14 @@ Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求
 | 包 | 职责 |
 | --- | --- |
 | `packages/contract` | 共享 Zod v4 schema、`@orpc/contract` 契约、WS 事件信封、规范 ID 与错误码 |
+| `packages/process` | 纯 Node.js 进程组派生与跨平台进程树回收 |
+| `packages/agents` | 无状态多协议 Agent 计算底座（ACP 与原生协议驱动） |
+| `packages/ui` | 纯展示设计系统：OKLCH 语义 token、主题包、Base UI（`shadcn`）原语、区块与布局 |
 | `apps/daemon` | `maltord` Node 24 运行时（HTTP/oRPC、多路复用 WS、`node:sqlite`、ACP 进程池、Streamable HTTP MCP、Git worktree、`node-pty`） |
-| `apps/web` | React 19 响应式 Web Shell 与未来 PWA，支持多宿主机并发连接 |
+| `apps/web` | React 19 桌面与宽屏 Web 工作台，支持多宿主机并发连接 |
 | `apps/desktop` | 轻量化 Electron 45 壳应用，打包 `apps/web` 并管理本地 `maltord` 生命周期 |
+| `apps/design-system` | 独立的内部 UI 展示与组件工作台，仅消费 `@maltor/ui` |
+| `apps/mobile` | 规划中的专用原生移动端伙伴应用，通过共享契约连接 `maltord`（路线图） |
 
 ## 文档导航
 

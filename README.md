@@ -4,7 +4,7 @@
 
 Maltor is a local-first, multi-agent product and engineering orchestrator. It connects a requirements discussion phase to an explicit task graph, then executes tasks in isolated Git worktrees through the Agent Client Protocol (ACP) and a built-in MCP server.
 
-Clients include a thin Electron desktop shell and a responsive Web/Mobile shell that can connect to multiple local or remote `maltord` hosts concurrently.
+Clients include a thin Electron desktop shell and a desktop/wide-screen Web workbench that can connect to multiple local or remote `maltord` hosts concurrently. A dedicated native mobile companion (`apps/mobile`) is planned on the roadmap.
 
 ## Prerequisites
 
@@ -48,7 +48,7 @@ Preconfigured workspace settings are included for both **Zed** (`.zed/settings.j
 | `pnpm lint` | Type-aware lint and typecheck (`oxlint --type-aware --type-check`) |
 | `pnpm knip` | Detect unused files, exports, and dependencies |
 | `pnpm test` / `pnpm test:watch` | Run Vitest unit/integration suite |
-| `pnpm test:e2e` | Run Playwright Web, Mobile, and Electron E2E tests |
+| `pnpm test:e2e` | Run Playwright Web, compact viewport, and Electron E2E tests |
 | `pnpm db:generate` / `pnpm db:check` / `pnpm db:studio` | Generate Drizzle migrations, verify zero schema drift, or open Drizzle Studio |
 
 ## Repository Layout
@@ -56,9 +56,14 @@ Preconfigured workspace settings are included for both **Zed** (`.zed/settings.j
 | Package | Role |
 | --- | --- |
 | `packages/contract` | Shared Zod v4 schemas, `@orpc/contract` definitions, WS envelopes, canonical IDs, and error codes |
+| `packages/process` | Pure Node.js process-group spawning and cross-platform process-tree reaping |
+| `packages/agents` | Stateless multi-protocol agent compute substrate (ACP and native protocol drivers) |
+| `packages/ui` | Presentational design system: OKLCH semantic tokens, theme packs, Base UI (`shadcn`) primitives, blocks, and layouts |
 | `apps/daemon` | `maltord` Node 24 runtime (HTTP/oRPC, multiplexed WS, `node:sqlite`, ACP pool, Streamable HTTP MCP, Git worktrees, `node-pty`) |
-| `apps/web` | React 19 responsive Web Shell and future PWA with concurrent multi-host connections |
+| `apps/web` | React 19 desktop & wide-screen Web Workbench with concurrent multi-host connections |
 | `apps/desktop` | Thin Electron 45 shell bundling `apps/web` and managing local `maltord` lifecycle |
+| `apps/design-system` | Standalone internal UI showcase and component workbench consuming `@maltor/ui` |
+| `apps/mobile` | Planned dedicated native mobile companion connecting to `maltord` over the shared contract (Roadmap) |
 
 ## Documentation
 

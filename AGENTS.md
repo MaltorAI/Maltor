@@ -11,7 +11,7 @@ Runnable/deployable app shells (`apps/*`) plus bounded stateless capability pack
 - `packages/agents` (`@maltor/agents`) — Stateless multi-protocol agent compute substrate (ACP and native protocol drivers); zero `node-pty`, zero SQLite, zero hardcoded `~/.maltor/` paths.
 - `packages/ui` (`@maltor/ui`) — Zero-workspace-dependency pure presentational design system package: Foundations, Primitives, Components, Blocks, and Layouts, including OKLCH semantic tokens, the `ThemePack` engine, `shadcn` (Base UI) primitives, pure-Props blocks, and spatial layouts.
 - `apps/daemon` (`@maltor/daemon`, `maltord`) — Stateful Node 24 runtime and composition root (Hono/oRPC, WS, `node:sqlite` + Drizzle, MCP, Git worktrees, `node-pty`, wiring `@maltor/process` + `@maltor/agents`).
-- `apps/web` (`@maltor/web`) — React 19 responsive Web Shell (`HostConnectionPool` + `activeHostId`, consuming `@maltor/contract` + `@maltor/ui`).
+- `apps/web` (`@maltor/web`) — React 19 desktop & wide-screen Web Workbench (`>= 768px`; `HostConnectionPool` + `activeHostId`, consuming `@maltor/contract` + `@maltor/ui`), bundled by `apps/desktop` and served via `maltord start --web`. Dedicated mobile UX is planned as a separate native companion (`apps/mobile`, roadmap) rather than stretching `apps/web` onto phones — see [ADR 004](./docs/adrs/004-client-surface-separation.md).
 - `apps/desktop` (`@maltor/desktop`) — Thin Electron 45 shell bundling `apps/web` and managing local `maltord`.
 - `apps/design-system` (`@maltor/design-system`) — Standalone internal UI showcase & component workbench consuming `@maltor/ui` only (`pnpm dev:design`, default `127.0.0.1:14311`).
 
