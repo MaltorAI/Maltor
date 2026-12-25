@@ -9,7 +9,11 @@ import type {
   ThemeTokenKey,
   ThemeTokenMap,
 } from "./types";
-import { ALLOWED_THEME_TOKEN_KEYS } from "./types";
+import {
+  ALLOWED_THEME_TOKEN_KEYS,
+  MAX_THEME_TINT,
+  MIN_THEME_TINT,
+} from "./types";
 
 const ALLOWED_TOKEN_KEY_MAP = new Map<string, ThemeTokenKey>(
   ALLOWED_THEME_TOKEN_KEYS.map((key) => [key, key])
@@ -125,6 +129,7 @@ const validatePackMetadata = (
         name: string;
         colorScheme: ThemePackColorScheme;
         tier: ThemePackTier;
+        tint: number | undefined;
         radius: string | undefined;
       };
     }
@@ -134,6 +139,7 @@ const validatePackMetadata = (
     name,
     colorScheme: rawColorScheme,
     tier: rawTier,
+    tint: rawTint,
     radius: rawRadius,
   } = raw;
   if (typeof id !== "string" || !PACK_ID_PATTERN.test(id)) {
@@ -178,6 +184,21 @@ const validatePackMetadata = (
     }
     tier = rawTier;
   }
+  let tint: number | undefined;
+  if (rawTint !== undefined) {
+    if (
+      typeof rawTint !== "number" ||
+      !Number.isFinite(rawTint) ||
+      rawTint < MIN_THEME_TINT ||
+      rawTint > MAX_THEME_TINT
+    ) {
+      return {
+        ok: false,
+        error: `tint must be a finite number between ${MIN_THEME_TINT} and ${MAX_THEME_TINT}.`,
+      };
+    }
+    tint = rawTint;
+  }
   let radius: string | undefined;
   if (rawRadius !== undefined) {
     if (typeof rawRadius !== "string" || !RADIUS_PATTERN.test(rawRadius)) {
@@ -190,13 +211,15 @@ const validatePackMetadata = (
   }
   return {
     ok: true,
-    meta: { id, name: name.trim(), colorScheme, tier, radius },
+    meta: { id, name: name.trim(), colorScheme, tier, tint, radius },
   };
 };
 
 /**
  * Parses and strictly validates an untrusted `MaltorThemePack` payload.
- * Rejects builtin ID shadowing, unknown CSS custom properties, non-`oklch` colors,
+ * Accepts minimal 2–5 seed definitions plus optional `tint` (`0`–`4`) and any
+ * whitelisted semantic token overrides, while rejecting builtin ID shadowing,
+ * unknown CSS custom properties, non-`oklch` colors, out-of-range `tint`,
  * unsafe radius units, and non-identifier decoration asset keys.
  */
 export const parseThemePack = (input: unknown): ThemePackParseResult => {
@@ -239,7 +262,7 @@ export const parseThemePack = (input: unknown): ThemePackParseResult => {
     tokens.dark = darkResult.tokens;
   }
 
-  const { id, name, tier, colorScheme, radius } = metaResult.meta;
+  const { id, name, tier, colorScheme, tint, radius } = metaResult.meta;
   if (colorScheme === "light" && tokens.light === undefined) {
     return {
       ok: false,
@@ -261,6 +284,7 @@ export const parseThemePack = (input: unknown): ThemePackParseResult => {
     colorScheme,
     tier,
     tokens,
+    ...(tint === undefined ? {} : { tint }),
     ...(radius === undefined ? {} : { radius }),
     ...(decorationsResult.decorations === undefined
       ? {}

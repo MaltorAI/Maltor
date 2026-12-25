@@ -68,7 +68,6 @@ export const FocusStage = ({
       type: PREVIEW_SYNC_MESSAGE_TYPE,
       theme: themeSnapshot.theme,
       activePackId: themeSnapshot.activePack.id,
-      accentId: themeSnapshot.accentId,
       codeThemeId: themeSnapshot.codeThemeId,
       sansPresetId: fontSnapshot.preferences.sansPresetId,
       monoPresetId: fontSnapshot.preferences.monoPresetId,
@@ -81,7 +80,6 @@ export const FocusStage = ({
   }, [
     themeSnapshot.theme,
     themeSnapshot.activePack.id,
-    themeSnapshot.accentId,
     themeSnapshot.codeThemeId,
     fontSnapshot.preferences.sansPresetId,
     fontSnapshot.preferences.monoPresetId,
@@ -229,8 +227,8 @@ export const FocusStage = ({
 
       {isFramed ? (
         <div className="bg-muted/25 flex min-h-0 flex-1 overflow-hidden">
-          <ScrollArea className="min-h-0 flex-1" viewportClassName="p-4 md:p-6">
-            <div className="flex min-h-full items-start justify-center">
+          <ScrollArea className="min-h-0 flex-1">
+            <div className="flex min-h-full items-start justify-center p-4 md:p-6">
               {iframeFrame}
             </div>
             <ScrollBar orientation="horizontal" />

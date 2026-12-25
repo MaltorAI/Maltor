@@ -1,14 +1,9 @@
-import {
-  ACCENT_PRESETS,
-  normalizeAccentId,
-  resolveAccentTokens,
-} from "./accents";
 import { BUILTIN_THEME_PACKS, DEFAULT_PACK } from "./catalog";
 import type { CodeThemeId } from "./code-themes";
 import { CODE_THEME_PAIRS, normalizeCodeThemeId } from "./code-themes";
+import { resolveThemeTokens } from "./contrast";
 import { parseThemePack } from "./schema";
 import type {
-  AccentId,
   MaltorThemePack,
   MediaQueryLike,
   RootElementLike,
@@ -20,15 +15,11 @@ import type {
   ThemeSnapshot,
   TransientThemePatch,
 } from "./types";
-import { ALLOWED_THEME_TOKEN_KEYS } from "./types";
 
 const THEME_STORAGE_KEY = "maltor.web.theme";
 const ACTIVE_PACK_STORAGE_KEY = "maltor.web.theme.pack";
 const CUSTOM_PACKS_STORAGE_KEY = "maltor.web.theme.custom";
-const ACCENT_STORAGE_KEY = "maltor.web.theme.accent";
 const CODE_THEME_STORAGE_KEY = "maltor.web.theme.code";
-
-const ALLOWED_TOKEN_KEY_SET = new Set<string>(ALLOWED_THEME_TOKEN_KEYS);
 
 const isThemePreference = (value: string): value is ThemePreference =>
   value === "system" || value === "light" || value === "dark";
@@ -184,7 +175,6 @@ interface ResolvedTransientState {
   activePackId?: string;
   customPacks?: MaltorThemePack[];
   previewPack?: MaltorThemePack;
-  accentId?: AccentId;
   codeThemeId?: CodeThemeId;
 }
 
@@ -194,13 +184,12 @@ const isTransientEmpty = (state: ResolvedTransientState | null): boolean =>
     state.activePackId === undefined &&
     state.customPacks === undefined &&
     state.previewPack === undefined &&
-    state.accentId === undefined &&
     state.codeThemeId === undefined);
 
 /**
- * Creates an isolated theme store managing persisted appearance/packs/accent/code-themes
- * alongside a non-persistent transient override layer (for live customizer drafts
- * and isolated iframe previews).
+ * Creates an isolated theme store managing persisted appearance, declarative ThemePacks,
+ * and Shiki code/terminal themes alongside a non-persistent transient override layer
+ * (for live customizer drafts and isolated iframe previews).
  */
 export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   const storage =
@@ -255,9 +244,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       (storedPackId === null
         ? undefined
         : findPackById(storedPackId, nextCustomPacks)) ?? DEFAULT_PACK;
-    const nextAccentId = normalizeAccentId(
-      readStorageValue(storage, ACCENT_STORAGE_KEY)
-    );
     const nextCodeThemeId = normalizeCodeThemeId(
       readStorageValue(storage, CODE_THEME_STORAGE_KEY)
     );
@@ -265,7 +251,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       theme: nextTheme,
       customPacks: nextCustomPacks,
       activePack: nextActivePack,
-      accentId: nextAccentId,
       codeThemeId: nextCodeThemeId,
     };
   };
@@ -276,7 +261,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   const applyToDocument = (
     resolvedTheme: "light" | "dark",
     pack: MaltorThemePack,
-    accentId: AccentId,
     codeThemeId: CodeThemeId
   ): void => {
     if (rootElement === null) {
@@ -284,12 +268,11 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     }
     rootElement.classList.toggle("dark", resolvedTheme === "dark");
     if (rootElement.dataset !== undefined) {
-      rootElement.dataset.accent = accentId;
       rootElement.dataset.codeTheme = codeThemeId;
     }
 
-    // Clear every previously applied inline token before writing the next pack + accent
-    // so switching back to Pure Neutral + Theme Default leaves zero stale overrides.
+    // Clear every previously applied inline token before writing the next pack
+    // so switching back to Pure Neutral leaves zero stale inline overrides.
     for (const propName of appliedCustomProps) {
       rootElement.style.removeProperty(propName);
     }
@@ -302,24 +285,18 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     if (pack.radius !== undefined) {
       nextOverrides.set("--radius", pack.radius);
     }
-    const branchTokens =
-      resolvedTheme === "dark" ? pack.tokens.dark : pack.tokens.light;
-    if (branchTokens !== undefined) {
-      for (const [key, value] of Object.entries(branchTokens)) {
-        if (value !== undefined && ALLOWED_TOKEN_KEY_SET.has(key)) {
-          nextOverrides.set(`--${key}`, value);
-        }
-      }
-    }
 
-    // Accent layers cleanly AFTER ThemePack so switching themes preserves the user's accent choice.
-    const accentTokens = resolveAccentTokens(accentId, resolvedTheme);
-    if (accentTokens !== null) {
-      nextOverrides.set("--primary", accentTokens.primary);
-      nextOverrides.set(
-        "--primary-foreground",
-        accentTokens["primary-foreground"]
-      );
+    // Pure Neutral (`DEFAULT_PACK`) is mirrored 1:1 in `styles/globals.css`, so it
+    // needs zero inline style overrides on `<html>`. All other packs apply their
+    // fully resolved semantic + internal derived tokens deterministically.
+    if (pack.id !== DEFAULT_PACK.id) {
+      const resolved = resolveThemeTokens(pack, resolvedTheme);
+      for (const [key, value] of Object.entries(resolved.tokens)) {
+        nextOverrides.set(`--${key}`, value);
+      }
+      for (const [key, value] of Object.entries(resolved.internal)) {
+        nextOverrides.set(`--${key}`, value);
+      }
     }
 
     for (const [propName, value] of nextOverrides) {
@@ -332,7 +309,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     const effectiveTheme = transient?.theme ?? persisted.theme;
     const effectiveCustomPacks =
       transient?.customPacks ?? persisted.customPacks;
-    const effectiveAccentId = transient?.accentId ?? persisted.accentId;
     const effectiveCodeThemeId =
       transient?.codeThemeId ?? persisted.codeThemeId;
 
@@ -355,8 +331,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       activePack: effectivePack,
       builtinPacks: BUILTIN_THEME_PACKS,
       customPacks: effectiveCustomPacks,
-      accentId: effectiveAccentId,
-      accents: ACCENT_PRESETS,
       codeThemeId: effectiveCodeThemeId,
       codeThemes: CODE_THEME_PAIRS,
       hasTransientOverride: !isTransientEmpty(transient),
@@ -367,7 +341,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   applyToDocument(
     snapshot.resolvedTheme,
     snapshot.activePack,
-    snapshot.accentId,
     snapshot.codeThemeId
   );
   void syncDesktop(
@@ -384,7 +357,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
         applyToDocument(
           snapshot.resolvedTheme,
           snapshot.activePack,
-          snapshot.accentId,
           snapshot.codeThemeId
         );
         for (const listener of listeners) {
@@ -400,7 +372,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     applyToDocument(
       snapshot.resolvedTheme,
       snapshot.activePack,
-      snapshot.accentId,
       snapshot.codeThemeId
     );
     if (
@@ -435,7 +406,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       applyToDocument(
         snapshot.resolvedTheme,
         snapshot.activePack,
-        snapshot.accentId,
         snapshot.codeThemeId
       );
       void syncDesktop(
@@ -475,18 +445,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       }
       writeStorageValue(storage, ACTIVE_PACK_STORAGE_KEY, target.id);
       commit(true);
-    },
-    setAccent: (nextAccentId: string): void => {
-      const normalized = normalizeAccentId(nextAccentId);
-      persisted = { ...persisted, accentId: normalized };
-      if (transient?.accentId !== undefined) {
-        delete transient.accentId;
-        if (isTransientEmpty(transient)) {
-          transient = null;
-        }
-      }
-      writeStorageValue(storage, ACCENT_STORAGE_KEY, normalized);
-      commit(false);
     },
     setCodeTheme: (nextCodeThemeId: string): void => {
       const normalized = normalizeCodeThemeId(nextCodeThemeId);
@@ -590,9 +548,6 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
         if (checked.ok) {
           next.previewPack = checked.pack;
         }
-      }
-      if (patch.accentId !== undefined) {
-        next.accentId = normalizeAccentId(patch.accentId);
       }
       if (patch.codeThemeId !== undefined) {
         next.codeThemeId = normalizeCodeThemeId(patch.codeThemeId);

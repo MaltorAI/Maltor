@@ -1,16 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { DesktopWindowState } from "@maltor/contract";
-import { DesktopWindowStateSchema } from "@maltor/contract";
+import type { DesktopWindowState } from "@maltor/contract/desktop-bridge";
+import { DesktopWindowStateSchema } from "@maltor/contract/desktop-bridge";
 import type { BrowserWindow } from "electron";
 
 import type { DesktopLogger } from "./logger";
 
 export const DEFAULT_WINDOW_WIDTH = 1280;
 export const DEFAULT_WINDOW_HEIGHT = 820;
-export const MIN_WINDOW_WIDTH = 900;
-export const MIN_WINDOW_HEIGHT = 600;
+export const MIN_WINDOW_WIDTH = 640;
+export const MIN_WINDOW_HEIGHT = 480;
 export const WINDOW_STATE_FILENAME = "window-state.json";
 
 const WINDOW_STATE_SAVE_DEBOUNCE_MS = 250;
@@ -28,6 +28,7 @@ export interface ResolvedWindowState {
   readonly width: number;
   readonly height: number;
   readonly isMaximized: boolean;
+  readonly isFullScreen: boolean;
 }
 
 export interface LoadWindowStateOptions {
@@ -36,10 +37,16 @@ export interface LoadWindowStateOptions {
   readonly logger?: Pick<DesktopLogger, "warn">;
 }
 
+export interface WindowStatePersistenceHandle {
+  readonly flush: () => void;
+  readonly detach: () => void;
+}
+
 const DEFAULT_WINDOW_STATE: ResolvedWindowState = {
   width: DEFAULT_WINDOW_WIDTH,
   height: DEFAULT_WINDOW_HEIGHT,
   isMaximized: false,
+  isFullScreen: false,
 };
 
 export const resolveWindowStatePath = (userDataPath: string): string =>
@@ -49,7 +56,7 @@ export const resolveWindowStatePath = (userDataPath: string): string =>
 export const clampWindowBoundsToWorkArea = (
   state: DesktopWindowState,
   workArea: DisplayRect
-): DesktopWindowState => {
+): DesktopWindowState & { readonly isFullScreen: boolean } => {
   const safeWorkWidth = Math.max(1, Math.round(workArea.width));
   const safeWorkHeight = Math.max(1, Math.round(workArea.height));
   const minWidth = Math.min(MIN_WINDOW_WIDTH, safeWorkWidth);
@@ -78,6 +85,7 @@ export const clampWindowBoundsToWorkArea = (
     width,
     height,
     isMaximized: state.isMaximized,
+    isFullScreen: state.isFullScreen ?? false,
   };
 };
 
@@ -132,6 +140,7 @@ export const saveWindowState = (
     width: Math.round(state.width),
     height: Math.round(state.height),
     isMaximized: state.isMaximized,
+    isFullScreen: state.isFullScreen ?? false,
   });
 
   const filePath = resolveWindowStatePath(userDataPath);
@@ -145,18 +154,19 @@ export const saveWindowState = (
   }
 };
 
-/** Persists debounced window bounds on move/resize and flushes immediately before close. */
+/** Persists debounced window bounds on move/resize/fullscreen and exposes synchronous `flush()` for hide/quit. */
 export const attachWindowStatePersistence = (
   window: BrowserWindow,
   userDataPath: string,
   logger?: Pick<DesktopLogger, "warn">
-): (() => void) => {
+): WindowStatePersistenceHandle => {
   let saveTimer: NodeJS.Timeout | null = null;
   let lastNormalBounds = window.getNormalBounds();
 
   const captureCurrentState = (): DesktopWindowState => {
     const isMaximized = window.isMaximized();
-    if (!isMaximized && !window.isFullScreen() && !window.isMinimized()) {
+    const isFullScreen = window.isFullScreen();
+    if (!isMaximized && !isFullScreen && !window.isMinimized()) {
       lastNormalBounds = window.getNormalBounds();
     }
     return {
@@ -165,6 +175,7 @@ export const attachWindowStatePersistence = (
       width: lastNormalBounds.width,
       height: lastNormalBounds.height,
       isMaximized,
+      isFullScreen,
     };
   };
 
@@ -175,7 +186,7 @@ export const attachWindowStatePersistence = (
     }
   };
 
-  const flushSave = (): void => {
+  const flush = (): void => {
     clearPendingTimer();
     if (window.isDestroyed()) {
       return;
@@ -191,7 +202,7 @@ export const attachWindowStatePersistence = (
     clearPendingTimer();
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      flushSave();
+      flush();
     }, WINDOW_STATE_SAVE_DEBOUNCE_MS);
   };
 
@@ -199,16 +210,22 @@ export const attachWindowStatePersistence = (
   window.on("move", scheduleSave);
   window.on("maximize", scheduleSave);
   window.on("unmaximize", scheduleSave);
-  window.on("close", flushSave);
+  window.on("enter-full-screen", scheduleSave);
+  window.on("leave-full-screen", scheduleSave);
+  window.on("close", flush);
 
-  return () => {
+  const detach = (): void => {
     clearPendingTimer();
     if (!window.isDestroyed()) {
       window.off("resize", scheduleSave);
       window.off("move", scheduleSave);
       window.off("maximize", scheduleSave);
       window.off("unmaximize", scheduleSave);
-      window.off("close", flushSave);
+      window.off("enter-full-screen", scheduleSave);
+      window.off("leave-full-screen", scheduleSave);
+      window.off("close", flush);
     }
   };
+
+  return { flush, detach };
 };

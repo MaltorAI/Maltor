@@ -1,38 +1,44 @@
 import {
   DESKTOP_TITLEBAR_HEIGHT,
   DESKTOP_WINDOW_BACKGROUND,
-} from "@maltor/contract";
+} from "@maltor/contract/desktop-bridge";
+import type { BrowserWindow } from "electron";
 
 const DARK_TITLEBAR_SYMBOL = "#fafafa";
 const LIGHT_TITLEBAR_SYMBOL = "#171717";
 
-// Near-transparent ARGB: #00000000 breaks transparency on Linux WCO titlebar overlays.
-const TRANSPARENT_TITLEBAR_OVERLAY_COLOR = "#01000000";
-
 /** Left coordinate locking the red macOS traffic light to the 16px SidebarRail redline. */
 export const TRAFFIC_LIGHT_X = 16;
 
-/**
- * AppKit wraps each 12pt macOS traffic light inside a 16pt button frame
- * (2pt top inset + 12pt dot + 2pt bottom inset), so the visual dot center is `y + 8`.
- */
-export const TRAFFIC_LIGHT_CENTER_OFFSET = 8;
+/** Native macOS AppKit traffic-light dot diameter in points. */
+export const MAC_TRAFFIC_LIGHT_HEIGHT = 12;
 
-interface WindowTitleBarOverlayOptions {
-  color: string;
-  symbolColor: string;
-  height: number;
+/**
+ * Empirical AppKit vertical inset compensation when `trafficLightPosition` is customized.
+ * Calibrated on macOS 15.7.2 (Build 24G325) + Electron 45.x: custom `trafficLightPosition`
+ * shifts the 12pt traffic-light group +2px lower than naive `(height - 12) / 2` centering.
+ * Re-calibrate via live shell screenshot whenever upgrading major macOS or Electron versions.
+ */
+export const MAC_TRAFFIC_LIGHT_Y_INSET = 2;
+
+export interface WindowTitleBarOverlayOptions {
+  readonly color: string;
+  readonly symbolColor: string;
+  readonly height: number;
 }
 
-type WindowTitleBarOptions =
+export type WindowTitleBarOptions =
   | {
-      titleBarStyle: "hiddenInset";
-      trafficLightPosition: { x: number; y: number };
+      readonly titleBarStyle: "hiddenInset";
+      readonly trafficLightPosition: { readonly x: number; readonly y: number };
     }
   | {
-      titleBarStyle: "hidden";
-      autoHideMenuBar: true;
-      titleBarOverlay: WindowTitleBarOverlayOptions;
+      readonly titleBarStyle: "hidden";
+      readonly autoHideMenuBar: true;
+      readonly titleBarOverlay: WindowTitleBarOverlayOptions;
+    }
+  | {
+      readonly autoHideMenuBar: true;
     };
 
 /** Computes physical macOS traffic-light coordinates centered vertically in `titlebarHeight`. */
@@ -40,37 +46,76 @@ export const getTrafficLightPosition = (
   titlebarHeight: number = DESKTOP_TITLEBAR_HEIGHT
 ): { x: number; y: number } => ({
   x: TRAFFIC_LIGHT_X,
-  y: Math.round(titlebarHeight / 2 - TRAFFIC_LIGHT_CENTER_OFFSET),
+  y:
+    Math.round((titlebarHeight - MAC_TRAFFIC_LIGHT_HEIGHT) / 2) -
+    MAC_TRAFFIC_LIGHT_Y_INSET,
 });
 
 export const getWindowBackgroundColor = (
-  shouldUseDarkColors: boolean
+  shouldUseDarkColors: boolean,
+  customBackgroundColor?: string
 ): string =>
-  shouldUseDarkColors
+  customBackgroundColor ??
+  (shouldUseDarkColors
     ? DESKTOP_WINDOW_BACKGROUND.dark
-    : DESKTOP_WINDOW_BACKGROUND.light;
+    : DESKTOP_WINDOW_BACKGROUND.light);
 
+/**
+ * Returns per-OS BrowserWindow titlebar options (WC-01, PC-06):
+ * - macOS: hiddenInset + calibrated traffic lights (no titleBarOverlay to avoid resize jitter)
+ * - Windows: hidden + native titleBarOverlay preserving Win11 Snap Layouts
+ * - Linux: native WM decorations with autoHideMenuBar so GNOME/KDE button placement stays native
+ */
 export const getWindowTitleBarOptions = (
   shouldUseDarkColors: boolean,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  backgroundColor?: string
 ): WindowTitleBarOptions => {
   if (platform === "darwin") {
-    // Do not set titleBarOverlay on macOS to avoid Chromium/Electron 1-frame resize jitter.
     return {
       titleBarStyle: "hiddenInset",
       trafficLightPosition: getTrafficLightPosition(),
     };
   }
 
+  if (platform === "win32") {
+    return {
+      titleBarStyle: "hidden",
+      autoHideMenuBar: true,
+      titleBarOverlay: {
+        color: getWindowBackgroundColor(shouldUseDarkColors, backgroundColor),
+        symbolColor: shouldUseDarkColors
+          ? DARK_TITLEBAR_SYMBOL
+          : LIGHT_TITLEBAR_SYMBOL,
+        height: DESKTOP_TITLEBAR_HEIGHT,
+      },
+    };
+  }
+
   return {
-    titleBarStyle: "hidden",
     autoHideMenuBar: true,
-    titleBarOverlay: {
-      color: TRANSPARENT_TITLEBAR_OVERLAY_COLOR,
-      symbolColor: shouldUseDarkColors
-        ? DARK_TITLEBAR_SYMBOL
-        : LIGHT_TITLEBAR_SYMBOL,
-      height: DESKTOP_TITLEBAR_HEIGHT,
-    },
   };
+};
+
+/** Updates the Windows `titleBarOverlay` colors when theme or ThemePack background changes. */
+export const updateTitleBarOverlayTheme = (
+  window: Pick<BrowserWindow, "isDestroyed" | "setTitleBarOverlay">,
+  shouldUseDarkColors: boolean,
+  platform: NodeJS.Platform = process.platform,
+  backgroundColor?: string
+): void => {
+  if (window.isDestroyed()) {
+    return;
+  }
+  const titleBarOptions = getWindowTitleBarOptions(
+    shouldUseDarkColors,
+    platform,
+    backgroundColor
+  );
+  if (
+    "titleBarOverlay" in titleBarOptions &&
+    typeof window.setTitleBarOverlay === "function"
+  ) {
+    window.setTitleBarOverlay({ ...titleBarOptions.titleBarOverlay });
+  }
 };

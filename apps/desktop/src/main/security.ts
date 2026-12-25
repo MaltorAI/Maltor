@@ -41,7 +41,26 @@ export const isAllowedExternalUrl = (rawUrl: string): boolean => {
   }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return true;
+    }
+    if (parsed.protocol === "mailto:") {
+      return parsed.pathname.trim().length > 0;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+};
+
+export const isAllowedDeepLinkUrl = (rawUrl: string): boolean => {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "maltor:";
   } catch {
     return false;
   }

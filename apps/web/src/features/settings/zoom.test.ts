@@ -27,6 +27,7 @@ const createMockDesktopBridge = (initialZoom = 1) => {
 
   const bridge: MaltorDesktopBridge = {
     platform: "darwin",
+    isPackaged: false,
     getLocalDaemonCredentials: async () =>
       await Promise.resolve({
         baseUrl: "http://127.0.0.1:14310",
@@ -39,8 +40,16 @@ const createMockDesktopBridge = (initialZoom = 1) => {
     setThemeSource: async () => {
       await Promise.resolve();
     },
+    getNativeThemeShouldUseDark: async () => await Promise.resolve(false),
+    onNativeThemeChange: () => () => {
+      // No-op stub.
+    },
     getFullscreenState: async () => await Promise.resolve(false),
     onFullscreenChange: () => () => {
+      // No-op stub.
+    },
+    isWindowFocused: async () => await Promise.resolve(true),
+    onWindowFocusChange: () => () => {
       // No-op stub.
     },
     onShellCommand: () => () => {
@@ -52,8 +61,31 @@ const createMockDesktopBridge = (initialZoom = 1) => {
         zoomListeners.delete(listener);
       };
     },
+    onNotificationClick: () => () => {
+      // No-op stub.
+    },
+    onOpenTarget: () => () => {
+      // No-op stub.
+    },
     showNotification: async () => {
       await Promise.resolve();
+    },
+    setBadgeCount: async () => {
+      await Promise.resolve();
+    },
+    setProgressBar: async () => {
+      await Promise.resolve();
+    },
+    confirmDialog: async () => await Promise.resolve(false),
+    getLoginItemSettings: async () =>
+      await Promise.resolve({ supported: true, openAtLogin: false }),
+    setLoginItemSettings: async (openAtLogin: boolean) =>
+      await Promise.resolve({ supported: true, openAtLogin }),
+    setDocumentState: async () => {
+      await Promise.resolve();
+    },
+    reportBeforeQuitStatus: () => {
+      // No-op stub.
     },
     getZoomFactor: () => zoom,
     setZoomFactor: (factor: number) => {

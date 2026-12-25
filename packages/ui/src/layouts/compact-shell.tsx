@@ -191,7 +191,7 @@ export const CompactShell = ({
           open={resolvedSidebarOpen}
         >
           <SheetContent
-            className="bg-sidebar text-sidebar-foreground border-sidebar-border shell-safe-top shell-safe-bottom flex h-full w-[min(85vw,20rem)] flex-col gap-0 border-r p-0"
+            className="bg-sidebar text-sidebar-foreground border-border shell-safe-top shell-safe-bottom flex h-full w-[min(85vw,20rem)] flex-col gap-0 border-r p-0"
             data-slot="compact-shell-nav-sheet"
             showCloseButton={false}
             side="left"

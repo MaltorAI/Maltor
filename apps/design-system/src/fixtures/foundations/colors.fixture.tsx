@@ -15,11 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@maltor/ui/components/ui/select";
-import {
-  ACCENT_PRESETS,
-  BUILTIN_THEME_PACKS,
-  themeStore,
-} from "@maltor/ui/theme";
+import { BUILTIN_THEME_PACKS, themeStore } from "@maltor/ui/theme";
 import { cn } from "cn";
 import { useState, useSyncExternalStore } from "react";
 
@@ -37,12 +33,12 @@ type AnatomyTokenId =
   | "muted-foreground"
   | "primary"
   | "primary-foreground"
+  | "primary-text"
   | "accent"
   | "accent-foreground"
   | "border"
   | "input"
   | "ring"
-  | "focus-ring"
   | "hairline"
   | "info"
   | "info-foreground"
@@ -56,8 +52,7 @@ type AnatomyTokenId =
   | "sidebar-foreground"
   | "sidebar-accent"
   | "sidebar-accent-foreground"
-  | "sidebar-primary"
-  | "sidebar-border"
+  | "sidebar-hover"
   | "chart-1"
   | "chart-2"
   | "chart-3"
@@ -159,14 +154,21 @@ const TOKEN_GROUPS: readonly AnatomyTokenGroup[] = [
         cssVar: "--primary",
         classes: "bg-primary",
         swatchClass: "bg-primary",
-        role: "Main action color (send, confirm, active switch) — overridden by Accent picker.",
+        role: "Main action seed (#1874DA in Pure Neutral) and source hue for 0–4% reverse-tinting.",
       },
       {
         id: "primary-foreground",
         cssVar: "--primary-foreground",
         classes: "text-primary-foreground",
         swatchClass: "bg-primary-foreground border-border border",
-        role: "High-contrast label text rendered on top of --primary fills.",
+        role: "Auto-derived AA foreground on --primary (#FFFFFF >= 4.5:1 else charcoal).",
+      },
+      {
+        id: "primary-text",
+        cssVar: "--primary-text",
+        classes: "text-primary-text (internal derived)",
+        swatchClass: "bg-primary-text",
+        role: "Accessible primary link/text color (matches --primary in light; auto-lightened >= 7:1 in dark).",
       },
       {
         id: "accent",
@@ -204,23 +206,16 @@ const TOKEN_GROUPS: readonly AnatomyTokenGroup[] = [
       {
         id: "ring",
         cssVar: "--ring",
-        classes: "ring-ring / border-ring",
+        classes: "ring-ring / border-ring / outline-ring",
         swatchClass: "bg-ring",
-        role: "Neutral focus outline base token for resizable handles and controls.",
-      },
-      {
-        id: "focus-ring",
-        cssVar: "--color-focus-ring",
-        classes: "focus-ring / outline-focus-ring",
-        swatchClass: "bg-focus-ring",
-        role: "Refined 40% foreground mix for crisp keyboard focus rings.",
+        role: "Soft primary focus outline (2px offset + 2px ring on buttons; hugging ring on inputs).",
       },
       {
         id: "hairline",
         cssVar: "--hairline",
         classes: "border-hairline (--default-border-width)",
         swatchClass: "border-foreground/40 bg-background border-2",
-        role: "True Retina subpixel border width (1px @ 1x, 0.5px @ 2x, 0.333px @ 3x).",
+        role: "Global 0.5px weakened hairline border width for mandatory structural dividers.",
       },
     ],
   },
@@ -293,7 +288,7 @@ const TOKEN_GROUPS: readonly AnatomyTokenGroup[] = [
         cssVar: "--sidebar",
         classes: "bg-sidebar",
         swatchClass: "bg-sidebar border-border border",
-        role: "Docked navigation rail backdrop subtly offset from main canvas.",
+        role: "Recessed navigation rail (auto-derived + 1 × tint% of L=0.55 primary).",
       },
       {
         id: "sidebar-foreground",
@@ -307,7 +302,7 @@ const TOKEN_GROUPS: readonly AnatomyTokenGroup[] = [
         cssVar: "--sidebar-accent",
         classes: "bg-sidebar-accent",
         swatchClass: "bg-sidebar-accent border-border border",
-        role: "Active and hovered navigation row fill inside the sidebar.",
+        role: "Active row fill (+ 2 × tint%; resets to 0%-tint gray when window is unfocused).",
       },
       {
         id: "sidebar-accent-foreground",
@@ -317,18 +312,11 @@ const TOKEN_GROUPS: readonly AnatomyTokenGroup[] = [
         role: "Text and icon color for the selected sidebar item.",
       },
       {
-        id: "sidebar-primary",
-        cssVar: "--sidebar-primary",
-        classes: "bg-sidebar-primary (aliases --primary)",
-        swatchClass: "bg-sidebar-primary",
-        role: "Primary badge/action inside sidebar; inherits --primary unless overridden.",
-      },
-      {
-        id: "sidebar-border",
-        cssVar: "--sidebar-border",
-        classes: "border-sidebar-border (aliases --border)",
-        swatchClass: "bg-sidebar-border",
-        role: "Sidebar divider line; inherits --border unless overridden.",
+        id: "sidebar-hover",
+        cssVar: "--sidebar-hover",
+        classes: "bg-sidebar-hover (internal derived)",
+        swatchClass: "bg-sidebar-hover border-border border",
+        role: "Subtle 50% midpoint hover fill between --sidebar and --sidebar-accent.",
       },
     ],
   },
@@ -393,9 +381,15 @@ const CONTRAST_GUARDRAILS = [
   },
   {
     key: "primary",
-    pair: "primary-foreground / primary (including every Accent preset)",
-    minimum: "4.5:1",
-    rule: "Primary action button text maintains AA readability across light and dark accents.",
+    pair: "primary-foreground / primary · --primary-text on background, card & sidebar",
+    minimum: "4.5:1 (7:1 dark link)",
+    rule: "Default #1874DA + #FFFFFF achieves 4.62:1 AA; dark --primary-text lightens to >= 7:1.",
+  },
+  {
+    key: "tint",
+    pair: "tint (0–4%): light bg locked 0% · sidebar 1× · sidebar-accent 2× · dark card & border ink 0.5×",
+    minimum: "0% unfocused reset",
+    rule: "Normalized L=0.55 primary tints chrome cleanly while keeping light prose neutral; unfocused windows drop sidebar tint.",
   },
   {
     key: "status",
@@ -415,6 +409,7 @@ const ThemePackToolbar = () => {
     themeStore.subscribe,
     themeStore.getSnapshot
   );
+  const activeTint = snapshot.activePack.tint ?? 0;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -428,7 +423,7 @@ const ThemePackToolbar = () => {
       >
         <SelectTrigger
           aria-label="Theme pack"
-          className="w-48"
+          className="w-52"
           data-testid="local-theme-pack-select"
           size="sm"
         >
@@ -445,35 +440,16 @@ const ThemePackToolbar = () => {
         </SelectContent>
       </Select>
 
-      <Select
-        onValueChange={(nextValue) => {
-          if (typeof nextValue === "string") {
-            themeStore.setAccent(nextValue);
-          }
-        }}
-        value={snapshot.accentId}
+      <span
+        className="border-border bg-card text-muted-foreground inline-flex h-7 items-center gap-1.5 rounded-md border px-2 font-mono text-xs tabular-nums"
+        data-testid="active-pack-tint"
       >
-        <SelectTrigger
-          aria-label="Accent color preset"
-          className="w-34"
-          data-testid="local-accent-select"
-          size="sm"
-        >
-          <SelectValue>
-            {ACCENT_PRESETS.find((item) => item.id === snapshot.accentId)
-              ?.name ?? snapshot.accentId}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {ACCENT_PRESETS.map((preset) => (
-              <SelectItem key={preset.id} value={preset.id}>
-                {preset.id === "theme" ? "Accent: Theme" : preset.name}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+        <span
+          aria-hidden="true"
+          className="bg-primary size-2.5 shrink-0 rounded-full"
+        />
+        {`tint: ${activeTint}%`}
+      </span>
     </div>
   );
 };
@@ -553,7 +529,7 @@ const AnatomyInspectorCaption = ({
             const spec = TOKEN_LOOKUP.get(tokenId);
             return (
               <button
-                className="focus-ring bg-card border-border text-foreground hover:bg-accent inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-xs"
+                className="bg-card border-border text-foreground hover:bg-accent inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-xs"
                 key={tokenId}
                 onClick={() => {
                   onPinToken(tokenId);
@@ -683,38 +659,33 @@ const InteractiveTokenAnatomyMap = () => {
           {/* Mini Sidebar */}
           <div
             className={cn(
-              "bg-sidebar text-sidebar-foreground border-sidebar-border flex flex-col justify-between gap-3 border-b p-2.5 sm:border-r sm:border-b-0",
-              ringClassFor(["sidebar", "sidebar-border"])
+              "bg-sidebar text-sidebar-foreground border-border flex flex-col justify-between gap-3 border-b p-2.5 sm:border-r sm:border-b-0",
+              ringClassFor(["sidebar", "border"])
             )}
           >
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-1 px-1 py-0.5">
                 <button
                   className={cn(
-                    "focus-ring text-sidebar-foreground rounded px-1 py-0.5 text-left text-xs font-semibold transition-shadow",
+                    "text-sidebar-foreground rounded px-1 py-0.5 text-left text-xs font-semibold transition-shadow",
                     ringClassFor(["sidebar", "sidebar-foreground"])
                   )}
                   type="button"
                   {...bindRegion("Sidebar Surface & Header", [
                     "sidebar",
                     "sidebar-foreground",
-                    "sidebar-border",
+                    "border",
                   ])}
                 >
                   Maltor
                 </button>
                 <button
                   className={cn(
-                    "focus-ring bg-sidebar-primary text-sidebar-primary-foreground rounded-md px-1.5 py-0.5 text-xs font-medium transition-shadow",
-                    ringClassFor([
-                      "sidebar-primary",
-                      "primary",
-                      "primary-foreground",
-                    ])
+                    "bg-primary text-primary-foreground rounded-md px-1.5 py-0.5 text-xs font-medium transition-shadow",
+                    ringClassFor(["primary", "primary-foreground"])
                   )}
                   type="button"
-                  {...bindRegion("Sidebar Primary Badge", [
-                    "sidebar-primary",
+                  {...bindRegion("Primary Action Badge", [
                     "primary",
                     "primary-foreground",
                   ])}
@@ -725,11 +696,11 @@ const InteractiveTokenAnatomyMap = () => {
 
               <button
                 className={cn(
-                  "focus-ring bg-sidebar-accent text-sidebar-accent-foreground flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs font-medium transition-shadow",
+                  "bg-sidebar-accent text-sidebar-accent-foreground flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs font-medium transition-shadow",
                   ringClassFor(["sidebar-accent", "sidebar-accent-foreground"])
                 )}
                 type="button"
-                {...bindRegion("Active Sidebar Item", [
+                {...bindRegion("Active Sidebar Item (2 × tint%)", [
                   "sidebar-accent",
                   "sidebar-accent-foreground",
                 ])}
@@ -740,12 +711,12 @@ const InteractiveTokenAnatomyMap = () => {
 
               <button
                 className={cn(
-                  "focus-ring text-sidebar-foreground hover:bg-sidebar-accent flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-shadow",
-                  ringClassFor(["sidebar", "sidebar-foreground"])
+                  "bg-sidebar-hover text-sidebar-foreground flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-shadow",
+                  ringClassFor(["sidebar-hover", "sidebar-foreground"])
                 )}
                 type="button"
-                {...bindRegion("Idle Sidebar Row", [
-                  "sidebar",
+                {...bindRegion("Hovered Sidebar Row (--sidebar-hover)", [
+                  "sidebar-hover",
                   "sidebar-foreground",
                 ])}
               >
@@ -757,7 +728,7 @@ const InteractiveTokenAnatomyMap = () => {
             </div>
 
             {/* Mini Chart Summary inside Sidebar Footer */}
-            <div className="border-sidebar-border border-t pt-2.5">
+            <div className="border-border border-t pt-2.5">
               <p className="text-muted-foreground mb-1.5 px-1 text-xs">
                 Token Mix
               </p>
@@ -774,7 +745,7 @@ const InteractiveTokenAnatomyMap = () => {
                   <button
                     aria-label={`Inspect --${bar.id}`}
                     className={cn(
-                      "focus-ring flex-1 rounded-xs transition-shadow",
+                      "flex-1 rounded-xs transition-shadow",
                       bar.height,
                       bar.cls,
                       ringClassFor([bar.id])
@@ -795,7 +766,7 @@ const InteractiveTokenAnatomyMap = () => {
               <div className="flex items-center justify-between gap-2">
                 <button
                   className={cn(
-                    "focus-ring text-foreground rounded px-1 py-0.5 text-left text-sm font-semibold transition-shadow",
+                    "text-foreground rounded px-1 py-0.5 text-left text-sm font-semibold transition-shadow",
                     ringClassFor(["background", "foreground"])
                   )}
                   type="button"
@@ -805,7 +776,7 @@ const InteractiveTokenAnatomyMap = () => {
                 </button>
                 <button
                   className={cn(
-                    "focus-ring text-muted-foreground rounded px-1 py-0.5 font-mono text-xs transition-shadow",
+                    "text-muted-foreground rounded px-1 py-0.5 font-mono text-xs transition-shadow",
                     ringClassFor(["muted-foreground"])
                   )}
                   type="button"
@@ -816,7 +787,7 @@ const InteractiveTokenAnatomyMap = () => {
               </div>
               <button
                 className={cn(
-                  "focus-ring border-border border-hairline w-full border-t py-1 text-left transition-shadow",
+                  "border-border border-hairline w-full border-t py-1 text-left transition-shadow",
                   ringClassFor(["border", "hairline"])
                 )}
                 type="button"
@@ -841,7 +812,7 @@ const InteractiveTokenAnatomyMap = () => {
               <div className="flex items-start justify-between gap-2">
                 <button
                   className={cn(
-                    "focus-ring text-card-foreground rounded text-left text-xs leading-relaxed transition-shadow",
+                    "text-card-foreground rounded text-left text-xs leading-relaxed transition-shadow",
                     ringClassFor(["card", "card-foreground"])
                   )}
                   type="button"
@@ -850,12 +821,27 @@ const InteractiveTokenAnatomyMap = () => {
                     "card-foreground",
                   ])}
                 >
-                  Updated neutral surfaces, consolidated status tokens to 8
-                  primitives, and layered Accent after ThemePack.
+                  Resolved 29 semantic tokens from 2–5 OKLCH seeds + optional{" "}
+                  <span className="text-primary-text font-medium">
+                    #1874DA reverse-tint
+                  </span>
+                  , keeping light prose neutral and dark links AA-legible.
                 </button>
                 <button
                   className={cn(
-                    "focus-ring bg-popover text-popover-foreground border-border shrink-0 rounded-md border px-2 py-1 text-xs shadow-xs transition-shadow",
+                    "text-primary-text shrink-0 rounded px-1.5 py-1 text-xs font-medium transition-shadow hover:underline",
+                    ringClassFor(["primary-text"])
+                  )}
+                  type="button"
+                  {...bindRegion("Primary Link Text (--primary-text)", [
+                    "primary-text",
+                  ])}
+                >
+                  Docs ↗
+                </button>
+                <button
+                  className={cn(
+                    "bg-popover text-popover-foreground border-border shrink-0 rounded-md border px-2 py-1 text-xs shadow-xs transition-shadow",
                     ringClassFor(["popover", "popover-foreground", "border"])
                   )}
                   type="button"
@@ -873,7 +859,7 @@ const InteractiveTokenAnatomyMap = () => {
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   className={cn(
-                    "focus-ring border-info/25 bg-info/10 text-info-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
+                    "border-info/25 bg-info/10 text-info-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
                     ringClassFor(["info", "info-foreground"])
                   )}
                   type="button"
@@ -890,7 +876,7 @@ const InteractiveTokenAnatomyMap = () => {
 
                 <button
                   className={cn(
-                    "focus-ring border-success/25 bg-success/10 text-success-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
+                    "border-success/25 bg-success/10 text-success-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
                     ringClassFor(["success", "success-foreground"])
                   )}
                   type="button"
@@ -910,7 +896,7 @@ const InteractiveTokenAnatomyMap = () => {
 
                 <button
                   className={cn(
-                    "focus-ring border-warning/25 bg-warning/10 text-warning-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
+                    "border-warning/25 bg-warning/10 text-warning-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
                     ringClassFor(["warning", "warning-foreground"])
                   )}
                   type="button"
@@ -930,7 +916,7 @@ const InteractiveTokenAnatomyMap = () => {
 
                 <button
                   className={cn(
-                    "focus-ring border-destructive/25 bg-destructive/10 text-destructive-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
+                    "border-destructive/25 bg-destructive/10 text-destructive-foreground inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-shadow",
                     ringClassFor(["destructive", "destructive-foreground"])
                   )}
                   type="button"
@@ -974,7 +960,7 @@ const InteractiveTokenAnatomyMap = () => {
               </Button>
               <button
                 className={cn(
-                  "focus-ring bg-accent text-accent-foreground border-border inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium transition-shadow",
+                  "bg-accent text-accent-foreground border-border inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium transition-shadow",
                   ringClassFor(["accent", "accent-foreground", "border"])
                 )}
                 type="button"
@@ -997,11 +983,11 @@ const InteractiveTokenAnatomyMap = () => {
               </Button>
               <button
                 className={cn(
-                  "bg-card text-foreground border-ring outline-focus-ring ring-focus-ring/45 inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium ring-2 outline-1 outline-offset-0 transition-shadow outline-solid",
-                  ringClassFor(["ring", "focus-ring"])
+                  "bg-card text-foreground border-border outline-ring inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium outline-2 outline-offset-2 transition-shadow outline-solid",
+                  ringClassFor(["ring"])
                 )}
                 type="button"
-                {...bindRegion("Keyboard Focus Ring", ["ring", "focus-ring"])}
+                {...bindRegion("Keyboard Focus Ring", ["ring"])}
               >
                 Focus Ring
               </button>
@@ -1022,7 +1008,7 @@ const InteractiveTokenAnatomyMap = () => {
               >
                 <button
                   className={cn(
-                    "focus-ring text-muted-foreground min-w-0 flex-1 truncate rounded text-left text-xs transition-shadow",
+                    "text-muted-foreground min-w-0 flex-1 truncate rounded text-left text-xs transition-shadow",
                     ringClassFor(["input", "card", "muted-foreground", "muted"])
                   )}
                   type="button"
@@ -1089,7 +1075,7 @@ const InteractiveTokenAnatomyMap = () => {
                     aria-labelledby={`token-row-label-${spec.id}`}
                     aria-pressed={isPinned}
                     className={cn(
-                      "focus-ring flex w-full items-start gap-3 px-3 py-2 text-left transition-colors",
+                      "flex w-full items-start gap-3 px-3 py-2 text-left transition-colors",
                       getTokenRowTone(isActive, hasSelection)
                     )}
                     data-token-row={spec.id}

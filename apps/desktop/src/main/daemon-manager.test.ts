@@ -445,4 +445,106 @@ describe("desktop daemon manager and package boundary", () => {
 
     expect(onExit).toHaveBeenCalledExactlyOnceWith(0);
   });
+
+  it("guards quit with confirmQuit when blocking work is active, stays alive on Cancel, and deduplicates re-entrant prompts", async () => {
+    const firstPrompt = Promise.withResolvers<boolean>();
+    let confirmCalls = 0;
+    const confirmQuit = vi.fn<() => Promise<boolean>>(async () => {
+      confirmCalls += 1;
+      if (confirmCalls === 1) {
+        return await firstPrompt.promise;
+      }
+      return true;
+    });
+    const cleanup = vi.fn<() => Promise<void>>(async () => {
+      await Promise.resolve();
+    });
+    const onExit = vi.fn<(code: number) => void>();
+
+    const coordinator = createQuitCoordinator({
+      cleanup,
+      onExit,
+      confirmQuit,
+    });
+    coordinator.setBeforeQuitStatus({
+      hasBlockingWork: true,
+      reason: "2 active agent runs in progress.",
+    });
+
+    // Two simultaneous quit triggers while dialog is open only show one confirmation dialog.
+    const pendingFirst = coordinator.requestQuit();
+    const pendingSecond = coordinator.requestQuit();
+    firstPrompt.resolve(false);
+    const [firstResult, secondResult] = await Promise.all([
+      pendingFirst,
+      pendingSecond,
+    ]);
+
+    expect({
+      firstResult,
+      secondResult,
+      confirmCalls,
+      isQuittingAfterCancel: coordinator.isQuitting(),
+      cleanupCallsAfterCancel: cleanup.mock.calls.length,
+      exitCallsAfterCancel: onExit.mock.calls.length,
+    }).toStrictEqual({
+      firstResult: false,
+      secondResult: false,
+      confirmCalls: 1,
+      isQuittingAfterCancel: false,
+      cleanupCallsAfterCancel: 0,
+      exitCallsAfterCancel: 0,
+    });
+
+    // A subsequent quit attempt prompts again and proceeds once user confirms.
+    const confirmedResult = await coordinator.requestQuit();
+    await coordinator.runCleanup();
+    await Promise.resolve();
+
+    expect({
+      confirmedResult,
+      confirmCalls,
+      isQuittingAfterConfirm: coordinator.isQuitting(),
+      cleanupCallsAfterConfirm: cleanup.mock.calls.length,
+      exitCallsAfterConfirm: onExit.mock.calls,
+    }).toStrictEqual({
+      confirmedResult: true,
+      confirmCalls: 2,
+      isQuittingAfterConfirm: true,
+      cleanupCallsAfterConfirm: 1,
+      exitCallsAfterConfirm: [[0]],
+    });
+  });
+
+  it("proceeds immediately without prompting when blocking work is false", async () => {
+    const confirmQuit = vi.fn<() => Promise<boolean>>(async () => {
+      await Promise.resolve();
+      return false;
+    });
+    const cleanup = vi.fn<() => Promise<void>>(async () => {
+      await Promise.resolve();
+    });
+    const onExit = vi.fn<(code: number) => void>();
+
+    const coordinator = createQuitCoordinator({
+      cleanup,
+      onExit,
+      confirmQuit,
+    });
+    const result = await coordinator.requestQuit();
+    await coordinator.runCleanup();
+    await Promise.resolve();
+
+    expect({
+      result,
+      confirmCalls: confirmQuit.mock.calls.length,
+      isQuitting: coordinator.isQuitting(),
+      exitCalls: onExit.mock.calls,
+    }).toStrictEqual({
+      result: true,
+      confirmCalls: 0,
+      isQuitting: true,
+      exitCalls: [[0]],
+    });
+  });
 });

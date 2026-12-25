@@ -1,5 +1,6 @@
 import type {
   AriaAttributes,
+  KeyboardEventHandler,
   MouseEventHandler,
   PointerEventHandler,
   ReactNode,
@@ -162,7 +163,7 @@ const useShortWindowRail = (
 };
 
 const useScrollEdgeFades = (
-  scrollRef: RefObject<HTMLDivElement | null>,
+  scrollRootRef: RefObject<HTMLDivElement | null>,
   contentRef: RefObject<HTMLDivElement | null>
 ): ScrollFadeState => {
   const [fadeState, setFadeState] = useState<ScrollFadeState>({
@@ -171,7 +172,10 @@ const useScrollEdgeFades = (
   });
 
   useEffect(() => {
-    const scrollNode = scrollRef.current;
+    const scrollNode =
+      scrollRootRef.current?.querySelector<HTMLElement>(
+        '[data-slot="scroll-area-viewport"]'
+      ) ?? null;
     if (scrollNode === null) {
       return () => {
         // Scroll container unavailable before mount.
@@ -201,9 +205,47 @@ const useScrollEdgeFades = (
       scrollNode.removeEventListener("scroll", syncFades);
       observer?.disconnect();
     };
-  }, [contentRef, scrollRef]);
+  }, [contentRef, scrollRootRef]);
 
   return fadeState;
+};
+
+const handleSidebarItemKeyDown: KeyboardEventHandler<HTMLElement> = (event) => {
+  if (
+    event.key !== "ArrowDown" &&
+    event.key !== "ArrowUp" &&
+    event.key !== "Home" &&
+    event.key !== "End"
+  ) {
+    return;
+  }
+  const railContent = event.currentTarget.closest(
+    '[data-slot="sidebar-rail-scroll-content"]'
+  );
+  if (railContent === null) {
+    return;
+  }
+  const triggers = [
+    ...railContent.querySelectorAll<HTMLElement>(
+      '[data-slot="sidebar-item-trigger"]:not([disabled]):not([aria-disabled="true"]), [data-slot="sidebar-group-toggle"]:not([disabled])'
+    ),
+  ];
+  const currentIndex = triggers.indexOf(event.currentTarget);
+  if (currentIndex === -1 || triggers.length === 0) {
+    return;
+  }
+  event.preventDefault();
+  let nextIndex = currentIndex;
+  if (event.key === "ArrowDown") {
+    nextIndex = (currentIndex + 1) % triggers.length;
+  } else if (event.key === "ArrowUp") {
+    nextIndex = (currentIndex - 1 + triggers.length) % triggers.length;
+  } else if (event.key === "Home") {
+    nextIndex = 0;
+  } else if (event.key === "End") {
+    nextIndex = triggers.length - 1;
+  }
+  triggers[nextIndex]?.focus();
 };
 
 /** Props for the pure-slot three-zone `SidebarRail` layout. */
@@ -285,8 +327,8 @@ export const SidebarRail = ({
         >
           <ScrollArea
             className="min-h-0 flex-1"
-            edgeFade="vertical"
-            viewportRef={scrollRef}
+            data-edge-fade="vertical"
+            ref={scrollRef}
           >
             <div
               className="flex flex-col gap-3 py-1"
@@ -449,16 +491,17 @@ export const SidebarGroup = ({
           <div className="-mx-2 flex min-w-0 items-center">
             <Button
               aria-expanded={isExpanded}
-              className="text-muted-foreground min-w-0 flex-1 text-xs"
+              className={cn(
+                "text-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground min-w-0 flex-1 justify-start gap-2 rounded-md border-0 bg-clip-border px-2 text-xs font-normal",
+                railContext.density === "touch" ? "h-11" : "h-8"
+              )}
               data-slot="sidebar-group-toggle"
               onClick={() => {
                 setExpanded(!isExpanded);
               }}
-              size={
-                railContext.density === "touch" ? "sidebar-touch" : "sidebar"
-              }
+              onKeyDown={handleSidebarItemKeyDown}
               type="button"
-              variant="sidebar"
+              variant="ghost"
             >
               {toggleLabel}
             </Button>
@@ -499,7 +542,7 @@ export interface SidebarItemProps {
   target?: string;
   /** Link rel attribute when `href` is provided. */
   rel?: string;
-  /** Click handler; renders an L1 `<Button variant="sidebar">` when set without `href`. */
+  /** Click handler; renders a borderless `<Button variant="ghost">` row when set without `href`. */
   onClick?: MouseEventHandler<HTMLElement>;
   /** Optional accessible label for the row trigger. */
   "aria-label"?: string;
@@ -600,7 +643,7 @@ const SidebarRowTrigger = ({
         aria-expanded={ariaExpanded}
         aria-label={ariaLabel}
         className={cn(
-          "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground focus-ring inline-flex min-w-0 flex-1 items-center justify-start gap-2 rounded-md border-0 px-2 text-sm font-normal whitespace-nowrap transition-colors outline-none select-none data-[active=true]:font-medium",
+          "text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:hover:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground inline-flex min-w-0 flex-1 cursor-default items-center justify-start gap-2 rounded-md border-0 px-2 text-sm font-normal whitespace-nowrap transition-colors outline-none select-none data-[active=true]:font-medium",
           heightClass,
           disabled ? "pointer-events-none opacity-50" : undefined
         )}
@@ -608,6 +651,7 @@ const SidebarRowTrigger = ({
         data-slot="sidebar-item-trigger"
         href={href}
         onClick={onClick}
+        onKeyDown={handleSidebarItemKeyDown}
         rel={rel}
         tabIndex={disabled ? -1 : undefined}
         target={target}
@@ -623,14 +667,17 @@ const SidebarRowTrigger = ({
         aria-current={resolvedAriaCurrent}
         aria-expanded={ariaExpanded}
         aria-label={ariaLabel}
-        className="min-w-0 flex-1"
+        className={cn(
+          "text-sidebar-foreground hover:bg-sidebar-hover hover:text-sidebar-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:hover:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground min-w-0 flex-1 justify-start gap-2 rounded-md border-0 bg-clip-border px-2 text-sm font-normal data-[active=true]:font-medium",
+          heightClass
+        )}
         data-active={active ? "true" : undefined}
         data-slot="sidebar-item-trigger"
         disabled={disabled}
         onClick={onClick}
-        size={density === "touch" ? "sidebar-touch" : "sidebar"}
+        onKeyDown={handleSidebarItemKeyDown}
         type="button"
-        variant="sidebar"
+        variant="ghost"
       >
         {rowContent}
       </Button>
@@ -819,7 +866,7 @@ export const SidebarItem = ({
         className={cn(
           "group/sidebar-item relative -mx-2 flex min-w-0 items-center rounded-md",
           hasTrailingAction
-            ? "hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent"
+            ? "hover:bg-sidebar-hover data-[active=true]:bg-sidebar-accent data-[active=true]:hover:bg-sidebar-accent"
             : undefined,
           className
         )}
@@ -949,7 +996,7 @@ export const SidebarChildItem = ({
         className={cn(
           "group/sidebar-child-row relative -mx-2 flex min-w-0 items-center rounded-md",
           hasTrailingAction
-            ? "hover:bg-sidebar-accent data-[active=true]:bg-sidebar-accent"
+            ? "hover:bg-sidebar-hover data-[active=true]:bg-sidebar-accent data-[active=true]:hover:bg-sidebar-accent"
             : undefined
         )}
         data-active={active ? "true" : undefined}

@@ -1,30 +1,49 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 
+import type { DesktopShellCommand } from "@maltor/contract/desktop-bridge";
 import {
   clampDesktopZoomFactor,
   DESKTOP_TITLEBAR_HEIGHT,
   DesktopNotificationPayloadSchema,
   DesktopPlatformSchema,
   DesktopShellCommandSchema,
-} from "@maltor/contract";
+} from "@maltor/contract/desktop-bridge";
 import type { MenuItemConstructorOptions } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { IPC_ZOOM_CHANGE } from "./ipc";
+import {
+  buildConfirmDialogMessageBoxOptions,
+  formatNonMacDocumentTitle,
+  IPC_ZOOM_CHANGE,
+  isLoginItemSupported,
+  resolveElectronProgressBarArgs,
+} from "./ipc";
 import { buildApplicationMenuTemplate } from "./menu";
+import {
+  createOpenTargetQueue,
+  extractOpenTargetsFromArgv,
+} from "./open-targets";
 import {
   APP_ORIGIN,
   ensureRootBaseHref,
+  isAllowedDeepLinkUrl,
   isAllowedExternalUrl,
   isAllowedRendererOrigin,
   resolveRendererFilePath,
 } from "./security";
-import type { ZoomableWindow } from "./window";
+import {
+  buildBadgeOverlayPngBuffer,
+  buildTrayMenuTemplate,
+  buildTrayPngBuffer,
+} from "./tray";
+import type { ContextMenuInput, ZoomableWindow } from "./window";
 import {
   applyWindowZoom,
   buildContextMenuTemplate,
+  shouldBlockBrowserInput,
   syncTrafficLights,
 } from "./window";
 import {
@@ -64,6 +83,47 @@ const flattenMenuItems = (
   return flattened;
 };
 
+const makeBrowserInput = (
+  key: string,
+  mods: Partial<{
+    type: string;
+    control: boolean;
+    meta: boolean;
+    alt: boolean;
+    shift: boolean;
+  }> = {}
+) => ({
+  type: mods.type ?? "keyDown",
+  key,
+  control: mods.control ?? false,
+  meta: mods.meta ?? false,
+  alt: mods.alt ?? false,
+  shift: mods.shift ?? false,
+});
+
+const createBaseContextMenuParams = (
+  overrides: Partial<ContextMenuInput> = {}
+): ContextMenuInput => ({
+  isEditable: false,
+  selectionText: "",
+  linkURL: "",
+  misspelledWord: "",
+  dictionarySuggestions: [],
+  x: 120,
+  y: 240,
+  editFlags: {
+    canUndo: false,
+    canRedo: false,
+    canCut: false,
+    canCopy: false,
+    canPaste: false,
+    canDelete: false,
+    canSelectAll: false,
+    canEditRichly: false,
+  },
+  ...overrides,
+});
+
 describe("desktop shell security helpers", () => {
   afterEach(() => {
     while (tempDirs.length > 0) {
@@ -74,12 +134,15 @@ describe("desktop shell security helpers", () => {
     }
   });
 
-  it("allows http and https external URLs", () => {
+  it("allows http, https, and non-empty mailto external URLs", () => {
     expect(isAllowedExternalUrl("https://maltor.ai/docs")).toBeTruthy();
     expect(isAllowedExternalUrl("http://127.0.0.1:4310/healthz")).toBeTruthy();
+    expect(
+      isAllowedExternalUrl("mailto:support@maltor.ai?subject=Help")
+    ).toBeTruthy();
   });
 
-  it("rejects non-http external URLs and malformed values", () => {
+  it("rejects non-http/mailto external URLs, empty mailto, and malformed values", () => {
     const blockedScheme = "javascript";
     const scriptUrl = `${blockedScheme}:alert(1)`;
     const blocked = [
@@ -88,6 +151,8 @@ describe("desktop shell security helpers", () => {
       "data:text/html,<h1>x</h1>",
       "smb://server/share",
       "app://maltor/",
+      "mailto:",
+      "mailto:   ",
       "not a url",
       "",
     ];
@@ -95,6 +160,22 @@ describe("desktop shell security helpers", () => {
     expect(blocked.map((url) => isAllowedExternalUrl(url))).toStrictEqual(
       blocked.map(() => false)
     );
+  });
+
+  it("validates maltor: deep-link URLs strictly", () => {
+    expect({
+      validThread: isAllowedDeepLinkUrl("maltor://thread/abc"),
+      validSettings: isAllowedDeepLinkUrl("maltor://settings"),
+      httpsBlocked: isAllowedDeepLinkUrl("https://maltor.ai"),
+      fileBlocked: isAllowedDeepLinkUrl("file:///etc/passwd"),
+      emptyBlocked: isAllowedDeepLinkUrl(""),
+    }).toStrictEqual({
+      validThread: true,
+      validSettings: true,
+      httpsBlocked: false,
+      fileBlocked: false,
+      emptyBlocked: false,
+    });
   });
 
   it("validates renderer origins strictly against app://maltor", () => {
@@ -231,92 +312,92 @@ describe("desktop shell security helpers", () => {
     {
       platform: "darwin" as const,
       shouldUseDarkColors: false,
+      customBackground: undefined,
       expectedBackground: "#ffffff",
       expectedTitleBar: {
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 16, y: 11 },
+        trafficLightPosition: { x: 16, y: 14 },
       },
     },
     {
       platform: "darwin" as const,
       shouldUseDarkColors: true,
-      expectedBackground: "#0a0a0a",
+      customBackground: "#1a1b26",
+      expectedBackground: "#1a1b26",
       expectedTitleBar: {
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 16, y: 11 },
+        trafficLightPosition: { x: 16, y: 14 },
       },
     },
     {
       platform: "win32" as const,
       shouldUseDarkColors: false,
+      customBackground: undefined,
       expectedBackground: "#ffffff",
       expectedTitleBar: {
         titleBarStyle: "hidden",
         autoHideMenuBar: true,
         titleBarOverlay: {
-          color: "#01000000",
+          color: "#ffffff",
           symbolColor: "#171717",
-          height: 38,
+          height: 44,
         },
       },
     },
     {
       platform: "win32" as const,
       shouldUseDarkColors: true,
-      expectedBackground: "#0a0a0a",
+      customBackground: "#1a1b26",
+      expectedBackground: "#1a1b26",
       expectedTitleBar: {
         titleBarStyle: "hidden",
         autoHideMenuBar: true,
         titleBarOverlay: {
-          color: "#01000000",
+          color: "#1a1b26",
           symbolColor: "#fafafa",
-          height: 38,
+          height: 44,
         },
       },
     },
     {
       platform: "linux" as const,
       shouldUseDarkColors: false,
+      customBackground: undefined,
       expectedBackground: "#ffffff",
       expectedTitleBar: {
-        titleBarStyle: "hidden",
         autoHideMenuBar: true,
-        titleBarOverlay: {
-          color: "#01000000",
-          symbolColor: "#171717",
-          height: 38,
-        },
       },
     },
     {
       platform: "linux" as const,
       shouldUseDarkColors: true,
-      expectedBackground: "#0a0a0a",
+      customBackground: undefined,
+      expectedBackground: "#121214",
       expectedTitleBar: {
-        titleBarStyle: "hidden",
         autoHideMenuBar: true,
-        titleBarOverlay: {
-          color: "#01000000",
-          symbolColor: "#fafafa",
-          height: 38,
-        },
       },
     },
   ])(
-    "computes integrated window chrome options for $platform (dark=$shouldUseDarkColors)",
+    "computes per-OS window chrome options for $platform (dark=$shouldUseDarkColors, bg=$customBackground)",
     ({
       platform,
       shouldUseDarkColors,
+      customBackground,
       expectedBackground,
       expectedTitleBar,
     }) => {
-      expect(DESKTOP_TITLEBAR_HEIGHT).toBe(38);
-      expect(getTrafficLightPosition()).toStrictEqual({ x: 16, y: 11 });
-      expect(getWindowBackgroundColor(shouldUseDarkColors)).toBe(
-        expectedBackground
-      );
+      expect(DESKTOP_TITLEBAR_HEIGHT).toBe(44);
+      expect(getTrafficLightPosition(44)).toStrictEqual({ x: 16, y: 14 });
+      expect(getTrafficLightPosition(36)).toStrictEqual({ x: 16, y: 10 });
       expect(
-        getWindowTitleBarOptions(shouldUseDarkColors, platform)
+        getWindowBackgroundColor(shouldUseDarkColors, customBackground)
+      ).toBe(expectedBackground);
+      expect(
+        getWindowTitleBarOptions(
+          shouldUseDarkColors,
+          platform,
+          customBackground
+        )
       ).toStrictEqual(expectedTitleBar);
     }
   );
@@ -348,6 +429,7 @@ describe("desktop shell security helpers", () => {
       DesktopNotificationPayloadSchema.safeParse({
         title: "Approval required",
         body: "Bash tool wants to run pnpm test",
+        route: "/threads/123",
       }).success
     ).toBeTruthy();
 
@@ -379,6 +461,9 @@ describe("desktop shell security helpers", () => {
       invalidPlatform: DesktopPlatformSchema.safeParse("freebsd").success,
       openSettings:
         DesktopShellCommandSchema.safeParse("open-settings").success,
+      newThread: DesktopShellCommandSchema.safeParse("new-thread").success,
+      toggleSidebar:
+        DesktopShellCommandSchema.safeParse("toggle-sidebar").success,
       invalidCommand: DesktopShellCommandSchema.safeParse("quit-now").success,
     }).toStrictEqual({
       darwin: true,
@@ -386,30 +471,157 @@ describe("desktop shell security helpers", () => {
       linux: true,
       invalidPlatform: false,
       openSettings: true,
+      newThread: true,
+      toggleSidebar: true,
       invalidCommand: false,
     });
   });
 
+  it("blocks browser reload/DevTools/print/view-source shortcuts in packaged mode only with single-platform modifiers", () => {
+    expect({
+      devAllowsReload: shouldBlockBrowserInput(
+        makeBrowserInput("r", { meta: true }),
+        "darwin",
+        false
+      ),
+      devAllowsF12: shouldBlockBrowserInput(
+        makeBrowserInput("F12"),
+        "win32",
+        false
+      ),
+      keyUpIgnored: shouldBlockBrowserInput(
+        makeBrowserInput("r", { type: "keyUp", meta: true }),
+        "darwin",
+        true
+      ),
+      packagedF5: shouldBlockBrowserInput(
+        makeBrowserInput("F5"),
+        "darwin",
+        true
+      ),
+      packagedF12: shouldBlockBrowserInput(
+        makeBrowserInput("F12"),
+        "linux",
+        true
+      ),
+      macCmdR: shouldBlockBrowserInput(
+        makeBrowserInput("r", { meta: true }),
+        "darwin",
+        true
+      ),
+      macCmdShiftR: shouldBlockBrowserInput(
+        makeBrowserInput("R", { meta: true, shift: true }),
+        "darwin",
+        true
+      ),
+      macCtrlRAllowed: shouldBlockBrowserInput(
+        makeBrowserInput("r", { control: true }),
+        "darwin",
+        true
+      ),
+      winCtrlR: shouldBlockBrowserInput(
+        makeBrowserInput("r", { control: true }),
+        "win32",
+        true
+      ),
+      winMetaRAllowed: shouldBlockBrowserInput(
+        makeBrowserInput("r", { meta: true }),
+        "win32",
+        true
+      ),
+      macDevTools: shouldBlockBrowserInput(
+        makeBrowserInput("i", { meta: true, alt: true }),
+        "darwin",
+        true
+      ),
+      winDevTools: shouldBlockBrowserInput(
+        makeBrowserInput("I", { control: true, shift: true }),
+        "win32",
+        true
+      ),
+      macPrintBlocked: shouldBlockBrowserInput(
+        makeBrowserInput("p", { meta: true }),
+        "darwin",
+        true
+      ),
+      macCmdShiftPAllowed: shouldBlockBrowserInput(
+        makeBrowserInput("p", { meta: true, shift: true }),
+        "darwin",
+        true
+      ),
+      winViewSourceBlocked: shouldBlockBrowserInput(
+        makeBrowserInput("u", { control: true }),
+        "win32",
+        true
+      ),
+      macInspectShortcutAllowed: shouldBlockBrowserInput(
+        makeBrowserInput("b", { meta: true, alt: true }),
+        "darwin",
+        true
+      ),
+    }).toStrictEqual({
+      devAllowsReload: false,
+      devAllowsF12: false,
+      keyUpIgnored: false,
+      packagedF5: true,
+      packagedF12: true,
+      macCmdR: true,
+      macCmdShiftR: true,
+      macCtrlRAllowed: false,
+      winCtrlR: true,
+      winMetaRAllowed: false,
+      macDevTools: true,
+      winDevTools: true,
+      macPrintBlocked: true,
+      macCmdShiftPAllowed: false,
+      winViewSourceBlocked: true,
+      macInspectShortcutAllowed: false,
+    });
+  });
+
   it.each([
-    { mode: "development" as const, platform: "darwin" as const },
-    { mode: "production" as const, platform: "darwin" as const },
-    { mode: "development" as const, platform: "win32" as const },
-    { mode: "production" as const, platform: "linux" as const },
+    {
+      mode: "development" as const,
+      isPackaged: false,
+      platform: "darwin" as const,
+    },
+    {
+      mode: "production" as const,
+      isPackaged: true,
+      platform: "darwin" as const,
+    },
+    {
+      mode: "development" as const,
+      isPackaged: false,
+      platform: "win32" as const,
+    },
+    {
+      mode: "production" as const,
+      isPackaged: true,
+      platform: "linux" as const,
+    },
   ])(
-    "builds application menu for $platform ($mode) with custom zoom, Settings shortcut, editMenu, and zero raw zoom roles",
-    ({ mode, platform }) => {
-      const onOpenSettings = vi.fn<() => void>();
+    "builds application menu for $platform (packaged=$isPackaged) with explicit Edit roles, unified Quit, View commands, and zero raw zoom roles",
+    ({ mode, isPackaged, platform }) => {
+      const commands: DesktopShellCommand[] = [];
       const onZoomIn = vi.fn<() => void>();
       const onZoomOut = vi.fn<() => void>();
       const onResetZoom = vi.fn<() => void>();
+      const onQuit = vi.fn<() => void>();
+      const onOpenDocumentation = vi.fn<() => void>();
 
       const template = buildApplicationMenuTemplate({
         mode,
+        isPackaged,
         platform,
-        onOpenSettings,
+        onShellCommand: (cmd) => {
+          commands.push(cmd);
+        },
         onZoomIn,
         onZoomOut,
         onResetZoom,
+        onQuit,
+        onOpenDocumentation,
       });
       const allItems = flattenMenuItems(template);
       const roles = allItems.map((item) => item.role);
@@ -419,8 +631,43 @@ describe("desktop shell security helpers", () => {
         (role) => role !== undefined && forbiddenRoles.has(role)
       );
 
+      const requiredEditRoles = [
+        "undo",
+        "redo",
+        "cut",
+        "copy",
+        "paste",
+        "pasteAndMatchStyle",
+        "delete",
+        "selectAll",
+      ] as const;
+      const hasAllEditRoles = requiredEditRoles.every((role) =>
+        roles.includes(role)
+      );
+
       const settingsItem = allItems.find(
-        (item) => item.accelerator === "CmdOrCtrl+,"
+        (item) => item.label === "Settings…" || item.label === "Settings"
+      );
+      const newThreadItem = allItems.find(
+        (item) => item.label === "New Thread"
+      );
+      const toggleSidebarItem = allItems.find(
+        (item) => item.label === "Toggle Sidebar"
+      );
+      const toggleInspectorItem = allItems.find(
+        (item) => item.label === "Toggle Inspector"
+      );
+      const toggleTerminalItem = allItems.find(
+        (item) => item.label === "Toggle Terminal"
+      );
+      const swapPanesItem = allItems.find(
+        (item) => item.label === "Swap Panes"
+      );
+      const quitItem = allItems.find(
+        (item) => item.label === "Quit Maltor" || item.label === "Quit"
+      );
+      const docsItem = allItems.find(
+        (item) => item.label === "Maltor Documentation"
       );
       const zoomInItem = allItems.find(
         (item) => item.accelerator === "CmdOrCtrl+="
@@ -433,92 +680,210 @@ describe("desktop shell security helpers", () => {
       );
 
       invokeMenuClick(settingsItem);
+      invokeMenuClick(newThreadItem);
+      invokeMenuClick(toggleSidebarItem);
+      invokeMenuClick(toggleInspectorItem);
+      invokeMenuClick(toggleTerminalItem);
+      invokeMenuClick(swapPanesItem);
+      invokeMenuClick(quitItem);
+      invokeMenuClick(docsItem);
       invokeMenuClick(zoomInItem);
       invokeMenuClick(zoomOutItem);
       invokeMenuClick(resetZoomItem);
 
       expect({
         hasForbiddenZoomRole,
-        hasEditMenu: roles.includes("editMenu"),
+        hasRawQuitRole: roles.includes("quit"),
+        hasAllEditRoles,
         hasWindowMenu: roles.includes("windowMenu"),
+        hasHelpMenu: roles.includes("help"),
         hasDevTools: roles.includes("toggleDevTools"),
         hasReload: roles.includes("reload"),
         settingsLabel: settingsItem?.label,
+        settingsAccelerator: settingsItem?.accelerator,
+        newThreadAccelerator: newThreadItem?.accelerator,
+        toggleSidebarAccelerator: toggleSidebarItem?.accelerator,
+        toggleInspectorAccelerator: toggleInspectorItem?.accelerator,
+        toggleTerminalAccelerator: toggleTerminalItem?.accelerator,
+        swapPanesAccelerator: swapPanesItem?.accelerator,
+        quitAccelerator: quitItem?.accelerator,
+        commands,
         callbacksInvoked: [
-          onOpenSettings.mock.calls.length,
+          onQuit.mock.calls.length,
+          onOpenDocumentation.mock.calls.length,
           onZoomIn.mock.calls.length,
           onZoomOut.mock.calls.length,
           onResetZoom.mock.calls.length,
         ],
       }).toStrictEqual({
         hasForbiddenZoomRole: false,
-        hasEditMenu: true,
+        hasRawQuitRole: false,
+        hasAllEditRoles: true,
         hasWindowMenu: true,
-        hasDevTools: mode === "development",
-        hasReload: mode === "development",
-        settingsLabel: "Settings...",
-        callbacksInvoked: [1, 1, 1, 1],
+        hasHelpMenu: true,
+        hasDevTools: !isPackaged,
+        hasReload: !isPackaged,
+        settingsLabel: platform === "darwin" ? "Settings…" : "Settings",
+        settingsAccelerator: platform === "darwin" ? "Cmd+," : undefined,
+        newThreadAccelerator: platform === "darwin" ? "Cmd+N" : undefined,
+        toggleSidebarAccelerator: platform === "darwin" ? "Cmd+B" : undefined,
+        toggleInspectorAccelerator:
+          platform === "darwin" ? "Cmd+Alt+B" : undefined,
+        toggleTerminalAccelerator: platform === "darwin" ? "Cmd+J" : undefined,
+        swapPanesAccelerator: platform === "darwin" ? "Cmd+Shift+S" : undefined,
+        quitAccelerator: platform === "darwin" ? "Cmd+Q" : undefined,
+        commands: [
+          "open-settings",
+          "new-thread",
+          "toggle-sidebar",
+          "toggle-inspect",
+          "toggle-terminal",
+          "swap-panes",
+        ],
+        callbacksInvoked: [1, 1, 1, 1, 1],
       });
     }
   );
 
-  it("builds minimal native context menus for editable fields, text selections, and ignores empty areas", () => {
-    const editableMenu = buildContextMenuTemplate({
-      isEditable: true,
-      selectionText: "",
-      editFlags: {
-        canUndo: false,
-        canRedo: false,
-        canCut: false,
-        canCopy: false,
-        canPaste: true,
-        canDelete: false,
-        canSelectAll: true,
-        canEditRichly: false,
-      },
-    });
+  it("builds native context menus for editable fields with spellcheck, external links, selections, and suppresses empty production chrome", () => {
+    const replaced: string[] = [];
+    const addedWords: string[] = [];
+    const openedUrls: string[] = [];
+    const copiedLinks: string[] = [];
+    const inspected: [number, number][] = [];
 
-    const selectionMenu = buildContextMenuTemplate({
-      isEditable: false,
-      selectionText: "  hello world  ",
-      editFlags: {
-        canUndo: false,
-        canRedo: false,
-        canCut: false,
-        canCopy: true,
-        canPaste: false,
-        canDelete: false,
-        canSelectAll: true,
-        canEditRichly: false,
-      },
-    });
+    const editableMenu = buildContextMenuTemplate(
+      createBaseContextMenuParams({
+        isEditable: true,
+        misspelledWord: "maltorr",
+        dictionarySuggestions: ["maltor", "malted"],
+        editFlags: {
+          canUndo: true,
+          canRedo: false,
+          canCut: false,
+          canCopy: false,
+          canPaste: true,
+          canDelete: false,
+          canSelectAll: true,
+          canEditRichly: false,
+        },
+      }),
+      {
+        isPackaged: true,
+        onReplaceMisspelling: (word) => {
+          replaced.push(word);
+        },
+        onAddWordToDictionary: (word) => {
+          addedWords.push(word);
+        },
+      }
+    );
 
-    const emptyMenu = buildContextMenuTemplate({
-      isEditable: false,
-      selectionText: "   ",
-      editFlags: {
-        canUndo: false,
-        canRedo: false,
-        canCut: false,
-        canCopy: false,
-        canPaste: false,
-        canDelete: false,
-        canSelectAll: false,
-        canEditRichly: false,
-      },
-    });
+    invokeMenuClick(editableMenu.find((item) => item.label === "maltor"));
+    invokeMenuClick(
+      editableMenu.find((item) => item.label === "Add to Dictionary")
+    );
+
+    const linkMenu = buildContextMenuTemplate(
+      createBaseContextMenuParams({
+        linkURL: "https://maltor.ai/docs",
+      }),
+      {
+        isPackaged: true,
+        onOpenExternal: (url) => {
+          openedUrls.push(url);
+        },
+        onCopyLink: (url) => {
+          copiedLinks.push(url);
+        },
+      }
+    );
+    invokeMenuClick(linkMenu.find((item) => item.label === "Open in Browser"));
+    invokeMenuClick(linkMenu.find((item) => item.label === "Copy Link"));
+
+    const unsafeLinkMenu = buildContextMenuTemplate(
+      createBaseContextMenuParams({
+        linkURL: "file:///etc/passwd",
+      }),
+      { isPackaged: true }
+    );
+
+    const selectionMenu = buildContextMenuTemplate(
+      createBaseContextMenuParams({
+        selectionText: "  hello world  ",
+        editFlags: {
+          canUndo: false,
+          canRedo: false,
+          canCut: false,
+          canCopy: true,
+          canPaste: false,
+          canDelete: false,
+          canSelectAll: true,
+          canEditRichly: false,
+        },
+      }),
+      { isPackaged: true }
+    );
+
+    const packagedEmptyMenu = buildContextMenuTemplate(
+      createBaseContextMenuParams({ selectionText: "   " }),
+      { isPackaged: true }
+    );
+
+    const devEmptyMenu = buildContextMenuTemplate(
+      createBaseContextMenuParams({ selectionText: "   ", x: 50, y: 75 }),
+      {
+        isPackaged: false,
+        onInspectElement: (x, y) => {
+          inspected.push([x, y]);
+        },
+      }
+    );
+    invokeMenuClick(
+      devEmptyMenu.find((item) => item.label === "Inspect Element")
+    );
 
     expect({
-      editableRoles: editableMenu.map((item) => item.role ?? item.type),
-      editablePasteEnabled: editableMenu.find((item) => item.role === "paste")
-        ?.enabled,
+      editableStructure: editableMenu.map(
+        (item) => item.label ?? item.role ?? item.type
+      ),
+      replaced,
+      addedWords,
+      linkLabels: linkMenu.map((item) => item.label),
+      openedUrls,
+      copiedLinks,
+      unsafeLinkLength: unsafeLinkMenu.length,
       selectionRoles: selectionMenu.map((item) => item.role),
-      emptyLength: emptyMenu.length,
+      packagedEmptyLength: packagedEmptyMenu.length,
+      devEmptyLabels: devEmptyMenu.map((item) => item.label),
+      inspected,
     }).toStrictEqual({
-      editableRoles: ["cut", "copy", "paste", "separator", "selectAll"],
-      editablePasteEnabled: true,
+      editableStructure: [
+        "maltor",
+        "malted",
+        "separator",
+        "Add to Dictionary",
+        "separator",
+        "undo",
+        "redo",
+        "separator",
+        "cut",
+        "copy",
+        "paste",
+        "pasteAndMatchStyle",
+        "separator",
+        "selectAll",
+      ],
+      replaced: ["maltor"],
+      addedWords: ["maltorr"],
+      linkLabels: ["Open in Browser", "Copy Link"],
+      openedUrls: ["https://maltor.ai/docs"],
+      copiedLinks: ["https://maltor.ai/docs"],
+      unsafeLinkLength: 0,
       selectionRoles: ["copy", "selectAll"],
-      emptyLength: 0,
+      packagedEmptyLength: 0,
+      devEmptyLabels: ["Inspect Element"],
+      inspected: [[50, 75]],
     });
   });
 
@@ -559,7 +924,303 @@ describe("desktop shell security helpers", () => {
         [IPC_ZOOM_CHANGE, 1],
         [IPC_ZOOM_CHANGE, 1.75],
       ],
-      darwinTrafficLightCalls: [[{ x: 16, y: 11 }]],
+      darwinTrafficLightCalls: [[{ x: 16, y: 14 }]],
+    });
+  });
+
+  it("encodes valid 1x (16x16) and 2x (32x32) monochrome RGBA PNG buffers for template tray icons and tray menu", () => {
+    const inspected = [16, 32].map((size) => {
+      const png = buildTrayPngBuffer(size, [0, 0, 0]);
+      const idatLength = png.readUInt32BE(33);
+      const raw = inflateSync(png.subarray(41, 41 + idatLength));
+      let opaquePixels = 0;
+      let transparentPixels = 0;
+      for (let y = 0; y < size; y += 1) {
+        const rowStart = y * (1 + size * 4);
+        for (let x = 0; x < size; x += 1) {
+          const alpha = raw[rowStart + 1 + x * 4 + 3] ?? 0;
+          if (alpha > 0) {
+            opaquePixels += 1;
+          } else {
+            transparentPixels += 1;
+          }
+        }
+      }
+      return {
+        signature: [...png.subarray(0, 8)],
+        ihdrTag: png.subarray(12, 16).toString("ascii"),
+        width: png.readUInt32BE(16),
+        height: png.readUInt32BE(20),
+        idatTag: png.subarray(37, 41).toString("ascii"),
+        rawByteLength: raw.length,
+        hasOpaqueGlyph: opaquePixels > 0,
+        hasTransparentMask: transparentPixels > 0,
+      };
+    });
+
+    const onShowWindow = vi.fn<() => void>();
+    const onOpenSettings = vi.fn<() => void>();
+    const onQuit = vi.fn<() => void>();
+    const trayMenu = buildTrayMenuTemplate({
+      onShowWindow,
+      onOpenSettings,
+      onQuit,
+    });
+    invokeMenuClick(trayMenu.find((item) => item.label === "Show Window"));
+    invokeMenuClick(trayMenu.find((item) => item.label === "Settings…"));
+    invokeMenuClick(trayMenu.find((item) => item.label === "Quit"));
+
+    expect({
+      inspected,
+      trayLabels: trayMenu.map((item) => item.label ?? item.type),
+      trayCalls: [
+        onShowWindow.mock.calls.length,
+        onOpenSettings.mock.calls.length,
+        onQuit.mock.calls.length,
+      ],
+    }).toStrictEqual({
+      inspected: [
+        {
+          signature: [137, 80, 78, 71, 13, 10, 26, 10],
+          ihdrTag: "IHDR",
+          width: 16,
+          height: 16,
+          idatTag: "IDAT",
+          rawByteLength: 16 * (1 + 16 * 4),
+          hasOpaqueGlyph: true,
+          hasTransparentMask: true,
+        },
+        {
+          signature: [137, 80, 78, 71, 13, 10, 26, 10],
+          ihdrTag: "IHDR",
+          width: 32,
+          height: 32,
+          idatTag: "IDAT",
+          rawByteLength: 32 * (1 + 32 * 4),
+          hasOpaqueGlyph: true,
+          hasTransparentMask: true,
+        },
+      ],
+      trayLabels: ["Show Window", "Settings…", "separator", "Quit"],
+      trayCalls: [1, 1, 1],
+    });
+  });
+
+  it("encodes valid 16x16 and 32x32 red badge overlay PNGs with white digits for Windows taskbar counts", () => {
+    const results = [
+      { count: 3, size: 16 as const },
+      { count: 42, size: 32 as const },
+      { count: 150, size: 16 as const },
+    ].map(({ count, size }) => {
+      const png = buildBadgeOverlayPngBuffer(count, size);
+      const idatLength = png.readUInt32BE(33);
+      const raw = inflateSync(png.subarray(41, 41 + idatLength));
+      let redPixels = 0;
+      let whitePixels = 0;
+      let transparentPixels = 0;
+      for (let y = 0; y < size; y += 1) {
+        const rowStart = y * (1 + size * 4);
+        for (let x = 0; x < size; x += 1) {
+          const base = rowStart + 1 + x * 4;
+          const r = raw[base] ?? 0;
+          const g = raw[base + 1] ?? 0;
+          const b = raw[base + 2] ?? 0;
+          const a = raw[base + 3] ?? 0;
+          if (a === 0) {
+            transparentPixels += 1;
+          } else if (r === 255 && g === 255 && b === 255) {
+            whitePixels += 1;
+          } else if (r > 180 && g < 80 && b < 80) {
+            redPixels += 1;
+          }
+        }
+      }
+      return {
+        width: png.readUInt32BE(16),
+        height: png.readUInt32BE(20),
+        hasRedCircle: redPixels > 0,
+        hasWhiteDigits: whitePixels > 0,
+        hasTransparentCorners: transparentPixels > 0,
+      };
+    });
+
+    expect(results).toStrictEqual([
+      {
+        width: 16,
+        height: 16,
+        hasRedCircle: true,
+        hasWhiteDigits: true,
+        hasTransparentCorners: true,
+      },
+      {
+        width: 32,
+        height: 32,
+        hasRedCircle: true,
+        hasWhiteDigits: true,
+        hasTransparentCorners: true,
+      },
+      {
+        width: 16,
+        height: 16,
+        hasRedCircle: true,
+        hasWhiteDigits: true,
+        hasTransparentCorners: true,
+      },
+    ]);
+  });
+
+  it("maps progress bar states, native confirm dialogs, document titles, and login item support accurately", () => {
+    const destructiveDialog = buildConfirmDialogMessageBoxOptions({
+      title: "Delete Project",
+      message: "Delete this project?",
+      detail: "This cannot be undone.",
+      confirmLabel: "Delete",
+      cancelLabel: "Cancel",
+      destructive: true,
+    });
+    const normalDialog = buildConfirmDialogMessageBoxOptions({
+      title: "Switch Host",
+      message: "Connect to remote host?",
+      confirmLabel: "Connect",
+      cancelLabel: "Cancel",
+      destructive: false,
+    });
+
+    expect({
+      progressNone: resolveElectronProgressBarArgs({ mode: "none" }),
+      progressIndeterminate: resolveElectronProgressBarArgs({
+        mode: "indeterminate",
+      }),
+      progressNormal: resolveElectronProgressBarArgs({
+        mode: "normal",
+        progress: 0.45,
+      }),
+      progressError: resolveElectronProgressBarArgs({
+        mode: "error",
+        progress: 0.9,
+      }),
+      destructiveDefaults: {
+        type: destructiveDialog.messageBoxOptions.type,
+        buttons: destructiveDialog.messageBoxOptions.buttons,
+        defaultId: destructiveDialog.messageBoxOptions.defaultId,
+        cancelId: destructiveDialog.messageBoxOptions.cancelId,
+      },
+      normalDefaults: {
+        type: normalDialog.messageBoxOptions.type,
+        defaultId: normalDialog.messageBoxOptions.defaultId,
+        cancelId: normalDialog.messageBoxOptions.cancelId,
+      },
+      nonMacTitles: {
+        empty: formatNonMacDocumentTitle({}),
+        file: formatNonMacDocumentTitle({
+          representedFilename: "/workspace/report.md",
+          documentEdited: false,
+        }),
+        editedFile: formatNonMacDocumentTitle({
+          representedFilename: "/workspace/report.md",
+          documentEdited: true,
+        }),
+      },
+      loginSupport: {
+        darwin: isLoginItemSupported("darwin"),
+        win32: isLoginItemSupported("win32"),
+        linux: isLoginItemSupported("linux"),
+      },
+    }).toStrictEqual({
+      progressNone: { value: -1, options: { mode: "none" } },
+      progressIndeterminate: { value: 2, options: { mode: "indeterminate" } },
+      progressNormal: { value: 0.45, options: { mode: "normal" } },
+      progressError: { value: 0.9, options: { mode: "error" } },
+      destructiveDefaults: {
+        type: "warning",
+        buttons: ["Cancel", "Delete"],
+        defaultId: 0,
+        cancelId: 0,
+      },
+      normalDefaults: {
+        type: "question",
+        defaultId: 1,
+        cancelId: 0,
+      },
+      nonMacTitles: {
+        empty: "Maltor",
+        file: "report.md - Maltor",
+        editedFile: "*report.md - Maltor",
+      },
+      loginSupport: {
+        darwin: true,
+        win32: true,
+        linux: false,
+      },
+    });
+  });
+
+  it("extracts deep-link and file targets from argv safely and buffers until renderer subscribes", () => {
+    const dir = makeTempDir();
+    const realFile = path.join(dir, "workspace.txt");
+    const entryScript = path.join(dir, "index.mjs");
+    fs.writeFileSync(realFile, "ok");
+    fs.writeFileSync(entryScript, "export {};");
+
+    const unpackagedTargets = extractOpenTargetsFromArgv(
+      [
+        "electron",
+        "--no-sandbox",
+        entryScript,
+        "maltor://thread/42",
+        "workspace.txt",
+        "--original-process-start-time=123",
+        "https://evil.example",
+      ],
+      {
+        isPackaged: false,
+        workingDirectory: dir,
+        mainScriptPath: entryScript,
+      }
+    );
+
+    const packagedTargets = extractOpenTargetsFromArgv(
+      ["Maltor.exe", realFile, "maltor://settings", "/nonexistent/file.txt"],
+      {
+        isPackaged: true,
+        workingDirectory: dir,
+      }
+    );
+
+    const queue = createOpenTargetQueue();
+    for (const target of unpackagedTargets) {
+      queue.enqueue(target);
+    }
+    const pendingBeforeReady = queue.pendingCount();
+
+    const delivered: unknown[] = [];
+    queue.markRendererReady((target) => {
+      delivered.push(target);
+    });
+    queue.enqueue({ kind: "url", url: "maltor://thread/99" });
+
+    expect({
+      unpackagedTargets,
+      packagedTargets,
+      pendingBeforeReady,
+      pendingAfterReady: queue.pendingCount(),
+      delivered,
+    }).toStrictEqual({
+      unpackagedTargets: [
+        { kind: "url", url: "maltor://thread/42" },
+        { kind: "path", filePath: realFile },
+      ],
+      packagedTargets: [
+        { kind: "path", filePath: realFile },
+        { kind: "url", url: "maltor://settings" },
+      ],
+      pendingBeforeReady: 2,
+      pendingAfterReady: 0,
+      delivered: [
+        { kind: "url", url: "maltor://thread/42" },
+        { kind: "path", filePath: realFile },
+        { kind: "url", url: "maltor://thread/99" },
+      ],
     });
   });
 });

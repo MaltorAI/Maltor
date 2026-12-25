@@ -1,16 +1,17 @@
+"use client";
+
 import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
-// @maltor-extension coarse-touch-target: Add invisible 44px coarse-pointer touch target and refined focus ring on Toggle.
 const toggleVariants = cva(
-  "group/toggle hover:bg-muted hover:text-foreground focus-visible:border-focus-ring focus-visible:ring-focus-ring/45 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-muted data-[state=on]:bg-muted dark:aria-invalid:ring-destructive/40 relative inline-flex items-center justify-center gap-1 rounded-lg text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-1/2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle hover:bg-foreground/[0.07] hover:text-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-foreground/[0.1] data-[state=on]:bg-foreground/[0.1] dark:aria-invalid:ring-destructive/40 inline-flex cursor-default items-center justify-center gap-1 rounded-lg text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-[3px] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        // @maltor-extension unified-focus-ring: Apply refined focus-ring to borderless default Toggle (and ToggleGroup/SegmentedControl).
-        default: "focus-ring bg-transparent",
-        outline: "border-input hover:bg-muted border bg-transparent",
+        default: "bg-transparent",
+        outline:
+          "border-input hover:bg-foreground/[0.07] border bg-transparent",
       },
       size: {
         default:

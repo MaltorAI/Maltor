@@ -1,3 +1,5 @@
+import type { DesktopBeforeQuitStatus } from "@maltor/contract/desktop-bridge";
+
 export interface BeforeQuitEventLike {
   preventDefault: () => void;
 }
@@ -6,21 +8,38 @@ export interface QuitCoordinatorOptions {
   readonly cleanup: () => Promise<void>;
   readonly onExit: (code: number) => void;
   readonly onSignal?: (reason: string) => void;
+  /** Prompted when `beforeQuitStatus.hasBlockingWork === true`. Returning `true` approves quit. */
+  readonly confirmQuit?: (status: DesktopBeforeQuitStatus) => Promise<boolean>;
 }
 
 export interface QuitCoordinator {
   readonly runCleanup: () => Promise<void>;
   readonly handleBeforeQuit: (event: BeforeQuitEventLike) => void;
   readonly handleSignal: (reason: string) => void;
+  readonly requestQuit: () => Promise<boolean>;
+  readonly setBeforeQuitStatus: (status: DesktopBeforeQuitStatus) => void;
+  readonly getBeforeQuitStatus: () => DesktopBeforeQuitStatus;
+  readonly isQuitting: () => boolean;
   readonly isCleanupCompleted: () => boolean;
 }
 
+const DEFAULT_BEFORE_QUIT_STATUS: DesktopBeforeQuitStatus = {
+  hasBlockingWork: false,
+};
+
+/**
+ * Re-entrancy-safe single quit coordinator for `before-quit`, Cmd+Q, Tray Quit,
+ * Win/Linux window close, and POSIX signals (DI-03).
+ */
 export const createQuitCoordinator = (
   options: QuitCoordinatorOptions
 ): QuitCoordinator => {
   let cleanupPromise: Promise<void> | null = null;
   let cleanupCompleted = false;
   let exitScheduled = false;
+  let quitting = false;
+  let confirmInFlight: Promise<boolean> | null = null;
+  let beforeQuitStatus: DesktopBeforeQuitStatus = DEFAULT_BEFORE_QUIT_STATUS;
 
   const runCleanup = async (): Promise<void> => {
     cleanupPromise ??= (async () => {
@@ -34,6 +53,7 @@ export const createQuitCoordinator = (
   };
 
   const triggerExitAfterCleanup = (code: number): void => {
+    quitting = true;
     if (exitScheduled) {
       return;
     }
@@ -47,12 +67,44 @@ export const createQuitCoordinator = (
       });
   };
 
+  const requestQuit = async (): Promise<boolean> => {
+    if (quitting || exitScheduled) {
+      return true;
+    }
+    if (confirmInFlight !== null) {
+      return await confirmInFlight;
+    }
+
+    if (beforeQuitStatus.hasBlockingWork && options.confirmQuit !== undefined) {
+      const statusSnapshot = beforeQuitStatus;
+      const pendingConfirmation = (async (): Promise<boolean> => {
+        try {
+          const confirmed = await options.confirmQuit?.(statusSnapshot);
+          if (confirmed === true) {
+            triggerExitAfterCleanup(0);
+            return true;
+          }
+          return false;
+        } catch {
+          return false;
+        } finally {
+          confirmInFlight = null;
+        }
+      })();
+      confirmInFlight = pendingConfirmation;
+      return await pendingConfirmation;
+    }
+
+    triggerExitAfterCleanup(0);
+    return true;
+  };
+
   const handleBeforeQuit = (event: BeforeQuitEventLike): void => {
     if (cleanupCompleted) {
       return;
     }
     event.preventDefault();
-    triggerExitAfterCleanup(0);
+    void requestQuit();
   };
 
   const handleSignal = (reason: string): void => {
@@ -60,10 +112,23 @@ export const createQuitCoordinator = (
     triggerExitAfterCleanup(0);
   };
 
+  const setBeforeQuitStatus = (status: DesktopBeforeQuitStatus): void => {
+    beforeQuitStatus = status.hasBlockingWork
+      ? {
+          hasBlockingWork: true,
+          ...(status.reason === undefined ? {} : { reason: status.reason }),
+        }
+      : DEFAULT_BEFORE_QUIT_STATUS;
+  };
+
   return {
     runCleanup,
     handleBeforeQuit,
     handleSignal,
+    requestQuit,
+    setBeforeQuitStatus,
+    getBeforeQuitStatus: () => beforeQuitStatus,
+    isQuitting: () => quitting,
     isCleanupCompleted: () => cleanupCompleted,
   };
 };

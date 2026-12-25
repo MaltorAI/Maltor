@@ -17,7 +17,7 @@ const parseHeartbeatCount = (rawText: string | null): number => {
 const hostListItemByLabel = (page: Page, label: string): Locator =>
   page.locator(`[data-testid="host-list-item"][data-host-label="${label}"]`);
 
-test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
+test.describe("Web Multi-Host & 4-Pane Workspace Skeleton Real E2E", () => {
   const spawnedDaemons: DaemonProcessHandle[] = [];
 
   test.afterEach(async () => {
@@ -32,7 +32,7 @@ test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
     }
   });
 
-  test("connects two real maltord hosts concurrently, isolates echo state, preserves background host on switch, and recovers from instance_mismatch on restart", async ({
+  test("connects two real maltord hosts concurrently inside Settings -> Hosts, isolates echo state, preserves background host on switch, and recovers from instance_mismatch on restart", async ({
     page,
   }) => {
     const hostA = await spawnDaemon({
@@ -53,12 +53,12 @@ test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
       "web"
     );
 
-    // Navigate to Multi-Host Diagnostics route from sidebar footer.
-    await page.getByTestId("diagnostics-nav-trigger").click();
-    await expect(page.getByTestId("diagnostics-page")).toBeVisible();
+    // Open left-right split Settings directly on Hosts from sidebar footer status trigger.
+    await page.getByTestId("connection-status-badge").click();
+    await expect(page.getByTestId("settings-dialog")).toBeVisible();
 
-    // Add Host A via the real Add Host Dialog (tokens are never passed in URL query strings).
-    await page.getByTestId("add-host-trigger").first().click();
+    // Add Host A via the real Add Host Dialog.
+    await page.getByTestId("add-host-trigger").click();
     await page.getByTestId("add-host-label-input").fill("Host A");
     await page.getByTestId("add-host-url-input").fill(hostA.baseUrl);
     await page.getByTestId("add-host-token-input").fill(hostA.token);
@@ -73,7 +73,7 @@ test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
     );
 
     // Add Host B via the real Add Host Dialog.
-    await page.getByTestId("add-host-trigger").first().click();
+    await page.getByTestId("add-host-trigger").click();
     await page.getByTestId("add-host-label-input").fill("Host B");
     await page.getByTestId("add-host-url-input").fill(hostB.baseUrl);
     await page.getByTestId("add-host-token-input").fill(hostB.token);
@@ -142,7 +142,6 @@ test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
     await expect(page.getByTestId("daemon-instance-id")).toHaveText(
       hostA.daemonInstanceId
     );
-    // Zero cross-host echo state leak: Host A has not sent an echo yet.
     await expect(page.getByTestId("echo-result")).toHaveCount(0);
 
     // Run system.echo on Host A and assert Host A's daemonInstanceId is returned.
@@ -212,7 +211,7 @@ test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
     await expect(hostAItem).toHaveAttribute("data-host-state", "connected");
   });
 
-  test("renders flush Slice 1 workspace, creates real project & thread, switches detail density, settings appearance/accent, and toggles inspect swap + terminal", async ({
+  test("renders clean 4-pane workspace skeleton, filters left-right split Settings categories, switches appearance, and toggles inspect swap + docked terminal", async ({
     page,
   }) => {
     const daemon = await spawnDaemon({
@@ -226,86 +225,47 @@ test.describe("Web Multi-Host & Slice 1 Workspace Real E2E", () => {
       "web"
     );
     await expect(page.getByTestId("workspace-page")).toBeVisible();
+    await expect(page.getByTestId("workspace-sidebar-pane")).toBeVisible();
+    await expect(page.getByTestId("workspace-main-pane")).toBeVisible();
 
-    // Connect host directly from workspace empty state.
-    await page.getByTestId("add-host-trigger").first().click();
+    // Open left-right split Settings modal from sidebar gear button.
+    await page.getByTestId("settings-trigger").click();
+    await expect(page.getByTestId("settings-dialog")).toBeVisible();
+
+    // Switch Appearance mode and verify html dark class.
+    await page.getByTestId("settings-theme-dark").click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+
+    // Switch back to light mode.
+    await page.getByTestId("settings-theme-light").click();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
+
+    // Verify category filter input narrows left category rail cleanly.
+    await page.getByTestId("settings-search-input").fill("key");
+    await expect(page.getByTestId("settings-tab-keybindings")).toBeVisible();
+    await expect(page.getByTestId("settings-tab-appearance")).toHaveCount(0);
+    await page.getByTestId("settings-search-input").fill("");
+
+    // Connect host inside Settings -> Hosts so docked terminal attaches to real host PTY stream.
+    await page.getByTestId("settings-tab-hosts").click();
+    await page.getByTestId("add-host-trigger").click();
     await page.getByTestId("add-host-label-input").fill("Local Workspace");
     await page.getByTestId("add-host-url-input").fill(daemon.baseUrl);
     await page.getByTestId("add-host-token-input").fill(daemon.token);
     await page.getByTestId("add-host-submit").click();
 
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
     await expect(page.getByTestId("connection-status-badge")).toHaveAttribute(
       "data-state",
       "connected",
       { timeout: 15_000 }
     );
-
-    // Create a real Project via RPC (/rpc/projects/create).
-    await page.getByTestId("new-project-trigger").click();
-    await page.getByTestId("new-project-name-input").fill("Maltor Core");
-    await page.getByTestId("new-project-submit").click();
-    await expect(
-      page.locator('[data-slot="sidebar-group-header"]', {
-        hasText: "Maltor Core",
-      })
-    ).toBeVisible();
-
-    // Create a real Thread via RPC (/rpc/threads/create) and verify header & sidebar display.
-    await page.getByTestId("new-thread-trigger").click();
-    await page
-      .getByTestId("new-thread-title-input")
-      .fill("Wire Slice 1 Workspace");
-    await page.getByTestId("new-thread-submit").click();
     await expect(page.getByTestId("workspace-header-title")).toHaveText(
-      "Wire Slice 1 Workspace"
+      "Local Workspace"
     );
 
-    // Switch 3-level ChatDetailLevelControl (Compact / Balanced / Verbose) and verify localStorage persistence.
-    await page.getByTestId("workspace-detail-level-compact").click();
-    await expect
-      .poll(
-        async () =>
-          await page.evaluate(() =>
-            localStorage.getItem("maltor.web.chat.detailLevel")
-          )
-      )
-      .toBe("compact");
-    await page.getByTestId("workspace-detail-level-verbose").click();
-    await expect
-      .poll(
-        async () =>
-          await page.evaluate(() =>
-            localStorage.getItem("maltor.web.chat.detailLevel")
-          )
-      )
-      .toBe("verbose");
-    await page.getByTestId("workspace-detail-level-balanced").click();
-    await expect
-      .poll(
-        async () =>
-          await page.evaluate(() =>
-            localStorage.getItem("maltor.web.chat.detailLevel")
-          )
-      )
-      .toBe("balanced");
-
-    // Open Settings modal, switch Appearance + Accent swatch, and verify html attributes.
-    await page.getByTestId("settings-trigger").click();
-    await expect(page.getByTestId("settings-dialog")).toBeVisible();
-    await page.getByTestId("settings-theme-dark").click();
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
-    await page.getByTestId("settings-accent-blue").click();
-    await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
-
-    // Switch back to light + theme accent and close Settings.
-    await page.getByTestId("settings-theme-light").click();
-    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/u);
-    await page.getByTestId("settings-accent-theme").click();
-    await expect(page.locator("html")).toHaveAttribute("data-accent", "theme");
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
-
-    // Toggle Inspect pane, Pane Swap, and lazy Docked Terminal A.
+    // Toggle right Inspect pane, Pane Swap, and lazy Docked Terminal in bottom pane.
     await page.getByTestId("workspace-toggle-inspect").click();
     await expect(page.getByTestId("workspace-inspect-pane")).toBeVisible();
     await page.getByTestId("workspace-swap-panes").click();

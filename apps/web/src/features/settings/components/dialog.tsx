@@ -1,29 +1,25 @@
 import {
-  Activity01Icon,
   Add01Icon,
-  MonitorIcon,
-  Moon02Icon,
+  Cancel01Icon,
+  KeyboardIcon,
+  PaintBoardIcon,
   Remove01Icon,
-  Sun03Icon,
+  ServerStack01Icon,
+  TextFontIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { IconButton } from "@maltor/ui/components/icon-button";
+import { SegmentedControl } from "@maltor/ui/components/segmented-control";
+import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@maltor/ui/components/ui/dialog";
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@maltor/ui/components/ui/field";
+import { Input } from "@maltor/ui/components/ui/input";
+import { Kbd } from "@maltor/ui/components/ui/kbd";
 import {
   Select,
   SelectContent,
@@ -32,14 +28,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@maltor/ui/components/ui/select";
-import { Separator } from "@maltor/ui/components/ui/separator";
 import { Switch } from "@maltor/ui/components/ui/switch";
 import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@maltor/ui/components/ui/tabs";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@maltor/ui/components/ui/tooltip";
 import {
   CODE_FONT_SIZE_OPTIONS,
   OFFICIAL_MONO_PRESETS,
@@ -47,15 +41,17 @@ import {
   PROSE_FONT_SIZE_OPTIONS,
 } from "@maltor/ui/fonts/presets";
 import { fontStore } from "@maltor/ui/fonts/store";
-import type { AccentPreset, ThemePreference } from "@maltor/ui/theme";
+import type { ThemePreference } from "@maltor/ui/theme";
 import { themeStore } from "@maltor/ui/theme";
-import type { ReactNode } from "react";
-import { useId, useState, useSyncExternalStore } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useFocusScope } from "@/hooks/use-focus-scope";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
+import type { AppShortcutId } from "@/lib/shortcuts";
+import { formatAppShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 import {
@@ -68,265 +64,358 @@ import {
   subscribeDesktopZoom,
 } from "../zoom";
 
-export type SettingsTab = "appearance" | "typography" | "hosts";
+export type SettingsTab = "appearance" | "typography" | "hosts" | "keybindings";
 
 export interface SettingsDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly initialTab?: SettingsTab;
   readonly hostsSlot: ReactNode;
-  readonly onOpenDiagnostics: () => void;
 }
 
-const APPEARANCE_OPTIONS: readonly {
-  readonly value: ThemePreference;
-  readonly icon: typeof MonitorIcon;
-}[] = [
-  { value: "system", icon: MonitorIcon },
-  { value: "light", icon: Sun03Icon },
-  { value: "dark", icon: Moon02Icon },
+interface SettingsCategoryDef {
+  readonly id: SettingsTab;
+  readonly icon: typeof PaintBoardIcon;
+  readonly keywords: readonly string[];
+}
+
+const CATEGORIES: readonly SettingsCategoryDef[] = [
+  {
+    id: "appearance",
+    icon: PaintBoardIcon,
+    keywords: [
+      "appearance",
+      "theme",
+      "dark",
+      "light",
+      "color",
+      "shiki",
+      "zoom",
+      "language",
+      "外观",
+      "主题",
+      "缩放",
+      "语言",
+    ],
+  },
+  {
+    id: "typography",
+    icon: TextFontIcon,
+    keywords: [
+      "typography",
+      "font",
+      "sans",
+      "mono",
+      "size",
+      "ligatures",
+      "字体",
+      "字号",
+      "连字",
+    ],
+  },
+  {
+    id: "hosts",
+    icon: ServerStack01Icon,
+    keywords: [
+      "hosts",
+      "daemon",
+      "maltord",
+      "connection",
+      "rpc",
+      "echo",
+      "主机",
+      "连接",
+    ],
+  },
+  {
+    id: "keybindings",
+    icon: KeyboardIcon,
+    keywords: [
+      "keybindings",
+      "shortcuts",
+      "keyboard",
+      "hotkeys",
+      "快捷键",
+      "键盘",
+    ],
+  },
 ];
 
-const renderAccentSwatch = (
-  preset: AccentPreset,
-  resolvedTheme: "light" | "dark"
-) => {
-  if (preset.swatch === undefined) {
-    return (
-      <span
-        aria-hidden="true"
-        className="border-foreground/30 bg-primary size-3.5 shrink-0 rounded-full border"
-      />
-    );
-  }
-  return (
-    <span
-      aria-hidden="true"
-      className="border-foreground/20 size-3.5 shrink-0 rounded-full border"
-      style={{ backgroundColor: preset.swatch[resolvedTheme] }}
-    />
-  );
-};
+const SHORTCUT_ORDER: readonly AppShortcutId[] = [
+  "openSettings",
+  "toggleSidebar",
+  "toggleInspect",
+  "toggleTerminal",
+  "swapPanes",
+];
 
-const AppearanceTabContent = () => {
-  const { t } = useTranslation();
-  const theme = useSyncExternalStore(
-    themeStore.subscribe,
-    themeStore.getSnapshot
-  );
-  const zoomFactor = useSyncExternalStore(
-    subscribeDesktopZoom,
-    getDesktopZoomSnapshot
-  );
-  const allPacks = [...theme.builtinPacks, ...theme.customPacks];
-  const showDesktopZoom = hasDesktopZoomBridge();
+interface SettingsRowProps {
+  readonly title: string;
+  readonly description: string;
+  readonly children: ReactNode;
+  readonly testId?: string;
+}
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <span className="text-foreground text-xs font-medium">
-          {t("settings.appearanceMode")}
-        </span>
-        <div className="grid grid-cols-3 gap-2">
-          {APPEARANCE_OPTIONS.map((option) => {
-            const active = theme.theme === option.value;
-            return (
-              <Button
-                aria-pressed={active}
-                className="justify-center"
-                data-testid={`settings-theme-${option.value}`}
-                key={option.value}
-                onClick={() => {
-                  themeStore.setTheme(option.value);
-                }}
-                size="sm"
-                type="button"
-                variant={active ? "default" : "outline"}
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  icon={option.icon}
-                  strokeWidth={1.75}
-                />
-                {t(`theme.${option.value}`)}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
-
-      <Separator />
-
-      <div className="flex flex-col gap-2">
-        <span className="text-foreground text-xs font-medium">
-          {t("settings.themePack")}
-        </span>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {allPacks.map((pack) => {
-            const active = theme.activePackId === pack.id;
-            return (
-              <Button
-                aria-pressed={active}
-                className="justify-start truncate"
-                data-testid={`settings-pack-${pack.id}`}
-                key={pack.id}
-                onClick={() => {
-                  themeStore.setActivePack(pack.id);
-                }}
-                size="sm"
-                type="button"
-                variant={active ? "secondary" : "outline"}
-              >
-                <span className="truncate">{pack.name}</span>
-              </Button>
-            );
-          })}
-        </div>
-      </div>
-
-      <Separator />
-
-      <div className="flex flex-col gap-2">
-        <span className="text-foreground text-xs font-medium">
-          {t("settings.accentColor")}
-        </span>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {theme.accents.map((preset) => {
-            const active = theme.accentId === preset.id;
-            return (
-              <Button
-                aria-pressed={active}
-                className={cn(
-                  "justify-start gap-2",
-                  active ? "border-foreground/30" : undefined
-                )}
-                data-accent-id={preset.id}
-                data-testid={`settings-accent-${preset.id}`}
-                key={preset.id}
-                onClick={() => {
-                  themeStore.setAccent(preset.id);
-                }}
-                size="sm"
-                type="button"
-                variant={active ? "secondary" : "outline"}
-              >
-                {renderAccentSwatch(preset, theme.resolvedTheme)}
-                <span className="truncate">
-                  {t(`settings.accents.${preset.id}`)}
-                </span>
-              </Button>
-            );
-          })}
-        </div>
-      </div>
-
-      <Separator />
-
-      <div className="flex flex-col gap-2">
-        <span className="text-foreground text-xs font-medium">
-          {t("settings.codeTheme")}
-        </span>
-        <div className="grid grid-cols-2 gap-2">
-          {theme.codeThemes.map((pair) => {
-            const active = theme.codeThemeId === pair.id;
-            return (
-              <Button
-                aria-pressed={active}
-                className="justify-start"
-                data-testid={`settings-code-theme-${pair.id}`}
-                key={pair.id}
-                onClick={() => {
-                  themeStore.setCodeTheme(pair.id);
-                }}
-                size="sm"
-                type="button"
-                variant={active ? "secondary" : "outline"}
-              >
-                {pair.name}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
-
-      {showDesktopZoom ? (
-        <>
-          <Separator />
-          <div
-            className="flex items-center justify-between gap-3"
-            data-testid="settings-zoom-controls"
-          >
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-foreground text-xs font-medium">
-                {t("settings.desktopZoom")}
-              </span>
-              <span className="text-muted-foreground text-xs">
-                {t("settings.desktopZoomHint")}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <IconButton
-                data-testid="settings-zoom-out"
-                disabled={zoomFactor <= DESKTOP_ZOOM_MIN}
-                icon={Remove01Icon}
-                label={t("settings.zoomOut")}
-                onClick={() => {
-                  applyDesktopZoomFactor(zoomFactor - DESKTOP_ZOOM_STEP);
-                }}
-                size="icon-sm"
-                strokeWidth={2}
-              />
-              <span
-                className="text-foreground min-w-12 text-center font-mono text-xs tabular-nums"
-                data-testid="settings-zoom-value"
-              >
-                {Math.round(zoomFactor * 100)}%
-              </span>
-              <IconButton
-                data-testid="settings-zoom-in"
-                disabled={zoomFactor >= DESKTOP_ZOOM_MAX}
-                icon={Add01Icon}
-                label={t("settings.zoomIn")}
-                onClick={() => {
-                  applyDesktopZoomFactor(zoomFactor + DESKTOP_ZOOM_STEP);
-                }}
-                size="icon-sm"
-                strokeWidth={2}
-              />
-              <Button
-                data-testid="settings-zoom-reset"
-                onClick={() => {
-                  applyDesktopZoomFactor(1);
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {t("settings.zoomReset")}
-              </Button>
-            </div>
-          </div>
-        </>
-      ) : null}
+const SettingsRow = ({
+  title,
+  description,
+  children,
+  testId,
+}: SettingsRowProps) => (
+  <div
+    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+    data-testid={testId}
+  >
+    <div className="min-w-0 flex-1 pr-2">
+      <div className="text-foreground text-sm font-medium">{title}</div>
+      <div className="text-muted-foreground mt-0.5 text-xs">{description}</div>
     </div>
-  );
-};
+    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+      {children}
+    </div>
+  </div>
+);
 
 const selectLanguage = (lang: SupportedLanguage): void => {
   // oxlint-disable-next-line typescript/no-floating-promises -- Synchronous in-memory i18next switch.
   setAppLanguage(lang);
 };
 
-const TypographyTabContent = () => {
+const DesktopZoomControls = () => {
+  const { t } = useTranslation();
+  const zoomFactor = useSyncExternalStore(
+    subscribeDesktopZoom,
+    getDesktopZoomSnapshot
+  );
+
+  return (
+    <SettingsRow
+      description={t("settings.desktopZoomHint")}
+      testId="settings-zoom-controls"
+      title={t("settings.desktopZoom")}
+    >
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={t("settings.zoomOut")}
+              data-testid="settings-zoom-out"
+              disabled={zoomFactor <= DESKTOP_ZOOM_MIN}
+              onClick={() => {
+                applyDesktopZoomFactor(zoomFactor - DESKTOP_ZOOM_STEP);
+              }}
+              size="icon-sm"
+              type="button"
+              variant="outline"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={Remove01Icon}
+                strokeWidth={2}
+              />
+            </Button>
+          }
+        />
+        <TooltipContent>{t("settings.zoomOut")}</TooltipContent>
+      </Tooltip>
+      <span
+        className="text-foreground min-w-11 text-center font-mono text-xs tabular-nums"
+        data-testid="settings-zoom-value"
+      >
+        {Math.round(zoomFactor * 100)}%
+      </span>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={t("settings.zoomIn")}
+              data-testid="settings-zoom-in"
+              disabled={zoomFactor >= DESKTOP_ZOOM_MAX}
+              onClick={() => {
+                applyDesktopZoomFactor(zoomFactor + DESKTOP_ZOOM_STEP);
+              }}
+              size="icon-sm"
+              type="button"
+              variant="outline"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={Add01Icon}
+                strokeWidth={2}
+              />
+            </Button>
+          }
+        />
+        <TooltipContent>{t("settings.zoomIn")}</TooltipContent>
+      </Tooltip>
+      <Button
+        data-testid="settings-zoom-reset"
+        onClick={() => {
+          applyDesktopZoomFactor(1);
+        }}
+        size="xs"
+        type="button"
+        variant="ghost"
+      >
+        {t("settings.zoomReset")}
+      </Button>
+    </SettingsRow>
+  );
+};
+
+const AppearanceSection = () => {
   const { t, i18n } = useTranslation();
+  const theme = useSyncExternalStore(
+    themeStore.subscribe,
+    themeStore.getSnapshot
+  );
+  const allPacks = [...theme.builtinPacks, ...theme.customPacks];
+  const activePackName =
+    allPacks.find((pack) => pack.id === theme.activePackId)?.name ??
+    theme.activePackId;
+  const activeCodeThemeName =
+    theme.codeThemes.find((pair) => pair.id === theme.codeThemeId)?.name ??
+    theme.codeThemeId;
+  const activeLanguage: SupportedLanguage =
+    i18n.language === "zh-CN" ? "zh-CN" : "en";
+
+  return (
+    <div className="divide-border flex flex-col divide-y">
+      <SettingsRow
+        description={t("settings.appearanceModeHint")}
+        title={t("settings.appearanceMode")}
+      >
+        <SegmentedControl<ThemePreference>
+          ariaLabel={t("settings.appearanceMode")}
+          layoutId="settings-appearance-mode"
+          onValueChange={(next) => {
+            themeStore.setTheme(next);
+          }}
+          options={[
+            {
+              value: "light",
+              label: t("theme.light"),
+              testId: "settings-theme-light",
+            },
+            {
+              value: "dark",
+              label: t("theme.dark"),
+              testId: "settings-theme-dark",
+            },
+            {
+              value: "system",
+              label: t("theme.system"),
+              testId: "settings-theme-system",
+            },
+          ]}
+          value={theme.theme}
+        />
+      </SettingsRow>
+
+      <SettingsRow
+        description={t("settings.themePackHint")}
+        title={t("settings.themePack")}
+      >
+        <Select
+          onValueChange={(value) => {
+            if (typeof value === "string") {
+              themeStore.setActivePack(value);
+            }
+          }}
+          value={theme.activePackId}
+        >
+          <SelectTrigger
+            className="w-48"
+            data-testid="settings-theme-pack-trigger"
+          >
+            <SelectValue>{activePackName}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {allPacks.map((pack) => (
+                <SelectItem
+                  data-testid={`settings-pack-${pack.id}`}
+                  key={pack.id}
+                  value={pack.id}
+                >
+                  {pack.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow
+        description={t("settings.codeThemeHint")}
+        title={t("settings.codeTheme")}
+      >
+        <Select
+          onValueChange={(value) => {
+            if (typeof value === "string") {
+              themeStore.setCodeTheme(value);
+            }
+          }}
+          value={theme.codeThemeId}
+        >
+          <SelectTrigger
+            className="w-48"
+            data-testid="settings-code-theme-trigger"
+          >
+            <SelectValue>{activeCodeThemeName}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {theme.codeThemes.map((pair) => (
+                <SelectItem
+                  data-testid={`settings-code-theme-${pair.id}`}
+                  key={pair.id}
+                  value={pair.id}
+                >
+                  {pair.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+
+      {hasDesktopZoomBridge() ? <DesktopZoomControls /> : null}
+
+      <SettingsRow
+        description={t("app.languageHint")}
+        title={t("app.language")}
+      >
+        <SegmentedControl<SupportedLanguage>
+          ariaLabel={t("app.language")}
+          layoutId="settings-ui-language"
+          onValueChange={selectLanguage}
+          options={[
+            {
+              value: "en",
+              label: "English",
+              testId: "settings-lang-en",
+            },
+            {
+              value: "zh-CN",
+              label: "简体中文",
+              testId: "settings-lang-zh-CN",
+            },
+          ]}
+          value={activeLanguage}
+        />
+      </SettingsRow>
+    </div>
+  );
+};
+
+const TypographySection = () => {
+  const { t } = useTranslation();
   const fonts = useSyncExternalStore(
     fontStore.subscribe,
     fontStore.getSnapshot
   );
   const ligaturesId = useId();
-  const activeLanguage: SupportedLanguage =
-    i18n.language === "zh-CN" ? "zh-CN" : "en";
 
   const activeSansLabel =
     OFFICIAL_SANS_PRESETS.find(
@@ -338,283 +427,394 @@ const TypographyTabContent = () => {
     )?.name ?? fonts.preferences.monoPresetId;
 
   return (
-    <div className="flex flex-col gap-4">
-      <FieldGroup>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field>
-            <FieldLabel>{t("settings.sansFont")}</FieldLabel>
-            <Select
-              onValueChange={(value) => {
-                if (typeof value === "string") {
-                  fontStore.setSansPreset(value);
-                }
-              }}
-              value={fonts.preferences.sansPresetId}
-            >
-              <SelectTrigger
-                className="w-full"
-                data-testid="settings-sans-font-trigger"
-              >
-                <SelectValue>{activeSansLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {OFFICIAL_SANS_PRESETS.map((preset) => (
-                    <SelectItem key={preset.id} value={preset.id}>
-                      {preset.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-
-          <Field>
-            <FieldLabel>{t("settings.monoFont")}</FieldLabel>
-            <Select
-              onValueChange={(value) => {
-                if (typeof value === "string") {
-                  fontStore.setMonoPreset(value);
-                }
-              }}
-              value={fonts.preferences.monoPresetId}
-            >
-              <SelectTrigger
-                className="w-full"
-                data-testid="settings-mono-font-trigger"
-              >
-                <SelectValue>{activeMonoLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {OFFICIAL_MONO_PRESETS.map((preset) => (
-                    <SelectItem key={preset.id} value={preset.id}>
-                      {preset.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field>
-            <FieldLabel>{t("settings.proseSize")}</FieldLabel>
-            <div className="flex flex-wrap gap-1.5">
-              {PROSE_FONT_SIZE_OPTIONS.map((size) => {
-                const active = fonts.preferences.proseFontSize === size;
-                return (
-                  <Button
-                    aria-pressed={active}
-                    className="tabular-nums"
-                    key={size}
-                    onClick={() => {
-                      fontStore.setProseFontSize(size);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant={active ? "default" : "outline"}
-                  >
-                    {size}px
-                  </Button>
-                );
-              })}
-            </div>
-          </Field>
-
-          <Field>
-            <FieldLabel>{t("settings.codeSize")}</FieldLabel>
-            <div className="flex flex-wrap gap-1.5">
-              {CODE_FONT_SIZE_OPTIONS.map((size) => {
-                const active = fonts.preferences.codeFontSize === size;
-                return (
-                  <Button
-                    aria-pressed={active}
-                    className="tabular-nums"
-                    key={size}
-                    onClick={() => {
-                      fontStore.setCodeFontSize(size);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant={active ? "default" : "outline"}
-                  >
-                    {size}px
-                  </Button>
-                );
-              })}
-            </div>
-          </Field>
-        </div>
-
-        <Field orientation="horizontal">
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <FieldLabel htmlFor={ligaturesId}>
-              {t("settings.codeLigatures")}
-            </FieldLabel>
-            <FieldDescription>
-              {t("settings.codeLigaturesHint")}
-            </FieldDescription>
-          </div>
-          <Switch
-            checked={fonts.preferences.codeLigatures}
-            data-testid="settings-code-ligatures"
-            id={ligaturesId}
-            onCheckedChange={(checked) => {
-              fontStore.setCodeLigatures(checked);
-            }}
-          />
-        </Field>
-      </FieldGroup>
-
-      <Separator />
-
-      <div className="flex flex-col gap-2">
-        <span className="text-foreground text-xs font-medium">
-          {t("app.language")}
-        </span>
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            aria-pressed={activeLanguage === "en"}
-            data-testid="settings-lang-en"
-            onClick={() => {
-              selectLanguage("en");
-            }}
-            size="sm"
-            type="button"
-            variant={activeLanguage === "en" ? "default" : "outline"}
+    <div className="divide-border flex flex-col divide-y">
+      <SettingsRow
+        description={t("settings.sansFontHint")}
+        title={t("settings.sansFont")}
+      >
+        <Select
+          onValueChange={(value) => {
+            if (typeof value === "string") {
+              fontStore.setSansPreset(value);
+            }
+          }}
+          value={fonts.preferences.sansPresetId}
+        >
+          <SelectTrigger
+            className="w-44"
+            data-testid="settings-sans-font-trigger"
           >
-            English (EN)
-          </Button>
-          <Button
-            aria-pressed={activeLanguage === "zh-CN"}
-            data-testid="settings-lang-zh-CN"
-            onClick={() => {
-              selectLanguage("zh-CN");
-            }}
-            size="sm"
-            type="button"
-            variant={activeLanguage === "zh-CN" ? "default" : "outline"}
+            <SelectValue>{activeSansLabel}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {OFFICIAL_SANS_PRESETS.map((preset) => (
+                <SelectItem key={preset.id} value={preset.id}>
+                  {preset.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow
+        description={t("settings.monoFontHint")}
+        title={t("settings.monoFont")}
+      >
+        <Select
+          onValueChange={(value) => {
+            if (typeof value === "string") {
+              fontStore.setMonoPreset(value);
+            }
+          }}
+          value={fonts.preferences.monoPresetId}
+        >
+          <SelectTrigger
+            className="w-44"
+            data-testid="settings-mono-font-trigger"
           >
-            简体中文
-          </Button>
-        </div>
-      </div>
+            <SelectValue>{activeMonoLabel}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {OFFICIAL_MONO_PRESETS.map((preset) => (
+                <SelectItem key={preset.id} value={preset.id}>
+                  {preset.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow
+        description={t("settings.proseSizeHint")}
+        title={t("settings.proseSize")}
+      >
+        <SegmentedControl
+          ariaLabel={t("settings.proseSize")}
+          layoutId="settings-prose-size"
+          onValueChange={(raw) => {
+            const parsed = Number(raw);
+            const matched = PROSE_FONT_SIZE_OPTIONS.find((s) => s === parsed);
+            if (matched !== undefined) {
+              fontStore.setProseFontSize(matched);
+            }
+          }}
+          options={PROSE_FONT_SIZE_OPTIONS.map((size) => ({
+            value: String(size),
+            label: `${size}px`,
+          }))}
+          value={String(fonts.preferences.proseFontSize)}
+        />
+      </SettingsRow>
+
+      <SettingsRow
+        description={t("settings.codeSizeHint")}
+        title={t("settings.codeSize")}
+      >
+        <SegmentedControl
+          ariaLabel={t("settings.codeSize")}
+          layoutId="settings-code-size"
+          onValueChange={(raw) => {
+            const parsed = Number(raw);
+            const matched = CODE_FONT_SIZE_OPTIONS.find((s) => s === parsed);
+            if (matched !== undefined) {
+              fontStore.setCodeFontSize(matched);
+            }
+          }}
+          options={CODE_FONT_SIZE_OPTIONS.map((size) => ({
+            value: String(size),
+            label: `${size}px`,
+          }))}
+          value={String(fonts.preferences.codeFontSize)}
+        />
+      </SettingsRow>
+
+      <SettingsRow
+        description={t("settings.codeLigaturesHint")}
+        title={t("settings.codeLigatures")}
+      >
+        <Switch
+          aria-label={t("settings.codeLigatures")}
+          checked={fonts.preferences.codeLigatures}
+          data-testid="settings-code-ligatures"
+          id={ligaturesId}
+          onCheckedChange={(checked) => {
+            fontStore.setCodeLigatures(checked);
+          }}
+        />
+      </SettingsRow>
     </div>
   );
 };
 
-/** Global Maltor Settings modal covering appearance, typography/language, desktop zoom, and hosts. */
+const KeybindingsSection = () => {
+  const { t } = useTranslation();
+  const isMacDesktop =
+    globalThis.window?.__MALTOR_DESKTOP__?.platform === "darwin";
+
+  return (
+    <div className="border-border divide-border flex flex-col divide-y rounded-lg border">
+      {SHORTCUT_ORDER.map((id) => {
+        const isNativeMenuOwner = isMacDesktop && id === "openSettings";
+        return (
+          <div
+            className="flex items-center justify-between gap-3 px-3 py-2.5"
+            key={id}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="text-foreground truncate text-sm">
+                {t(`settings.shortcuts.${id}`)}
+              </span>
+              <Badge variant="secondary">
+                {isNativeMenuOwner
+                  ? t("settings.shortcuts.ownerNativeMenu")
+                  : t("settings.shortcuts.ownerWorkspace")}
+              </Badge>
+            </div>
+            <Kbd>{formatAppShortcut(id)}</Kbd>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+interface CategoryNavProps {
+  readonly activeTab: SettingsTab;
+  readonly visibleCategories: readonly SettingsCategoryDef[];
+  readonly onSelectTab: (tab: SettingsTab) => void;
+}
+
+const CategoryNav = ({
+  activeTab,
+  visibleCategories,
+  onSelectTab,
+}: CategoryNavProps) => {
+  const { t } = useTranslation();
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const handleRovingKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    const count = visibleCategories.length;
+    if (count === 0) {
+      return;
+    }
+    let nextIndex = -1;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      nextIndex = (index + 1) % count;
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + count) % count;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = count - 1;
+    }
+    if (nextIndex >= 0) {
+      event.preventDefault();
+      const nextCategory = visibleCategories[nextIndex];
+      if (nextCategory !== undefined) {
+        onSelectTab(nextCategory.id);
+        itemRefs.current[nextIndex]?.focus();
+      }
+    }
+  };
+
+  if (visibleCategories.length === 0) {
+    return (
+      <p className="text-muted-foreground px-2 py-3 text-xs">
+        {t("settings.noResults")}
+      </p>
+    );
+  }
+
+  return (
+    <nav
+      aria-label={t("settings.title")}
+      className="flex flex-row gap-1 overflow-x-auto sm:flex-col sm:gap-0.5 sm:overflow-x-visible"
+    >
+      {visibleCategories.map((category, index) => {
+        const isActive = category.id === activeTab;
+        return (
+          <button
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors",
+              isActive
+                ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
+                : "text-sidebar-foreground/80 hover:bg-sidebar-accent/55 hover:text-sidebar-foreground"
+            )}
+            data-testid={`settings-tab-${category.id}`}
+            key={category.id}
+            onClick={() => {
+              onSelectTab(category.id);
+            }}
+            onKeyDown={(event) => {
+              handleRovingKeyDown(event, index);
+            }}
+            ref={(el) => {
+              itemRefs.current[index] = el;
+            }}
+            tabIndex={isActive ? 0 : -1}
+            type="button"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0",
+                isActive ? "text-foreground" : "text-muted-foreground"
+              )}
+              icon={category.icon}
+              strokeWidth={1.75}
+            />
+            <span className="truncate">
+              {t(`settings.tabs.${category.id}`)}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+};
+
+/** Left-right two-column desktop Settings modal with category search and roving keyboard navigation. */
 export const SettingsDialog = ({
   open,
   onOpenChange,
   initialTab = "appearance",
   hostsSlot,
-  onOpenDiagnostics,
 }: SettingsDialogProps) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
+  const [filterQuery, setFilterQuery] = useState("");
   const [prevOpen, setPrevOpen] = useState(open);
 
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
       setActiveTab(initialTab);
+      setFilterQuery("");
     }
   }
 
   useFocusScope("dialog-drawer", open);
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
-      setActiveTab(initialTab);
-    }
-    onOpenChange(nextOpen);
-  };
+  const normalizedQuery = filterQuery.trim().toLowerCase();
+  const visibleCategories =
+    normalizedQuery.length === 0
+      ? CATEGORIES
+      : CATEGORIES.filter((category) => {
+          const translatedLabel = t(
+            `settings.tabs.${category.id}`
+          ).toLowerCase();
+          return (
+            translatedLabel.includes(normalizedQuery) ||
+            category.keywords.some((kw) => kw.includes(normalizedQuery))
+          );
+        });
+
+  const effectiveTab = visibleCategories.some((cat) => cat.id === activeTab)
+    ? activeTab
+    : (visibleCategories[0]?.id ?? activeTab);
 
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
+    <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent
-        className="max-h-[85dvh] overflow-y-auto sm:max-w-lg"
+        className="flex max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-[760px] flex-col gap-0 overflow-hidden p-0 sm:h-[540px] sm:max-h-[85dvh] sm:w-[calc(100%-2rem)] sm:max-w-[760px] sm:flex-row"
         data-testid="settings-dialog"
+        showCloseButton={false}
       >
-        <DialogHeader>
-          <DialogTitle>{t("settings.title")}</DialogTitle>
-          <DialogDescription>{t("settings.description")}</DialogDescription>
-        </DialogHeader>
-
-        <Tabs
-          onValueChange={(value: unknown) => {
-            if (
-              value === "appearance" ||
-              value === "typography" ||
-              value === "hosts"
-            ) {
-              setActiveTab(value);
-            }
-          }}
-          value={activeTab}
-        >
-          <TabsList className="w-full">
-            <TabsTrigger
-              data-testid="settings-tab-appearance"
-              value="appearance"
-            >
-              {t("settings.tabs.appearance")}
-            </TabsTrigger>
-            <TabsTrigger
-              data-testid="settings-tab-typography"
-              value="typography"
-            >
-              {t("settings.tabs.typography")}
-            </TabsTrigger>
-            <TabsTrigger data-testid="settings-tab-hosts" value="hosts">
-              {t("settings.tabs.hosts")}
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent className="pt-3" value="appearance">
-            <AppearanceTabContent />
-          </TabsContent>
-
-          <TabsContent className="pt-3" value="typography">
-            <TypographyTabContent />
-          </TabsContent>
-
-          <TabsContent className="pt-3" value="hosts">
-            <div className="flex flex-col gap-3">
-              {hostsSlot}
-              <Separator />
-              <Button
-                data-testid="settings-open-diagnostics"
-                onClick={() => {
-                  onOpenChange(false);
-                  onOpenDiagnostics();
-                }}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  icon={Activity01Icon}
-                  strokeWidth={1.75}
+        <aside className="bg-sidebar border-border flex shrink-0 flex-col gap-2 border-b p-3 sm:w-[204px] sm:border-r sm:border-b-0">
+          <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
+            <DialogTitle className="text-sidebar-foreground text-sm font-semibold">
+              {t("settings.title")}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              {t("settings.description")}
+            </DialogDescription>
+            <DialogClose
+              render={
+                <Button
+                  aria-label={t("settings.close")}
+                  className="text-muted-foreground hover:text-foreground sm:hidden"
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
                 />
-                {t("settings.openDiagnostics")}
-              </Button>
-            </div>
-          </TabsContent>
-        </Tabs>
+              }
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={Cancel01Icon}
+                strokeWidth={1.75}
+              />
+            </DialogClose>
+          </div>
 
-        <DialogFooter>
-          <DialogClose
-            render={<Button size="sm" type="button" variant="ghost" />}
-          >
-            {t("hostSwitcherDialog.close")}
-          </DialogClose>
-        </DialogFooter>
+          <Input
+            aria-label={t("settings.searchPlaceholder")}
+            autoCapitalize="off"
+            autoComplete="off"
+            autoCorrect="off"
+            className="bg-background/85 h-[26px] px-2.5 text-xs"
+            data-testid="settings-search-input"
+            onChange={(event) => {
+              setFilterQuery(event.target.value);
+            }}
+            placeholder={t("settings.searchPlaceholder")}
+            spellCheck={false}
+            type="search"
+            value={filterQuery}
+          />
+
+          <CategoryNav
+            activeTab={effectiveTab}
+            onSelectTab={setActiveTab}
+            visibleCategories={visibleCategories}
+          />
+        </aside>
+
+        <div className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="border-border flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-foreground truncate text-sm font-semibold">
+                {t(`settings.tabs.${effectiveTab}`)}
+              </h2>
+              <p className="text-muted-foreground mt-0.5 text-xs">
+                {t(`settings.sectionDescriptions.${effectiveTab}`)}
+              </p>
+            </div>
+            <DialogClose
+              render={
+                <Button
+                  aria-label={t("settings.close")}
+                  className="text-muted-foreground hover:text-foreground hidden sm:inline-flex"
+                  data-testid="settings-close-button"
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                />
+              }
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={Cancel01Icon}
+                strokeWidth={1.75}
+              />
+            </DialogClose>
+          </header>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            {effectiveTab === "appearance" ? <AppearanceSection /> : null}
+            {effectiveTab === "typography" ? <TypographySection /> : null}
+            {effectiveTab === "hosts" ? hostsSlot : null}
+            {effectiveTab === "keybindings" ? <KeybindingsSection /> : null}
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );

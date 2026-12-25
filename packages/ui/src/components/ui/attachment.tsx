@@ -6,33 +6,48 @@ import { cn } from "cn";
 import * as React from "react";
 
 const attachmentVariants = cva(
-  "group/attachment bg-card text-card-foreground focus-within:ring-ring/50 has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-destructive/30 relative flex w-fit max-w-full min-w-0 shrink-0 flex-wrap rounded-xl border transition-colors focus-within:ring-1 data-[state=idle]:border-dashed",
+  "group/attachment bg-card text-card-foreground has-[>[data-slot=attachment-trigger]]:hover:bg-foreground/[0.04] data-[state=error]:border-destructive/35 relative flex w-fit max-w-full min-w-0 shrink-0 rounded-(--attachment-radius-resolved) border transition-colors [--attachment-inset:1px] [--attachment-radius-resolved:var(--attachment-radius,var(--radius-xl))] data-[state=idle]:border-dashed",
   {
     variants: {
       size: {
         default:
-          "gap-2 text-sm has-data-[slot=attachment-content]:px-2.5 has-data-[slot=attachment-content]:py-2 has-data-[slot=attachment-media]:p-2",
-        sm: "gap-2.5 text-xs has-data-[slot=attachment-content]:px-2 has-data-[slot=attachment-content]:py-1.5 has-data-[slot=attachment-media]:p-1.5",
-        xs: "gap-1.5 rounded-lg text-xs has-data-[slot=attachment-content]:px-1.5 has-data-[slot=attachment-content]:py-1 has-data-[slot=attachment-media]:p-1",
+          "max-w-64 gap-2 text-sm has-data-[slot=attachment-content]:px-2.5 has-data-[slot=attachment-content]:py-2 has-data-[slot=attachment-media]:p-2 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*2+1px)]",
+        sm: "max-w-56 gap-2 text-xs has-data-[slot=attachment-content]:px-2 has-data-[slot=attachment-content]:py-1.5 has-data-[slot=attachment-media]:p-1.5 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*1.5+1px)]",
+        xs: "max-w-48 gap-1.5 text-xs [--attachment-radius-resolved:var(--attachment-xs-radius,var(--radius-lg))] has-data-[slot=attachment-content]:px-1.5 has-data-[slot=attachment-content]:py-1 has-data-[slot=attachment-media]:p-1 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)+1px)]",
       },
       orientation: {
-        horizontal: "min-w-40 items-center",
+        horizontal: "flex-nowrap items-center",
         vertical: "w-24 flex-col has-data-[slot=attachment-content]:w-30",
       },
     },
+    defaultVariants: {
+      size: "default",
+      orientation: "horizontal",
+    },
   }
 );
+
+const clampProgress = (progress: number): number =>
+  Number.isFinite(progress) ? Math.min(100, Math.max(0, progress)) : 0;
 
 function Attachment({
   className,
   state = "done",
   size = "default",
   orientation = "horizontal",
+  progress,
+  children,
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof attachmentVariants> & {
     state?: "idle" | "uploading" | "processing" | "error" | "done";
+    progress?: number | undefined;
   }) {
+  const uploadProgress =
+    state === "uploading" && progress !== undefined
+      ? clampProgress(progress)
+      : null;
+
   return (
     <div
       data-slot="attachment"
@@ -41,12 +56,30 @@ function Attachment({
       data-orientation={orientation}
       className={cn(attachmentVariants({ size, orientation }), className)}
       {...props}
-    />
+    >
+      {children}
+      {uploadProgress === null ? null : (
+        <span
+          aria-label="Upload progress"
+          aria-valuemax={100}
+          aria-valuemin={0}
+          aria-valuenow={Math.round(uploadProgress)}
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+          data-slot="attachment-progress"
+          role="progressbar"
+        >
+          <span
+            className="bg-primary absolute inset-x-0 bottom-0 h-0.5 origin-left transition-transform duration-150 ease-out"
+            style={{ transform: `scaleX(${uploadProgress / 100})` }}
+          />
+        </span>
+      )}
+    </div>
   );
 }
 
 const attachmentMediaVariants = cva(
-  "bg-muted text-foreground group-data-[state=error]/attachment:bg-destructive/10 group-data-[state=error]/attachment:text-destructive relative flex aspect-square w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-8 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-md group-data-[orientation=vertical]/attachment:*:data-[slot=spinner]:size-6! [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-6 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
+  "bg-muted text-foreground group-data-[state=error]/attachment:bg-destructive/10 group-data-[state=error]/attachment:text-destructive relative flex aspect-square w-10 shrink-0 items-center justify-center overflow-hidden rounded-[max(0.25rem,calc(var(--attachment-radius-resolved)-var(--attachment-inset)))] group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-8 group-data-[size=xs]/attachment:w-6 group-data-[orientation=vertical]/attachment:*:data-[slot=spinner]:size-6! [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-6 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
@@ -116,8 +149,7 @@ function AttachmentDescription({
     <span
       data-slot="attachment-description"
       className={cn(
-        "text-muted-foreground group-data-[state=error]/attachment:text-destructive/80 mt-0.5 block min-w-0 truncate text-xs",
-        "max-w-full",
+        "text-muted-foreground group-data-[state=error]/attachment:text-destructive/80 mt-0.5 block max-w-full min-w-0 truncate text-xs",
         className
       )}
       {...props}
@@ -133,7 +165,7 @@ function AttachmentActions({
     <div
       data-slot="attachment-actions"
       className={cn(
-        "relative z-20 flex shrink-0 items-center group-data-[orientation=vertical]/attachment:absolute group-data-[orientation=vertical]/attachment:top-3 group-data-[orientation=vertical]/attachment:right-3 group-data-[orientation=vertical]/attachment:gap-1",
+        "relative z-20 flex shrink-0 items-center pe-0.5 group-data-[orientation=vertical]/attachment:absolute group-data-[orientation=vertical]/attachment:top-3 group-data-[orientation=vertical]/attachment:right-3 group-data-[orientation=vertical]/attachment:gap-1 group-data-[orientation=vertical]/attachment:pe-0",
         className
       )}
       {...props}
@@ -152,7 +184,10 @@ function AttachmentAction({
       data-slot="attachment-action"
       variant={variant ?? "ghost"}
       size={size}
-      className={cn(className)}
+      className={cn(
+        "text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground cursor-default rounded-full",
+        className
+      )}
       {...props}
     />
   );
@@ -169,7 +204,10 @@ function AttachmentTrigger({
     props: mergeProps<"button">(
       {
         type: render ? type : (type ?? "button"),
-        className: cn("absolute inset-0 z-10 outline-none", className),
+        className: cn(
+          "absolute inset-0 z-10 cursor-default rounded-[inherit] outline-none",
+          className
+        ),
       },
       props
     ),
@@ -180,12 +218,21 @@ function AttachmentTrigger({
   });
 }
 
-function AttachmentGroup({ className, ...props }: React.ComponentProps<"div">) {
+function AttachmentGroup({
+  className,
+  layout = "wrap",
+  ...props
+}: React.ComponentProps<"div"> & {
+  layout?: "wrap" | "scroll";
+}) {
   return (
     <div
+      data-layout={layout}
       data-slot="attachment-group"
       className={cn(
-        "scroll-fade-x flex min-w-0 snap-x snap-mandatory scroll-px-1 scrollbar-none gap-3 overflow-x-auto overscroll-x-contain py-1 *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
+        layout === "wrap"
+          ? "flex max-h-28 min-w-0 flex-wrap items-center gap-1.5 overflow-y-auto overscroll-contain py-0.5"
+          : "flex min-w-0 snap-x snap-mandatory scroll-px-1 items-center gap-2 overflow-x-auto overscroll-x-contain py-0.5 *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
         className
       )}
       {...props}

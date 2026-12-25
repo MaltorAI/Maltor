@@ -5,6 +5,7 @@ import {
   createThemeStore,
   isValidOklchColor,
   parseThemePack,
+  resolveThemeTokens,
 } from "./index";
 
 const createMemoryStorage = () => {
@@ -128,13 +129,14 @@ describe("OKLCH color literal validation", () => {
 });
 
 describe("ThemePack JSON validation", () => {
-  it("accepts a valid declarative theme pack with optional decorations", () => {
+  it("accepts a valid declarative theme pack with tint and optional decorations", () => {
     const result = parseThemePack(
       JSON.stringify({
         id: "studio-amber",
         name: "Studio Amber",
         tier: "community",
         colorScheme: "light dark",
+        tint: 2.5,
         radius: "0.75rem",
         tokens: {
           light: {
@@ -164,6 +166,7 @@ describe("ThemePack JSON validation", () => {
       name: "Studio Amber",
       colorScheme: "light dark",
       tier: "community",
+      tint: 2.5,
       radius: "0.75rem",
       tokens: {
         light: {
@@ -194,30 +197,47 @@ describe("ThemePack JSON validation", () => {
     });
   });
 
-  it('defaults omitted colorScheme to "light dark"', () => {
-    const result = parseThemePack(
+  it('defaults omitted colorScheme to "light dark" and accepts tint boundary values 0 and 4', () => {
+    const minimal = parseThemePack(
       JSON.stringify({
         id: "minimal-neutral",
         name: "Minimal Neutral",
+        tint: 0,
         tokens: {
           light: { background: "oklch(0.99 0 0)" },
         },
       })
     );
+    const maxTint = parseThemePack(
+      JSON.stringify({
+        id: "max-tint",
+        name: "Max Tint",
+        tint: 4,
+        tokens: {
+          light: {
+            background: "oklch(1 0 0)",
+            primary: "oklch(0.565 0.176 255.4)",
+          },
+        },
+      })
+    );
 
-    expect(result.ok).toBeTruthy();
-    if (!result.ok) {
-      throw new Error("Expected pack to parse");
+    expect(minimal.ok).toBeTruthy();
+    expect(maxTint.ok).toBeTruthy();
+    if (!minimal.ok || !maxTint.ok) {
+      throw new Error("Expected packs to parse");
     }
-    expect(result.pack).toStrictEqual({
+    expect(minimal.pack).toStrictEqual({
       id: "minimal-neutral",
       name: "Minimal Neutral",
       colorScheme: "light dark",
       tier: "community",
+      tint: 0,
       tokens: {
         light: { background: "oklch(0.99 0 0)" },
       },
     });
+    expect(maxTint.pack.tint).toBe(4);
   });
 
   it.each([
@@ -238,6 +258,57 @@ describe("ThemePack JSON validation", () => {
         name: "Bad Key",
         colorScheme: "light dark",
         tokens: { light: { "arbitrary-prop": "oklch(0.5 0 0)" } },
+      }),
+    ],
+    [
+      "removed sidebar-primary alias key",
+      JSON.stringify({
+        id: "removed-sidebar-primary",
+        name: "Removed Sidebar Primary",
+        tokens: { light: { "sidebar-primary": "oklch(0.565 0.176 255.4)" } },
+      }),
+    ],
+    [
+      "removed sidebar-border alias key",
+      JSON.stringify({
+        id: "removed-sidebar-border",
+        name: "Removed Sidebar Border",
+        tokens: { light: { "sidebar-border": "oklch(0.2 0 0 / 8%)" } },
+      }),
+    ],
+    [
+      "removed sidebar-ring alias key",
+      JSON.stringify({
+        id: "removed-sidebar-ring",
+        name: "Removed Sidebar Ring",
+        tokens: { light: { "sidebar-ring": "oklch(0.565 0.176 255.4)" } },
+      }),
+    ],
+    [
+      "negative tint",
+      JSON.stringify({
+        id: "neg-tint",
+        name: "Negative Tint",
+        tint: -0.5,
+        tokens: { light: { background: "oklch(1 0 0)" } },
+      }),
+    ],
+    [
+      "tint above maximum 4",
+      JSON.stringify({
+        id: "high-tint",
+        name: "High Tint",
+        tint: 4.5,
+        tokens: { light: { background: "oklch(1 0 0)" } },
+      }),
+    ],
+    [
+      "non-numeric tint",
+      JSON.stringify({
+        id: "str-tint",
+        name: "String Tint",
+        tint: "2",
+        tokens: { light: { background: "oklch(1 0 0)" } },
       }),
     ],
     [
@@ -351,7 +422,17 @@ describe("Theme store lifecycle and persistence", () => {
 
     store.setActivePack("parchment");
     const lightSidebar = inlineStyles.get("--sidebar");
-    expect(lightSidebar).toBeTruthy();
+    expect({
+      hasSidebar: Boolean(lightSidebar),
+      hasSidebarHover: Boolean(inlineStyles.get("--sidebar-hover")),
+      hasPrimaryText: Boolean(inlineStyles.get("--primary-text")),
+      hasUnfocused: Boolean(inlineStyles.get("--sidebar-accent-unfocused")),
+    }).toStrictEqual({
+      hasSidebar: true,
+      hasSidebarHover: true,
+      hasPrimaryText: true,
+      hasUnfocused: true,
+    });
 
     emitSystemDarkChange(true);
     expect({
@@ -421,25 +502,41 @@ describe("Theme store lifecycle and persistence", () => {
     });
   });
 
-  it("persists imported custom packs across reloads, exports JSON, and cleans up on removal", () => {
+  it("persists imported 2-seed packs with tint across reloads, applies resolved tokens, and cleans up on removal", () => {
     const { env, inlineStyles } = createFakeEnvironment(false);
     const store = createThemeStore(env);
 
-    const json = JSON.stringify({
+    const packDef = {
       id: "warm-slate",
       name: "Warm Slate",
-      colorScheme: "light dark",
+      colorScheme: "light dark" as const,
+      tint: 2,
       radius: "0.75rem",
       tokens: {
         light: {
           background: "oklch(0.985 0.004 260)",
-          primary: "oklch(0.32 0.03 260)",
+          primary: "oklch(0.45 0.12 260)",
         },
       },
-    });
-    expect(store.importCustomPack(json).ok).toBeTruthy();
+    };
+    expect(store.importCustomPack(JSON.stringify(packDef)).ok).toBeTruthy();
     store.setActivePack("warm-slate");
-    expect(inlineStyles.get("--radius")).toBe("0.75rem");
+    const expectedResolved = resolveThemeTokens(packDef, "light");
+    expect({
+      radius: inlineStyles.get("--radius"),
+      sidebar: inlineStyles.get("--sidebar"),
+      sidebarAccent: inlineStyles.get("--sidebar-accent"),
+      sidebarHover: inlineStyles.get("--sidebar-hover"),
+      primaryText: inlineStyles.get("--primary-text"),
+      unfocused: inlineStyles.get("--sidebar-accent-unfocused"),
+    }).toStrictEqual({
+      radius: "0.75rem",
+      sidebar: expectedResolved.tokens.sidebar,
+      sidebarAccent: expectedResolved.tokens["sidebar-accent"],
+      sidebarHover: expectedResolved.internal["sidebar-hover"],
+      primaryText: expectedResolved.internal["primary-text"],
+      unfocused: expectedResolved.internal["sidebar-accent-unfocused"],
+    });
 
     const exported = store.exportPackJson("warm-slate");
     expect(parseThemePack(exported).ok).toBeTruthy();
@@ -462,6 +559,40 @@ describe("Theme store lifecycle and persistence", () => {
       removed: true,
       activePackId: "default",
       customCount: 0,
+      inlineCount: 0,
+    });
+  });
+
+  it("ignores legacy persisted accent storage and extra accentId fields without crashing or writing data-accent", () => {
+    const { env, dataset, inlineStyles } = createFakeEnvironment(false);
+    env.storage.setItem("maltor.web.theme.accent", "emerald");
+    env.storage.setItem(
+      "maltor.web.theme.custom",
+      JSON.stringify([
+        {
+          id: "legacy-accent-pack",
+          name: "Legacy Accent Pack",
+          accentId: "blue",
+          tokens: {
+            light: {
+              background: "oklch(1 0 0)",
+              primary: "oklch(0.565 0.176 255.4)",
+            },
+          },
+        },
+      ])
+    );
+
+    const store = createThemeStore(env);
+    expect({
+      activePackId: store.getSnapshot().activePackId,
+      customIds: store.getSnapshot().customPacks.map((pack) => pack.id),
+      accentAttr: dataset.accent,
+      inlineCount: inlineStyles.size,
+    }).toStrictEqual({
+      activePackId: "default",
+      customIds: ["legacy-accent-pack"],
+      accentAttr: undefined,
       inlineCount: 0,
     });
   });
@@ -731,76 +862,6 @@ describe("Theme store lifecycle and persistence", () => {
       firstCanceled: true,
       duringSecondSwitch: "true",
       afterFrame: undefined,
-    });
-  });
-
-  it("layers Accent color presets cleanly after ThemePack, persists across reloads, and restores when set back to theme", () => {
-    const { env, inlineStyles, dataset } = createFakeEnvironment(false);
-    const store = createThemeStore(env);
-
-    expect({
-      accentId: store.getSnapshot().accentId,
-      attr: dataset.accent,
-      inlineCount: inlineStyles.size,
-    }).toStrictEqual({
-      accentId: "theme",
-      attr: "theme",
-      inlineCount: 0,
-    });
-
-    // Apply Parchment pack, then layer Blue accent on top.
-    store.setActivePack("parchment");
-    const parchmentPrimary = inlineStyles.get("--primary");
-    store.setAccent("blue");
-    const blueLightPrimary = inlineStyles.get("--primary");
-    const blueLightFg = inlineStyles.get("--primary-foreground");
-
-    // Switching themes keeps the active Accent layered on top.
-    store.setActivePack("pine-mist");
-    const afterPackSwitchPrimary = inlineStyles.get("--primary");
-
-    // Switching appearance switches Accent to its dark pair.
-    store.setTheme("dark");
-    const blueDarkPrimary = inlineStyles.get("--primary");
-
-    // Persists across store reloads; unknown stored values fall back to "theme".
-    const reloaded = createThemeStore(env);
-    const reloadedAccent = reloaded.getSnapshot().accentId;
-
-    // Transient accent override never writes localStorage and clears cleanly.
-    store.applyTransientThemeState({ accentId: "emerald" });
-    const transientAccent = store.getSnapshot().accentId;
-    const transientPrimary = inlineStyles.get("--primary");
-    store.clearTransientThemeState();
-
-    // Setting back to "theme" restores the active ThemePack's primary.
-    store.setAccent("theme");
-    store.resetToDefault();
-
-    expect({
-      parchmentPrimaryDiffersFromBlue: parchmentPrimary !== blueLightPrimary,
-      blueLightPrimary,
-      blueLightFg,
-      afterPackSwitchPrimary,
-      blueDarkDiffersFromLight: blueDarkPrimary !== blueLightPrimary,
-      reloadedAccent,
-      transientAccent,
-      transientDiffersFromBlue: transientPrimary !== blueDarkPrimary,
-      storedAccentAfterReset: env.storage.getItem("maltor.web.theme.accent"),
-      finalAttr: dataset.accent,
-      finalInlineCount: inlineStyles.size,
-    }).toStrictEqual({
-      parchmentPrimaryDiffersFromBlue: true,
-      blueLightPrimary: "oklch(0.52 0.175 256)",
-      blueLightFg: "oklch(0.985 0 0)",
-      afterPackSwitchPrimary: "oklch(0.52 0.175 256)",
-      blueDarkDiffersFromLight: true,
-      reloadedAccent: "blue",
-      transientAccent: "emerald",
-      transientDiffersFromBlue: true,
-      storedAccentAfterReset: "theme",
-      finalAttr: "theme",
-      finalInlineCount: 0,
     });
   });
 

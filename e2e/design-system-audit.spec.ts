@@ -15,7 +15,6 @@ const DESIGN_DIST_DIR = path.join(REPO_ROOT, "apps", "design-system", "dist");
 const DESIGN_INDEX_PATH = path.join(DESIGN_DIST_DIR, "index.html");
 
 const TOPBAR_GROUP_SELECTORS = [
-  '[data-testid="accent-swatch-picker"]',
   '[data-testid="view-mode-toggle"]',
   '[data-testid="viewport-toggle"]',
   '[data-testid="appearance-toggle"]',
@@ -27,8 +26,6 @@ const SELECTED_STATE_GROUP_SELECTORS = [
   '[role="radiogroup"]',
   "fieldset",
 ] as const;
-
-const ACCENT_IDS = ["neutral", "blue", "theme"] as const;
 
 const MIME_TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
@@ -510,13 +507,7 @@ const findSelectedStateViolations = async (
     const describeElement = (element: Element): string => {
       const tagName = element.tagName.toLowerCase();
       const parts = [tagName];
-      const attributes = [
-        "data-slot",
-        "data-testid",
-        "data-accent-option",
-        "aria-label",
-        "role",
-      ];
+      const attributes = ["data-slot", "data-testid", "aria-label", "role"];
       for (const attribute of attributes) {
         const value = element.getAttribute(attribute);
         if (value !== null && value.length > 0) {
@@ -900,58 +891,5 @@ test.describe("Design System Mechanical Compliance Audit E2E", () => {
       failures,
       `Design System mechanical audit failed for ${fixtureCount} fixtures:\n\n${failures.join("\n\n")}`
     ).toEqual([]);
-  });
-
-  test("updates html[data-accent] and keeps a visible selected swatch ring while cycling accent presets", async ({
-    page,
-  }) => {
-    const runtimeErrors: string[] = [];
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        runtimeErrors.push(message.text());
-      }
-    });
-    page.on("pageerror", (error) => {
-      runtimeErrors.push(error.stack ?? error.message);
-    });
-
-    await page.goto(baseUrl);
-    await expect(page.locator('[data-slot="sidebar-rail"]')).toBeVisible();
-
-    const picker = page.getByTestId("accent-swatch-picker");
-    await expect(picker).toBeVisible();
-
-    const verifyAccentAt = async (index: number): Promise<void> => {
-      const accentId = ACCENT_IDS[index];
-      if (accentId === undefined) {
-        return;
-      }
-
-      const swatch = picker.locator(`[data-accent-option="${accentId}"]`);
-      await swatch.click();
-      await expect(page.locator("html")).toHaveAttribute(
-        "data-accent",
-        accentId
-      );
-      await expect(swatch).toHaveAttribute("aria-pressed", "true");
-      await expect(picker.locator('button[aria-pressed="true"]')).toHaveCount(
-        1
-      );
-
-      const boxShadow = await swatch.evaluate(
-        (element) => window.getComputedStyle(element).boxShadow
-      );
-      expect(
-        boxShadow,
-        `Selected accent swatch "${accentId}" must render a non-empty ring box-shadow`
-      ).not.toBe("none");
-      expect(boxShadow.trim().length).toBeGreaterThan(0);
-
-      await verifyAccentAt(index + 1);
-    };
-
-    await verifyAccentAt(0);
-
-    expect(runtimeErrors).toEqual([]);
   });
 });

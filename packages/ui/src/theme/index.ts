@@ -1,10 +1,3 @@
-export {
-  ACCENT_PRESETS,
-  DEFAULT_ACCENT_ID,
-  isAccentId,
-  normalizeAccentId,
-  resolveAccentTokens,
-} from "./accents";
 export { BUILTIN_THEME_PACKS } from "./catalog";
 export {
   CODE_THEME_IDS,
@@ -27,15 +20,20 @@ export type {
 } from "./code-themes";
 export {
   cssColorToHex,
+  formatOklch,
   hexToOklch,
+  mixOklchInOklab,
   oklchToHex,
   parseOklch,
 } from "./color-math";
 export {
+  DEFAULT_DARK_INTERNAL_TOKENS,
   DEFAULT_DARK_TOKENS,
+  DEFAULT_LIGHT_INTERNAL_TOKENS,
   DEFAULT_LIGHT_TOKENS,
   evaluateThemePackContrast,
   parseGlobalsCssTokens,
+  resolveThemeTokens,
 } from "./contrast";
 export { isValidOklchColor, parseThemePack } from "./schema";
 export { createThemeStore, themeStore } from "./store";
@@ -45,12 +43,13 @@ export type {
   StylePropertyReader,
   TerminalThemeColors,
 } from "./terminal";
+export { MAX_THEME_TINT, MIN_THEME_TINT } from "./types";
 export type {
-  AccentId,
-  AccentPreset,
   MaltorThemePack,
+  ResolvedThemeTokens,
   ThemeContrastViolation,
   ThemeInitializeOptions,
+  ThemeInternalTokenKey,
   ThemePreference,
   ThemeTokenKey,
   TransientThemePatch,

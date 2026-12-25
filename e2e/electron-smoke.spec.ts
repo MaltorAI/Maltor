@@ -73,7 +73,7 @@ const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
     const sidebarBrand = sidebarHeader.querySelector("span");
     const sidebarLeftBound =
       sidebarBrand === null
-        ? sidebarRect.left + 80
+        ? sidebarRect.left + 84
         : sidebarBrand.getBoundingClientRect().right + 8;
     const sidebarEmptyX = Math.max(
       sidebarLeftBound,
@@ -112,7 +112,6 @@ const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
 
     const buttonSelectors = [
       '[data-slot="workspace-shell-sidebar-trigger"]',
-      '[data-testid="header-new-thread-trigger"]',
       '[data-testid="workspace-swap-panes"]',
       '[data-testid="workspace-toggle-inspect"]',
       '[data-testid="workspace-toggle-terminal"]',
@@ -131,14 +130,25 @@ const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
       };
     });
 
+    const dockedSidebar = document.querySelector(
+      '[data-slot="workspace-shell-sidebar"]'
+    );
     const borderWidths = {
       sidebarHeader: window.getComputedStyle(sidebarHeader).borderBottomWidth,
+      sidebarRight:
+        dockedSidebar === null
+          ? "0px"
+          : window.getComputedStyle(dockedSidebar).borderRightWidth,
       mainHeader: window.getComputedStyle(
         document.querySelector('[data-slot="desktop-panes-main-header"]') ??
           mainTitlebar
       ).borderBottomWidth,
       mainTitlebar: window.getComputedStyle(mainTitlebar).borderBottomWidth,
     };
+    const sidebarWidth =
+      dockedSidebar === null
+        ? 0
+        : Math.round(dockedSidebar.getBoundingClientRect().width);
 
     return {
       sidebarHitTag:
@@ -153,6 +163,7 @@ const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
       mainEffective,
       buttonRegions,
       borderWidths,
+      sidebarWidth,
     };
   });
 
@@ -168,9 +179,33 @@ const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
   }
   expect(dragProbe.borderWidths).toStrictEqual({
     sidebarHeader: "0px",
+    sidebarRight: "0px",
     mainHeader: "0px",
     mainTitlebar: "0px",
   });
+  expect(dragProbe.sidebarWidth).toBe(248);
+};
+
+const openSettingsForPlatform = async (
+  electronApp: ElectronApplication,
+  page: Page,
+  expectedPlatform: "darwin" | "win32" | "linux",
+  modKey: "Meta" | "Control"
+): Promise<void> => {
+  if (expectedPlatform === "darwin") {
+    await electronApp.evaluate(({ Menu }) => {
+      const appMenu = Menu.getApplicationMenu();
+      const settingsItem = appMenu?.items
+        .flatMap((top) => top.submenu?.items ?? [])
+        .find((item) => item.label === "Settings…");
+      if (settingsItem === undefined) {
+        throw new Error("Missing macOS Settings… menu item");
+      }
+      Reflect.apply(settingsItem.click, settingsItem, []);
+    });
+    return;
+  }
+  await page.keyboard.press(`${modKey}+Comma`);
 };
 
 const verifyCenterlineAlignment = async (page: Page): Promise<void> => {
@@ -197,7 +232,6 @@ const verifyCenterlineAlignment = async (page: Page): Promise<void> => {
         'button, h1, [data-slot="segmented-control"], [data-slot="tabs-list"]'
       );
       for (const item of items) {
-        // Skip segmented-control / tabs-list internal buttons since their wrapper is already measured.
         if (
           item.tagName === "BUTTON" &&
           item.closest(
@@ -212,7 +246,7 @@ const verifyCenterlineAlignment = async (page: Page): Promise<void> => {
         }
         checkedCount += 1;
         const delta = Math.abs((rect.top + rect.bottom) / 2 - headerCenterY);
-        if (delta > 1.5) {
+        if (delta > 0.5) {
           violations.push({
             header: selector,
             element:
@@ -233,7 +267,7 @@ const verifyCenterlineAlignment = async (page: Page): Promise<void> => {
 };
 
 test.describe("Electron Desktop Real Smoke E2E", () => {
-  test("launches real Electron 45 app://maltor shell, enforces preload bridge, physical geometry, Route A zoom sync + toast, platform shortcuts, tooltips, and child reaping", async () => {
+  test("launches real Electron 45 app://maltor shell, enforces preload bridge, 44px physical titlebar midline, Route A zoom, left-right Settings, and child reaping", async () => {
     const tempDataDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "maltor-e2e-electron-")
     );
@@ -272,7 +306,7 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         .poll(() => page.url(), { timeout: 20_000 })
         .toMatch(/^app:\/\/maltor\//u);
 
-      // 1. Verify strict preload bridge surface (including onShellCommand & onZoomChange) and sandbox isolation.
+      // 1. Verify strict preload bridge surface and sandbox isolation.
       const securityProbe = await page.evaluate(() => {
         const win = globalThis as Record<string, unknown>;
         const bridge = win.__MALTOR_DESKTOP__;
@@ -288,15 +322,29 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       });
 
       expect(securityProbe.bridgeKeys).toStrictEqual([
+        "confirmDialog",
         "getFullscreenState",
         "getLocalDaemonCredentials",
+        "getLoginItemSettings",
+        "getNativeThemeShouldUseDark",
         "getZoomFactor",
+        "isPackaged",
+        "isWindowFocused",
         "onFullscreenChange",
+        "onNativeThemeChange",
+        "onNotificationClick",
+        "onOpenTarget",
         "onShellCommand",
+        "onWindowFocusChange",
         "onZoomChange",
         "openExternal",
         "pickDirectory",
         "platform",
+        "reportBeforeQuitStatus",
+        "setBadgeCount",
+        "setDocumentState",
+        "setLoginItemSettings",
+        "setProgressBar",
         "setThemeSource",
         "setZoomFactor",
         "showNotification",
@@ -304,7 +352,6 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       expect(securityProbe.requireType).toBe("undefined");
       expect(securityProbe.processType).toBe("undefined");
 
-      // Verify platform, fullscreen state, and clamped zoom factor primitives.
       const expectedPlatform =
         process.platform === "darwin" || process.platform === "win32"
           ? process.platform
@@ -340,7 +387,6 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         currentZoom: 1,
       });
 
-      // Wait for async IPC zoom echo to settle back to 100% before physical geometry checks.
       await expect
         .poll(
           async () =>
@@ -353,7 +399,6 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         )
         .toBe("1");
 
-      // Verify native Flush WorkspaceShell chrome matches OS platform.
       await expect(
         page.locator('[data-slot="workspace-shell"]')
       ).toHaveAttribute(
@@ -393,17 +438,7 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       recordedDaemonPid = lockInfo.pid;
       expect(isPidAlive(recordedDaemonPid)).toBe(true);
 
-      // Create a thread so full workspace titlebar & actions are mounted.
-      await page.getByTestId("new-thread-trigger").click();
-      await page.getByTestId("new-thread-title-input").fill("Electron Thread");
-      await page.getByTestId("new-thread-submit").click();
-      await expect(page.getByTestId("workspace-header-title")).toHaveText(
-        "Electron Thread"
-      );
-      await expect(page.getByTestId("new-thread-dialog")).toHaveCount(0);
-      await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(0);
-
-      // 2. Drag Region Multi-Point Probe + 3a. Flush Zero Horizontal Divider.
+      // 2. Drag Region Multi-Point Probe + 3a. Borderless 248px Recessed Sidebar & Flush Zero Horizontal Dividers.
       await verifyTitlebarGeometryAndRegions(page);
 
       // 3b. Open Inspect pane and assert full-height vertical divider reaches y = 0 (top <= 1px) with zero border-b.
@@ -428,10 +463,10 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       );
       expect(inspectResizerTop).toBeLessThanOrEqual(1);
 
-      // 4a. Titlebar centerline alignment (±1.5px) across sidebar, main, and inspect headers at 100% zoom.
+      // 4a. Titlebar centerline alignment (<= 0.5px) across sidebar, main, and inspect headers at 100% zoom.
       await verifyCenterlineAlignment(page);
 
-      // 4b. Route A zoom stability + live --desktop-zoom sync + single-slot toast + live Settings sync via Mod+,.
+      // 4b. Route A 44px physical zoom stability + live --desktop-zoom sync + toast + left-right split Settings dialog.
       await page.evaluate(() => {
         const bridge = window.__MALTOR_DESKTOP__;
         if (bridge === undefined) {
@@ -461,17 +496,56 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         }
         return header.getBoundingClientRect().height * 0.8;
       });
-      expect(physicalHeaderHeight).toBeGreaterThanOrEqual(37);
-      expect(physicalHeaderHeight).toBeLessThanOrEqual(39);
+      expect(physicalHeaderHeight).toBeGreaterThanOrEqual(43);
+      expect(physicalHeaderHeight).toBeLessThanOrEqual(45);
+      await verifyCenterlineAlignment(page);
 
       await expect(
         page.locator('[data-slot="toast"]', { hasText: "80%" })
       ).toBeVisible();
 
-      // Open Settings via platform shortcut (Meta+, on macOS, Control+, on Win/Linux) and verify live 80% readout.
-      await page.keyboard.press(`${modKey}+Comma`);
+      // Open left-right split Settings via single platform shortcut owner and verify Zoom + utilityProcess Host telemetry.
+      await openSettingsForPlatform(
+        electronApp,
+        page,
+        expectedPlatform,
+        modKey
+      );
+      await expect(page.getByTestId("settings-dialog")).toBeVisible();
       await expect(page.getByTestId("settings-zoom-controls")).toBeVisible();
       await expect(page.getByTestId("settings-zoom-value")).toHaveText("80%");
+
+      // Switch to Hosts category inside Settings and verify utilityProcess daemon identity, capabilities, and echo.
+      await page.getByTestId("settings-tab-hosts").click();
+      await expect(
+        page.getByTestId("connection-status-banner")
+      ).toHaveAttribute("data-connection-state", "connected", {
+        timeout: 20_000,
+      });
+      await expect(page.getByTestId("daemon-instance-id")).toHaveText(
+        lockInfo.daemonInstanceId
+      );
+      await expect(page.getByTestId("capability-acpV1")).toHaveAttribute(
+        "data-enabled",
+        "true"
+      );
+      await expect(
+        page.getByTestId("capability-mcpStreamableHttp")
+      ).toHaveAttribute("data-enabled", "true");
+      await expect(page.getByTestId("capability-pty")).toHaveAttribute(
+        "data-enabled",
+        "true"
+      );
+
+      await page.getByTestId("echo-input").fill("electron-smoke-echo");
+      await page.getByTestId("echo-submit").click();
+      await expect(page.getByTestId("echo-result-message")).toHaveText(
+        "electron-smoke-echo"
+      );
+      await expect(
+        page.getByTestId("echo-result-daemon-instance-id")
+      ).toContainText(lockInfo.daemonInstanceId);
+
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
 
@@ -495,7 +569,7 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         )
         .toBe("1");
 
-      // 5. Platform shortcut (Mod+B) & collapsed sidebar dual-slot guard.
+      // 5. Platform shortcut (Mod+B) & collapsed sidebar trigger surfacing into main header.
       await page.keyboard.press(`${modKey}+b`);
       await expect(
         page.locator('[data-slot="workspace-shell"]')
@@ -503,7 +577,7 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       await expect(
         page
           .locator('[data-slot="desktop-panes-main-header"]')
-          .getByTestId("header-new-thread-trigger")
+          .locator('[data-slot="workspace-shell-sidebar-trigger"]')
       ).toBeVisible();
 
       await page.keyboard.press(`${modKey}+b`);
@@ -513,11 +587,11 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       await expect(
         page
           .locator('[data-slot="workspace-shell-sidebar-header"]')
-          .getByTestId("header-new-thread-trigger")
+          .locator('[data-slot="workspace-shell-sidebar-trigger"]')
       ).toBeVisible();
 
-      // 6. Tooltip pit-of-success guard on titlebar IconButtons.
-      await page.mouse.move(10, 400);
+      // 6. Tooltip pit-of-success guard on titlebar buttons (click neutral canvas first to clear restored keyboard focus).
+      await page.mouse.click(10, 400);
       await expect(
         page.locator('[data-slot="tooltip-content"][data-open]')
       ).toHaveCount(0);
@@ -539,40 +613,6 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         page.locator('[data-slot="tooltip-content"][data-open]')
       ).toBeVisible();
       await page.mouse.move(10, 400);
-
-      // Navigate to Diagnostics route and verify utilityProcess daemon identity, capabilities, and echo.
-      await page.getByTestId("diagnostics-nav-trigger").click();
-      await expect(
-        page.getByTestId("connection-status-banner")
-      ).toHaveAttribute("data-connection-state", "connected", {
-        timeout: 20_000,
-      });
-      await expect(page.getByTestId("daemon-instance-id")).toHaveText(
-        lockInfo.daemonInstanceId
-      );
-
-      // Verify capabilities prove node:sqlite + node-pty + ACP/MCP loaded inside utilityProcess.
-      await expect(page.getByTestId("capability-acpV1")).toHaveAttribute(
-        "data-enabled",
-        "true"
-      );
-      await expect(
-        page.getByTestId("capability-mcpStreamableHttp")
-      ).toHaveAttribute("data-enabled", "true");
-      await expect(page.getByTestId("capability-pty")).toHaveAttribute(
-        "data-enabled",
-        "true"
-      );
-
-      // Execute system.echo through real oRPC over loopback to utilityProcess maltord.
-      await page.getByTestId("echo-input").fill("electron-smoke-echo");
-      await page.getByTestId("echo-submit").click();
-      await expect(page.getByTestId("echo-result-message")).toHaveText(
-        "electron-smoke-echo"
-      );
-      await expect(
-        page.getByTestId("echo-result-daemon-instance-id")
-      ).toContainText(lockInfo.daemonInstanceId);
 
       // Close Electron cleanly and verify utilityProcess maltord + lockfile are reaped.
       await electronApp.close();

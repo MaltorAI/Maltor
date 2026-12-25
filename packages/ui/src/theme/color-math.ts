@@ -44,6 +44,36 @@ const parseUnitNumber = (raw: string, unitMax: number): number | null => {
   return num;
 };
 
+const roundTrim = (value: number, decimals: number): string => {
+  const factor = 10 ** decimals;
+  const rounded = Math.round(value * factor) / factor;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return String(normalized);
+};
+
+/** Formats numeric OKLCH components into a canonical CSS Color 4 `oklch(...)` string. */
+export const formatOklch = (
+  lightness: number,
+  chroma: number,
+  hue: number,
+  alpha = 1
+): string => {
+  const clampedL = Math.max(0, Math.min(1, lightness));
+  const cleanC = chroma < 1e-6 ? 0 : Math.max(0, chroma);
+  let cleanH = 0;
+  if (cleanC > 0) {
+    const wrapped = ((hue % 360) + 360) % 360;
+    cleanH = Math.round(wrapped * 10) / 10 >= 360 ? 0 : wrapped;
+  }
+  const clampedAlpha = Math.max(0, Math.min(1, alpha));
+  const lStr = roundTrim(clampedL, 4);
+  const cStr = roundTrim(cleanC, 4);
+  const hStr = cleanC === 0 ? "0" : roundTrim(cleanH, 1);
+  return clampedAlpha < 1
+    ? `oklch(${lStr} ${cStr} ${hStr} / ${roundTrim(clampedAlpha * 100, 1)}%)`
+    : `oklch(${lStr} ${cStr} ${hStr})`;
+};
+
 /** Parses and validates a strict single-line CSS Color 4 `oklch(...)` string. */
 export const parseOklch = (value: string): ParsedOklch | null => {
   const groups = OKLCH_PATTERN.exec(value)?.groups;
@@ -69,6 +99,49 @@ export const parseOklch = (value: string): ParsedOklch | null => {
     hue,
     alpha,
   };
+};
+
+/** Computes CSS Color 4 `color-mix(in oklab, <color> <weightPct>%, <other|transparent>)`. */
+export const mixOklchInOklab = (
+  color: string,
+  weightPct: number,
+  other: string | null
+): string => {
+  const first = parseOklch(color);
+  if (first === null) {
+    throw new TypeError(`Invalid OKLCH token: ${color}`);
+  }
+  const t = Math.max(0, Math.min(1, weightPct / 100));
+  if (other === null) {
+    return formatOklch(
+      first.lightness,
+      first.chroma,
+      first.hue,
+      first.alpha * t
+    );
+  }
+  const second = parseOklch(other);
+  if (second === null) {
+    throw new TypeError(`Invalid OKLCH token: ${other}`);
+  }
+  const rad1 = (first.hue * Math.PI) / 180;
+  const rad2 = (second.hue * Math.PI) / 180;
+  const a1 = first.chroma * Math.cos(rad1);
+  const b1 = first.chroma * Math.sin(rad1);
+  const a2 = second.chroma * Math.cos(rad2);
+  const b2 = second.chroma * Math.sin(rad2);
+  const outAlpha = first.alpha * t + second.alpha * (1 - t);
+  if (outAlpha <= 0) {
+    return "oklch(0 0 0 / 0%)";
+  }
+  const w1 = (first.alpha * t) / outAlpha;
+  const w2 = (second.alpha * (1 - t)) / outAlpha;
+  const outL = first.lightness * w1 + second.lightness * w2;
+  const outA = a1 * w1 + a2 * w2;
+  const outB = b1 * w1 + b2 * w2;
+  const outC = Math.hypot(outA, outB);
+  const outH = outC < 1e-6 ? 0 : (Math.atan2(outB, outA) * 180) / Math.PI;
+  return formatOklch(outL, outC, outH, outAlpha);
 };
 
 /** Encodes a linear sRGB channel `[0..1]` using the IEC 61966-2-1 transfer function. */
@@ -116,6 +189,34 @@ export const isOklchInSrgbGamut = (
 ): boolean => isInSrgbGamut(rawOklchToLinearSrgb(lightness, chroma, hue));
 
 /**
+ * Returns the maximum chroma `<= maxChroma` at constant lightness and hue that fits
+ * directly inside the sRGB gamut without clipping.
+ */
+export const clampChromaToSrgbGamut = (
+  lightness: number,
+  maxChroma: number,
+  hue: number
+): number => {
+  if (lightness <= 0 || lightness >= 1 || maxChroma <= 0) {
+    return 0;
+  }
+  if (isInSrgbGamut(rawOklchToLinearSrgb(lightness, maxChroma, hue))) {
+    return maxChroma;
+  }
+  let low = 0;
+  let high = maxChroma;
+  for (let i = 0; i < GAMUT_SEARCH_ITERATIONS; i += 1) {
+    const mid = (low + high) / 2;
+    if (isInSrgbGamut(rawOklchToLinearSrgb(lightness, mid, hue))) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+};
+
+/**
  * Converts OKLCH into in-gamut linear sRGB via constant-lightness/hue chroma
  * binary search (CSS Color 4 gamut reduction), avoiding hue shifts from
  * per-channel RGB clamping.
@@ -140,19 +241,8 @@ export const oklchToLinearSrgb = (
     ];
   }
 
-  let low = 0;
-  let high = chroma;
-  let best = rawOklchToLinearSrgb(lightness, 0, hue);
-  for (let i = 0; i < GAMUT_SEARCH_ITERATIONS; i += 1) {
-    const mid = (low + high) / 2;
-    const candidate = rawOklchToLinearSrgb(lightness, mid, hue);
-    if (isInSrgbGamut(candidate)) {
-      best = candidate;
-      low = mid;
-    } else {
-      high = mid;
-    }
-  }
+  const clampedChroma = clampChromaToSrgbGamut(lightness, chroma, hue);
+  const best = rawOklchToLinearSrgb(lightness, clampedChroma, hue);
   return [
     Math.max(0, Math.min(1, best[0])),
     Math.max(0, Math.min(1, best[1])),
@@ -350,13 +440,6 @@ export const cssColorToHex = (
   return formatEncodedRgbToHex(composited, 1, false);
 };
 
-const roundTrim = (value: number, decimals: number): string => {
-  const factor = 10 ** decimals;
-  const rounded = Math.round(value * factor) / factor;
-  const normalized = Object.is(rounded, -0) ? 0 : rounded;
-  return String(normalized);
-};
-
 /**
  * Converts a hex color (`#rgb`, `#rrggbb`, `#rgba`, `#rrggbbaa`) into a
  * canonical CSS Color 4 `oklch(...)` literal. When `alphaOverride` is provided,
@@ -394,20 +477,7 @@ export const hexToOklch = (
 
   const rawChroma = Math.hypot(aAxis, bAxis);
   const chroma = rawChroma < 0.0002 ? 0 : rawChroma;
-  let hue = 0;
-  if (chroma > 0) {
-    const rawHue = (Math.atan2(bAxis, aAxis) * 180) / Math.PI;
-    const wrapped = ((rawHue % 360) + 360) % 360;
-    hue = Math.round(wrapped * 10) / 10 >= 360 ? 0 : wrapped;
-  }
+  const hue = chroma > 0 ? (Math.atan2(bAxis, aAxis) * 180) / Math.PI : 0;
 
-  const lText = roundTrim(lightness, 4);
-  const cText = roundTrim(chroma, 4);
-  const hText = chroma === 0 ? "0" : roundTrim(hue, 1);
-
-  if (alpha < 1) {
-    const alphaPct = roundTrim(alpha * 100, 1);
-    return `oklch(${lText} ${cText} ${hText} / ${alphaPct}%)`;
-  }
-  return `oklch(${lText} ${cText} ${hText})`;
+  return formatOklch(lightness, chroma, hue, alpha);
 };

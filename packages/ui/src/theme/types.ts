@@ -4,39 +4,14 @@ export type ThemePreference = "system" | "light" | "dark";
 export type ThemePackColorScheme = "light dark" | "light" | "dark";
 export type ThemePackTier = "builtin" | "community" | "sponsor";
 
-/** Curated accent layer ID; `"theme"` defers to the active ThemePack's `--primary`. */
-export type AccentId =
-  | "theme"
-  | "neutral"
-  | "blue"
-  | "violet"
-  | "emerald"
-  | "amber";
-
-export interface AccentPreset {
-  readonly id: AccentId;
-  readonly name: string;
-  readonly swatch?: {
-    readonly light: string;
-    readonly dark: string;
-  };
-  readonly tokens?: {
-    readonly light: {
-      readonly primary: string;
-      readonly "primary-foreground": string;
-    };
-    readonly dark: {
-      readonly primary: string;
-      readonly "primary-foreground": string;
-    };
-  };
-}
+/** Inclusive bounds for `MaltorThemePack.tint` (percentage of normalized primary mixed into surfaces). */
+export const MIN_THEME_TINT = 0;
+export const MAX_THEME_TINT = 4;
 
 /**
- * Whitelisted semantic CSS custom property keys accepted inside a `MaltorThemePack`.
- * Covers the 29 core semantic tokens plus 4 optional contrasting-sidebar overrides
- * (`sidebar-primary`, `sidebar-primary-foreground`, `sidebar-border`, `sidebar-ring`).
- * Restricting overrides to this list prevents arbitrary style or variable injection.
+ * Whitelisted public semantic CSS custom property keys accepted inside a `MaltorThemePack`.
+ * Covers the 13 `surface + foreground` pairs plus 3 structural chrome tokens (`border`, `input`, `ring`),
+ * restricting overrides to prevent arbitrary style or variable injection.
  */
 export const ALLOWED_THEME_TOKEN_KEYS = [
   "background",
@@ -66,16 +41,30 @@ export const ALLOWED_THEME_TOKEN_KEYS = [
   "ring",
   "sidebar",
   "sidebar-foreground",
-  "sidebar-primary",
-  "sidebar-primary-foreground",
   "sidebar-accent",
   "sidebar-accent-foreground",
-  "sidebar-border",
-  "sidebar-ring",
 ] as const;
 
 export type ThemeTokenKey = (typeof ALLOWED_THEME_TOKEN_KEYS)[number];
 export type ThemeTokenMap = Partial<Record<ThemeTokenKey, string>>;
+
+/**
+ * Internal derived CSS custom properties always synthesized by `resolveThemeTokens()`
+ * and `globals.css`, intentionally excluded from the ThemePack override whitelist.
+ */
+export const INTERNAL_THEME_TOKEN_KEYS = [
+  "sidebar-hover",
+  "primary-text",
+  "sidebar-accent-unfocused",
+] as const;
+
+export type ThemeInternalTokenKey = (typeof INTERNAL_THEME_TOKEN_KEYS)[number];
+
+/** Complete resolved token set for a single appearance (`light` or `dark`). */
+export interface ResolvedThemeTokens {
+  readonly tokens: Record<ThemeTokenKey, string>;
+  readonly internal: Record<ThemeInternalTokenKey, string>;
+}
 
 /** Optional decorative asset slots reserved for future themed illustrations or companions. */
 export interface ThemePackDecorations {
@@ -84,12 +73,19 @@ export interface ThemePackDecorations {
   composerCompanion?: string;
 }
 
-/** Declarative theme pack definition using pure `oklch(...)` semantic tokens. */
+/**
+ * Declarative theme pack definition using pure `oklch(...)` semantic tokens.
+ * Normal packs only need 2–5 seed tokens (`background`, `primary`, plus optional
+ * `foreground`, `sidebar`, `primary-foreground`) and optional `tint` (`0`–`4`);
+ * any whitelisted `ThemeTokenKey` may still be supplied as an explicit override.
+ */
 export interface MaltorThemePack {
   id: string;
   name: string;
   colorScheme?: ThemePackColorScheme;
   tier?: ThemePackTier;
+  /** Primary reverse-tinting coefficient in `[0, 4]` (representing `0%`–`4%`, default `0`). */
+  tint?: number;
   radius?: string;
   tokens: {
     light?: ThemeTokenMap;
@@ -105,8 +101,6 @@ export interface ThemeSnapshot {
   activePack: MaltorThemePack;
   builtinPacks: readonly MaltorThemePack[];
   customPacks: readonly MaltorThemePack[];
-  accentId: AccentId;
-  accents: readonly AccentPreset[];
   codeThemeId: CodeThemeId;
   codeThemes: readonly CodeThemeMeta[];
   hasTransientOverride: boolean;
@@ -122,7 +116,6 @@ export interface TransientThemePatch {
   customPacks?: readonly MaltorThemePack[];
   /** Ephemeral live draft pack; pass `null` to clear an active draft preview. */
   previewPack?: MaltorThemePack | null;
-  accentId?: AccentId;
   codeThemeId?: CodeThemeId;
 }
 
