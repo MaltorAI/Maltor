@@ -36,10 +36,10 @@ export const ColorChip = ({
     )}
     data-slot="color-chip"
   >
-    <span className="border-foreground/20 has-focus-visible:ring-focus-ring has-focus-visible:ring-offset-background absolute left-1.5 z-10 size-5 shrink-0 overflow-hidden rounded-full border has-focus-visible:ring-2 has-focus-visible:ring-offset-1">
+    <span className="border-border has-focus-visible:ring-ring has-focus-visible:ring-offset-background absolute left-1.5 z-10 size-5 shrink-0 overflow-hidden rounded-full border has-focus-visible:ring-2 has-focus-visible:ring-offset-2">
       <input
         aria-label={pickerAriaLabel}
-        className="block size-full cursor-pointer border-0 bg-transparent p-0 outline-none"
+        className="block size-full border-0 bg-transparent p-0 outline-none"
         data-slot="color-chip-swatch"
         onChange={(event) => {
           onHexChange(event.target.value);

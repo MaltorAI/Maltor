@@ -5,7 +5,13 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId, PtyOutputPayload } from "@maltor/contract";
-import { IconButton } from "@maltor/ui/components/icon-button";
+import { Button } from "@maltor/ui/components/ui/button";
+import { Kbd } from "@maltor/ui/components/ui/kbd";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@maltor/ui/components/ui/tooltip";
 import { OFFICIAL_MONO_PRESETS } from "@maltor/ui/fonts/presets";
 import { fontStore } from "@maltor/ui/fonts/store";
 import type { OfficialMonoFontPresetId } from "@maltor/ui/fonts/types";
@@ -228,7 +234,7 @@ export const DockedWorkspaceTerminal = ({
       className="bg-background flex h-full min-h-0 flex-col overflow-hidden"
       data-testid="workspace-docked-terminal"
     >
-      <div className="border-border flex h-8 shrink-0 items-center justify-between gap-2 border-b px-3">
+      <div className="bg-muted/40 flex h-7 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
           <HugeiconsIcon
             aria-hidden="true"
@@ -239,21 +245,51 @@ export const DockedWorkspaceTerminal = ({
           <span className="truncate">{t("workspace.terminalTitle")}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <IconButton
-            icon={Delete02Icon}
-            label={t("terminal.clearTerminal")}
-            onClick={() => {
-              terminalRef.current?.clear();
-            }}
-            size="icon-xs"
-          />
-          <IconButton
-            icon={Cancel01Icon}
-            label={t("workspace.closeTerminal")}
-            onClick={onClose}
-            shortcut={formatAppShortcut("toggleTerminal")}
-            size="icon-xs"
-          />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={t("terminal.clearTerminal")}
+                  onClick={() => {
+                    terminalRef.current?.clear();
+                  }}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={Delete02Icon}
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              }
+            />
+            <TooltipContent>{t("terminal.clearTerminal")}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={t("workspace.closeTerminal")}
+                  onClick={onClose}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={Cancel01Icon}
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              }
+            />
+            <TooltipContent>
+              <span>{t("workspace.closeTerminal")}</span>
+              <Kbd>{formatAppShortcut("toggleTerminal")}</Kbd>
+            </TooltipContent>
+          </Tooltip>
         </div>
       </div>
       <div

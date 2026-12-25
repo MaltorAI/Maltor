@@ -127,9 +127,8 @@
 
   .maltor-prose :not(pre) > code {
     background: var(--muted);
-    border: var(--hairline) solid var(--border);
     border-radius: 0.35em;
-    padding: 0.1em 0.35em;
+    padding: 0.12em 0.38em;
     font-size: 0.9em;
     overflow-wrap: anywhere;
   }
@@ -144,8 +143,7 @@
   }
 
   .maltor-prose pre:not([data-streamdown="code-block-body"] pre) {
-    background: var(--card);
-    border: var(--hairline) solid var(--border);
+    background: var(--muted);
     border-radius: var(--radius-lg);
     padding: 0.85rem 1rem;
   }

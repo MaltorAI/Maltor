@@ -4,12 +4,13 @@ import {
   FilterHorizontalIcon,
   PencilEdit02Icon,
 } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { act, useEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { IconButton } from "../components/icon-button";
+import { Button } from "../components/ui/button";
 import { TooltipProvider } from "../components/ui/tooltip";
 import { WorkspaceShell, WorkspaceTitlebar } from "./workspace-shell";
 
@@ -100,7 +101,7 @@ describe("workspace-shell", () => {
     vi.restoreAllMocks();
   });
 
-  it("applies zoom-locked chrome insets, hides macOS sidebar identity, and releases insets in fullscreen", () => {
+  it("applies zoom-locked chrome insets, shows macOS sidebar identity beside traffic lights, and releases insets in fullscreen", () => {
     act(() => {
       root.render(
         <TooltipProvider delay={0}>
@@ -125,8 +126,8 @@ describe("workspace-shell", () => {
       '[data-slot="workspace-shell-header"]'
     );
     const macOpenState = {
-      brandHiddenOnMac:
-        container.querySelector('[data-testid="brand"]') === null,
+      brandVisibleBesideTrafficLights:
+        container.querySelector('[data-testid="brand"]') !== null,
       mainHasMacInset: macMainHeader.classList.contains(
         "shell-titlebar-mac-left"
       ),
@@ -263,7 +264,7 @@ describe("workspace-shell", () => {
         sidebarHasMacInset: false,
       },
       macOpenState: {
-        brandHiddenOnMac: true,
+        brandVisibleBesideTrafficLights: true,
         mainHasMacInset: false,
         sidebarHasMacInset: true,
       },
@@ -282,25 +283,30 @@ describe("workspace-shell", () => {
           <WorkspaceShell
             chrome="web"
             collapsedSidebarActions={
-              <IconButton
+              <Button
+                aria-label="New thread"
                 data-testid="new-thread-action"
-                icon={PencilEdit02Icon}
-                label="New thread"
-                shortcut="⌘N"
-                titlebar
-              />
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon aria-hidden="true" icon={PencilEdit02Icon} />
+              </Button>
             }
             headerActions={<button type="button">Inspect</button>}
             headerTitle={<span>Workspace Title</span>}
             sidebar={<div>Nav</div>}
             sidebarHeader={<span>Maltor</span>}
             sidebarHeaderActions={
-              <IconButton
+              <Button
+                aria-label="Filter threads"
                 data-testid="filter-action"
-                icon={FilterHorizontalIcon}
-                label="Filter threads"
-                titlebar
-              />
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon aria-hidden="true" icon={FilterHorizontalIcon} />
+              </Button>
             }
             toggleSidebarShortcut="⌘B"
           >
@@ -408,12 +414,15 @@ describe("workspace-shell", () => {
           <WorkspaceShell
             chrome="mac-desktop"
             collapsedSidebarActions={
-              <IconButton
+              <Button
+                aria-label="New thread"
                 data-testid="headless-new-thread"
-                icon={PencilEdit02Icon}
-                label="New thread"
-                titlebar
-              />
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon aria-hidden="true" icon={PencilEdit02Icon} />
+              </Button>
             }
             headlessStage
             sidebar={<div>Nav</div>}
@@ -496,19 +505,20 @@ describe("workspace-shell", () => {
       '[data-slot="workspace-shell-resizer"]'
     );
 
-    expect(sidebar.style.width).toBe("240px");
+    expect(sidebar.style.width).toBe("248px");
+    expect(sidebar.classList.contains("border-r")).toBeFalsy();
 
-    // Pointer drag +100px -> 340px, then clamp at 400px.
+    // Pointer drag +100px -> 348px, then clamp at 400px.
     act(() => {
       resizer.dispatchEvent(
         new PointerEvent("pointerdown", {
           bubbles: true,
           button: 0,
-          clientX: 240,
+          clientX: 248,
         })
       );
       window.dispatchEvent(
-        new PointerEvent("pointermove", { bubbles: true, clientX: 340 })
+        new PointerEvent("pointermove", { bubbles: true, clientX: 348 })
       );
       window.dispatchEvent(
         new PointerEvent("pointermove", { bubbles: true, clientX: 700 })
@@ -532,7 +542,7 @@ describe("workspace-shell", () => {
     });
     const afterArrowRight = sidebar.style.width;
 
-    // Double-click resets to 240px.
+    // Double-click resets to 248px.
     act(() => {
       resizer.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     });
@@ -548,7 +558,7 @@ describe("workspace-shell", () => {
       afterArrowRight: "224px",
       afterDrag: "400px",
       afterHome: "216px",
-      afterReset: "240px",
+      afterReset: "248px",
       callbackCount: 5,
     });
   });

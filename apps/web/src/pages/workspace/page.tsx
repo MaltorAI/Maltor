@@ -1,48 +1,53 @@
-import { ChatDetailLevelControl } from "@maltor/ui/blocks/chat/assistant-turn";
+import type { PtyOutputPayload } from "@maltor/contract";
+import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AddHostDialog } from "@/features/hosts";
+import {
+  useHostLiveState,
+  useHostPool,
+  useHostPoolSnapshot,
+} from "@/features/hosts";
 import { WorkspaceStage } from "@/features/workspace";
-import { useWorkspaceRouteContext } from "@/pages/workspace-context";
+import {
+  getCompactViewportServerSnapshot,
+  getCompactViewportSnapshot,
+  subscribeCompactViewport,
+} from "@/pages/app-layout";
 
 /** Primary Maltor Workspace route (`/`). */
 export const WorkspacePage = () => {
   const { t } = useTranslation();
-  const { transport, controller, isCompact } = useWorkspaceRouteContext();
+  const pool = useHostPool();
+  const { activeHostId } = useHostPoolSnapshot();
+  const activeLive = useHostLiveState(activeHostId);
+  const isCompact = useSyncExternalStore(
+    subscribeCompactViewport,
+    getCompactViewportSnapshot,
+    getCompactViewportServerSnapshot
+  );
+
+  const subscribePtyOutput = useCallback(
+    (listener: (payload: PtyOutputPayload) => void) => {
+      if (activeHostId === null) {
+        return () => {
+          // No active host attached.
+        };
+      }
+      return pool.onPtyOutput(activeHostId, listener);
+    },
+    [activeHostId, pool]
+  );
 
   return (
     <div
       className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden"
       data-testid="workspace-page"
     >
-      {isCompact && transport !== null ? (
-        <div className="border-border bg-background flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5">
-          <span className="text-muted-foreground truncate text-xs font-medium">
-            {t("workspace.detailAriaLabel")}
-          </span>
-          <ChatDetailLevelControl
-            labels={{
-              ariaLabel: t("workspace.detailAriaLabel"),
-              balanced: t("workspace.detailBalanced"),
-              compact: t("workspace.detailCompact"),
-              verbose: t("workspace.detailVerbose"),
-            }}
-            layoutId="mobile-workspace-detail-level"
-            onValueChange={(nextLevel) => {
-              controller.setDetailLevel(nextLevel);
-            }}
-            size="sm"
-            testId="workspace-detail-level"
-            value={controller.detailLevel}
-          />
-        </div>
-      ) : null}
-
       <WorkspaceStage
-        addHostSlot={<AddHostDialog />}
-        controller={controller}
+        activeHostId={activeHostId}
         isCompact={isCompact}
-        transport={transport}
+        subscribePtyOutput={activeHostId === null ? null : subscribePtyOutput}
+        title={activeLive?.label ?? t("workspace.title")}
       />
     </div>
   );

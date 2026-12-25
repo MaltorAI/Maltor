@@ -109,8 +109,8 @@ const SidebarRailSpecimen = ({
 
   return (
     <div className="bg-muted/20 flex size-full min-h-0 overflow-hidden">
-      <ScrollArea className="min-h-0 flex-1" viewportClassName="p-4">
-        <div className="flex items-start justify-center">
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex items-start justify-center p-4">
           <div
             className={cn(
               "border-border bg-sidebar flex shrink-0 flex-col overflow-hidden rounded-xl border shadow-xs",

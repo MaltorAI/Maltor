@@ -184,7 +184,7 @@ const ResizablePaneSlot = ({
         aria-hidden={visible ? undefined : "true"}
         aria-label={`${resizeLabel} (${size}px)`}
         className={cn(
-          "bg-border focus-ring hover:bg-foreground/20 relative z-10 border-0 p-0 transition-colors select-none",
+          "bg-border hover:bg-foreground/15 relative z-10 border-0 p-0 transition-colors select-none",
           axis === "vertical"
             ? "cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-2.5 after:-translate-x-1/2"
             : "cursor-row-resize after:absolute after:inset-x-0 after:top-1/2 after:h-2.5 after:-translate-y-1/2",
@@ -228,8 +228,8 @@ const resolveGridCols = (
     return "minmax(0, 1fr)";
   }
   return swapped
-    ? `${width}px var(--hairline, 1px) minmax(0, 1fr)`
-    : `minmax(0, 1fr) var(--hairline, 1px) ${width}px`;
+    ? `${width}px var(--hairline, 0.5px) minmax(0, 1fr)`
+    : `minmax(0, 1fr) var(--hairline, 0.5px) ${width}px`;
 };
 
 const resolvePaneOpts = (props: DesktopPanesProps) => ({
@@ -316,7 +316,7 @@ export const DesktopPanes = (props: DesktopPanesProps) => {
           gridColumn: showInspect && opts.swapped ? 3 : 1,
           gridRow: 1,
           gridTemplateRows: showTerminal
-            ? `minmax(0, 1fr) var(--hairline, 1px) ${terminalPane.size}px`
+            ? `minmax(0, 1fr) var(--hairline, 0.5px) ${terminalPane.size}px`
             : "minmax(0, 1fr)",
         }}
       >

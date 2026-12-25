@@ -6,36 +6,37 @@ const RADIUS_STEPS = [
   {
     name: "rounded-sm",
     className: "rounded-sm",
-    formula: "calc(var(--radius) * 0.6)",
-    basePx: "6px",
-    usage: "Small tags, inline badges, and micro swatches.",
+    formula: "0.25rem",
+    basePx: "4px",
+    usage: "Small tags, inline badges, kbd keys, and micro swatches.",
   },
   {
     name: "rounded-md",
     className: "rounded-md",
-    formula: "calc(var(--radius) * 0.8)",
-    basePx: "8px",
-    usage: "Sidebar rows, compact menu items, and icon buttons.",
+    formula: "0.3125rem",
+    basePx: "5px",
+    usage: "Compact segmented control thumbs and dense sidebar rows.",
   },
   {
     name: "rounded-lg",
     className: "rounded-lg",
     formula: "var(--radius)",
-    basePx: "10px",
-    usage: "Default buttons, inputs, select triggers, and nested cards.",
+    basePx: "6px",
+    usage:
+      "Default base-nova buttons, inputs, select triggers, and segmented tracks.",
   },
   {
     name: "rounded-xl",
     className: "rounded-xl",
-    formula: "calc(var(--radius) * 1.4)",
-    basePx: "14px",
-    usage: "Cards, dialogs, composer editable well, and workspace frames.",
+    formula: "0.625rem",
+    basePx: "10px",
+    usage: "Cards, dialogs, popovers, and nested panels.",
   },
   {
     name: "rounded-2xl",
     className: "rounded-2xl",
-    formula: "calc(var(--radius) * 1.8)",
-    basePx: "18px",
+    formula: "0.875rem",
+    basePx: "14px",
     usage: "Outer recessed trays wrapping rounded-xl inner surfaces.",
   },
   {
@@ -61,13 +62,13 @@ export default {
             />,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
               <code className="text-foreground font-medium">
-                --hairline / border-hairline
+                --hairline / border / ring-1 / Separator
               </code>
               <span className="text-muted-foreground">
-                1px @ 1x · 0.5px @ 2x · 0.333px @ 3x
+                0.5px @ &gt;=2dppx · 8% alpha cool-neutral border
               </span>
             </div>,
-            "True physical-pixel border width applied via --default-border-width and @utility border-hairline.",
+            "Global 0.5px weakened border width mapped across border-*, ring-1, inset-ring-1, popup rings, and Separator.",
           ],
         },
         {
@@ -81,7 +82,7 @@ export default {
               <code className="text-foreground font-medium">--border</code>
               <span className="text-muted-foreground">border-border</span>
             </div>,
-            "Default neutral border color for cards, tables, and structural dividers.",
+            "Default neutral hairline border color for inner wells, code blocks, inputs, and dialogs.",
           ],
         },
         {
@@ -97,7 +98,7 @@ export default {
               </code>
               <span className="text-muted-foreground">bg-foreground/20</span>
             </div>,
-            "Emphasized neutral outline for hover handles, scroll thumbs, and focused composer well.",
+            "Emphasized neutral outline for hover handles and scroll thumbs.",
           ],
         },
       ]}
@@ -130,13 +131,13 @@ export default {
   ),
 
   "Concentric Pairing": () => (
-    <div className="bg-muted inline-flex rounded-2xl border border-transparent p-1.5">
+    <div className="bg-muted inline-flex rounded-2xl border border-transparent p-1">
       <div className="bg-card border-border rounded-xl border px-4 py-3 text-xs">
         <p className="text-foreground font-medium">
           outerRadius = innerRadius + padding
         </p>
         <p className="text-muted-foreground mt-1 font-mono">
-          rounded-2xl + p-1.5 → rounded-xl (Card nests to rounded-lg)
+          rounded-2xl (14px) + p-1 (4px) → rounded-xl (10px)
         </p>
       </div>
     </div>

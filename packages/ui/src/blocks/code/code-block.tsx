@@ -1,8 +1,10 @@
+import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { Button } from "@maltor/ui/components/ui/button";
 import {
   CodeBlock as CodeBlockPrimitive,
   CodeBlockActions,
   CodeBlockContent,
-  CodeBlockCopyButton,
   CodeBlockHeader,
   CodeBlockLine,
   CodeBlockTitle,
@@ -10,6 +12,7 @@ import {
 import { useHighlightedCode } from "@maltor/ui/hooks/use-highlighted-code";
 import { cn } from "cn";
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import type { CodeThemeId } from "../../theme/code-themes";
 import { DEFAULT_CODE_THEME_ID } from "../../theme/code-themes";
@@ -117,6 +120,74 @@ const HighlightedCodeLines = ({
   );
 };
 
+interface LocalizedCopyButtonProps {
+  readonly value: string;
+  readonly copyLabel?: string | undefined;
+  readonly copiedLabel?: string | undefined;
+}
+
+const LocalizedCodeCopyButton = ({
+  value,
+  copyLabel = "Copy",
+  copiedLabel = "Copied",
+}: LocalizedCopyButtonProps) => {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return () => {
+        // Idle state needs no reset timer.
+      };
+    }
+    const timer = setTimeout(() => {
+      setCopied(false);
+    }, 2000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [copied]);
+
+  const handleCopy = async (): Promise<void> => {
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.clipboard?.writeText !== "function"
+    ) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      // Ignore clipboard permission errors in restricted contexts.
+    }
+  };
+
+  return (
+    <>
+      <Button
+        aria-label={copied ? copiedLabel : copyLabel}
+        data-copied={copied || undefined}
+        data-slot="code-block-copy-button"
+        onClick={() => {
+          void handleCopy();
+        }}
+        size="icon-xs"
+        type="button"
+        variant="ghost"
+      >
+        <HugeiconsIcon
+          aria-hidden="true"
+          icon={copied ? Tick02Icon : Copy01Icon}
+          strokeWidth={2}
+        />
+      </Button>
+      <span aria-live="polite" className="sr-only">
+        {copied ? copiedLabel : ""}
+      </span>
+    </>
+  );
+};
+
 interface CodeBlockActionSlotProps {
   readonly actions?: ReactNode | undefined;
   readonly contents: string;
@@ -139,7 +210,7 @@ const CodeBlockActionSlot = ({
     <CodeBlockActions>
       {actions}
       {disableCopy ? null : (
-        <CodeBlockCopyButton
+        <LocalizedCodeCopyButton
           copiedLabel={copiedLabel}
           copyLabel={copyLabel}
           value={contents}
@@ -198,8 +269,9 @@ export const CodeBlock = ({
 
   return (
     <CodeBlockPrimitive
-      appearance={appearance}
       className={className}
+      data-appearance={appearance}
+      data-surface={variant === "default" ? "recessed" : undefined}
       size={size}
       variant={variant}
     >

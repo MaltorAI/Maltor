@@ -115,11 +115,11 @@ describe("Font presets catalog and normalization", () => {
         codeSize: DEFAULT_CODE_FONT_SIZE,
       },
     }).toStrictEqual({
-      sans: ["inter", "geist", "ibm-plex-sans", "system"],
-      mono: ["jetbrains-mono", "geist-mono", "ibm-plex-mono", "system"],
+      sans: ["system", "inter", "geist", "ibm-plex-sans"],
+      mono: ["system", "jetbrains-mono", "geist-mono", "ibm-plex-mono"],
       defaults: {
-        sans: "inter",
-        mono: "jetbrains-mono",
+        sans: "system",
+        mono: "system",
         ligatures: false,
         proseSize: 14,
         codeSize: 13,
@@ -152,13 +152,13 @@ describe("Font presets catalog and normalization", () => {
         codeLigatures: true,
       }),
     }).toStrictEqual({
-      unknownSans: "inter",
-      unknownMono: "jetbrains-mono",
+      unknownSans: "system",
+      unknownMono: "system",
       futureLocalSans: "geist",
       futureLocalMono: "ibm-plex-mono",
-      futureInvalidFallback: "inter",
+      futureInvalidFallback: "system",
       normalized: {
-        sansPresetId: "inter",
+        sansPresetId: "system",
         monoPresetId: "geist-mono",
         codeLigatures: true,
         proseFontSize: 14,
@@ -169,15 +169,15 @@ describe("Font presets catalog and normalization", () => {
 });
 
 describe("Font store lifecycle, independence, persistence, and lazy loading", () => {
-  it("defaults to inter + jetbrains-mono with ligatures off and ready status without invoking lazy loader", () => {
+  it("defaults to system + system with ligatures off and ready status without invoking lazy loader", () => {
     const { env, dataset, loadPreset } = createFakeEnvironment();
     const store = createFontStore(env);
     store.initialize();
 
     expect(store.getSnapshot()).toStrictEqual({
       preferences: {
-        sansPresetId: "inter",
-        monoPresetId: "jetbrains-mono",
+        sansPresetId: "system",
+        monoPresetId: "system",
         codeLigatures: false,
         proseFontSize: 14,
         codeFontSize: 13,
@@ -186,8 +186,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       monoStatus: "ready",
     });
     expect(dataset).toStrictEqual({
-      fontSans: "inter",
-      fontMono: "jetbrains-mono",
+      fontSans: "system",
+      fontMono: "system",
       codeLigatures: "off",
       proseSize: "14",
       codeSize: "13",
@@ -199,7 +199,7 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     {
       sans: "inter" as const,
       mono: "jetbrains-mono" as const,
-      expectedLoads: [],
+      expectedLoads: ["inter", "jetbrains-mono"],
     },
     {
       sans: "geist" as const,
@@ -264,13 +264,13 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     }).toStrictEqual({
       preferences: {
         sansPresetId: "geist",
-        monoPresetId: "jetbrains-mono",
+        monoPresetId: "system",
         codeLigatures: false,
         proseFontSize: 14,
         codeFontSize: 13,
       },
       fontSans: "geist",
-      fontMono: "jetbrains-mono",
+      fontMono: "system",
     });
 
     store.setMonoPreset("ibm-plex-mono");
@@ -305,7 +305,7 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     store.initialize();
 
     expect(store.getSnapshot().preferences).toStrictEqual({
-      sansPresetId: "inter",
+      sansPresetId: "system",
       monoPresetId: "ibm-plex-mono",
       codeLigatures: true,
       proseFontSize: 14,
@@ -314,8 +314,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
 
     store.setMonoPreset("non-existent-mono");
     expect(store.getSnapshot().preferences).toStrictEqual({
-      sansPresetId: "inter",
-      monoPresetId: "jetbrains-mono",
+      sansPresetId: "system",
+      monoPresetId: "system",
       codeLigatures: true,
       proseFontSize: 14,
       codeFontSize: 13,
@@ -338,15 +338,15 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       dataset,
     }).toStrictEqual({
       preferences: {
-        sansPresetId: "inter",
-        monoPresetId: "jetbrains-mono",
+        sansPresetId: "system",
+        monoPresetId: "system",
         codeLigatures: false,
         proseFontSize: 14,
         codeFontSize: 13,
       },
       dataset: {
-        fontSans: "inter",
-        fontMono: "jetbrains-mono",
+        fontSans: "system",
+        fontMono: "system",
         codeLigatures: "off",
         proseSize: "14",
         codeSize: "13",
@@ -400,8 +400,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       },
       snapshotAfterReset: {
         preferences: {
-          sansPresetId: "inter",
-          monoPresetId: "jetbrains-mono",
+          sansPresetId: "system",
+          monoPresetId: "system",
           codeLigatures: false,
           proseFontSize: 14,
           codeFontSize: 13,
@@ -410,8 +410,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         monoStatus: "ready",
       },
       datasetAfterReset: {
-        fontSans: "inter",
-        fontMono: "jetbrains-mono",
+        fontSans: "system",
+        fontMono: "system",
         codeLigatures: "off",
         proseSize: "14",
         codeSize: "13",
@@ -419,7 +419,7 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       savedPayloads: [
         {
           sansPresetId: "ibm-plex-sans",
-          monoPresetId: "jetbrains-mono",
+          monoPresetId: "system",
           codeLigatures: false,
           proseFontSize: 14,
           codeFontSize: 13,
@@ -439,8 +439,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
           codeFontSize: 13,
         },
         {
-          sansPresetId: "inter",
-          monoPresetId: "jetbrains-mono",
+          sansPresetId: "system",
+          monoPresetId: "system",
           codeLigatures: false,
           proseFontSize: 14,
           codeFontSize: 13,
@@ -474,7 +474,7 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     const statusAfterResolve = store.getSnapshot().sansStatus;
 
     // Re-selecting an already-loaded preset reuses cached state without re-invoking loadPreset.
-    store.setSansPreset("inter");
+    store.setSansPreset("system");
     store.setSansPreset("geist");
 
     expect({
@@ -522,7 +522,13 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     unsubscribe();
   });
 
-  it("createFontLoader resolves default/system presets immediately and deduplicates non-default imports", async () => {
+  it("createFontLoader resolves system preset immediately and deduplicates non-system imports", async () => {
+    const interImporter = vi.fn<() => Promise<void>>(async () => {
+      // Simulated CSS chunk import.
+    });
+    const jetbrainsImporter = vi.fn<() => Promise<void>>(async () => {
+      // Simulated CSS chunk import.
+    });
     const geistImporter = vi.fn<() => Promise<void>>(async () => {
       // Simulated CSS chunk import.
     });
@@ -537,22 +543,26 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     });
 
     const loader = createFontLoader({
+      inter: interImporter,
+      "jetbrains-mono": jetbrainsImporter,
       geist: geistImporter,
       "geist-mono": geistMonoImporter,
       "ibm-plex-sans": ibmSansImporter,
       "ibm-plex-mono": ibmMonoImporter,
     });
 
-    await loader("inter");
-    await loader("jetbrains-mono");
     await loader("system");
     const callsAfterBuiltin = {
+      inter: interImporter.mock.calls.length,
+      jetbrains: jetbrainsImporter.mock.calls.length,
       geist: geistImporter.mock.calls.length,
       geistMono: geistMonoImporter.mock.calls.length,
       ibmSans: ibmSansImporter.mock.calls.length,
       ibmMono: ibmMonoImporter.mock.calls.length,
     };
 
+    await Promise.all([loader("inter"), loader("inter")]);
+    await loader("jetbrains-mono");
     await Promise.all([loader("geist"), loader("geist")]);
     await loader("geist");
     await loader("geist-mono");
@@ -562,6 +572,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
     expect({
       callsAfterBuiltin,
       callsAfterLazy: {
+        inter: interImporter.mock.calls.length,
+        jetbrains: jetbrainsImporter.mock.calls.length,
         geist: geistImporter.mock.calls.length,
         geistMono: geistMonoImporter.mock.calls.length,
         ibmSans: ibmSansImporter.mock.calls.length,
@@ -569,12 +581,16 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       },
     }).toStrictEqual({
       callsAfterBuiltin: {
+        inter: 0,
+        jetbrains: 0,
         geist: 0,
         geistMono: 0,
         ibmSans: 0,
         ibmMono: 0,
       },
       callsAfterLazy: {
+        inter: 1,
+        jetbrains: 1,
         geist: 1,
         geistMono: 1,
         ibmSans: 1,
@@ -655,8 +671,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
       },
       snapshotAfterClear: {
         preferences: {
-          sansPresetId: "inter",
-          monoPresetId: "jetbrains-mono",
+          sansPresetId: "system",
+          monoPresetId: "system",
           codeLigatures: false,
           proseFontSize: 14,
           codeFontSize: 13,
@@ -665,8 +681,8 @@ describe("Font store lifecycle, independence, persistence, and lazy loading", ()
         monoStatus: "ready",
       },
       datasetAfterClear: {
-        fontSans: "inter",
-        fontMono: "jetbrains-mono",
+        fontSans: "system",
+        fontMono: "system",
         codeLigatures: "off",
         proseSize: "14",
         codeSize: "13",

@@ -209,7 +209,7 @@ export const TaskPlan = ({
   return (
     <Collapsible
       className={cn(
-        "border-border bg-card text-card-foreground min-w-0 overflow-hidden rounded-xl border",
+        "bg-muted/60 text-card-foreground min-w-0 overflow-hidden rounded-xl",
         className
       )}
       data-slot="task-plan"
@@ -217,8 +217,7 @@ export const TaskPlan = ({
       open={isOpen}
     >
       <CollapsibleTrigger
-        className="focus-ring hover:bg-muted/40 flex w-full min-w-0 cursor-pointer flex-col gap-2 px-3 py-2.5 text-left transition-colors pointer-coarse:min-h-11"
-        data-focus-ring="inset"
+        className="hover:bg-muted flex w-full min-w-0 flex-col gap-2 px-3 py-2 text-left transition-colors pointer-coarse:min-h-11"
         data-slot="task-plan-trigger"
       >
         <div className="flex w-full min-w-0 items-center gap-2">

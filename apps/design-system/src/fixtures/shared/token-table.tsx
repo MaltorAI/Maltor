@@ -14,7 +14,7 @@ interface TokenTableProps {
 /** Compact three-column reference table (`Example | Token | Usage`) for foundation fixtures. */
 export const TokenTable = ({ headers, rows }: TokenTableProps) => (
   <div className="border-border overflow-hidden rounded-xl border">
-    <ScrollArea className="w-full" viewportClassName="overscroll-y-auto">
+    <ScrollArea className="w-full">
       <table className="w-full min-w-136 border-collapse text-left text-xs">
         <thead>
           <tr className="border-border bg-muted/40 text-muted-foreground border-b">

@@ -1,6 +1,6 @@
 export { AddHostDialog } from "./components/add-dialog";
-export { ConnectionStatusBadge } from "./components/status-badge";
 export { HostList } from "./components/list";
+export { HostTelemetryPanel } from "./components/telemetry";
 export { HostConnection } from "./connection";
 export { bootstrapInitialHosts, HostConnectionPool } from "./connection-pool";
 export {
@@ -14,7 +14,6 @@ export { HostStoreRegistry } from "./store";
 export type {
   CancelTimer,
   ConnectionClock,
-  HostLiveState,
   HostProfile,
   ResyncReason,
   WebSocketEventMapLike,

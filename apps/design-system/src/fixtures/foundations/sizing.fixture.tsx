@@ -6,35 +6,36 @@ import { TokenTable } from "../shared/token-table";
 const SHELL_METRICS = [
   {
     key: "titlebar",
-    sample: "38px",
+    sample: "44px",
     token: "--shell-titlebar-height",
     usage:
-      "Fused desktop titlebar height with native window-control safe zones.",
+      "Fused desktop titlebar height (locked to 44pt across Electron zoom) aligned to macOS traffic lights.",
   },
   {
     key: "sidebar",
-    sample: "240px",
-    token: "216–400px resizable panel",
+    sample: "248px",
+    token: "200–360px resizable panel",
     usage:
-      "Resizable desktop navigation rail; 8px arrow steps and double-click reset.",
+      "Borderless recessed desktop navigation rail; 8px arrow steps and double-click reset.",
   },
   {
     key: "footer",
-    sample: "48px",
+    sample: "36px",
     token: "--shell-sidebar-footer-height",
     usage: "Fixed borderless bottom footer zone inside SidebarRail.",
   },
   {
     key: "side",
-    sample: "288–320px",
+    sample: "320px",
     token: "min 260px split column",
-    usage: "Default split inspector column width next to the main workspace.",
+    usage:
+      "Full-height (y = 0) split inspector column next to the main workspace.",
   },
   {
     key: "terminal",
     sample: "234px",
     token: "min 140px docked panel",
-    usage: "Bottom docked terminal height within the primary workspace column.",
+    usage: "Bottom docked pane height within the primary workspace column.",
   },
 ] as const;
 
@@ -55,42 +56,42 @@ export default {
               </code>
               <span className="text-muted-foreground">h-6 / size-6 · 24px</span>
             </div>,
-            "Compact inline actions, case pills, and card header buttons.",
+            "Titlebar icon buttons, compact inline actions, and quiet toolbar triggers.",
           ],
         },
         {
           key: "sm",
           cells: [
-            <Button key="ex" size="sm" type="button" variant="outline">
-              sm (28px)
-            </Button>,
+            <div className="flex flex-wrap items-center gap-2" key="ex">
+              <Button size="sm" type="button" variant="outline">
+                sm (28px)
+              </Button>
+              <div className="w-36">
+                <Input placeholder="Input (28px)" />
+              </div>
+            </div>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
               <code className="text-foreground">
-                size=&quot;sm&quot; / icon-sm
+                size=&quot;sm&quot; / icon-sm / Input
               </code>
               <span className="text-muted-foreground">h-7 / size-7 · 28px</span>
             </div>,
-            "Titlebar buttons, toolbar selects, and segmented controls.",
+            "Desktop dense interactive controls, calibrated inputs, and select triggers.",
           ],
         },
         {
           key: "default",
           cells: [
-            <div className="flex flex-wrap items-center gap-2" key="ex">
-              <Button size="default" type="button" variant="outline">
-                default (32px)
-              </Button>
-              <div className="w-36">
-                <Input placeholder="Input (32px)" />
-              </div>
-            </div>,
+            <Button key="ex" size="default" type="button" variant="outline">
+              default (32px)
+            </Button>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
               <code className="text-foreground">
-                size=&quot;default&quot; / Input / Sidebar row
+                size=&quot;default&quot; / Sidebar row (base-nova)
               </code>
               <span className="text-muted-foreground">h-8 / size-8 · 32px</span>
             </div>,
-            "Desktop default interactive density for forms and navigation rows.",
+            "Default base-nova buttons, sidebar navigation rows, and dialog actions.",
           ],
         },
         {
@@ -105,7 +106,7 @@ export default {
               </code>
               <span className="text-muted-foreground">h-9 / size-9 · 36px</span>
             </div>,
-            "Prominent dialog or empty-state actions.",
+            "Prominent standalone dialog or onboarding actions.",
           ],
         },
         {

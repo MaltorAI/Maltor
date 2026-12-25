@@ -13,7 +13,6 @@ import {
   Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { IconButton } from "@maltor/ui/components/icon-button";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -25,9 +24,15 @@ import {
   DialogTitle,
 } from "@maltor/ui/components/ui/dialog";
 import { Input } from "@maltor/ui/components/ui/input";
+import { Kbd } from "@maltor/ui/components/ui/kbd";
 import { Label } from "@maltor/ui/components/ui/label";
 import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
 import { Switch } from "@maltor/ui/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@maltor/ui/components/ui/tooltip";
 import { DesktopPanes } from "@maltor/ui/layouts/desktop-panes";
 import {
   SidebarBranch,
@@ -47,6 +52,136 @@ interface WorkspaceShellCaseProps {
   readonly chrome: ShellChrome;
   readonly windowTitle: string;
 }
+
+interface WorkspacePaneToolbarProps {
+  readonly inspectOpen: boolean;
+  readonly swapped: boolean;
+  readonly terminalOpen: boolean;
+  readonly onToggleSwapped: () => void;
+  readonly onToggleInspect: () => void;
+  readonly onToggleTerminal: () => void;
+  readonly onOpenSettings: () => void;
+}
+
+const WorkspacePaneToolbar = ({
+  inspectOpen,
+  swapped,
+  terminalOpen,
+  onToggleSwapped,
+  onToggleInspect,
+  onToggleTerminal,
+  onOpenSettings,
+}: WorkspacePaneToolbarProps) => (
+  <>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label="Swap panes"
+            aria-pressed={swapped}
+            className={
+              swapped ? "bg-muted text-foreground" : "text-muted-foreground"
+            }
+            disabled={!inspectOpen}
+            onClick={onToggleSwapped}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              icon={ArrowLeftRightIcon}
+              strokeWidth={1.75}
+            />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>Swap panes</span>
+        <Kbd>⌘⇧S</Kbd>
+      </TooltipContent>
+    </Tooltip>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label="Toggle inspect pane"
+            aria-pressed={inspectOpen}
+            className={
+              inspectOpen ? "bg-muted text-foreground" : "text-muted-foreground"
+            }
+            onClick={onToggleInspect}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              icon={PanelRightIcon}
+              strokeWidth={1.75}
+            />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>Toggle inspect pane</span>
+        <Kbd>⌘⌥B</Kbd>
+      </TooltipContent>
+    </Tooltip>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label="Toggle terminal"
+            aria-pressed={terminalOpen}
+            className={
+              terminalOpen
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground"
+            }
+            onClick={onToggleTerminal}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              icon={ComputerTerminal01Icon}
+              strokeWidth={1.75}
+            />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>Toggle terminal</span>
+        <Kbd>⌘J</Kbd>
+      </TooltipContent>
+    </Tooltip>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-label="Open settings"
+            onClick={onOpenSettings}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              icon={Settings01Icon}
+              strokeWidth={1.75}
+            />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>Open settings</span>
+        <Kbd>⌘,</Kbd>
+      </TooltipContent>
+    </Tooltip>
+  </>
+);
 
 const WorkspaceShellCase = ({
   chrome,
@@ -72,48 +207,23 @@ const WorkspaceShellCase = ({
   const mainIsTrailing = !inspectOpen || swapped;
 
   const paneActions = (
-    <>
-      <IconButton
-        active={swapped}
-        disabled={!inspectOpen}
-        icon={ArrowLeftRightIcon}
-        label="Swap panes"
-        onClick={() => {
-          setSwapped((prev) => !prev);
-        }}
-        shortcut="⌘⇧S"
-        titlebar
-      />
-      <IconButton
-        active={inspectOpen}
-        icon={PanelRightIcon}
-        label="Toggle inspect pane"
-        onClick={() => {
-          setInspectOpen((prev) => !prev);
-        }}
-        shortcut="⌘."
-        titlebar
-      />
-      <IconButton
-        active={terminalOpen}
-        icon={ComputerTerminal01Icon}
-        label="Toggle terminal"
-        onClick={() => {
-          setTerminalOpen((prev) => !prev);
-        }}
-        shortcut="⌘J"
-        titlebar
-      />
-      <IconButton
-        icon={Settings01Icon}
-        label="Open settings"
-        onClick={() => {
-          setSettingsOpen(true);
-        }}
-        shortcut="⌘,"
-        titlebar
-      />
-    </>
+    <WorkspacePaneToolbar
+      inspectOpen={inspectOpen}
+      onOpenSettings={() => {
+        setSettingsOpen(true);
+      }}
+      onToggleInspect={() => {
+        setInspectOpen((prev) => !prev);
+      }}
+      onToggleSwapped={() => {
+        setSwapped((prev) => !prev);
+      }}
+      onToggleTerminal={() => {
+        setTerminalOpen((prev) => !prev);
+      }}
+      swapped={swapped}
+      terminalOpen={terminalOpen}
+    />
   );
 
   return (
@@ -121,7 +231,7 @@ const WorkspaceShellCase = ({
       {showMacTrafficLights ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[13px] left-4 z-30 flex items-center gap-2"
+          className="pointer-events-none absolute top-4 left-[17px] z-30 flex items-center gap-2"
         >
           <span className="bg-destructive size-3 rounded-full" />
           <span className="bg-warning size-3 rounded-full" />
@@ -132,7 +242,7 @@ const WorkspaceShellCase = ({
       {showWinWco ? (
         <div
           aria-hidden="true"
-          className="border-border bg-muted/60 text-muted-foreground pointer-events-none absolute top-1.5 right-2 z-30 flex h-6 items-center gap-2 rounded-md border px-2 font-mono text-xs"
+          className="bg-muted/60 text-muted-foreground pointer-events-none absolute top-2.5 right-2 z-30 flex h-6 items-center gap-2 rounded-md px-2 font-mono text-xs"
         >
           <span>−</span>
           <span>□</span>
@@ -144,15 +254,31 @@ const WorkspaceShellCase = ({
         chrome={chrome}
         className="h-full"
         collapsedSidebarActions={
-          <IconButton
-            icon={PencilEdit02Icon}
-            label="New thread"
-            onClick={() => {
-              setThreadCounter((prev) => prev + 1);
-            }}
-            shortcut="⌘N"
-            titlebar
-          />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="New thread"
+                  onClick={() => {
+                    setThreadCounter((prev) => prev + 1);
+                  }}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={PencilEdit02Icon}
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>New thread</span>
+              <Kbd>⌘N</Kbd>
+            </TooltipContent>
+          </Tooltip>
         }
         headlessStage
         isFullscreen={isFullscreen}
@@ -264,14 +390,36 @@ const WorkspaceShellCase = ({
                   setActiveNav("thread-main");
                 }}
                 trailingAction={
-                  <IconButton
-                    icon={branchExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-                    label={branchExpanded ? "Collapse branch" : "Expand branch"}
-                    onClick={() => {
-                      setBranchExpanded((prev) => !prev);
-                    }}
-                    size="icon-xs"
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          aria-label={
+                            branchExpanded ? "Collapse branch" : "Expand branch"
+                          }
+                          onClick={() => {
+                            setBranchExpanded((prev) => !prev);
+                          }}
+                          size="icon-xs"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <HugeiconsIcon
+                            aria-hidden="true"
+                            icon={
+                              branchExpanded
+                                ? ArrowDown01Icon
+                                : ArrowRight01Icon
+                            }
+                            strokeWidth={1.75}
+                          />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>
+                      {branchExpanded ? "Collapse branch" : "Expand branch"}
+                    </TooltipContent>
+                  </Tooltip>
                 }
               >
                 Flush Shell Refactor (#{threadCounter})
@@ -307,26 +455,41 @@ const WorkspaceShellCase = ({
           </span>
         }
         sidebarHeaderActions={
-          <IconButton
-            active={filterOnlyActive}
-            icon={FilterHorizontalIcon}
-            label="Filter threads"
-            onClick={() => {
-              setFilterOnlyActive((prev) => !prev);
-            }}
-            titlebar
-          />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="Filter threads"
+                  aria-pressed={filterOnlyActive}
+                  className={
+                    filterOnlyActive
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground"
+                  }
+                  onClick={() => {
+                    setFilterOnlyActive((prev) => !prev);
+                  }}
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={FilterHorizontalIcon}
+                    strokeWidth={1.75}
+                  />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">Filter threads</TooltipContent>
+          </Tooltip>
         }
         toggleSidebarShortcut="⌘B"
       >
         <DesktopPanes
           inspect={
-            <ScrollArea
-              className="h-full min-h-0"
-              edgeFade="vertical"
-              viewportClassName="px-4 py-3"
-            >
-              <div className="flex flex-col gap-2 text-xs">
+            <ScrollArea className="h-full min-h-0" data-edge-fade="vertical">
+              <div className="flex flex-col gap-2 px-4 py-3 text-xs">
                 <span className="text-muted-foreground font-mono">
                   workspace-shell.tsx (+240)
                 </span>
@@ -334,7 +497,7 @@ const WorkspaceShellCase = ({
                   desktop-panes.tsx (+190)
                 </span>
                 <span className="text-muted-foreground font-mono">
-                  icon-button.tsx (+85)
+                  kbd.tsx (+26)
                 </span>
               </div>
             </ScrollArea>
@@ -353,12 +516,8 @@ const WorkspaceShellCase = ({
           }
           inspectOpen={inspectOpen}
           main={
-            <ScrollArea
-              className="h-full min-h-0"
-              edgeFade="vertical"
-              viewportClassName="px-4 py-3"
-            >
-              <div className="flex flex-col gap-3">
+            <ScrollArea className="h-full min-h-0" data-edge-fade="vertical">
+              <div className="flex flex-col gap-3 px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge variant="outline">{chrome}</Badge>
                   {chrome === "web" ? null : (
@@ -402,12 +561,8 @@ const WorkspaceShellCase = ({
           }
           swapped={swapped}
           terminal={
-            <ScrollArea
-              className="h-full min-h-0"
-              edgeFade="vertical"
-              viewportClassName="p-3"
-            >
-              <div className="flex flex-col gap-1 font-mono text-xs">
+            <ScrollArea className="h-full min-h-0" data-edge-fade="vertical">
+              <div className="flex flex-col gap-1 p-3 font-mono text-xs">
                 <span className="text-foreground font-medium">Terminal</span>
                 <span className="text-muted-foreground">
                   $ pnpm check — passed

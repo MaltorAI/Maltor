@@ -45,12 +45,8 @@ const CompactShellDemo = () => {
             </span>
           }
           inspect={
-            <ScrollArea
-              className="min-h-0 flex-1"
-              edgeFade="vertical"
-              viewportClassName="p-4"
-            >
-              <div className="flex flex-col gap-2 text-xs">
+            <ScrollArea className="min-h-0 flex-1" data-edge-fade="vertical">
+              <div className="flex flex-col gap-2 p-4 text-xs">
                 <div className="flex items-center justify-between">
                   <span className="text-foreground font-medium">
                     Pending Diff Review
@@ -150,12 +146,8 @@ const CompactShellDemo = () => {
           sidebarOpen={sidebarOpen}
           sidebarTitle="Navigation"
         >
-          <ScrollArea
-            className="min-h-0 flex-1"
-            edgeFade="vertical"
-            viewportClassName="p-4"
-          >
-            <div className="flex flex-col gap-3 text-sm">
+          <ScrollArea className="min-h-0 flex-1" data-edge-fade="vertical">
+            <div className="flex flex-col gap-3 p-4 text-sm">
               <p className="text-muted-foreground">
                 Single-view mobile stage (&lt; 768px) with sticky safe-area
                 header, slide-over navigation sheet, and full-height inspect

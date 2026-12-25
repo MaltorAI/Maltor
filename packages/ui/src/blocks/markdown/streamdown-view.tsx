@@ -500,15 +500,15 @@ const FileLinkBadge = (props: Record<string, unknown> & ExtraProps) => {
 
   return (
     <Button
-      className="mx-0.5 max-w-full"
+      className="mx-0.5 max-w-full rounded-md px-1.5 text-xs font-normal"
       data-slot="markdown-file-link"
       onClick={() => {
         onFileOpen(target);
       }}
-      size="inline-badge"
+      size="xs"
       title={formatFileLinkTitle(target)}
       type="button"
-      variant="inline-badge"
+      variant="secondary"
     >
       <HugeiconsIcon
         aria-hidden="true"

@@ -9,7 +9,7 @@ React 19 responsive Web Shell. Supports concurrent multi-host connections via `H
 | Path | Ownership & Rules |
 | --- | --- |
 | `features/<domain>/` | Feature-based business slices (`features/hosts/`, `features/workspace/`, `features/settings/`) acting as UI Adapters between domain state/RPC and `@maltor/ui` primitives/blocks. Expose a single public `index.ts` boundary; optional internal subfolders follow `components/`, `hooks/`, `api/`, `store/`. Omit redundant domain prefixes on internal filenames (`store.ts`, `list.tsx`, `add-dialog.tsx`, `status-badge.tsx`). |
-| `pages/` | Thin route views (`pages/workspace/page.tsx`, `pages/diagnostics/{page,terminal}.tsx`, `pages/app-layout.tsx`) plus `pages/router.tsx` wiring TanStack Router routes to features and `@maltor/ui/layouts/{workspace-shell,compact-shell}`. |
+| `pages/` | Thin route views (`pages/workspace/page.tsx`, `pages/app-layout.tsx`) plus `pages/router.tsx` wiring TanStack Router routes to features and `@maltor/ui/layouts/{workspace-shell,compact-shell}`. |
 | `hooks/` | Shared cross-feature React hooks (for example `use-focus-scope.ts`). |
 | `lib/` | Pure app utilities (`utils.ts`, `focus-scope.ts`, `viewport.ts`). |
 | `i18n/` | `i18next` setup and typed `resources/en.ts` + `resources/zh-CN.ts` parity resources. |

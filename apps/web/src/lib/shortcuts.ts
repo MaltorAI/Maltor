@@ -17,7 +17,6 @@ import { focusScopeManager } from "@/lib/focus-scope";
 export const APP_SHORTCUTS = {
   openSettings: "Mod+,",
   toggleSidebar: "Mod+B",
-  newThread: "Mod+N",
   toggleTerminal: "Mod+J",
   toggleInspect: "Mod+Alt+B",
   swapPanes: "Mod+Shift+S",

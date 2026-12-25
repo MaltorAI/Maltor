@@ -342,16 +342,16 @@ export default {
         {
           key: "body-sm",
           cells: [
-            <span className="text-foreground text-sm leading-normal" key="ex">
-              Sidebar rows, form descriptions, and compact controls
+            <span className="text-foreground text-sm" key="ex">
+              Controls, sidebar rows, dialog labels, and primary desktop UI text
             </span>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
-              <code className="text-foreground">text-sm leading-normal</code>
+              <code className="text-foreground">text-sm (base-nova)</code>
               <span className="text-muted-foreground">
-                13px (0.8125rem) · 400 · lh 1.5
+                13px macOS / 14px Win-Linux · 400–500 · lh 1.38
               </span>
             </div>,
-            "Default dense desktop UI chrome, lists, and secondary controls.",
+            "Primary base-nova desktop control, sidebar row, and body text scale.",
           ],
         },
         {
@@ -361,15 +361,15 @@ export default {
               className="text-muted-foreground text-xs font-medium"
               key="ex"
             >
-              Metadata tags, badges, and compact counters
+              Secondary metadata, timestamps, badges, and section captions
             </span>,
             <div className="flex flex-col gap-0.5 font-mono" key="tok">
               <code className="text-foreground">text-xs font-medium</code>
               <span className="text-muted-foreground">
-                11px (0.6875rem) · 500 · lh 1.45
+                12px · 400–500 · lh 1.35
               </span>
             </div>,
-            "Compact metadata, labels, and timestamps.",
+            "Secondary desktop metadata and supporting descriptions.",
           ],
         },
         {

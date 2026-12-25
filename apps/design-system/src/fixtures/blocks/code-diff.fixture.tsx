@@ -146,7 +146,7 @@ const StartLineAndWrapCase = () => {
 
   return (
     <div className="flex flex-col gap-3">
-      <CodeBlockPrimitive appearance={snapshot.resolvedTheme}>
+      <CodeBlockPrimitive data-appearance={snapshot.resolvedTheme}>
         <CodeBlockHeader>
           <CodeBlockTitle>
             <HugeiconsIcon

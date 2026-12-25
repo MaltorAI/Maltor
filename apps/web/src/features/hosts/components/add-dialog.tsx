@@ -180,12 +180,16 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
               </FieldLabel>
               <Input
                 aria-invalid={urlInvalid || undefined}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
                 data-testid="add-host-url-input"
                 id={baseUrlId}
                 onChange={(event) => {
                   setBaseUrl(event.target.value);
                 }}
                 placeholder={t("addHostDialog.baseUrlPlaceholder")}
+                spellCheck={false}
                 type="url"
                 value={baseUrl}
               />
@@ -196,12 +200,16 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
               </FieldLabel>
               <Input
                 aria-invalid={tokenInvalid || undefined}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
                 data-testid="add-host-token-input"
                 id={tokenId}
                 onChange={(event) => {
                   setToken(event.target.value);
                 }}
                 placeholder={t("addHostDialog.tokenPlaceholder")}
+                spellCheck={false}
                 type="password"
                 value={token}
               />

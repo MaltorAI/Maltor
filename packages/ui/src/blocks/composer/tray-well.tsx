@@ -73,12 +73,12 @@ export const TrayWellComposer = ({
     banner = labels.streamingBanner;
   }
   return (
-    <div className="bg-muted rounded-2xl border border-transparent p-1">
+    <div className="bg-muted/85 flex flex-col rounded-[28px] p-1.5">
       <div aria-live="polite">
         {banner !== null && (
           <p
             className={cn(
-              "px-3 py-2 text-xs",
+              "px-3.5 py-1.5 text-xs",
               state === "error"
                 ? "text-destructive-foreground"
                 : "text-muted-foreground"
@@ -88,10 +88,10 @@ export const TrayWellComposer = ({
           </p>
         )}
       </div>
-      <div className="bg-card border-border has-[>textarea:focus]:border-foreground/20 rounded-xl border transition-colors">
+      <div className="bg-card border-border has-[>textarea:focus]:border-foreground/20 rounded-[22px] border px-3 pt-2.5 pb-2 transition-colors">
         <textarea
           aria-label={labels.textareaAriaLabel}
-          className="text-foreground placeholder:text-muted-foreground min-h-28 w-full resize-none bg-transparent px-3 py-3 text-[1rem] leading-relaxed outline-none md:text-sm"
+          className="text-foreground placeholder:text-muted-foreground min-h-14 w-full resize-none bg-transparent px-1 pt-0.5 pb-1 text-[1rem] leading-relaxed outline-none md:text-sm"
           onChange={(event) => {
             onChange(event.target.value);
           }}
@@ -121,10 +121,11 @@ export const TrayWellComposer = ({
           placeholder={placeholder}
           value={value}
         />
-        <div className="flex items-center justify-between gap-2 px-2 pb-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex min-w-0 items-center gap-1.5">
             <Button
               aria-label={labels.attachLabel}
+              className="text-muted-foreground hover:text-foreground"
               onClick={onAttach}
               size="icon-sm"
               type="button"
@@ -136,7 +137,7 @@ export const TrayWellComposer = ({
                 strokeWidth={2}
               />
             </Button>
-            <Badge variant="outline">
+            <Badge className="rounded-md" variant="secondary">
               <HugeiconsIcon
                 aria-hidden="true"
                 icon={Shield01Icon}
@@ -151,6 +152,7 @@ export const TrayWellComposer = ({
             </span>
             <Button
               aria-label={streaming ? labels.stopLabel : labels.sendLabel}
+              className="rounded-full"
               disabled={!streaming && value.trim().length === 0}
               onClick={streaming ? onStop : onSubmit}
               size="icon-sm"
@@ -165,7 +167,7 @@ export const TrayWellComposer = ({
           </div>
         </div>
       </div>
-      <div className="text-muted-foreground flex min-w-0 items-center gap-2 px-2 py-2 text-xs">
+      <div className="text-muted-foreground flex min-h-7 min-w-0 items-center gap-2 px-3.5 pt-1 pb-0.5 text-xs">
         <span className="flex shrink-0 items-center gap-1">
           <HugeiconsIcon
             aria-hidden="true"

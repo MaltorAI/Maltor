@@ -50,7 +50,7 @@ export const SegmentedControl = <T extends string = string>({
 }: SegmentedControlProps<T>) => (
   <div
     className={cn(
-      "bg-muted inline-flex w-fit items-center rounded-full p-0.5 select-none",
+      "bg-muted/85 inline-flex w-fit items-center rounded-lg p-0.5 select-none",
       size === "sm" ? "h-7" : "h-8",
       className
     )}
@@ -81,7 +81,7 @@ export const SegmentedControl = <T extends string = string>({
             <ToggleGroupItem
               aria-label={iconOnly ? option.label : undefined}
               className={cn(
-                "relative rounded-full",
+                "relative rounded-md text-xs",
                 size === "sm" ? "h-6 min-w-6" : "h-7 min-w-7",
                 iconOnly && (size === "sm" ? "w-6" : "w-7")
               )}
@@ -94,7 +94,7 @@ export const SegmentedControl = <T extends string = string>({
               {isActive ? (
                 <m.span
                   aria-hidden="true"
-                  className="bg-card border-border pointer-events-none absolute inset-0 rounded-full border shadow-2xs"
+                  className="bg-background pointer-events-none absolute inset-0 rounded-md shadow-2xs"
                   layoutDependency={value}
                   layoutId={layoutId}
                   transition={MOTION_SPRING_TAB}

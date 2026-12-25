@@ -36,22 +36,19 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   );
 }
 
-// @maltor-extension non-modal-overlay-toggle: Support optional `showOverlay={false}` prop for desktop non-blocking `modal={false}` drawers.
 function SheetContent({
   className,
   children,
   side = "right",
   showCloseButton = true,
-  showOverlay = true,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
-  showOverlay?: boolean;
 }) {
   return (
     <SheetPortal>
-      {showOverlay ? <SheetOverlay /> : null}
+      <SheetOverlay />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Tick02Icon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -24,24 +24,18 @@ const codeBlockVariants = cva(
   }
 );
 
-// @maltor-extension explicit-appearance-prop: Support optional explicit `appearance` ("light" | "dark") so isolated previews and pure-Props blocks can pin Shiki dual-theme token colors independently of `html.dark`.
 function CodeBlock({
   className,
   variant = "default",
   size = "default",
-  appearance,
   ...props
 }: React.ComponentProps<"div"> &
-  VariantProps<typeof codeBlockVariants> & {
-    size?: "default" | "sm" | undefined;
-    appearance?: "light" | "dark" | undefined;
-  }) {
+  VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" }) {
   return (
     <div
       data-slot="code-block"
       data-variant={variant}
       data-size={size}
-      data-appearance={appearance}
       className={cn(codeBlockVariants({ variant }), className)}
       {...props}
     />
@@ -90,49 +84,24 @@ function CodeBlockActions({
   );
 }
 
-// @maltor-extension copy-labels-and-safe-clipboard: Allow localized copy/copied labels via pure Props and guard navigator.clipboard availability with async/await error handling.
 function CodeBlockCopyButton({
   value,
-  copyLabel = "Copy",
-  copiedLabel = "Copied",
   variant = "ghost",
   size = "icon-xs",
   className,
   onClick,
   ...props
-}: React.ComponentProps<typeof Button> & {
-  value: string;
-  copyLabel?: string | undefined;
-  copiedLabel?: string | undefined;
-}) {
+}: React.ComponentProps<typeof Button> & { value: string }) {
   const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
     if (!copied) {
-      return () => {
-        // No pending reset timer when idle.
-      };
-    }
-
-    const timeout = setTimeout(() => {
-      setCopied(false);
-    }, 2000);
-    return () => {
-      clearTimeout(timeout);
-    };
-  }, [copied]);
-
-  const handleCopy = async () => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-    } catch {
-      // Ignore clipboard permission errors in restricted contexts.
-    }
-  };
+
+    const timeout = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timeout);
+  }, [copied]);
 
   return (
     <>
@@ -141,11 +110,14 @@ function CodeBlockCopyButton({
         data-copied={copied || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? copiedLabel : copyLabel}
+        aria-label={copied ? "Copied" : "Copy"}
         className={cn(className)}
         onClick={(event) => {
           onClick?.(event);
-          void handleCopy();
+          navigator.clipboard
+            .writeText(value)
+            .then(() => setCopied(true))
+            .catch(() => {});
         }}
         {...props}
       >
@@ -156,13 +128,12 @@ function CodeBlockCopyButton({
         )}
       </Button>
       <span aria-live="polite" className="sr-only">
-        {copied ? copiedLabel : ""}
+        {copied ? "Copied" : ""}
       </span>
     </>
   );
 }
 
-// @maltor-extension shiki-dual-theme-token-vars: Bind Shiki `--shiki-light` / `--shiki-dark` token variables inside the primitive boundary so consuming blocks stay free of `dark:*` overrides while supporting both `html.dark` and explicit `data-appearance`.
 function CodeBlockContent({
   className,
   children,
@@ -172,9 +143,9 @@ function CodeBlockContent({
   startLine = 1,
   ...props
 }: React.ComponentProps<"pre"> & {
-  wrap?: boolean | undefined;
-  lineNumbers?: boolean | undefined;
-  startLine?: number | undefined;
+  wrap?: boolean;
+  lineNumbers?: boolean;
+  startLine?: number;
 }) {
   return (
     <pre
@@ -182,13 +153,10 @@ function CodeBlockContent({
       data-wrap={wrap || undefined}
       data-numbered={lineNumbers || undefined}
       dir="ltr"
-      // Ensure keyboard users can focus and scroll overflowed code blocks (WCAG 2.1.1).
-      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-      tabIndex={props.tabIndex ?? 0}
+      tabIndex={0}
       style={{ counterReset: `line ${startLine - 1}`, ...style }}
       className={cn(
-        "scroll-fade-x data-wrap:scroll-fade-y focus-visible:ring-focus-ring/45 min-h-0 min-w-0 scrollbar-thin overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 focus-visible:ring-2 focus-visible:ring-inset data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
-        "group-data-[appearance=dark]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-dark) group-data-[appearance=light]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-light) group-[:not([data-appearance])]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-light) dark:group-[:not([data-appearance])]/code-block:[&_[data-slot=code-block-token]]:text-(--shiki-dark)",
+        "scroll-fade-x data-wrap:scroll-fade-y min-h-0 min-w-0 scrollbar-thin overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-has-data-[slot=code-block-footer]/code-block:pb-2 group-has-data-[slot=code-block-header]/code-block:pt-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5 data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
         className
       )}
       {...props}
@@ -199,10 +167,9 @@ function CodeBlockContent({
       >
         {lineNumbers && typeof children === "string"
           ? children
-              .replace(/\n$/u, "")
+              .replace(/\n$/, "")
               .split("\n")
               .map((line, index) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: Plain-text lines are positional and rendered statically.
                 <CodeBlockLine key={index}>{line}</CodeBlockLine>
               ))
           : children}

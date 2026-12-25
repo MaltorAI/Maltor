@@ -1,8 +1,13 @@
 import { Delete02Icon, ServerStack01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
-import { IconButton } from "@maltor/ui/components/icon-button";
 import { Badge } from "@maltor/ui/components/ui/badge";
+import { Button } from "@maltor/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@maltor/ui/components/ui/tooltip";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -41,8 +46,8 @@ const HostListItem = ({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-xl border p-3 transition-colors",
-        isActive ? "border-ring bg-accent" : "border-border bg-card"
+        "border-border flex flex-col gap-2 rounded-lg border p-2.5 transition-colors",
+        isActive ? "bg-accent/65" : "bg-muted/35"
       )}
       data-host-active={isActive ? "true" : "false"}
       data-host-label={live.label}
@@ -50,39 +55,55 @@ const HostListItem = ({
       data-testid="host-list-item"
     >
       <div className="flex items-start justify-between gap-2">
-        {/* oxlint-disable-next-line outtrue/no-rebuilt-primitives -- Multi-line host list item selector; Button primitive has fixed single-line height. */}
         <button
-          className="hover:bg-muted focus-visible:border-ring focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-3"
+          className="hover:bg-muted/70 flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors"
           data-testid="host-select-button"
           onClick={handleSelect}
           type="button"
         >
           <HugeiconsIcon
             aria-hidden="true"
-            className="text-muted-foreground size-4 shrink-0"
+            className="text-muted-foreground size-3.5 shrink-0"
             icon={ServerStack01Icon}
-            strokeWidth={2}
+            strokeWidth={1.75}
           />
           <span className="flex min-w-0 flex-1 flex-col items-start">
             <span className="text-foreground w-full truncate text-sm font-medium">
               {live.label}
             </span>
-            <span className="text-muted-foreground w-full truncate text-xs">
+            <span className="text-muted-foreground w-full truncate font-mono text-xs">
               {live.baseUrl}
             </span>
           </span>
         </button>
-        <IconButton
-          icon={Delete02Icon}
-          label={`${t("app.removeHost")}: ${live.label}`}
-          onClick={handleRemove}
-          size="icon-sm"
-          strokeWidth={2}
-        />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={`${t("app.removeHost")}: ${live.label}`}
+                className="text-muted-foreground hover:text-foreground"
+                onClick={handleRemove}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  icon={Delete02Icon}
+                  strokeWidth={1.75}
+                />
+              </Button>
+            }
+          />
+          <TooltipContent>{`${t("app.removeHost")}: ${live.label}`}</TooltipContent>
+        </Tooltip>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <ConnectionStatusBadge state={live.state} />
+          <ConnectionStatusBadge
+            state={live.state}
+            testId="host-item-status-badge"
+          />
           <Badge variant={isActive ? "default" : "secondary"}>
             {isActive
               ? t("connection.activeBadge")
@@ -90,7 +111,7 @@ const HostListItem = ({
           </Badge>
         </div>
         <span
-          className="text-muted-foreground text-xs tabular-nums"
+          className="text-muted-foreground font-mono text-xs tabular-nums"
           data-testid="host-heartbeat-count"
         >
           {t("system.heartbeats")}: {live.heartbeatCount}

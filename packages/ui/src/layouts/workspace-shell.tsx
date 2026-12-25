@@ -1,4 +1,5 @@
 import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type {
   KeyboardEventHandler,
   PointerEventHandler,
@@ -14,11 +15,17 @@ import {
   useState,
 } from "react";
 
-import { IconButton } from "../components/icon-button";
+import { Button } from "../components/ui/button";
+import { Kbd } from "../components/ui/kbd";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
 
-const DEFAULT_SIDEBAR_WIDTH_PX = 240;
+const DEFAULT_SIDEBAR_WIDTH_PX = 248;
 const MIN_SIDEBAR_WIDTH_PX = 216;
 const MAX_SIDEBAR_WIDTH_PX = 400;
 const KEYBOARD_STEP_PX = 8;
@@ -97,7 +104,7 @@ export interface WorkspaceShellProps {
    */
   headlessStage?: boolean;
   sidebar?: ReactNode;
-  /** Identity slot rendered at `x = 16px` (`pl-4`) on Win/Linux/Web or fullscreen; hidden on macOS non-fullscreen where traffic lights occupy `x = 16`. */
+  /** Identity slot rendered at `x = 78px` beside macOS traffic lights, or `x = 16px` (`pl-4`) on Win/Linux/Web/fullscreen. */
   sidebarHeader?: ReactNode;
   /** Sidebar-scoped header actions shown ONLY on the right of the sidebar header when expanded (hidden on collapse). */
   sidebarHeaderActions?: ReactNode;
@@ -147,7 +154,7 @@ const resolveChromePadding = (
     sidebarHeader = "shell-titlebar-wco-left pr-2";
   }
 
-  let mainLeft = "pl-3";
+  let mainLeft = "pl-4";
   if (!isDockedOpen && reserveMac) {
     mainLeft = "shell-titlebar-mac-left";
   } else if (!isDockedOpen && reserveWco) {
@@ -157,7 +164,6 @@ const resolveChromePadding = (
   return {
     mainLeft,
     mainRight: reserveWco ? "shell-titlebar-wco-right" : "pr-3",
-    reserveMac,
     sidebarHeader,
   };
 };
@@ -374,10 +380,7 @@ const SidebarResizer = ({
   return (
     <button
       aria-label={`${label} (${width}px)`}
-      className={cn(
-        "focus-ring hover:bg-foreground/20 relative z-20 -ml-px w-px shrink-0 cursor-col-resize border-0 bg-transparent p-0 transition-colors select-none after:absolute after:inset-y-0 after:left-1/2 after:w-2.5 after:-translate-x-1/2",
-        dragging ? "bg-ring" : undefined
-      )}
+      className="group relative z-20 -mx-1 flex w-2 shrink-0 cursor-col-resize justify-center border-0 bg-transparent p-0 select-none"
       data-dragging={String(dragging)}
       data-orientation="vertical"
       data-slot="workspace-shell-resizer"
@@ -388,7 +391,17 @@ const SidebarResizer = ({
       onKeyDown={handleKeyDown}
       onPointerDown={handlePointerDown}
       type="button"
-    />
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "h-full w-[var(--hairline)] transition-colors",
+          dragging
+            ? "bg-foreground/35"
+            : "group-hover:bg-foreground/20 group-focus-visible:bg-ring bg-transparent"
+        )}
+      />
+    </button>
   );
 };
 
@@ -437,16 +450,35 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
   const toggleButton = useMemo(
     () =>
       hasSidebar ? (
-        <IconButton
-          aria-expanded={isOpen}
-          className="shrink-0"
-          data-slot="workspace-shell-sidebar-trigger"
-          icon={SidebarLeftIcon}
-          label={toggleSidebarLabel}
-          onClick={toggleSidebar}
-          shortcut={toggleSidebarShortcut}
-          titlebar
-        />
+        <Tooltip>
+          <TooltipTrigger
+            data-slot="workspace-shell-sidebar-trigger"
+            render={
+              <Button
+                aria-expanded={isOpen}
+                aria-label={toggleSidebarLabel}
+                className="text-muted-foreground hover:text-foreground shrink-0"
+                onClick={toggleSidebar}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  icon={SidebarLeftIcon}
+                  strokeWidth={1.75}
+                />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">
+            <span>{toggleSidebarLabel}</span>
+            {toggleSidebarShortcut !== undefined &&
+            toggleSidebarShortcut.length > 0 ? (
+              <Kbd>{toggleSidebarShortcut}</Kbd>
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
       ) : null,
     [
       hasSidebar,
@@ -530,7 +562,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
           <>
             <aside
               aria-label={sidebarLabel}
-              className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full min-h-0 shrink-0 flex-col border-r"
+              className="bg-sidebar text-sidebar-foreground flex h-full min-h-0 shrink-0 flex-col"
               data-slot="workspace-shell-sidebar"
               style={{ width: `${state.width}px` }}
             >
@@ -542,7 +574,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
                 data-slot="workspace-shell-sidebar-header"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
-                  {padding.reserveMac ? null : sidebarHeader}
+                  {sidebarHeader}
                 </div>
                 <div
                   className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
@@ -574,7 +606,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
         {hasSidebar && isOverlay ? (
           <Sheet onOpenChange={state.handleOpenChange} open={isOpen}>
             <SheetContent
-              className="bg-sidebar text-sidebar-foreground border-sidebar-border flex h-full w-64 max-w-[85vw] flex-col gap-0 border-r p-0"
+              className="bg-sidebar text-sidebar-foreground flex h-full w-64 max-w-[85vw] flex-col gap-0 border-0 p-0"
               data-slot="workspace-shell-drawer"
               showCloseButton={false}
               side="left"

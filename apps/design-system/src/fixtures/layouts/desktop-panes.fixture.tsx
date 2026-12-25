@@ -6,16 +6,22 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { IconButton } from "@maltor/ui/components/icon-button";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Bubble, BubbleContent } from "@maltor/ui/components/ui/bubble";
+import { Button } from "@maltor/ui/components/ui/button";
 import { Input } from "@maltor/ui/components/ui/input";
+import { Kbd } from "@maltor/ui/components/ui/kbd";
 import {
   Message,
   MessageContent,
   MessageHeader,
 } from "@maltor/ui/components/ui/message";
 import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@maltor/ui/components/ui/tooltip";
 import { DesktopPanes } from "@maltor/ui/layouts/desktop-panes";
 import { WorkspaceTitlebar } from "@maltor/ui/layouts/workspace-shell";
 import { useId, useState } from "react";
@@ -23,7 +29,7 @@ import { useId, useState } from "react";
 const CHANGED_FILES = [
   { path: "layouts/workspace-shell.tsx", added: "+245", removed: "-0" },
   { path: "layouts/desktop-panes.tsx", added: "+198", removed: "-0" },
-  { path: "components/icon-button.tsx", added: "+86", removed: "-0" },
+  { path: "components/ui/kbd.tsx", added: "+26", removed: "-0" },
 ] as const;
 
 const DesktopPanesWorkbench = () => {
@@ -44,43 +50,118 @@ const DesktopPanesWorkbench = () => {
 
   const controls = (
     <>
-      <IconButton
-        active={swapped}
-        disabled={!inspectOpen}
-        icon={ArrowLeftRightIcon}
-        label="Swap panes"
-        onClick={() => {
-          setSwapped((prev) => !prev);
-        }}
-        shortcut="⌘⇧S"
-        titlebar
-      />
-      <IconButton
-        active={inspectOpen}
-        icon={PanelRightIcon}
-        label="Toggle inspect"
-        onClick={() => {
-          setInspectOpen((prev) => !prev);
-        }}
-        shortcut="⌘."
-        titlebar
-      />
-      <IconButton
-        active={terminalOpen}
-        icon={ComputerTerminal01Icon}
-        label="Toggle terminal"
-        onClick={() => {
-          setTerminalOpen((prev) => !prev);
-        }}
-        shortcut="⌘J"
-        titlebar
-      />
-      <IconButton
-        icon={RefreshIcon}
-        label="Reset pane sizes"
-        onClick={handleReset}
-        titlebar
-      />
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label="Swap panes"
+              aria-pressed={swapped}
+              className={
+                swapped ? "bg-muted text-foreground" : "text-muted-foreground"
+              }
+              disabled={!inspectOpen}
+              onClick={() => {
+                setSwapped((prev) => !prev);
+              }}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={ArrowLeftRightIcon}
+                strokeWidth={1.75}
+              />
+            </Button>
+          }
+        />
+        <TooltipContent side="bottom">
+          <span>Swap panes</span>
+          <Kbd>⌘⇧S</Kbd>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label="Toggle inspect"
+              aria-pressed={inspectOpen}
+              className={
+                inspectOpen
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground"
+              }
+              onClick={() => {
+                setInspectOpen((prev) => !prev);
+              }}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={PanelRightIcon}
+                strokeWidth={1.75}
+              />
+            </Button>
+          }
+        />
+        <TooltipContent side="bottom">
+          <span>Toggle inspect</span>
+          <Kbd>⌘⌥B</Kbd>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label="Toggle terminal"
+              aria-pressed={terminalOpen}
+              className={
+                terminalOpen
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground"
+              }
+              onClick={() => {
+                setTerminalOpen((prev) => !prev);
+              }}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={ComputerTerminal01Icon}
+                strokeWidth={1.75}
+              />
+            </Button>
+          }
+        />
+        <TooltipContent side="bottom">
+          <span>Toggle terminal</span>
+          <Kbd>⌘J</Kbd>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label="Reset pane sizes"
+              onClick={handleReset}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <HugeiconsIcon
+                aria-hidden="true"
+                icon={RefreshIcon}
+                strokeWidth={1.75}
+              />
+            </Button>
+          }
+        />
+        <TooltipContent side="bottom">Reset pane sizes</TooltipContent>
+      </Tooltip>
     </>
   );
 
@@ -90,12 +171,8 @@ const DesktopPanesWorkbench = () => {
     <div className="bg-background text-foreground size-full min-h-0 overflow-hidden">
       <DesktopPanes
         inspect={
-          <ScrollArea
-            className="min-h-0 flex-1"
-            edgeFade="vertical"
-            viewportClassName="px-3 py-2"
-          >
-            <div className="flex flex-col gap-1.5">
+          <ScrollArea className="min-h-0 flex-1" data-edge-fade="vertical">
+            <div className="flex flex-col gap-1.5 px-3 py-2">
               {CHANGED_FILES.map((file) => (
                 <div
                   className="border-border bg-card flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs"
@@ -140,12 +217,8 @@ const DesktopPanesWorkbench = () => {
         inspectWidth={inspectWidth}
         main={
           <div className="bg-background flex h-full min-h-0 flex-col">
-            <ScrollArea
-              className="min-h-0 flex-1"
-              edgeFade="vertical"
-              viewportClassName="px-3.5 py-2"
-            >
-              <div className="flex flex-col gap-3">
+            <ScrollArea className="min-h-0 flex-1" data-edge-fade="vertical">
+              <div className="flex flex-col gap-3 px-3.5 py-2">
                 <Message align="end">
                   <MessageContent>
                     <MessageHeader>You</MessageHeader>

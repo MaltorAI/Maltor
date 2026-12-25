@@ -1,6 +1,8 @@
 import type { FontPresetLoader, OfficialFontPresetId } from "./types";
 
 type LazyFontPresetId =
+  | "inter"
+  | "jetbrains-mono"
   | "geist"
   | "geist-mono"
   | "ibm-plex-sans"
@@ -14,14 +16,22 @@ export type FontChunkImporters = Record<
 const isLazyFontPresetId = (
   presetId: OfficialFontPresetId
 ): presetId is LazyFontPresetId =>
+  presetId === "inter" ||
+  presetId === "jetbrains-mono" ||
   presetId === "geist" ||
   presetId === "geist-mono" ||
   presetId === "ibm-plex-sans" ||
   presetId === "ibm-plex-mono";
 
-// Static string literals inside each dynamic import let Vite split every non-default preset
-// into an on-demand chunk without bloating the first-paint bundle.
+// Static string literals inside each dynamic import let Vite split every web font preset
+// into an on-demand chunk so the default "system" fonts incur 0 KB first-paint font overhead.
 const DEFAULT_FONT_CHUNK_IMPORTERS: FontChunkImporters = {
+  inter: async () => {
+    await import("./inter-latin.css");
+  },
+  "jetbrains-mono": async () => {
+    await import("./jetbrains-mono-latin.css");
+  },
   geist: async () => {
     await import("./geist-latin.css");
   },
@@ -45,7 +55,7 @@ export const createFontLoader = (
   const inflightOrLoaded = new Map<LazyFontPresetId, Promise<void>>();
 
   return async (presetId: OfficialFontPresetId): Promise<void> => {
-    // Default ("inter", "jetbrains-mono") and "system" presets require zero dynamic imports.
+    // Default "system" presets resolve directly to host OS system fonts with zero network/chunk loads.
     if (!isLazyFontPresetId(presetId)) {
       return;
     }
@@ -70,5 +80,5 @@ export const createFontLoader = (
   };
 };
 
-/** Singleton dynamic loader for official V1 non-default Fontsource presets. */
+/** Singleton dynamic loader for official V1 non-system Fontsource presets. */
 export const loadFontPreset: FontPresetLoader = createFontLoader();

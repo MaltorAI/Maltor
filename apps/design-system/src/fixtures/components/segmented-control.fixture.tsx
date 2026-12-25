@@ -178,7 +178,7 @@ const HeightParityCase = () => {
 const LongLabelsCase = () => {
   const [value, setValue] = useState("multi-host");
   return (
-    <ScrollArea className="max-w-full" viewportClassName="overscroll-y-auto">
+    <ScrollArea className="max-w-full">
       <div className="w-max pb-2">
         <SegmentedControl
           ariaLabel="Execution mode"

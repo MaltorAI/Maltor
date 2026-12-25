@@ -429,7 +429,7 @@ const TabsAndOverlaysCase = () => {
           >
             Non-Modal Sheet
           </SheetTrigger>
-          <SheetContent showOverlay={false} side="right">
+          <SheetContent side="right">
             <SheetHeader>
               <SheetTitle>Non-Modal Sheet</SheetTitle>
               <SheetDescription>
@@ -601,12 +601,12 @@ const TabsAndOverlaysCase = () => {
           <CardHeader>
             <CardTitle>ScrollArea Edge Fade</CardTitle>
             <CardDescription>
-              Inset focus-ring + vertical edge fade.
+              Auto-hiding thumb + vertical edge fade.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="border-border overflow-hidden rounded-lg border">
-              <ScrollArea className="h-28" edgeFade="vertical">
+              <ScrollArea className="h-28" data-edge-fade="vertical">
                 <div className="flex flex-col gap-1 p-2.5 font-mono text-xs">
                   {Array.from({ length: 12 }, (_, idx) => (
                     <div

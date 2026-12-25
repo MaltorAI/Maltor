@@ -9,9 +9,8 @@ import type {
   ResolvedFontPreferences,
 } from "./types";
 
-export const DEFAULT_SANS_PRESET_ID: OfficialSansFontPresetId = "inter";
-export const DEFAULT_MONO_PRESET_ID: OfficialMonoFontPresetId =
-  "jetbrains-mono";
+export const DEFAULT_SANS_PRESET_ID: OfficialSansFontPresetId = "system";
+export const DEFAULT_MONO_PRESET_ID: OfficialMonoFontPresetId = "system";
 export const DEFAULT_CODE_LIGATURES = false;
 export const PROSE_FONT_SIZE_OPTIONS: readonly OfficialProseFontSize[] = [
   13, 14, 15, 16,
@@ -25,11 +24,18 @@ export const DEFAULT_CODE_FONT_SIZE: OfficialCodeFontSize = 13;
 /** Official V1 sans-serif presets supported by `@maltor/ui`. */
 export const OFFICIAL_SANS_PRESETS: readonly OfficialSansFontPreset[] = [
   {
+    id: "system",
+    name: "System Sans",
+    family: "system-ui",
+    isDefault: true,
+    requiresLazyLoad: false,
+  },
+  {
     id: "inter",
     name: "Inter",
     family: "Inter Variable",
-    isDefault: true,
-    requiresLazyLoad: false,
+    isDefault: false,
+    requiresLazyLoad: true,
   },
   {
     id: "geist",
@@ -45,23 +51,23 @@ export const OFFICIAL_SANS_PRESETS: readonly OfficialSansFontPreset[] = [
     isDefault: false,
     requiresLazyLoad: true,
   },
-  {
-    id: "system",
-    name: "System Sans",
-    family: "system-ui",
-    isDefault: false,
-    requiresLazyLoad: false,
-  },
 ];
 
 /** Official V1 monospace presets supported by `@maltor/ui`. */
 export const OFFICIAL_MONO_PRESETS: readonly OfficialMonoFontPreset[] = [
   {
+    id: "system",
+    name: "System Mono",
+    family: "ui-monospace",
+    isDefault: true,
+    requiresLazyLoad: false,
+  },
+  {
     id: "jetbrains-mono",
     name: "JetBrains Mono",
     family: "JetBrains Mono Variable",
-    isDefault: true,
-    requiresLazyLoad: false,
+    isDefault: false,
+    requiresLazyLoad: true,
   },
   {
     id: "geist-mono",
@@ -76,13 +82,6 @@ export const OFFICIAL_MONO_PRESETS: readonly OfficialMonoFontPreset[] = [
     family: "IBM Plex Mono",
     isDefault: false,
     requiresLazyLoad: true,
-  },
-  {
-    id: "system",
-    name: "System Mono",
-    family: "ui-monospace",
-    isDefault: false,
-    requiresLazyLoad: false,
   },
 ];
 
@@ -129,7 +128,7 @@ export const isOfficialMonoPresetId = (
 ): value is OfficialMonoFontPresetId =>
   typeof value === "string" && OFFICIAL_MONO_ID_SET.has(value);
 
-/** Resolves an arbitrary sans preset value to a valid official V1 preset ID, defaulting to `"inter"`. */
+/** Resolves an arbitrary sans preset value to a valid official V1 preset ID, defaulting to `"system"`. */
 export const resolveSansPresetId = (
   input: unknown
 ): OfficialSansFontPresetId => {
@@ -140,7 +139,7 @@ export const resolveSansPresetId = (
   return DEFAULT_SANS_PRESET_ID;
 };
 
-/** Resolves an arbitrary mono preset value to a valid official V1 preset ID, defaulting to `"jetbrains-mono"`. */
+/** Resolves an arbitrary mono preset value to a valid official V1 preset ID, defaulting to `"system"`. */
 export const resolveMonoPresetId = (
   input: unknown
 ): OfficialMonoFontPresetId => {

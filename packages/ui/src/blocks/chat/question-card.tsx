@@ -14,6 +14,7 @@ import {
 } from "@maltor/ui/components/ui/card";
 import { Input } from "@maltor/ui/components/ui/input";
 import { cn } from "cn";
+import type { KeyboardEventHandler } from "react";
 import { useId, useRef, useState } from "react";
 
 import type {
@@ -98,6 +99,46 @@ interface QuestionOptionRowProps {
   readonly onToggle: (optionId: string) => void;
 }
 
+const handleOptionKeyDown: KeyboardEventHandler<HTMLButtonElement> = (
+  event
+) => {
+  if (
+    event.key !== "ArrowDown" &&
+    event.key !== "ArrowUp" &&
+    event.key !== "Home" &&
+    event.key !== "End"
+  ) {
+    return;
+  }
+  const listRoot = event.currentTarget.closest(
+    '[data-slot="question-options"]'
+  );
+  if (listRoot === null) {
+    return;
+  }
+  const optionButtons = [
+    ...listRoot.querySelectorAll<HTMLElement>(
+      '[data-slot="question-option"]:not([disabled])'
+    ),
+  ];
+  const index = optionButtons.indexOf(event.currentTarget);
+  if (index === -1 || optionButtons.length === 0) {
+    return;
+  }
+  event.preventDefault();
+  let next = index;
+  if (event.key === "ArrowDown") {
+    next = (index + 1) % optionButtons.length;
+  } else if (event.key === "ArrowUp") {
+    next = (index - 1 + optionButtons.length) % optionButtons.length;
+  } else if (event.key === "Home") {
+    next = 0;
+  } else if (event.key === "End") {
+    next = optionButtons.length - 1;
+  }
+  optionButtons[next]?.focus();
+};
+
 const QuestionOptionRow = ({
   option,
   isSelected,
@@ -109,10 +150,10 @@ const QuestionOptionRow = ({
   <button
     aria-pressed={isSelected}
     className={cn(
-      "focus-ring relative flex min-h-9 w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11",
+      "relative flex min-h-8 w-full min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11",
       isSelected
-        ? "border-foreground/25 bg-accent text-foreground"
-        : "border-border bg-background text-foreground hover:bg-muted/60"
+        ? "border-primary/25 bg-accent text-foreground"
+        : "bg-muted/45 text-foreground hover:bg-muted border-transparent"
     )}
     data-option-id={option.id}
     data-selected={isSelected || undefined}
@@ -121,6 +162,7 @@ const QuestionOptionRow = ({
     onClick={() => {
       onToggle(option.id);
     }}
+    onKeyDown={handleOptionKeyDown}
     type="button"
   >
     <span

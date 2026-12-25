@@ -923,15 +923,16 @@ const TurnArtifactsRow = ({
         const lineSuffix = formatArtifactLineSuffix(artifact);
         return (
           <Button
+            className="max-w-full rounded-md px-1.5 text-xs font-normal"
             data-artifact-id={artifact.id}
             data-slot="turn-artifact-badge"
             key={artifact.id}
             onClick={() => {
               onArtifactOpen?.(artifact);
             }}
-            size="inline-badge"
+            size="xs"
             type="button"
-            variant="inline-badge"
+            variant="secondary"
           >
             <HugeiconsIcon
               aria-hidden="true"

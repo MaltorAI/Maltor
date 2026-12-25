@@ -1609,8 +1609,7 @@ describe("controlled file:// link parser and badge security boundary", () => {
         nativeFileAnchors:
           container.querySelectorAll('a[href^="file:"]').length,
         firstButtonType: fileButtons[0]?.type,
-        firstButtonHasFocusRing:
-          fileButtons[0]?.className.includes("focus-ring"),
+        firstButtonSlot: fileButtons[0]?.dataset.slot,
         firstButtonTitle: fileButtons[0]?.title,
         firstButtonText: fileButtons[0]?.textContent,
         secondButtonTitle: fileButtons[1]?.title,
@@ -1620,7 +1619,7 @@ describe("controlled file:// link parser and badge security boundary", () => {
         fileButtonCount: 2,
         nativeFileAnchors: 0,
         firstButtonType: "button",
-        firstButtonHasFocusRing: true,
+        firstButtonSlot: "markdown-file-link",
         firstButtonTitle:
           "/Users/dev/Maltor/packages/ui/src/blocks/markdown/markdown.tsx:1–45",
         firstButtonText: "markdown.tsx:1–45",

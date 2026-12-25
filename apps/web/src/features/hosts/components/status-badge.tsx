@@ -16,17 +16,19 @@ const STATE_BADGE_VARIANT: Record<HostConnectionState, NativeBadgeVariant> = {
 };
 
 export interface ConnectionStatusBadgeProps {
-  state: HostConnectionState;
+  readonly state: HostConnectionState;
+  readonly testId?: string;
 }
 
 export const ConnectionStatusBadge = ({
   state,
+  testId = "connection-status-badge",
 }: ConnectionStatusBadgeProps) => {
   const { t } = useTranslation();
   return (
     <Badge
       data-state={state}
-      data-testid="connection-status-badge"
+      data-testid={testId}
       variant={STATE_BADGE_VARIANT[state]}
     >
       {t(`connection.states.${state}`)}
