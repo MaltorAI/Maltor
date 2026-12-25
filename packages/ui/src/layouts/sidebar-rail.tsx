@@ -210,6 +210,97 @@ const useScrollEdgeFades = (
   return fadeState;
 };
 
+const ROVING_TRIGGER_SELECTOR =
+  '[data-slot="sidebar-item-trigger"]:not([disabled]):not([aria-disabled="true"]), [data-slot="sidebar-group-toggle"]:not([disabled]):not([aria-disabled="true"])';
+
+const getRovingTriggers = (railContent: Element): HTMLElement[] => [
+  ...railContent.querySelectorAll<HTMLElement>(ROVING_TRIGGER_SELECTOR),
+];
+
+const syncRovingTabIndex = (
+  railContent: Element,
+  preferred: HTMLElement | null
+): void => {
+  const triggers = getRovingTriggers(railContent);
+  if (triggers.length === 0) {
+    return;
+  }
+  const activeTarget =
+    (preferred !== null && triggers.includes(preferred) ? preferred : null) ??
+    triggers.find((el) => el.dataset.active === "true") ??
+    triggers[0] ??
+    null;
+
+  for (const trigger of triggers) {
+    trigger.tabIndex = trigger === activeTarget ? 0 : -1;
+  }
+};
+
+const useRovingTabIndex = (contentRef: RefObject<HTMLDivElement | null>) => {
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const contentNode = contentRef.current;
+    if (contentNode === null) {
+      return () => {
+        // Content container unavailable before mount.
+      };
+    }
+
+    syncRovingTabIndex(contentNode, null);
+
+    const handleTargetActivation = (event: Event): void => {
+      if (!(event.target instanceof Element)) {
+        return;
+      }
+      const trigger = event.target.closest<HTMLElement>(
+        ROVING_TRIGGER_SELECTOR
+      );
+      if (trigger === null || !contentNode.contains(trigger)) {
+        return;
+      }
+      lastFocusedRef.current = trigger;
+      syncRovingTabIndex(contentNode, trigger);
+    };
+
+    contentNode.addEventListener("focusin", handleTargetActivation);
+    contentNode.addEventListener("click", handleTargetActivation);
+
+    let observer: MutationObserver | null = null;
+    if (typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver((mutations) => {
+        const focusInside =
+          document.activeElement instanceof HTMLElement &&
+          contentNode.contains(document.activeElement);
+        const activeMutated = mutations.some(
+          (m) => m.type === "attributes" && m.attributeName === "data-active"
+        );
+        if (activeMutated && !focusInside) {
+          lastFocusedRef.current = null;
+        }
+        const preferred =
+          focusInside && document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : lastFocusedRef.current;
+        syncRovingTabIndex(contentNode, preferred);
+      });
+      // `tabindex` is excluded from `attributeFilter` so syncing never loops.
+      observer.observe(contentNode, {
+        attributeFilter: ["aria-disabled", "data-active", "disabled"],
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+    }
+
+    return () => {
+      contentNode.removeEventListener("focusin", handleTargetActivation);
+      contentNode.removeEventListener("click", handleTargetActivation);
+      observer?.disconnect();
+    };
+  }, [contentRef]);
+};
+
 const handleSidebarItemKeyDown: KeyboardEventHandler<HTMLElement> = (event) => {
   if (
     event.key !== "ArrowDown" &&
@@ -225,11 +316,7 @@ const handleSidebarItemKeyDown: KeyboardEventHandler<HTMLElement> = (event) => {
   if (railContent === null) {
     return;
   }
-  const triggers = [
-    ...railContent.querySelectorAll<HTMLElement>(
-      '[data-slot="sidebar-item-trigger"]:not([disabled]):not([aria-disabled="true"]), [data-slot="sidebar-group-toggle"]:not([disabled])'
-    ),
-  ];
+  const triggers = getRovingTriggers(railContent);
   const currentIndex = triggers.indexOf(event.currentTarget);
   if (currentIndex === -1 || triggers.length === 0) {
     return;
@@ -245,7 +332,11 @@ const handleSidebarItemKeyDown: KeyboardEventHandler<HTMLElement> = (event) => {
   } else if (event.key === "End") {
     nextIndex = triggers.length - 1;
   }
-  triggers[nextIndex]?.focus();
+  const nextTrigger = triggers[nextIndex];
+  if (nextTrigger !== undefined) {
+    syncRovingTabIndex(railContent, nextTrigger);
+    nextTrigger.focus();
+  }
 };
 
 /** Props for the pure-slot three-zone `SidebarRail` layout. */
@@ -285,6 +376,7 @@ export const SidebarRail = ({
   const resolvedDensity = useResolvedSidebarDensity(density);
   const isShortWindow = useShortWindowRail(rootRef, shortWindow);
   const fadeState = useScrollEdgeFades(scrollRef, contentRef);
+  useRovingTabIndex(contentRef);
 
   const contextValue = useMemo<SidebarRailContextValue>(
     () => ({
@@ -326,7 +418,7 @@ export const SidebarRail = ({
           data-slot="sidebar-rail-scroll"
         >
           <ScrollArea
-            className="min-h-0 flex-1"
+            className="min-h-0 flex-1 overscroll-contain [&_[data-slot=scroll-area-viewport]]:overscroll-contain"
             data-edge-fade="vertical"
             ref={scrollRef}
           >
@@ -406,8 +498,17 @@ const flattenRenderableNodes = (node: ReactNode): ReactNode[] => {
   return [node];
 };
 
-const isActiveRowElement = (node: ReactNode): boolean =>
-  isValidElement<{ active?: boolean }>(node) && node.props.active === true;
+const isActiveRowElement = (node: ReactNode): boolean => {
+  if (!isValidElement<{ active?: boolean; children?: ReactNode }>(node)) {
+    return false;
+  }
+  if (node.props.active === true) {
+    return true;
+  }
+  return flattenRenderableNodes(node.props.children).some((child) =>
+    isActiveRowElement(child)
+  );
+};
 
 /**
  * Horizontal redline container (`px-4` = `16px`) with `2px` (`gap-0.5`) vertical row spacing
@@ -499,7 +600,19 @@ export const SidebarGroup = ({
               onClick={() => {
                 setExpanded(!isExpanded);
               }}
-              onKeyDown={handleSidebarItemKeyDown}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft" && isExpanded) {
+                  event.preventDefault();
+                  setExpanded(false);
+                  return;
+                }
+                if (event.key === "ArrowRight" && !isExpanded) {
+                  event.preventDefault();
+                  setExpanded(true);
+                  return;
+                }
+                handleSidebarItemKeyDown(event);
+              }}
               type="button"
               variant="ghost"
             >
@@ -676,6 +789,7 @@ const SidebarRowTrigger = ({
         disabled={disabled}
         onClick={onClick}
         onKeyDown={handleSidebarItemKeyDown}
+        tabIndex={disabled ? -1 : undefined}
         type="button"
         variant="ghost"
       >

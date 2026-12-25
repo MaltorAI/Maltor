@@ -177,12 +177,12 @@ describe("workspace-shell", () => {
       ).classList.contains("pl-4"),
     };
 
-    // Windows/Linux WCO reserves right-side WCO and releases in fullscreen.
+    // Windows WCO reserves right-side WCO and releases in fullscreen.
     act(() => {
       root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
-            chrome="win-linux-desktop"
+            chrome="windows-desktop"
             sidebar={<div>Nav</div>}
             sidebarHeader={<span data-testid="brand">Maltor</span>}
             sidebarOpen
@@ -206,7 +206,7 @@ describe("workspace-shell", () => {
       root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
-            chrome="win-linux-desktop"
+            chrome="windows-desktop"
             isFullscreen
             sidebar={<div>Nav</div>}
             sidebarOpen
@@ -220,6 +220,30 @@ describe("workspace-shell", () => {
       container,
       '[data-slot="workspace-shell-header"]'
     ).classList.contains("shell-titlebar-wco-right");
+
+    // Linux uses native OS decorations and reserves neither mac-left nor WCO-right.
+    act(() => {
+      root.render(
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            chrome="linux-desktop"
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span data-testid="brand">Maltor</span>}
+            sidebarOpen
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
+      );
+    });
+    const linuxSidebarHeader = requireEl(
+      container,
+      '[data-slot="workspace-shell-sidebar-header"]'
+    );
+    const linuxMainHeader = requireEl(
+      container,
+      '[data-slot="workspace-shell-header"]'
+    );
 
     // Web chrome has zero native window-control inset and aligns brand at pl-4 (16px).
     act(() => {
@@ -246,6 +270,11 @@ describe("workspace-shell", () => {
     );
 
     expect({
+      linuxAlignedAt16px: linuxSidebarHeader.classList.contains("pl-4"),
+      linuxHasMacOrWco:
+        linuxSidebarHeader.classList.contains("shell-titlebar-mac-left") ||
+        linuxSidebarHeader.classList.contains("shell-titlebar-wco-left") ||
+        linuxMainHeader.classList.contains("shell-titlebar-wco-right"),
       macCollapsedMainInset,
       macFullscreenState,
       macOpenState,
@@ -257,6 +286,8 @@ describe("workspace-shell", () => {
       winFullscreenWcoRight,
       winHasWcoRight,
     }).toStrictEqual({
+      linuxAlignedAt16px: true,
+      linuxHasMacOrWco: false,
       macCollapsedMainInset: true,
       macFullscreenState: {
         brandVisibleInFullscreen: true,

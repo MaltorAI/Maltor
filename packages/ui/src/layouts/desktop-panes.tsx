@@ -22,11 +22,11 @@ const KEYBOARD_STEP_PX = 16;
 export interface DesktopPanesProps {
   /** Primary workspace content (chat / task stage); never unmounts across swaps. */
   main: ReactNode;
-  /** Optional flush `38pt` header mounted at `y = 0` inside the primary column (zero `border-b`). */
+  /** Optional flush `44px` header mounted at `y = 0` inside the primary column (zero `border-b`). */
   mainHeader?: ReactNode;
   /** Optional secondary inspect pane (diff / review); never unmounts across swaps. */
   inspect?: ReactNode;
-  /** Optional flush `38pt` header mounted at `y = 0` inside the inspect column (zero `border-b`). */
+  /** Optional flush `44px` header mounted at `y = 0` inside the inspect column (zero `border-b`). */
   inspectHeader?: ReactNode;
   inspectOpen?: boolean;
   /** Optional docked bottom terminal inside the primary column only (Terminal A). */

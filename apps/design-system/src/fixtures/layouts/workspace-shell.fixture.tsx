@@ -202,7 +202,7 @@ const WorkspaceShellCase = ({
   const [terminalOpen, setTerminalOpen] = useState(false);
 
   const showMacTrafficLights = chrome === "mac-desktop" && !isFullscreen;
-  const showWinWco = chrome === "win-linux-desktop" && !isFullscreen;
+  const showWinWco = chrome === "windows-desktop" && !isFullscreen;
   const mainIsLeading = !inspectOpen || !swapped;
   const mainIsTrailing = !inspectOpen || swapped;
 
@@ -231,7 +231,7 @@ const WorkspaceShellCase = ({
       {showMacTrafficLights ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-4 left-[17px] z-30 flex items-center gap-2"
+          className="pointer-events-none absolute top-4 left-4 z-30 flex items-center gap-2"
         >
           <span className="bg-destructive size-3 rounded-full" />
           <span className="bg-warning size-3 rounded-full" />
@@ -284,7 +284,7 @@ const WorkspaceShellCase = ({
         isFullscreen={isFullscreen}
         overlays={
           <Dialog onOpenChange={setSettingsOpen} open={settingsOpen}>
-            <DialogContent>
+            <DialogContent finalFocus={false}>
               <DialogHeader>
                 <DialogTitle>Global Settings</DialogTitle>
                 <DialogDescription>
@@ -319,22 +319,22 @@ const WorkspaceShellCase = ({
         sidebar={
           <SidebarRail
             bottom={
-              <Button
-                onClick={() => {
-                  setSettingsOpen(true);
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  icon={Settings01Icon}
-                  strokeWidth={1.75}
-                />
-                Settings
-              </Button>
+              <div className="w-full">
+                <SidebarItem
+                  icon={
+                    <HugeiconsIcon
+                      aria-hidden="true"
+                      icon={Settings01Icon}
+                      strokeWidth={1.75}
+                    />
+                  }
+                  onClick={() => {
+                    setSettingsOpen(true);
+                  }}
+                >
+                  Settings
+                </SidebarItem>
+              </div>
             }
             top={
               <SidebarGroup label="Quick">
@@ -487,8 +487,8 @@ const WorkspaceShellCase = ({
         toggleSidebarShortcut="⌘B"
       >
         <DesktopPanes
-          // Reserve extra width so "Inspect · Changes" clears Win/Linux WCO padding plus 4 toolbar buttons.
-          defaultInspectWidth={chrome === "win-linux-desktop" ? 440 : 320}
+          // Reserve extra width so "Inspect · Changes" clears Windows WCO padding plus 4 toolbar buttons.
+          defaultInspectWidth={chrome === "windows-desktop" ? 440 : 320}
           inspect={
             <ScrollArea className="h-full min-h-0" data-edge-fade="vertical">
               <div className="flex flex-col gap-2 px-4 py-3 text-xs">
@@ -588,10 +588,16 @@ export default {
       windowTitle="macOS · full-height flush 3-col (y=0 divider)"
     />
   ),
-  "Windows / Linux Desktop": () => (
+  "Windows Desktop": () => (
     <WorkspaceShellCase
-      chrome="win-linux-desktop"
-      windowTitle="Windows / Linux · WCO titlebar inset"
+      chrome="windows-desktop"
+      windowTitle="Windows · WCO titlebar inset"
+    />
+  ),
+  "Linux Desktop": () => (
+    <WorkspaceShellCase
+      chrome="linux-desktop"
+      windowTitle="Linux · native OS decorations (zero WCO inset)"
     />
   ),
   Web: () => (

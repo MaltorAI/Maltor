@@ -340,6 +340,7 @@ html[data-window-focused="false"] {
   button,
   [role="button"],
   [data-slot="button"],
+  [data-button=""],
   [role="tab"],
   [role="menuitem"],
   summary,
@@ -358,7 +359,7 @@ html[data-window-focused="false"] {
   cursor: text;
 }
 
-a[href]:not([data-slot="button"]):not([role="button"]),
+a[href]:not([data-slot="button"]):not([data-button=""]):not([role="button"]),
 [data-nav-link="true"],
 [data-slot="markdown-file-link"],
 .maltor-prose a[href] {
@@ -375,58 +376,78 @@ a[href] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Prevent iOS Safari tap auto-zoom on mobile CompactShell viewports (< 768px) while keeping desktop (>= 768px) dense (13px/14px). */
-@media (max-width: 767px) {
-  input,
+/* Prevent iOS Safari tap auto-zoom on coarse-pointer touch devices without inflating inputs in narrow desktop windows (DD-06). */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
+  select,
   [data-slot="input"] {
     font-size: 1rem;
   }
+
+  [data-slot="input"],
+  [data-slot="select-trigger"]:not([data-size="sm"]) {
+    min-height: 2.25rem;
+  }
 }
 
-/* Unified desktop keyboard focus ring (DN-12): ONE 2px gap + 2px soft --ring outline on ALL controls.
- * Unlayered rules override upstream `@layer utilities` `focus-visible:border-ring` and `focus-visible:ring-3`
- * across existing and future `shadcn` primitives (never shown on mouse click). */
+/* Unified Scheme A zero-overflow desktop focus policy (DN-12).
+ * Single focus color token (`--focus-ring` = 75% `--ring`) and single 1.5px stroke across
+ * lists, controls, forms, and pane splitters; unlayered rules override upstream utilities. */
+html {
+  --focus-ring: color-mix(in oklab, var(--ring) 75%, transparent);
+  --focus-ring-destructive: color-mix(
+    in oklab,
+    var(--destructive) 75%,
+    transparent
+  );
+}
+
+/* Unified 1.5px inset focus ring for borderless/transparent-border controls, lists, menus, and viewports.
+ * Use inset box-shadow instead of outline so Chromium renders exact 1.5px (3 dev px @2x) instead of flooring to 1px. */
 :where(
   button,
-  a[href],
-  input,
-  textarea,
-  select,
-  summary,
   [role="button"],
+  [data-slot="button"],
+  [data-button=""],
+  [data-slot="toggle"],
+  [data-slot="badge"],
+  summary,
+  [data-slot="code-block-content"],
+  [role="slider"],
+  [data-slot="sidebar-item-trigger"],
+  [data-slot="sidebar-group-toggle"],
+  [data-slot="segmented-control-item"],
+  [data-slot="segmented-control"] [data-slot="toggle-group-item"],
+  [data-slot="scroll-area-viewport"],
   [role="tab"],
   [role="menuitem"],
   [role="menuitemcheckbox"],
   [role="menuitemradio"],
-  [role="option"],
-  [role="checkbox"],
-  [role="radio"],
-  [role="switch"],
-  [role="slider"],
-  [data-slot="toast"],
-  [data-slot="badge"],
-  [data-slot="resizable-handle"],
-  [data-slot="code-block-content"]
+  [role="option"]
 ):focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--ring) 50%, transparent);
-  outline-offset: 2px;
-  --tw-ring-shadow: 0 0 #0000;
-}
-
-[data-slot="scroll-area-viewport"]:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--ring) 50%, transparent);
-  outline-offset: -2px;
-  --tw-ring-shadow: 0 0 #0000;
-}
-
-/* Tier-1 ambient primary work surfaces (Composer, terminal, code editor):
- * zero colored focus ring — rely on blinking caret and restrained neutral border lift. */
-[data-focus-tier="ambient"]:focus-visible,
-[data-focus-tier="ambient"] textarea:focus-visible,
-[data-focus-tier="ambient"] input:focus-visible {
   outline: none;
   outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--focus-ring),
+    var(--tw-shadow, 0 0 #0000);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Inline text links and small checkboxes/radios use 1px outward offset so glyphs/checkmarks stay clear. */
+:where(
+  a[href]:not([data-slot="button"]):not([data-button=""]):not([role="tab"]):not(
+      [role="menuitem"]
+    ):not([role="menuitemcheckbox"]):not([role="menuitemradio"]):not(
+      [role="option"]
+    ):not([data-slot="sidebar-item-trigger"]),
+  [role="checkbox"],
+  [role="radio"],
+  input[type="checkbox"],
+  input[type="radio"]
+):focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 1px;
   --tw-ring-shadow: 0 0 #0000;
 }
 
@@ -434,8 +455,7 @@ a[href] {
 :where(.border-transparent:not([aria-invalid="true"])):focus-visible {
   border-color: transparent;
 }
-:where(.border-border:not([aria-invalid="true"])):focus-visible,
-[data-slot="toast"]:not([aria-invalid="true"]):focus-visible {
+:where(.border-border:not([aria-invalid="true"])):focus-visible {
   border-color: var(--border);
 }
 :where(.border-input:not([aria-invalid="true"])):focus-visible,
@@ -455,24 +475,259 @@ a[href] {
   border-color: var(--border);
 }
 
+/* Bordered 1px controls (outline buttons, tabs, toasts) merge their 1px border with a 0.5px inset shadow
+ * to achieve an exact 1.5px (3 dev px @2x) flush stroke with zero resting-border ghosting or outward overflow. */
+[data-button=""][data-variant="outline"]:focus-visible,
+[data-slot="tabs-trigger"]:focus-visible,
+[data-slot="toast"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+  box-shadow:
+    inset 0 0 0 0.5px var(--focus-ring),
+    var(--tw-shadow, 0 0 #0000);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Filled buttons keep 0px outward overflow by pairing the 1.5px ring with a 1px inner background separator.
+ * Match `data-button` (not `data-slot`) so consumers overriding `data-slot` retain legibility on solid fills. */
+[data-button=""][data-variant="default"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--focus-ring),
+    inset 0 0 0 2.5px var(--background);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-button=""][data-variant="destructive"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--focus-ring-destructive),
+    inset 0 0 0 2.5px var(--background);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Switches use their 1px border as the background separator (with padding-box clip to stop track bleed)
+ * and paint a flush 1.5px outer ring so the white thumb is never clipped. */
+[data-slot="switch"]:focus-visible,
+[role="switch"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  border-color: var(--background);
+  background-clip: padding-box;
+  box-shadow: 0 0 0 1.5px var(--focus-ring);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
 /* Calm desktop buttons: strip webby press translate/scale bounce and restrict transitions to color/opacity. */
-:where(button, [data-slot="button"], [data-slot="tooltip-trigger"]) {
+:where(
+  button,
+  [data-slot="button"],
+  [data-button=""],
+  [data-slot="tooltip-trigger"]
+) {
   translate: none !important;
   transition-property: color, background-color, border-color, opacity;
   transition-duration: 100ms;
   transition-timing-function: var(--ease-out-quint);
 }
 
-[data-slot="trace-collapsible-trigger"],
-button [data-slot="trace"] {
-  cursor: default;
+/* Short-lived form/search inputs & select triggers share the same 1.5px flush inset focus
+ * language (1px border + 0.5px inset = exact 1.5px, 0px outward overflow) on pointer and keyboard focus. */
+:where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="button"]):not([type="submit"]),
+    textarea,
+    select
+  ):not([data-focus-tier="ambient"]):not([data-focus-tier="ambient"] *) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: var(--ease-out-quint);
 }
 
-/* Avoid expensive backdrop-filter blur on modal overlays in desktop WebViews (WC-08 / WQ-02). */
-[data-slot="dialog-overlay"],
-[data-slot="sheet-overlay"] {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+:where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="button"]):not([type="submit"]),
+    textarea,
+    select
+  ):not([data-focus-tier="ambient"]):not([data-focus-tier="ambient"] *):is(
+    :focus,
+    :focus-visible
+  ) {
+  border-color: var(--focus-ring);
+  box-shadow: inset 0 0 0 0.5px var(--focus-ring);
+  outline: none;
+  outline-offset: 0;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+:where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="button"]):not([type="submit"]),
+    textarea,
+    select
+  ):not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  )[aria-invalid="true"]:is(:focus, :focus-visible) {
+  border-color: var(--focus-ring-destructive);
+  box-shadow: inset 0 0 0 0.5px var(--focus-ring-destructive);
+  outline: none;
+  outline-offset: 0;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Tier 1 ambient primary work surfaces (Composer, xterm terminal, code editor):
+ * zero colored focus ring — rely on blinking caret and restrained neutral border lift. */
+[data-focus-tier="ambient"]:is(:focus, :focus-visible),
+[data-focus-tier="ambient"]
+  :is(textarea, input, select, [contenteditable="true"]):is(
+    :focus,
+    :focus-visible
+  ) {
+  outline: none;
+  outline-offset: 0;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Pane splitters render an invariant 1.5px (3 dev px @2x) centered `--focus-ring` divider.
+ * Use integer 3px layout geometry scaled by 0.5 on the compositor so Blink's LayoutUnit rounding
+ * (`round(x + 3) - round(x) === 3`) never splits 1.5px into 1px vs 2px across subpixel seams. */
+:where(
+  [data-slot="workspace-shell-resizer"],
+  [data-slot="desktop-panes-inspect-resizer"],
+  [data-slot="desktop-panes-terminal-resizer"],
+  [data-slot="resizable-handle"]
+):focus-visible {
+  outline: none;
+  outline-offset: 0;
+  background-color: transparent;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-slot="workspace-shell-resizer"]:focus-visible > span {
+  background-color: transparent;
+}
+
+:where(
+    [data-slot="workspace-shell-resizer"],
+    [data-slot="desktop-panes-inspect-resizer"],
+    [data-slot="desktop-panes-terminal-resizer"],
+    [data-slot="resizable-handle"]
+  ):focus-visible::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  transform-origin: center;
+  background-color: var(--focus-ring);
+}
+
+:where(
+    [data-slot="workspace-shell-resizer"],
+    [data-slot="desktop-panes-inspect-resizer"],
+    [data-slot="resizable-handle"]:not([aria-orientation="horizontal"])
+  ):focus-visible::before {
+  inset-block: 0;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%) scaleX(0.5);
+}
+
+:where(
+    [data-slot="desktop-panes-terminal-resizer"],
+    [data-slot="resizable-handle"][aria-orientation="horizontal"]
+  ):focus-visible::before {
+  inset-inline: 0;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%) scaleY(0.5);
+}
+
+/* Neutralize Chromium autofill wash so inputs retain semantic surface and ink colors (DN-19). */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+select:-webkit-autofill,
+select:-webkit-autofill:hover {
+  box-shadow: 0 0 0 1000px var(--background) inset;
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  transition: background-color 9999s ease-out 0s;
+}
+
+input:-webkit-autofill:not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  ):is(:focus, :focus-visible),
+textarea:-webkit-autofill:not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  ):is(:focus, :focus-visible),
+select:-webkit-autofill:not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  ):is(:focus, :focus-visible) {
+  border-color: var(--focus-ring);
+  box-shadow:
+    inset 0 0 0 0.5px var(--focus-ring),
+    0 0 0 1000px var(--background) inset;
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+}
+
+/* Style Chromium scrollbars on Windows/Linux to avoid thick classic bars while keeping macOS overlay scrollbars native (DN-20). */
+html[data-platform="win32"] ::-webkit-scrollbar,
+html[data-platform="linux"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html[data-platform="win32"] ::-webkit-scrollbar-track,
+html[data-platform="linux"] ::-webkit-scrollbar-track,
+html[data-platform="win32"] ::-webkit-scrollbar-corner,
+html[data-platform="linux"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+html[data-platform="win32"] ::-webkit-scrollbar-thumb,
+html[data-platform="linux"] ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+  background-color: color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+
+html[data-platform="win32"] ::-webkit-scrollbar-thumb:hover,
+html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+}
+
+/* Modal scrim contrast across light and dark themes without backdrop blur. */
+:where(
+  [data-slot="dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="alert-dialog-overlay"]
+) {
+  background-color: oklch(0 0 0 / 16%);
+}
+
+.dark
+  :where(
+    [data-slot="dialog-overlay"],
+    [data-slot="sheet-overlay"],
+    [data-slot="alert-dialog-overlay"]
+  ) {
+  background-color: oklch(0 0 0 / 50%);
 }
 
 /* Restrained desktop overlay enter/exit timing on pure upstream Dialog, Popover, Select, Tooltip, Toast. */
@@ -602,6 +857,7 @@ button [data-slot="trace"] {
 /* Dim window chrome slightly when the desktop window loses OS focus (DN-18). */
 html[data-window-focused="false"]
   :where(
+    [data-slot="workspace-shell-header"],
     [data-slot="workspace-shell-sidebar-header"],
     [data-slot="desktop-panes-main-header"],
     [data-slot="desktop-panes-inspect-header"]
@@ -843,10 +1099,10 @@ html[data-theme-switching="true"] *::after {
   padding-left: calc(78px / var(--desktop-zoom, 1));
 }
 
-/* No left fallback: Win/Linux default to right-side buttons; Linux left/split layouts report physical titlebar-area-x. */
+/* Aligns with 16px sidebar row inset when titlebar-area-x is 0 (Win/Web); Linux left/split layouts report physical titlebar-area-x. */
 .shell-titlebar-wco-left {
   padding-left: max(
-    0.75rem,
+    1rem,
     calc(env(titlebar-area-x, 0px) / var(--desktop-zoom, 1) + 0.5rem)
   );
 }
@@ -861,7 +1117,8 @@ html[data-theme-switching="true"] *::after {
   );
 }
 
-[data-chrome="win-linux-desktop"] .shell-titlebar-wco-right {
+/* Linux uses native OS window decorations with zero WCO caption inset; only Windows reserves right-side controls. */
+[data-chrome="windows-desktop"] .shell-titlebar-wco-right {
   padding-right: max(
     0.75rem,
     calc(

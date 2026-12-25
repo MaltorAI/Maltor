@@ -13,6 +13,7 @@ import type {
   ThemePackParseResult,
   ThemePreference,
   ThemeSnapshot,
+  ThemeStore,
   TransientThemePatch,
 } from "./types";
 
@@ -191,7 +192,9 @@ const isTransientEmpty = (state: ResolvedTransientState | null): boolean =>
  * and Shiki code/terminal themes alongside a non-persistent transient override layer
  * (for live customizer drafts and isolated iframe previews).
  */
-export const createThemeStore = (environment: ThemeEnvironment = {}) => {
+export const createThemeStore = (
+  environment: ThemeEnvironment = {}
+): ThemeStore => {
   const storage =
     environment.storage === undefined
       ? getDefaultStorage()
@@ -211,6 +214,7 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
   const listeners = new Set<() => void>();
   const appliedCustomProps = new Set<string>();
   let cancelTransitionRestore: (() => void) | null = null;
+  let systemDarkOverride: boolean | null = null;
 
   const suppressTransitionsForSwitch = (): void => {
     if (rootElement?.dataset === undefined) {
@@ -229,10 +233,14 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     });
   };
 
-  const readSystemPrefersDark = (): boolean =>
-    matchMedia === null
+  const readSystemPrefersDark = (): boolean => {
+    if (systemDarkOverride !== null) {
+      return systemDarkOverride;
+    }
+    return matchMedia === null
       ? false
       : matchMedia("(prefers-color-scheme: dark)").matches;
+  };
 
   const readPersistedState = () => {
     const rawTheme = readStorageValue(storage, THEME_STORAGE_KEY);
@@ -352,7 +360,11 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
     media.addEventListener("change", () => {
       const activeSnap = buildSnapshot();
       const colorScheme = activeSnap.activePack.colorScheme ?? "light dark";
-      if (activeSnap.theme === "system" && colorScheme === "light dark") {
+      if (
+        activeSnap.theme === "system" &&
+        colorScheme === "light dark" &&
+        activeSnap.resolvedTheme !== snapshot.resolvedTheme
+      ) {
         snapshot = activeSnap;
         applyToDocument(
           snapshot.resolvedTheme,
@@ -429,6 +441,16 @@ export const createThemeStore = (environment: ThemeEnvironment = {}) => {
       }
       writeStorageValue(storage, THEME_STORAGE_KEY, nextTheme);
       commit(true);
+    },
+    setSystemDarkOverride: (shouldUseDark: boolean | null): void => {
+      if (systemDarkOverride === shouldUseDark) {
+        return;
+      }
+      systemDarkOverride = shouldUseDark;
+      if (buildSnapshot().resolvedTheme === snapshot.resolvedTheme) {
+        return;
+      }
+      commit(false);
     },
     setActivePack: (packId: string): void => {
       const target = findPackById(packId, persisted.customPacks);

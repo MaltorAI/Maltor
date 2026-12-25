@@ -3,11 +3,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 const buttonVariants = cva(
-  "group/button focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 inline-flex shrink-0 cursor-default items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:ring-3 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 inline-flex shrink-0 cursor-default items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default:
+          "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:z-10",
         outline:
           "border-border bg-background hover:bg-foreground/[0.06] hover:text-foreground aria-expanded:bg-foreground/[0.08] aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-foreground/[0.1]",
         secondary:
@@ -15,7 +16,7 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-foreground/[0.07] hover:text-foreground aria-expanded:bg-foreground/[0.09] aria-expanded:text-foreground",
         destructive:
-          "bg-destructive/15 text-destructive hover:bg-destructive/25 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/25 dark:hover:bg-destructive/35 dark:focus-visible:ring-destructive/40",
+          "bg-destructive/15 text-destructive hover:bg-destructive/25 dark:bg-destructive/25 dark:hover:bg-destructive/35 focus-visible:z-10",
         link: "text-primary-text underline-offset-4 hover:underline",
       },
       size: {
@@ -56,6 +57,8 @@ function Button({
       data-slot="button"
       className={cn(buttonVariants({ variant, size, shape, className }))}
       {...props}
+      data-button=""
+      data-variant={variant ?? "default"}
     />
   );
 }

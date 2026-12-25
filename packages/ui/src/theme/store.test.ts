@@ -881,4 +881,61 @@ describe("Theme store lifecycle and persistence", () => {
 
     expect(syncSpy.mock.calls).toStrictEqual([["system"], ["dark"], ["light"]]);
   });
+
+  it("prioritizes authoritative native dark override over stale matchMedia and falls back on null", () => {
+    const { env, classSet, emitSystemDarkChange } =
+      createFakeEnvironment(false);
+    const store = createThemeStore(env);
+    const listener = vi.fn<() => void>();
+    store.subscribe(listener);
+
+    // Simulate Linux Chromium where matchMedia stays false while OS nativeTheme flips dark.
+    store.setSystemDarkOverride(true);
+    expect({
+      resolvedTheme: store.getSnapshot().resolvedTheme,
+      hasDarkClass: classSet.has("dark"),
+      listenerCalls: listener.mock.calls.length,
+    }).toStrictEqual({
+      resolvedTheme: "dark",
+      hasDarkClass: true,
+      listenerCalls: 1,
+    });
+
+    // Redundant override or stale matchMedia flips do not emit duplicate notifications.
+    store.setSystemDarkOverride(true);
+    emitSystemDarkChange(false);
+    expect({
+      resolvedTheme: store.getSnapshot().resolvedTheme,
+      hasDarkClass: classSet.has("dark"),
+      listenerCalls: listener.mock.calls.length,
+    }).toStrictEqual({
+      resolvedTheme: "dark",
+      hasDarkClass: true,
+      listenerCalls: 1,
+    });
+
+    // Clearing override falls back to matchMedia immediately.
+    store.setSystemDarkOverride(null);
+    expect({
+      resolvedTheme: store.getSnapshot().resolvedTheme,
+      hasDarkClass: classSet.has("dark"),
+      listenerCalls: listener.mock.calls.length,
+    }).toStrictEqual({
+      resolvedTheme: "light",
+      hasDarkClass: false,
+      listenerCalls: 2,
+    });
+
+    // Once cleared, matchMedia changes drive system theme again.
+    emitSystemDarkChange(true);
+    expect({
+      resolvedTheme: store.getSnapshot().resolvedTheme,
+      hasDarkClass: classSet.has("dark"),
+      listenerCalls: listener.mock.calls.length,
+    }).toStrictEqual({
+      resolvedTheme: "dark",
+      hasDarkClass: true,
+      listenerCalls: 3,
+    });
+  });
 });

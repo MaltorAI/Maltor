@@ -173,3 +173,22 @@ export interface ThemeEnvironment {
   /** Optional frame scheduler used to clear `data-theme-switching` after paint (injectable for deterministic unit tests). */
   scheduleFrame?: (onFrame: () => void) => () => void;
 }
+
+/** Public reactive theme store contract returned by `createThemeStore()`. */
+export interface ThemeStore {
+  initialize: (options?: ThemeInitializeOptions) => void;
+  getSnapshot: () => ThemeSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  setTheme: (nextTheme: ThemePreference) => void;
+  /** Overrides `matchMedia` when host shells provide an authoritative OS dark signal (e.g. Linux Electron `nativeTheme`). */
+  setSystemDarkOverride: (shouldUseDark: boolean | null) => void;
+  setActivePack: (packId: string) => void;
+  setCodeTheme: (nextCodeThemeId: string) => void;
+  importCustomPack: (jsonText: string) => ThemePackParseResult;
+  removeCustomPack: (packId: string) => boolean;
+  exportPackJson: (packId?: string) => string;
+  resetToDefault: () => void;
+  applyTransientThemeState: (patch: TransientThemePatch) => void;
+  clearTransientThemeState: () => void;
+  reloadFromStorage: () => void;
+}

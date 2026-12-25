@@ -156,6 +156,23 @@ const requireHtmlElement = (
   return el;
 };
 
+const getRovingTriggers = (root: ParentNode): HTMLElement[] => [
+  ...root.querySelectorAll<HTMLElement>(
+    '[data-slot="sidebar-rail-scroll-content"] [data-slot="sidebar-item-trigger"]:not([disabled]):not([aria-disabled="true"]), [data-slot="sidebar-rail-scroll-content"] [data-slot="sidebar-group-toggle"]:not([disabled]):not([aria-disabled="true"])'
+  ),
+];
+
+const getZeroTabStopLabels = (root: ParentNode): (string | null)[] =>
+  getRovingTriggers(root)
+    .filter((el) => el.tabIndex === 0)
+    .map((el) => el.textContent);
+
+const flushMutations = async (): Promise<void> => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
+
 describe("sidebar-rail", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -982,5 +999,316 @@ describe("sidebar-rail", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("maintains a single roving tabIndex across enabled triggers and moves focus/tabIndex on arrows, Home, End, and group toggle arrows", () => {
+    const onSelect = vi.fn<() => void>();
+
+    act(() => {
+      root.render(
+        <SidebarRail density="desktop">
+          <SidebarGroup label="Items" maxVisible={3}>
+            <SidebarItem onClick={onSelect}>First</SidebarItem>
+            <SidebarItem disabled onClick={onSelect}>
+              Disabled
+            </SidebarItem>
+            <SidebarItem active onClick={onSelect}>
+              Active
+            </SidebarItem>
+            <SidebarItem href="/fourth">Fourth</SidebarItem>
+          </SidebarGroup>
+        </SidebarRail>
+      );
+    });
+
+    const readTabState = () =>
+      getRovingTriggers(container).map((el) => ({
+        focused: document.activeElement === el,
+        label: el.textContent,
+        tabIndex: el.tabIndex,
+      }));
+
+    // Initial state: only the active enabled item holds tabIndex 0.
+    const initial = readTabState();
+    const first = getRovingTriggers(container).find(
+      (el) => el.textContent === "First"
+    );
+    const active = getRovingTriggers(container).find(
+      (el) => el.textContent === "Active"
+    );
+    const toggle = getRovingTriggers(container).find(
+      (el) => el.dataset.slot === "sidebar-group-toggle"
+    );
+    if (!first || !active || !toggle) {
+      throw new TypeError("Expected First, Active, and group toggle triggers");
+    }
+
+    // ArrowDown from Active skips nothing here and lands on toggle (Show more (1)).
+    act(() => {
+      active.focus();
+      active.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" })
+      );
+    });
+    const afterArrowDown = readTabState();
+
+    // ArrowRight expands the collapsed group toggle; ArrowLeft collapses it back.
+    act(() => {
+      toggle.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" })
+      );
+    });
+    const expandedAfterRight = toggle.getAttribute("aria-expanded");
+
+    act(() => {
+      toggle.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowLeft" })
+      );
+    });
+    const collapsedAfterLeft = toggle.getAttribute("aria-expanded");
+
+    // ArrowUp wraps/moves back from toggle to Active; ArrowUp again skips Disabled to First.
+    act(() => {
+      toggle.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp" })
+      );
+    });
+    const afterUpToActive = document.activeElement === active;
+
+    act(() => {
+      active.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowUp" })
+      );
+    });
+    const afterUpSkipDisabled = readTabState();
+
+    // End moves to last enabled trigger (toggle); Home moves back to First.
+    act(() => {
+      first.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "End" })
+      );
+    });
+    const afterEnd = readTabState();
+
+    act(() => {
+      toggle.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Home" })
+      );
+    });
+    const afterHome = readTabState();
+
+    // Clicking/focusing another item moves the single tabIndex=0 slot there.
+    act(() => {
+      active.focus();
+    });
+    const zeroTabStopsAfterFocus = getRovingTriggers(container).filter(
+      (el) => el.tabIndex === 0
+    ).length;
+    const disabledTrigger = [
+      ...container.querySelectorAll<HTMLElement>(
+        '[data-slot="sidebar-item-trigger"]'
+      ),
+    ].find((el) => el.textContent === "Disabled");
+
+    expect({
+      afterArrowDown,
+      afterEnd,
+      afterHome,
+      afterUpSkipDisabled,
+      afterUpToActive,
+      collapsedAfterLeft,
+      disabledTabIndex: disabledTrigger?.tabIndex,
+      expandedAfterRight,
+      initial,
+      zeroTabStopsAfterFocus,
+    }).toStrictEqual({
+      afterArrowDown: [
+        { focused: false, label: "First", tabIndex: -1 },
+        { focused: false, label: "Active", tabIndex: -1 },
+        { focused: true, label: "Show more (1)", tabIndex: 0 },
+      ],
+      afterEnd: [
+        { focused: false, label: "First", tabIndex: -1 },
+        { focused: false, label: "Active", tabIndex: -1 },
+        { focused: true, label: "Show more (1)", tabIndex: 0 },
+      ],
+      afterHome: [
+        { focused: true, label: "First", tabIndex: 0 },
+        { focused: false, label: "Active", tabIndex: -1 },
+        { focused: false, label: "Show more (1)", tabIndex: -1 },
+      ],
+      afterUpSkipDisabled: [
+        { focused: true, label: "First", tabIndex: 0 },
+        { focused: false, label: "Active", tabIndex: -1 },
+        { focused: false, label: "Show more (1)", tabIndex: -1 },
+      ],
+      afterUpToActive: true,
+      collapsedAfterLeft: "false",
+      disabledTabIndex: -1,
+      expandedAfterRight: "true",
+      initial: [
+        { focused: false, label: "First", tabIndex: -1 },
+        { focused: false, label: "Active", tabIndex: 0 },
+        { focused: false, label: "Show more (1)", tabIndex: -1 },
+      ],
+      zeroTabStopsAfterFocus: 1,
+    });
+  });
+
+  it("keeps nested active SidebarChildItem inside SidebarBranch visible on maxVisible collapse with unique tabIndex=0", () => {
+    const onSelect = vi.fn<() => void>();
+
+    act(() => {
+      root.render(
+        <SidebarRail density="desktop">
+          <SidebarGroup label="Projects" maxVisible={2}>
+            <SidebarItem onClick={onSelect}>Top 1</SidebarItem>
+            <SidebarItem onClick={onSelect}>Top 2</SidebarItem>
+            <SidebarItem onClick={onSelect}>Hidden Parent</SidebarItem>
+            <SidebarBranch>
+              <SidebarChildItem onClick={onSelect}>
+                Sibling Child
+              </SidebarChildItem>
+              <SidebarChildItem active isLast onClick={onSelect}>
+                Active Nested Child
+              </SidebarChildItem>
+            </SidebarBranch>
+          </SidebarGroup>
+        </SidebarRail>
+      );
+    });
+
+    const labels = [
+      ...container.querySelectorAll('[data-slot="sidebar-item-label"]'),
+    ].map((node) => node.textContent);
+    const triggers = getRovingTriggers(container);
+    const tabStops = triggers
+      .filter((el) => el.tabIndex === 0)
+      .map((el) => el.textContent);
+
+    expect({ labels, tabStops }).toStrictEqual({
+      labels: ["Top 1", "Top 2", "Sibling Child", "Active Nested Child"],
+      tabStops: ["Active Nested Child"],
+    });
+  });
+
+  it("re-homes roving tabIndex via MutationObserver when active moves, current stop becomes disabled/aria-disabled, or unmounts", async () => {
+    const onSelect = vi.fn<() => void>();
+
+    const renderList = (props: {
+      activeId: "a" | "b" | "c" | null;
+      aDisabled?: boolean;
+      bHrefDisabled?: boolean;
+      includeC?: boolean;
+    }) => {
+      act(() => {
+        root.render(
+          <SidebarRail density="desktop">
+            <SidebarGroup label="Dynamic">
+              <SidebarItem
+                active={props.activeId === "a"}
+                disabled={props.aDisabled ?? false}
+                onClick={onSelect}
+              >
+                Item A
+              </SidebarItem>
+              <SidebarItem
+                active={props.activeId === "b"}
+                disabled={props.bHrefDisabled ?? false}
+                href="/b"
+              >
+                Item B
+              </SidebarItem>
+              {props.includeC === false ? null : (
+                <SidebarItem active={props.activeId === "c"} onClick={onSelect}>
+                  Item C
+                </SidebarItem>
+              )}
+            </SidebarGroup>
+          </SidebarRail>
+        );
+      });
+    };
+
+    renderList({ activeId: "a" });
+    await flushMutations();
+    const initialStops = getZeroTabStopLabels(container);
+
+    // Moving active externally re-homes tabIndex=0 without focus inside the rail.
+    renderList({ activeId: "c" });
+    await flushMutations();
+    const afterActiveMove = getZeroTabStopLabels(container);
+
+    // Unmounting the current tabIndex=0 stop re-homes to the first enabled trigger.
+    renderList({ activeId: null, includeC: false });
+    await flushMutations();
+    const afterUnmount = getZeroTabStopLabels(container);
+
+    // Disabling the current tabIndex=0 button re-homes to the enabled link.
+    renderList({ aDisabled: true, activeId: null, includeC: false });
+    await flushMutations();
+    const afterButtonDisabled = getZeroTabStopLabels(container);
+
+    // Applying aria-disabled="true" to the current link stop re-homes to Item C.
+    renderList({
+      aDisabled: true,
+      activeId: null,
+      bHrefDisabled: true,
+      includeC: true,
+    });
+    await flushMutations();
+    const afterLinkAriaDisabled = getZeroTabStopLabels(container);
+
+    expect({
+      afterActiveMove,
+      afterButtonDisabled,
+      afterLinkAriaDisabled,
+      afterUnmount,
+      initialStops,
+    }).toStrictEqual({
+      afterActiveMove: ["Item C"],
+      afterButtonDisabled: ["Item B"],
+      afterLinkAriaDisabled: ["Item C"],
+      afterUnmount: ["Item A"],
+      initialStops: ["Item A"],
+    });
+  });
+
+  it("preserves data-button and data-variant when Button receives a custom data-slot", () => {
+    act(() => {
+      root.render(
+        <div>
+          <Button data-slot="custom-action">Confirm</Button>
+          <Button data-slot="custom-danger" variant="destructive">
+            Delete
+          </Button>
+        </div>
+      );
+    });
+
+    const confirmBtn = requireHtmlElement(
+      container,
+      '[data-slot="custom-action"]'
+    );
+    const dangerBtn = requireHtmlElement(
+      container,
+      '[data-slot="custom-danger"]'
+    );
+
+    expect({
+      confirmButtonAttr: confirmBtn.dataset.button,
+      confirmSlot: confirmBtn.dataset.slot,
+      confirmVariant: confirmBtn.dataset.variant,
+      dangerButtonAttr: dangerBtn.dataset.button,
+      dangerSlot: dangerBtn.dataset.slot,
+      dangerVariant: dangerBtn.dataset.variant,
+    }).toStrictEqual({
+      confirmButtonAttr: "",
+      confirmSlot: "custom-action",
+      confirmVariant: "default",
+      dangerButtonAttr: "",
+      dangerSlot: "custom-danger",
+      dangerVariant: "destructive",
+    });
   });
 });

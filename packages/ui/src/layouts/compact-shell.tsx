@@ -113,7 +113,7 @@ export const CompactShell = ({
       data-slot="compact-shell"
     >
       <header
-        className="border-border bg-background/95 shell-safe-top sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3 backdrop-blur-xs"
+        className="border-border bg-background shell-safe-top sticky top-0 z-10 flex shrink-0 items-center justify-between gap-2 border-b px-3"
         data-slot="compact-shell-header"
       >
         <div className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-1.5">
@@ -197,7 +197,7 @@ export const CompactShell = ({
             side="left"
           >
             <SheetTitle className="sr-only">{sidebarTitle}</SheetTitle>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain">
               {sidebar}
             </div>
           </SheetContent>
@@ -236,7 +236,7 @@ export const CompactShell = ({
                 />
               </Button>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain">
               {inspect}
             </div>
           </SheetContent>

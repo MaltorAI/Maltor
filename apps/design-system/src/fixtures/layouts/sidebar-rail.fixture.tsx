@@ -154,6 +154,7 @@ const SidebarRailSpecimen = ({
                 bottom={
                   <div className="flex w-full min-w-0 items-center justify-between gap-2">
                     <Button
+                      className="-ml-2 gap-2 border-0 px-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4"
                       onClick={() => {
                         toast.add({ title: "Settings", type: "info" });
                       }}

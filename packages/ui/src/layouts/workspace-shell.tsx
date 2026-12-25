@@ -32,7 +32,11 @@ const KEYBOARD_STEP_PX = 8;
 const TABLET_OVERLAY_BREAKPOINT_PX = 1024;
 
 /** Explicit host window-chrome mode injected by the consuming app shell. */
-export type ShellChrome = "mac-desktop" | "win-linux-desktop" | "web";
+export type ShellChrome =
+  | "mac-desktop"
+  | "windows-desktop"
+  | "linux-desktop"
+  | "web";
 
 /** Shell chrome & collapsed-sidebar state exposed to full-height stage headers via `useWorkspaceShellControls()`. */
 export interface WorkspaceShellControls {
@@ -80,7 +84,7 @@ export interface WorkspaceTitlebarProps {
   readonly as?: "div" | "header";
   /** True on whichever stage column is currently leftmost (injects collapsed sidebar controls + left OS chrome inset). */
   readonly leadingEdge?: boolean;
-  /** True on whichever stage column is currently rightmost (injects right OS WCO inset on Win/Linux). */
+  /** True on whichever stage column is currently rightmost (injects right OS WCO inset on Windows). */
   readonly trailingEdge?: boolean;
   /** Interactive controls placed after collapsed sidebar controls (`no-drag`). */
   readonly leading?: ReactNode;
@@ -145,7 +149,7 @@ const resolveChromePadding = (
   isDockedOpen: boolean
 ) => {
   const reserveMac = chrome === "mac-desktop" && !isFullscreen;
-  const reserveWco = chrome === "win-linux-desktop" && !isFullscreen;
+  const reserveWco = chrome === "windows-desktop" && !isFullscreen;
 
   let sidebarHeader = "pl-4 pr-2";
   if (reserveMac) {
@@ -169,7 +173,7 @@ const resolveChromePadding = (
 };
 
 /**
- * Flush, single-row `38pt` titlebar bar with proper Electron drag/no-drag boundaries.
+ * Flush, single-row `44px` titlebar bar with proper Electron drag/no-drag boundaries.
  * Middle `flex-1` title space stays draggable; only interactive slots carry `shell-titlebar-no-drag`.
  */
 export const WorkspaceTitlebar = ({
@@ -395,10 +399,10 @@ const SidebarResizer = ({
       <span
         aria-hidden="true"
         className={cn(
-          "h-full w-[var(--hairline)] transition-colors",
+          "h-full transition-[width,background-color]",
           dragging
-            ? "bg-foreground/35"
-            : "group-hover:bg-foreground/20 group-focus-visible:bg-ring bg-transparent"
+            ? "bg-foreground/35 w-[1.5px]"
+            : "group-hover:bg-foreground/20 w-[var(--hairline)] bg-transparent"
         )}
       />
     </button>
