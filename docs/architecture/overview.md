@@ -38,8 +38,8 @@ flowchart LR
 
 `apps/daemon` (`maltord`) is a pure API and WebSocket runtime. It does **not** bundle `apps/web` at build or publish time. By default, `maltord start` serves pure API/WS only (no static web assets). A single optional flag `--web [path]` (or `"web": true | "<path>"` in `config.json`, also usable with `maltord service install --web`) controls static serving:
 
-- `maltord start --web`: lazily downloads and caches the matching standalone `maltor-web` static archive into `~/.maltor/web/<version>/` on first run and serves it.
-- `maltord start --web <path>`: serves a local/offline custom directory directly without downloading.
+- `maltord start --web`: serves a pre-existing cached standalone `maltor-web` static bundle from `~/.maltor/web/<version>/` (throws with a hint to pass `--web <path>` if that version is not cached; automatic download is not implemented).
+- `maltord start --web <path>`: serves a local/offline directory directly.
 
 For users who do not want to self-host web assets, an optional zero-deploy convenience static web workbench can be hosted on GitHub Pages or Cloudflare Pages (zero backend, zero relay): a desktop/wide-screen browser connects directly to the user's `maltord` over Tailscale HTTPS (not a mobile phone PWA). `maltord pair` QR codes carry only a short-lived one-time pairing code, never a long-lived bearer token.
 
@@ -122,6 +122,12 @@ For capability-package deep dives, see:
   - **Local prod Desktop**: `apps/desktop` spawns `maltord` via `utilityProcess.fork()` and passes ephemeral credentials over process setup.
   - **Remote hosts**: explicit pairing flow issuing revocable, rotatable bearer tokens (stored SHA-256 hashed on the daemon).
   - **Service Worker (only if static asset caching is used)**: must never cache authenticated API or blob responses.
+- **Desktop Shell Boundaries (`apps/desktop`)**:
+  - **Single-instance lock**: `app.requestSingleInstanceLock()` is acquired after `userData` resolution so isolated profiles do not collide; a second launch forwards validated deep-link and file targets to the running window instead of opening a second copy.
+  - **Deep-link & open-target validation**: `main/security.ts` rejects ASCII control characters and URLs over `4096` chars before WHATWG `new URL()` (which silently strips `\r\n\t` and C0 controls). OS-delivered `maltor://` deep links and existing file/directory paths from argv, `open-url`, `open-file`, and `second-instance` are buffered in a bounded pre-renderer queue (`max 32`) until the renderer subscribes.
+  - **Renderer scheme**: the bundled UI is served from the privileged `app://maltor` scheme (`main/protocol.ts`) with root-containment and path-traversal checks, never `file://`.
+  - **External link interception**: `will-navigate`, `will-frame-navigate`, and `setWindowOpenHandler` block in-app navigation and open only sanitized `http(s)`/`mailto` URLs via `shell.openExternal`.
+  - **Background-only native notifications**: `main/ipc.ts` validates payloads (non-empty title `<= 120` chars, body `<= 500` chars), suppresses OS toasts while the main window is focused, and routes clicks back through validated internal paths.
 - **Media Storage**:
   - Store compressed images under `blobs/<sha256>.webp` and serve them over a host-scoped HTTP endpoint (`/api/blobs/<sha256>`). Never use `blob://` as a persisted URI scheme.
 - **Power & Credential Ownership**:

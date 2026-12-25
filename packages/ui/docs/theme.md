@@ -46,7 +46,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **UI ThemePack** | 3-tier surface elevation (Recessed `--sidebar`, Canvas `--background`, Elevated `--card`/`--popover` + derived `--muted`/`--secondary`/`--accent`), `#1874DA` default `--primary` (`oklch(0.565 0.176 255.4)`), optional `tint` (`0`–`4%`) primary reverse-tinting, derived `0.5px` `--hairline` low-alpha `--border`/`--input`, unified `--ring: var(--primary)`, status families (`29` whitelisted OKLCH keys + internal `--sidebar-hover`, `--primary-text`, `--sidebar-accent-unfocused`) + `--radius` (`0.375rem`) | `styles/globals.css` + `theme/catalog.ts` + `theme/contrast.ts` | `maltor.web.theme`, `maltor.web.theme.pack`, `maltor.web.theme.custom` |
 | **Code, Diff & Terminal Theme** | Syntax highlighting, `@pierre/diffs` unified/split diff colors, and terminal surface/cursor/selection/ANSI 16 colors | `theme/code-themes.ts` + `shiki/themes/*.mjs` (lazy-loaded) | `maltor.web.theme.code` |
-| **Font Channels** | UI & Prose (`Sans`, default `"system"`), Code & Terminal (`Mono`, default `"system"`), per-OS UI scale (`13px` macOS / `14px` Win-Linux via `html[data-platform]`), Prose size (`13–16px`), Code/Terminal size (`12–16px`), code ligatures toggle | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
+| **Font Channels** | UI & Prose (`Sans`, default `"system"`), Code & Terminal (`Mono`, default `"system"`), 4-step per-OS UI scale (`12/13/14/16px` macOS vs `12/14/15/17px` Windows/Linux via `html[data-platform]`), Prose size (`13–16px`), Code/Terminal size (`12–16px`), code ligatures toggle | `fonts/presets.ts` + `styles/globals.css` | `maltor.fontPreferences.v1` |
 
 ---
 
@@ -85,6 +85,7 @@ Maltor eliminates the separate Accent layer and the four redundant `sidebar-*` a
    - `--sidebar-hover`: `50%` OKLab midpoint between `--sidebar` and `--sidebar-accent`.
    - `--primary-text`: Equals `--primary` in light mode when `>= 4.5:1` on canvas/card (else auto-darkened in gamut); auto-lightened in dark mode so small primary text/links achieve `>= 7:1` across dark `background`, `card`, and `sidebar` (e.g., `#1874DA` → `oklch(0.725 0.1448 255.4)` on `#121215`).
    - `--sidebar-accent-unfocused`: `0%`-tint neutral selection surface used by `html[data-window-focused="false"]`.
+   - Focus ring tokens (CSS-only on `html`, not emitted by `themeStore`): `--focus-ring: color-mix(in oklab, var(--ring) 75%, transparent)` and `--focus-ring-destructive: color-mix(in oklab, var(--destructive) 75%, transparent)`. They track token switches automatically and drive the unified Scheme A `1.5px` zero-overflow focus policy (inset for controls/lists, 1px offset for inline links and checkboxes, `1.5px` centered splitters), while Tier 1 `[data-focus-tier="ambient"]` surfaces (Composer, terminal, code editor) render no colored focus ring.
 
 ---
 
@@ -159,7 +160,7 @@ To support live theme editing without polluting `localStorage` or leaking inline
 ```mermaid
 stateDiagram-v2
   [*] --> Persisted: initialize()
-  Persisted --> Persisted: setTheme() / setActivePack() / setCodeTheme()
+  Persisted --> Persisted: setTheme() / setActivePack() / setCodeTheme() / importCustomPack() / removeCustomPack() / resetToDefault()
   Persisted --> TransientPreview: applyTransientThemeState()
   TransientPreview --> TransientPreview: applyTransientThemeState()
   TransientPreview --> Persisted: clearTransientThemeState() (cancel / close / Esc)
@@ -170,9 +171,16 @@ stateDiagram-v2
 | `themeStore` Method | Writes `localStorage`? | Behavior |
 | --- | --- | --- |
 | `setTheme` / `setActivePack` / `setCodeTheme` | Yes | Persists preference, clears conflicting transient override, updates `<html>` |
+| `setSystemDarkOverride(boolean \| null)` | **No** | Replaces `matchMedia` with an authoritative host OS dark signal (Linux Electron `nativeTheme`, `WQ-13`); commits only when resolved polarity changes; `null` falls back to `matchMedia` |
+| `importCustomPack(jsonText)` | Yes | Validates with `parseThemePack()`, upserts the custom pack, and updates the active pack when its ID matches; returns `ThemePackParseResult` |
+| `removeCustomPack(packId)` | Yes | Removes a custom pack and resets to `default` if it was active; returns whether it existed |
+| `exportPackJson(packId?)` | **No** | Returns pretty-printed JSON for the given pack (falls back to the active pack) |
+| `resetToDefault()` | Yes | Resets the active pack to `default` and clears transient draft overrides |
 | `applyTransientThemeState(override)` | **No** | Applies in-memory `theme`, `previewPack`, or `codeThemeId` to `<html>`; sets `hasTransientOverride = true` |
 | `clearTransientThemeState()` | **No** | Removes inline draft overrides and restores the exact persisted baseline |
 | `reloadFromStorage()` | **No** | Re-reads all persisted keys and re-applies DOM state (used by `storage` listeners and iframe sandboxes) |
+
+`createThemeStore()` attaches the `(prefers-color-scheme: dark)` media-query `change` listener at store construction time, and the handler commits to the DOM/store only when `theme === "system"`, the active pack supports `light dark`, and the resolved polarity actually changes, so redundant OS signals do not emit duplicate notifications. When a host shell has a more authoritative OS signal (Linux Electron `nativeTheme`), `setSystemDarkOverride()` takes precedence over `matchMedia` and resumes media-query tracking when cleared with `null`.
 
 ### 1-Frame Theme-Switch Transition Suppression
 
@@ -202,7 +210,7 @@ All built-in UI packs produce zero text contrast violations in both appearances,
 | `maltor.web.theme.code` | `localStorage` | `"github"` | `"github" \| "vitesse" \| "catppuccin" \| "rose-pine"` (legacy `"default"` migrates to `"github"`) |
 | `maltor.fontPreferences.v1` | `localStorage` | `system` + `system` + `14`/`13` | `{ sansPresetId, monoPresetId, codeLigatures, proseFontSize, codeFontSize }` |
 | `html.dark` | DOM class | System media query | Drives Tailwind `@custom-variant dark` and `.dark` token blocks |
-| `html[data-platform]` | DOM attribute | Host OS (`darwin` \| `win32` \| `linux`) | Adapts `--ui-text-*` (`13px` macOS vs `14px` Win/Linux) and Windows dialog button ordering |
+| `html[data-platform]` | DOM attribute | Host OS (`darwin` \| `win32` \| `linux`) | Adapts the 4-step `--ui-text-*` scale (`12/13/14/16px` macOS vs `12/14/15/17px` Windows/Linux), Windows dialog button ordering, and `8px` Chromium scrollbar styling on Windows/Linux (`DN-20`; macOS overlay scrollbars stay native) |
 | `html[data-window-focused]` | DOM attribute | `"true"` | Resets `--sidebar-accent` back to `--sidebar-accent-unfocused` (`0%` neutral gray) and dims titlebar chrome slightly when unfocused |
 | `html[data-theme-switching]` | DOM attribute | Unset | Set to `"true"` for 1 paint frame during theme transitions to suppress color smear |
 | `html[data-code-theme]` | DOM attribute | `"github"` | Records the active curated Shiki theme pair ID |

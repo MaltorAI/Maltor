@@ -15,7 +15,7 @@ Inside any package's capability, feature, or domain root, every module path must
 
 - `slice` — top-level business or runtime capability (`hosts`, `sessions`, `theme`, `auth`, `sqlite`, `pty`).
 - `sub-capability` *(optional)* — bounded concept inside the slice (`approvals`, `worktrees`, `theme-packs`, `composer`).
-- `variant` *(optional)* — real provider, channel, actor, protocol, or implementation face (`acp-v1`, `codex`, `sqlite`, `ws`, `tray-well`).
+- `variant` *(optional)* — real provider, channel, actor, protocol, or implementation face (`acp-v1`, `codex`, `sqlite`, `ws`, `docked`).
 - `leaf` — single use case, role, or concept (`store.ts`, `schema.ts`, `page.tsx`, `inspector.tsx`, `pool.ts`).
 
 ## Hard Rules
