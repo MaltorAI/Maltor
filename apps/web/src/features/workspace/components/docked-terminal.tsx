@@ -294,6 +294,7 @@ export const DockedWorkspaceTerminal = ({
       </div>
       <div
         className="bg-background min-h-0 flex-1 overflow-hidden p-2"
+        data-focus-tier="ambient"
         data-terminal-surface="true"
         ref={containerRef}
       />

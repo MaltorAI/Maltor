@@ -43,7 +43,7 @@ export const zhCN = {
       keybindings: "快捷键",
     },
     sectionDescriptions: {
-      appearance: "外观模式、主题色阶、界面缩放与语言。",
+      appearance: "外观模式、主题色阶、界面缩放、启动项与语言。",
       typography: "独立的界面无衬线字体与代码/终端等宽字体栈。",
       hosts: "并发管理本地与远程 maltord 主机连接及实时状态探测。",
       keybindings: "遵循宿主操作系统修饰键与单一职责归属的快捷键。",
@@ -59,6 +59,12 @@ export const zhCN = {
     zoomIn: "放大",
     zoomOut: "缩小",
     zoomReset: "重置",
+    launchAtLogin: {
+      title: "登录时启动",
+      description: "登录系统后自动打开 Maltor。",
+      ariaLabel: "登录时启动",
+      error: "无法更新登录时启动设置。",
+    },
     sansFont: "界面与正文字体",
     sansFontHint: "默认使用原生系统字体（首屏零网络字体加载）。",
     monoFont: "代码与终端字体",

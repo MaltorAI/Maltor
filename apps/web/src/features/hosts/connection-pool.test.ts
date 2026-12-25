@@ -24,6 +24,24 @@ const INSTANCE_B = DaemonInstanceIdSchema.parse(
   "00000000-0000-4000-8000-00000000000b"
 );
 
+const addMockListener = (
+  map: Map<string, Set<() => void>>,
+  type: string,
+  listener: () => void
+) => {
+  const set = map.get(type) ?? new Set<() => void>();
+  set.add(listener);
+  map.set(type, set);
+};
+
+const removeMockListener = (
+  map: Map<string, Set<() => void>>,
+  type: string,
+  listener: () => void
+) => {
+  map.get(type)?.delete(listener);
+};
+
 const createTwoHostHarness = () => {
   const clock = new FakeClock();
   const queryClient = new QueryClient();
@@ -202,5 +220,142 @@ describe("HostConnectionPool multi-host concurrency & isolation", () => {
     });
 
     pool.disposeAll();
+  });
+
+  it("fans out document visibilitychange to pooled hosts, initializes hidden hosts, and unbinds on disposeAll", () => {
+    const windowListeners = new Map<string, Set<() => void>>();
+    const documentListeners = new Map<string, Set<() => void>>();
+    let visibilityState: "visible" | "hidden" = "visible";
+
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, listener: () => void) => {
+        addMockListener(windowListeners, type, listener);
+      },
+      removeEventListener: (type: string, listener: () => void) => {
+        removeMockListener(windowListeners, type, listener);
+      },
+    });
+    vi.stubGlobal("document", {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: (type: string, listener: () => void) => {
+        addMockListener(documentListeners, type, listener);
+      },
+      removeEventListener: (type: string, listener: () => void) => {
+        removeMockListener(documentListeners, type, listener);
+      },
+    });
+
+    const dispatchVisibilityChange = (nextState: "visible" | "hidden") => {
+      visibilityState = nextState;
+      for (const listener of documentListeners.get("visibilitychange") ?? []) {
+        listener();
+      }
+    };
+
+    const clock = new FakeClock();
+    const socketsByUrl = new Map<string, FakeWebSocket[]>();
+    const pool = new HostConnectionPool({
+      clock,
+      heartbeatIntervalMs: 1000,
+      pongTimeoutMs: 500,
+      webSocketFactory: (url) => {
+        const ws = new FakeWebSocket(url);
+        const list = socketsByUrl.get(url) ?? [];
+        list.push(ws);
+        socketsByUrl.set(url, list);
+        return ws;
+      },
+    });
+
+    pool.addHost({
+      hostId: HOST_A,
+      label: "Host A",
+      baseUrl: "http://127.0.0.1:14310",
+      token: "token-a",
+      isLocal: true,
+    });
+    const wsA = socketsByUrl.get("ws://127.0.0.1:14310/ws")?.[0];
+    if (wsA === undefined) {
+      throw new Error("Expected Host A socket");
+    }
+    wsA.open();
+    wsA.emitServerFrame({ type: "auth_ok", daemonInstanceId: INSTANCE_A });
+    wsA.emitServerFrame({
+      type: "replay_complete",
+      channel: "host.status",
+      latestSeq: 1,
+    });
+
+    // Transition to hidden: Host A suppresses pings, and newly added Host B starts hidden.
+    dispatchVisibilityChange("hidden");
+    const hostAPingsBeforeWait = wsA.sentFrames.filter(
+      (frame) => frame.type === "ping"
+    ).length;
+    clock.advanceBy(60_000);
+    const hostAPingsWhileHidden =
+      wsA.sentFrames.filter((frame) => frame.type === "ping").length -
+      hostAPingsBeforeWait;
+    const hostAStateWhileHidden = pool.getHostStore(HOST_A)?.getState().state;
+
+    pool.addHost({
+      hostId: HOST_B,
+      label: "Host B",
+      baseUrl: "https://remote-b.ts.net:4310",
+      token: "token-b",
+    });
+    const wsB = socketsByUrl.get("wss://remote-b.ts.net:4310/ws")?.[0];
+    if (wsB === undefined) {
+      throw new Error("Expected Host B socket");
+    }
+    wsB.open();
+    wsB.emitServerFrame({ type: "auth_ok", daemonInstanceId: INSTANCE_B });
+    wsB.emitServerFrame({
+      type: "replay_complete",
+      channel: "host.status",
+      latestSeq: 1,
+    });
+
+    clock.advanceBy(60_000);
+    const hostBPingsWhileHidden = wsB.sentFrames.filter(
+      (frame) => frame.type === "ping"
+    ).length;
+
+    // Transition back to visible: both pooled connections probe immediately.
+    dispatchVisibilityChange("visible");
+    const hostAPingsAfterVisible =
+      wsA.sentFrames.filter((frame) => frame.type === "ping").length -
+      hostAPingsBeforeWait;
+    const hostBPingsAfterVisible = wsB.sentFrames.filter(
+      (frame) => frame.type === "ping"
+    ).length;
+
+    // disposeAll cleans up document visibilitychange and window network listeners with zero leaks.
+    pool.disposeAll();
+
+    expect({
+      hostAPingsWhileHidden,
+      hostAStateWhileHidden,
+      hostBPingsWhileHidden,
+      hostAPingsAfterVisible,
+      hostBPingsAfterVisible,
+      remainingListeners: {
+        visibilitychange: documentListeners.get("visibilitychange")?.size ?? 0,
+        online: windowListeners.get("online")?.size ?? 0,
+        offline: windowListeners.get("offline")?.size ?? 0,
+      },
+    }).toStrictEqual({
+      hostAPingsWhileHidden: 0,
+      hostAStateWhileHidden: "connected",
+      hostBPingsWhileHidden: 0,
+      hostAPingsAfterVisible: 1,
+      hostBPingsAfterVisible: 1,
+      remainingListeners: {
+        visibilitychange: 0,
+        online: 0,
+        offline: 0,
+      },
+    });
   });
 });

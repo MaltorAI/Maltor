@@ -5,7 +5,6 @@ import path from "node:path";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 
-import type { DesktopThemeSource } from "../packages/contract/src/desktop-bridge";
 import {
   DAEMON_CLI_PATH,
   DESKTOP_MAIN_PATH,
@@ -186,6 +185,28 @@ const verifyTitlebarGeometryAndRegions = async (page: Page): Promise<void> => {
   expect(dragProbe.sidebarWidth).toBe(248);
 };
 
+const DESKTOP_CHROME_BY_PLATFORM = {
+  darwin: "mac-desktop",
+  win32: "windows-desktop",
+  linux: "linux-desktop",
+} as const;
+
+const triggerMacApplicationMenuItem = async (
+  electronApp: ElectronApplication,
+  itemLabel: string
+): Promise<void> => {
+  await electronApp.evaluate(({ Menu }, label) => {
+    const appMenu = Menu.getApplicationMenu();
+    const targetItem = appMenu?.items
+      .flatMap((top) => top.submenu?.items ?? [])
+      .find((item) => item.label === label);
+    if (targetItem === undefined) {
+      throw new Error(`Missing macOS ${label} menu item`);
+    }
+    Reflect.apply(targetItem.click, targetItem, []);
+  }, itemLabel);
+};
+
 const openSettingsForPlatform = async (
   electronApp: ElectronApplication,
   page: Page,
@@ -193,19 +214,23 @@ const openSettingsForPlatform = async (
   modKey: "Meta" | "Control"
 ): Promise<void> => {
   if (expectedPlatform === "darwin") {
-    await electronApp.evaluate(({ Menu }) => {
-      const appMenu = Menu.getApplicationMenu();
-      const settingsItem = appMenu?.items
-        .flatMap((top) => top.submenu?.items ?? [])
-        .find((item) => item.label === "Settings…");
-      if (settingsItem === undefined) {
-        throw new Error("Missing macOS Settings… menu item");
-      }
-      Reflect.apply(settingsItem.click, settingsItem, []);
-    });
+    await triggerMacApplicationMenuItem(electronApp, "Settings…");
     return;
   }
   await page.keyboard.press(`${modKey}+Comma`);
+};
+
+const toggleSidebarForPlatform = async (
+  electronApp: ElectronApplication,
+  page: Page,
+  expectedPlatform: "darwin" | "win32" | "linux",
+  modKey: "Meta" | "Control"
+): Promise<void> => {
+  if (expectedPlatform === "darwin") {
+    await triggerMacApplicationMenuItem(electronApp, "Toggle Sidebar");
+    return;
+  }
+  await page.keyboard.press(`${modKey}+b`);
 };
 
 const verifyCenterlineAlignment = async (page: Page): Promise<void> => {
@@ -407,28 +432,8 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         page.locator('[data-slot="workspace-shell"]')
       ).toHaveAttribute(
         "data-chrome",
-        expectedPlatform === "darwin" ? "mac-desktop" : "win-linux-desktop"
+        DESKTOP_CHROME_BY_PLATFORM[expectedPlatform]
       );
-
-      // Verify setThemeSource IPC round-trip updates Electron nativeTheme.themeSource cleanly.
-      const setDesktopTheme = async (theme: DesktopThemeSource) => {
-        await page.evaluate(async (nextTheme) => {
-          const bridge = window.__MALTOR_DESKTOP__;
-          if (bridge === undefined) {
-            throw new Error("Missing __MALTOR_DESKTOP__ bridge");
-          }
-          await bridge.setThemeSource(nextTheme);
-        }, theme);
-      };
-
-      await setDesktopTheme("dark");
-      expect(
-        await electronApp.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
-      ).toBe("dark");
-      await setDesktopTheme("system");
-      expect(
-        await electronApp.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
-      ).toBe("system");
 
       // Verify automatic bootstrap via window.__MALTOR_DESKTOP__.getLocalDaemonCredentials().
       await expect(page.getByTestId("connection-status-badge")).toHaveAttribute(
@@ -519,6 +524,27 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
       await expect(page.getByTestId("settings-zoom-controls")).toBeVisible();
       await expect(page.getByTestId("settings-zoom-value")).toHaveText("80%");
 
+      // Verify real Settings Appearance controls synchronize Electron nativeTheme.themeSource end-to-end.
+      const activeElectronApp = electronApp;
+      await page.getByTestId("settings-theme-dark").click();
+      await expect
+        .poll(
+          async () =>
+            await activeElectronApp.evaluate(
+              ({ nativeTheme }) => nativeTheme.themeSource
+            )
+        )
+        .toBe("dark");
+      await page.getByTestId("settings-theme-system").click();
+      await expect
+        .poll(
+          async () =>
+            await activeElectronApp.evaluate(
+              ({ nativeTheme }) => nativeTheme.themeSource
+            )
+        )
+        .toBe("system");
+
       // Switch to Hosts category inside Settings and verify utilityProcess daemon identity, capabilities, and echo.
       await page.getByTestId("settings-tab-hosts").click();
       await expect(
@@ -573,8 +599,13 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         )
         .toBe("1");
 
-      // 5. Platform shortcut (Mod+B) & collapsed sidebar trigger surfacing into main header.
-      await page.keyboard.press(`${modKey}+b`);
+      // 5. Platform shortcut (single owner: native View menu on macOS, Mod+B on Win/Linux) & collapsed sidebar trigger surfacing into main header.
+      await toggleSidebarForPlatform(
+        electronApp,
+        page,
+        expectedPlatform,
+        modKey
+      );
       await expect(
         page.locator('[data-slot="workspace-shell"]')
       ).toHaveAttribute("data-sidebar-open", "false");
@@ -584,7 +615,12 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
           .locator('[data-slot="workspace-shell-sidebar-trigger"]')
       ).toBeVisible();
 
-      await page.keyboard.press(`${modKey}+b`);
+      await toggleSidebarForPlatform(
+        electronApp,
+        page,
+        expectedPlatform,
+        modKey
+      );
       await expect(
         page.locator('[data-slot="workspace-shell"]')
       ).toHaveAttribute("data-sidebar-open", "true");

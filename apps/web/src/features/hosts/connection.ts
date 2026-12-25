@@ -125,6 +125,7 @@ export class HostConnection {
   private detachSocketListeners: (() => void) | null = null;
   private authenticated = false;
   private isFocused = false;
+  private isPageHidden = false;
   private disposed = false;
   private autoReconnectDisabled = false;
   private cancelReconnectTimer: CancelTimer | null = null;
@@ -341,6 +342,55 @@ export class HostConnection {
     }
     if (this.store.getState().state === "offline") {
       this.store.setState({ reconnectAttempt: 0 });
+      this.connect();
+    }
+  }
+
+  /**
+   * Suspends heartbeat timers while the window is hidden/occluded so browser
+   * background timer throttling cannot trigger false `degraded` flips, while
+   * keeping the WebSocket open for incoming events.
+   */
+  notifyHidden(): void {
+    if (this.disposed || this.isPageHidden) {
+      return;
+    }
+    this.isPageHidden = true;
+    this.clearHeartbeatTimers();
+  }
+
+  /**
+   * Resumes health monitoring on foreground restore: probes live sockets
+   * immediately to detect dead-after-sleep connections, and flushes pending
+   * reconnect backoff timers without reviving offline or terminal states.
+   */
+  notifyVisible(): void {
+    if (this.disposed || !this.isPageHidden) {
+      return;
+    }
+    this.isPageHidden = false;
+
+    const { state } = this.store.getState();
+    if (
+      this.authenticated &&
+      this.socket !== null &&
+      this.socket.readyState === WS_OPEN_READY_STATE
+    ) {
+      this.startHeartbeat();
+      if (
+        this.heartbeatIntervalMs > 0 &&
+        (state === "connected" || state === "degraded")
+      ) {
+        this.sendHeartbeatPing();
+      }
+      return;
+    }
+
+    if (
+      state === "reconnecting" &&
+      !this.autoReconnectDisabled &&
+      this.cancelReconnectTimer !== null
+    ) {
       this.connect();
     }
   }
@@ -638,25 +688,38 @@ export class HostConnection {
 
   private startHeartbeat(): void {
     this.clearHeartbeatTimers();
-    if (this.heartbeatIntervalMs <= 0) {
+    if (this.isPageHidden || this.heartbeatIntervalMs <= 0) {
       return;
     }
     this.cancelHeartbeatInterval = this.clock.setInterval(() => {
-      if (!this.authenticated || this.socket === null) {
-        return;
-      }
-      this.sendFrame({
-        type: "ping",
-        timestamp: new Date(this.clock.now()).toISOString(),
-      });
-      this.clearPongTimeout();
-      this.cancelPongTimeout = this.clock.setTimeout(() => {
-        this.cancelPongTimeout = null;
-        if (this.authenticated && this.store.getState().state === "connected") {
-          this.store.setState({ state: "degraded" });
-        }
-      }, this.pongTimeoutMs);
+      this.sendHeartbeatPing();
     }, this.heartbeatIntervalMs);
+  }
+
+  private sendHeartbeatPing(): void {
+    if (
+      !this.authenticated ||
+      this.socket === null ||
+      this.socket.readyState !== WS_OPEN_READY_STATE ||
+      this.isPageHidden
+    ) {
+      return;
+    }
+    this.sendFrame({
+      type: "ping",
+      timestamp: new Date(this.clock.now()).toISOString(),
+    });
+    this.clearPongTimeout();
+    this.cancelPongTimeout = this.clock.setTimeout(() => {
+      this.cancelPongTimeout = null;
+      if (
+        this.authenticated &&
+        !this.isPageHidden &&
+        this.store.getState().state === "connected"
+      ) {
+        this.store.setState({ state: "degraded" });
+      }
+    }, this.pongTimeoutMs);
   }
 
   private clearChannels(): void {

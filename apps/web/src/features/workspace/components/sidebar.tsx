@@ -50,7 +50,7 @@ export const WorkspaceSidebarSkeleton = ({
       bottom={
         <div className="flex w-full items-center justify-between gap-1.5">
           <button
-            className="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/60 inline-flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs transition-colors"
+            className="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/60 -ml-2 inline-flex h-6 min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-xs transition-colors"
             data-state={hostState}
             data-testid="connection-status-badge"
             onClick={onOpenHosts}
@@ -73,7 +73,7 @@ export const WorkspaceSidebarSkeleton = ({
               render={
                 <Button
                   aria-label={t("settings.title")}
-                  className="text-muted-foreground hover:text-sidebar-foreground"
+                  className="text-muted-foreground hover:text-sidebar-foreground -mr-2"
                   data-testid="settings-trigger"
                   onClick={onOpenSettings}
                   size="icon-sm"

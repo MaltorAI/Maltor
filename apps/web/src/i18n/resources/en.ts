@@ -45,7 +45,7 @@ export const en = {
       keybindings: "Keybindings",
     },
     sectionDescriptions: {
-      appearance: "Theme mode, surface palette, zoom, and language.",
+      appearance: "Theme mode, surface palette, zoom, startup, and language.",
       typography:
         "Independent UI sans-serif and code/terminal monospace font stacks.",
       hosts:
@@ -66,6 +66,12 @@ export const en = {
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     zoomReset: "Reset",
+    launchAtLogin: {
+      title: "Launch at Login",
+      description: "Automatically open Maltor when you sign in.",
+      ariaLabel: "Launch at login",
+      error: "Could not update launch at login setting.",
+    },
     sansFont: "UI & Prose Font",
     sansFontHint:
       "Defaults to native OS system font with zero web-font download.",

@@ -8,6 +8,7 @@ import {
   TextFontIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import type { DesktopLoginItemState } from "@maltor/contract";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
@@ -29,6 +30,7 @@ import {
   SelectValue,
 } from "@maltor/ui/components/ui/select";
 import { Switch } from "@maltor/ui/components/ui/switch";
+import { toast } from "@maltor/ui/components/ui/toast";
 import {
   Tooltip,
   TooltipContent,
@@ -44,7 +46,13 @@ import { fontStore } from "@maltor/ui/fonts/store";
 import type { ThemePreference } from "@maltor/ui/theme";
 import { themeStore } from "@maltor/ui/theme";
 import type { KeyboardEvent, ReactNode } from "react";
-import { useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { useFocusScope } from "@/hooks/use-focus-scope";
@@ -91,10 +99,15 @@ const CATEGORIES: readonly SettingsCategoryDef[] = [
       "color",
       "shiki",
       "zoom",
+      "launch",
+      "login",
+      "startup",
       "language",
       "外观",
       "主题",
       "缩放",
+      "开机",
+      "自启",
       "语言",
     ],
   },
@@ -263,6 +276,99 @@ const DesktopZoomControls = () => {
   );
 };
 
+const DesktopLoginItemRow = () => {
+  const { t } = useTranslation();
+  const switchId = useId();
+  const mountedRef = useRef(true);
+  const savingRef = useRef(false);
+  const [loginItem, setLoginItem] = useState<DesktopLoginItemState | null>(
+    null
+  );
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+    if (bridge === undefined) {
+      return () => {
+        mountedRef.current = false;
+      };
+    }
+    let cancelled = false;
+    const loadLoginItem = async () => {
+      try {
+        const nextState = await bridge.getLoginItemSettings();
+        if (!cancelled) {
+          setLoginItem(nextState);
+        }
+      } catch {
+        // Hide the toggle on query failure instead of showing a broken control.
+        if (!cancelled) {
+          setLoginItem(null);
+        }
+      }
+    };
+    void loadLoginItem();
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+    };
+  }, []);
+
+  if (loginItem === null || !loginItem.supported) {
+    return null;
+  }
+
+  const handleCheckedChange = (next: boolean) => {
+    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+    // Synchronous guard blocks rapid double-toggles before batched isSaving disables the switch.
+    if (bridge === undefined || savingRef.current) {
+      return;
+    }
+    savingRef.current = true;
+    setIsSaving(true);
+    const saveLoginItem = async () => {
+      try {
+        const updated = await bridge.setLoginItemSettings(next);
+        savingRef.current = false;
+        if (mountedRef.current) {
+          setLoginItem(updated);
+          setIsSaving(false);
+        }
+      } catch (error: unknown) {
+        savingRef.current = false;
+        if (mountedRef.current) {
+          setIsSaving(false);
+        }
+        const detail = error instanceof Error ? error.message : String(error);
+        toast.add({
+          title: t("settings.launchAtLogin.error"),
+          description: detail,
+          type: "error",
+        });
+      }
+    };
+    void saveLoginItem();
+  };
+
+  return (
+    <SettingsRow
+      description={t("settings.launchAtLogin.description")}
+      testId="settings-launch-at-login"
+      title={t("settings.launchAtLogin.title")}
+    >
+      <Switch
+        aria-label={t("settings.launchAtLogin.ariaLabel")}
+        checked={loginItem.openAtLogin}
+        data-testid="settings-launch-at-login-switch"
+        disabled={isSaving}
+        id={switchId}
+        onCheckedChange={handleCheckedChange}
+      />
+    </SettingsRow>
+  );
+};
+
 const AppearanceSection = () => {
   const { t, i18n } = useTranslation();
   const theme = useSyncExternalStore(
@@ -380,7 +486,12 @@ const AppearanceSection = () => {
         </Select>
       </SettingsRow>
 
-      {hasDesktopZoomBridge() ? <DesktopZoomControls /> : null}
+      {hasDesktopZoomBridge() ? (
+        <>
+          <DesktopZoomControls />
+          <DesktopLoginItemRow />
+        </>
+      ) : null}
 
       <SettingsRow
         description={t("app.languageHint")}
@@ -557,27 +668,24 @@ const KeybindingsSection = () => {
 
   return (
     <div className="border-border divide-border flex flex-col divide-y rounded-lg border">
-      {SHORTCUT_ORDER.map((id) => {
-        const isNativeMenuOwner = isMacDesktop && id === "openSettings";
-        return (
-          <div
-            className="flex items-center justify-between gap-3 px-3 py-2.5"
-            key={id}
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="text-foreground truncate text-sm">
-                {t(`settings.shortcuts.${id}`)}
-              </span>
-              <Badge variant="secondary">
-                {isNativeMenuOwner
-                  ? t("settings.shortcuts.ownerNativeMenu")
-                  : t("settings.shortcuts.ownerWorkspace")}
-              </Badge>
-            </div>
-            <Kbd>{formatAppShortcut(id)}</Kbd>
+      {SHORTCUT_ORDER.map((id) => (
+        <div
+          className="flex items-center justify-between gap-3 px-3 py-2.5"
+          key={id}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-foreground truncate text-sm">
+              {t(`settings.shortcuts.${id}`)}
+            </span>
+            <Badge variant="secondary">
+              {isMacDesktop
+                ? t("settings.shortcuts.ownerNativeMenu")
+                : t("settings.shortcuts.ownerWorkspace")}
+            </Badge>
           </div>
-        );
-      })}
+          <Kbd>{formatAppShortcut(id)}</Kbd>
+        </div>
+      ))}
     </div>
   );
 };
@@ -692,6 +800,7 @@ export const SettingsDialog = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [filterQuery, setFilterQuery] = useState("");
   const [prevOpen, setPrevOpen] = useState(open);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   if (open !== prevOpen) {
     setPrevOpen(open);
@@ -700,6 +809,25 @@ export const SettingsDialog = ({
       setFilterQuery("");
     }
   }
+
+  // Re-assert dialog focus when reopened rapidly during Base UI's exit transition
+  // so no outside sidebar button retains focus when the user dismisses via Escape.
+  useEffect(() => {
+    if (!open) {
+      return () => {
+        // No pending focus frame while Settings is closed.
+      };
+    }
+    const rafId = globalThis.requestAnimationFrame(() => {
+      const input = searchInputRef.current;
+      if (input !== null && document.activeElement !== input) {
+        input.focus({ preventScroll: true });
+      }
+    });
+    return () => {
+      globalThis.cancelAnimationFrame(rafId);
+    };
+  }, [open]);
 
   useFocusScope("dialog-drawer", open);
 
@@ -726,6 +854,8 @@ export const SettingsDialog = ({
       <DialogContent
         className="flex max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-[760px] flex-col gap-0 overflow-hidden p-0 sm:h-[540px] sm:max-h-[85dvh] sm:w-[calc(100%-2rem)] sm:max-w-[760px] sm:flex-row"
         data-testid="settings-dialog"
+        finalFocus={false}
+        initialFocus={searchInputRef}
         showCloseButton={false}
       >
         <aside className="bg-sidebar border-border flex shrink-0 flex-col gap-2 border-b p-3 sm:w-[204px] sm:border-r sm:border-b-0">
@@ -766,6 +896,7 @@ export const SettingsDialog = ({
               setFilterQuery(event.target.value);
             }}
             placeholder={t("settings.searchPlaceholder")}
+            ref={searchInputRef}
             spellCheck={false}
             type="search"
             value={filterQuery}

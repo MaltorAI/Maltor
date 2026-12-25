@@ -110,25 +110,63 @@ export class HostConnectionPool {
   }
 
   private bindBrowserNetworkEvents(): void {
-    if (globalThis.window === undefined) {
-      return;
+    const cleanups: (() => void)[] = [];
+
+    const win = globalThis.window;
+    if (win !== undefined) {
+      const handleOffline = () => {
+        for (const connection of this.connections.values()) {
+          connection.notifyOffline();
+        }
+      };
+      const handleOnline = () => {
+        for (const connection of this.connections.values()) {
+          connection.notifyOnline();
+        }
+      };
+      win.addEventListener("offline", handleOffline);
+      win.addEventListener("online", handleOnline);
+      cleanups.push(() => {
+        win.removeEventListener("offline", handleOffline);
+        win.removeEventListener("online", handleOnline);
+      });
     }
-    const handleOffline = () => {
-      for (const connection of this.connections.values()) {
-        connection.notifyOffline();
-      }
-    };
-    const handleOnline = () => {
-      for (const connection of this.connections.values()) {
-        connection.notifyOnline();
-      }
-    };
-    globalThis.window.addEventListener("offline", handleOffline);
-    globalThis.window.addEventListener("online", handleOnline);
-    this.unbindNetworkEvents = () => {
-      globalThis.window.removeEventListener("offline", handleOffline);
-      globalThis.window.removeEventListener("online", handleOnline);
-    };
+
+    const doc = globalThis.document;
+    if (doc !== undefined) {
+      // Hidden/occluded Chromium windows throttle timers; fan out visibility transitions so connections suspend heartbeats and probe immediately on restore.
+      const handleVisibilityChange = () => {
+        if (doc.visibilityState === "hidden") {
+          for (const connection of this.connections.values()) {
+            connection.notifyHidden();
+          }
+        } else if (doc.visibilityState === "visible") {
+          for (const connection of this.connections.values()) {
+            connection.notifyVisible();
+          }
+        }
+      };
+      doc.addEventListener("visibilitychange", handleVisibilityChange);
+      cleanups.push(() => {
+        doc.removeEventListener("visibilitychange", handleVisibilityChange);
+      });
+    }
+
+    if (cleanups.length > 0) {
+      this.unbindNetworkEvents = () => {
+        for (const cleanup of cleanups) {
+          cleanup();
+        }
+      };
+    }
+  }
+
+  private isDocumentHidden(): boolean {
+    return (
+      this.options.autoBindNetworkEvents !== false &&
+      globalThis.document !== undefined &&
+      globalThis.document.visibilityState === "hidden"
+    );
   }
 
   private emit(): void {
@@ -216,6 +254,10 @@ export class HostConnectionPool {
       connection.setFocusMode(true);
     } else {
       connection.setFocusMode(false);
+    }
+
+    if (this.isDocumentHidden()) {
+      connection.notifyHidden();
     }
 
     connection.connect();

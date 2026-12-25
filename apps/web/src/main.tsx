@@ -1,7 +1,6 @@
 import type { DesktopPlatform } from "@maltor/contract";
-import { DESKTOP_WINDOW_BACKGROUND } from "@maltor/contract";
 import { fontStore } from "@maltor/ui/fonts/store";
-import { oklchToHex, resolveThemeTokens, themeStore } from "@maltor/ui/theme";
+import { themeStore } from "@maltor/ui/theme";
 import { QueryClient } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -15,6 +14,7 @@ import {
 import "./i18n";
 
 import "./index.css";
+import { createDesktopThemeSync } from "./lib/desktop-theme-sync";
 
 const resolveHostPlatform = (
   bridgePlatform: DesktopPlatform | undefined
@@ -32,20 +32,14 @@ const resolveHostPlatform = (
   return "darwin";
 };
 
-const resolveActiveBackgroundHex = (): string => {
-  const { activePack, resolvedTheme } = themeStore.getSnapshot();
-  const { background } = resolveThemeTokens(activePack, resolvedTheme).tokens;
-  return oklchToHex(background) ?? DESKTOP_WINDOW_BACKGROUND[resolvedTheme];
-};
-
-const syncThemeColorMeta = (): void => {
+const syncThemeColorMeta = (backgroundHex: string): void => {
   const themeColorMeta = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]'
   );
   if (themeColorMeta === null) {
     return;
   }
-  themeColorMeta.content = resolveActiveBackgroundHex();
+  themeColorMeta.content = backgroundHex;
 };
 
 // Prevent unhandled external file drops from navigating the webview away from the app (DN-23).
@@ -123,31 +117,16 @@ const installDesktopShellGuards = (): void => {
   }
 };
 
-const desktopBridge = globalThis.window?.__MALTOR_DESKTOP__;
-
 // Apply platform stamp, saved theme, desktop bridge sync, zoom factor, and font attributes synchronously before first render.
 installDesktopShellGuards();
-themeStore.initialize(
-  desktopBridge === undefined
-    ? {}
-    : {
-        syncDesktopThemeSource: async (theme) => {
-          try {
-            await desktopBridge.setThemeSource(
-              theme,
-              resolveActiveBackgroundHex()
-            );
-          } catch {
-            // Ignore desktop bridge sync errors outside Electron or during shutdown.
-          }
-        },
-      }
-);
+createDesktopThemeSync({
+  store: themeStore,
+  bridge: globalThis.window?.__MALTOR_DESKTOP__,
+  onBackgroundHexChange: syncThemeColorMeta,
+});
 initDesktopZoomSync();
 restoreDesktopZoomFactor();
 fontStore.initialize();
-syncThemeColorMeta();
-themeStore.subscribe(syncThemeColorMeta);
 
 const boot = async (): Promise<void> => {
   if (import.meta.env.DEV && import.meta.env.VITE_MSW === "true") {

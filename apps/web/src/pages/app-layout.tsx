@@ -1,7 +1,8 @@
 import { Settings01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { HostId } from "@maltor/contract";
+import type { DesktopOpenTarget, HostId } from "@maltor/contract";
 import { Button } from "@maltor/ui/components/ui/button";
+import { toast } from "@maltor/ui/components/ui/toast";
 import {
   Tooltip,
   TooltipContent,
@@ -10,8 +11,14 @@ import {
 import { CompactShell } from "@maltor/ui/layouts/compact-shell";
 import type { ShellChrome } from "@maltor/ui/layouts/workspace-shell";
 import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
-import { Outlet } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Outlet, useNavigate } from "@tanstack/react-router";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -28,18 +35,44 @@ import {
   useWorkspaceLayoutStore,
   WorkspaceSidebarSkeleton,
 } from "@/features/workspace";
+import {
+  formatAppWindowTitle,
+  parseNotificationRoute,
+  parseOpenTargetAction,
+  shouldEnableWebShortcut,
+} from "@/lib/desktop-shell-routing";
 import { formatAppShortcut, useAppShortcut } from "@/lib/shortcuts";
 
 const COMPACT_MEDIA_QUERY = "(max-width: 767px)";
+const DESKTOP_OPEN_TARGET_TOAST_ID = "maltor-desktop-open-target";
+const DESKTOP_OPEN_TARGET_TOAST_TIMEOUT_MS = 3000;
+const MAX_DOCUMENT_FILENAME_LENGTH = 4096;
 
 const resolveAppChrome = (): ShellChrome => {
   const desktopBridge = globalThis.window?.__MALTOR_DESKTOP__;
   if (desktopBridge === undefined) {
     return "web";
   }
-  return desktopBridge.platform === "darwin"
-    ? "mac-desktop"
-    : "win-linux-desktop";
+  if (desktopBridge.platform === "darwin") {
+    return "mac-desktop";
+  }
+  if (desktopBridge.platform === "win32") {
+    return "windows-desktop";
+  }
+  return "linux-desktop";
+};
+
+const isWebShortcutEnabled = (): boolean =>
+  shouldEnableWebShortcut(globalThis.window?.__MALTOR_DESKTOP__?.platform);
+
+const focusWorkspaceSurface = (): void => {
+  if (globalThis.document === undefined) {
+    return;
+  }
+  const target = globalThis.document.querySelector<HTMLElement>(
+    '[data-testid="workspace-page"] textarea, [data-testid="workspace-page"] input, [data-testid="workspace-page"]'
+  );
+  target?.focus();
 };
 
 export const subscribeCompactViewport = (
@@ -111,6 +144,7 @@ interface UseShellShortcutsOptions {
   readonly settingsOpen: boolean;
   readonly openSettings: (tab?: SettingsTab) => void;
   readonly toggleSidebar: () => void;
+  readonly onNewThread: () => void;
 }
 
 const useShellShortcuts = ({
@@ -118,6 +152,7 @@ const useShellShortcuts = ({
   settingsOpen,
   openSettings,
   toggleSidebar,
+  onNewThread,
 }: UseShellShortcutsOptions): void => {
   const toggleInspect = useWorkspaceLayoutStore((state) => state.toggleInspect);
   const toggleTerminal = useWorkspaceLayoutStore(
@@ -131,6 +166,26 @@ const useShellShortcuts = ({
     (state) => state.setMobileInspectOpen
   );
 
+  const handleToggleInspect = useCallback((): void => {
+    if (isCompact) {
+      setMobileInspectOpen(!mobileInspectOpen);
+      return;
+    }
+    toggleInspect();
+  }, [isCompact, mobileInspectOpen, setMobileInspectOpen, toggleInspect]);
+
+  const handleToggleTerminal = useCallback((): void => {
+    if (!isCompact) {
+      toggleTerminal();
+    }
+  }, [isCompact, toggleTerminal]);
+
+  const handleSwapPanes = useCallback((): void => {
+    if (!isCompact) {
+      toggleSwapped();
+    }
+  }, [isCompact, toggleSwapped]);
+
   useEffect(() => {
     const bridge = globalThis.window?.__MALTOR_DESKTOP__;
     if (bridge === undefined) {
@@ -139,12 +194,47 @@ const useShellShortcuts = ({
       };
     }
     return bridge.onShellCommand((command) => {
-      if (command === "open-settings") {
-        openSettings("appearance");
+      switch (command) {
+        case "open-settings": {
+          openSettings("appearance");
+          break;
+        }
+        case "toggle-sidebar": {
+          toggleSidebar();
+          break;
+        }
+        case "toggle-inspect": {
+          handleToggleInspect();
+          break;
+        }
+        case "toggle-terminal": {
+          handleToggleTerminal();
+          break;
+        }
+        case "swap-panes": {
+          handleSwapPanes();
+          break;
+        }
+        case "new-thread": {
+          onNewThread();
+          break;
+        }
+        default: {
+          command satisfies never;
+          break;
+        }
       }
     });
-  }, [openSettings]);
+  }, [
+    handleSwapPanes,
+    handleToggleInspect,
+    handleToggleTerminal,
+    onNewThread,
+    openSettings,
+    toggleSidebar,
+  ]);
 
+  // On macOS Desktop, native menu bar accelerators are the single owner of workspace Cmd+* shortcuts (NM-05).
   useAppShortcut(
     "openSettings",
     () => {
@@ -152,38 +242,29 @@ const useShellShortcuts = ({
         openSettings("appearance");
       }
     },
-    {
-      // On macOS Desktop, `Maltor -> Settings…` (`Cmd+,`) in the native menu bar is the single owner.
-      enabled: () =>
-        globalThis.window?.__MALTOR_DESKTOP__?.platform !== "darwin",
-    }
+    { enabled: isWebShortcutEnabled }
   );
 
-  useAppShortcut("toggleSidebar", toggleSidebar);
-
-  useAppShortcut("toggleTerminal", () => {
-    if (!isCompact) {
-      toggleTerminal();
-    }
+  useAppShortcut("toggleSidebar", toggleSidebar, {
+    enabled: isWebShortcutEnabled,
   });
 
-  useAppShortcut("toggleInspect", () => {
-    if (isCompact) {
-      setMobileInspectOpen(!mobileInspectOpen);
-      return;
-    }
-    toggleInspect();
+  useAppShortcut("toggleTerminal", handleToggleTerminal, {
+    enabled: isWebShortcutEnabled,
   });
 
-  useAppShortcut("swapPanes", () => {
-    if (!isCompact) {
-      toggleSwapped();
-    }
+  useAppShortcut("toggleInspect", handleToggleInspect, {
+    enabled: isWebShortcutEnabled,
+  });
+
+  useAppShortcut("swapPanes", handleSwapPanes, {
+    enabled: isWebShortcutEnabled,
   });
 };
 
 export const AppLayout = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const pool = useHostPool();
   const snapshot = useHostPoolSnapshot();
   const { activeHostId } = snapshot;
@@ -192,6 +273,8 @@ export const AppLayout = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
+  const [representedFilename, setRepresentedFilename] = useState("");
+  const lastDocumentStateKeyRef = useRef<string | null>(null);
 
   const sidebarOpen = useWorkspaceLayoutStore((state) => state.sidebarOpen);
   const setSidebarOpen = useWorkspaceLayoutStore(
@@ -230,21 +313,137 @@ export const AppLayout = () => {
     toggleSidebarOpen();
   }, [isCompact, toggleSidebarOpen]);
 
+  const focusWorkspaceRoute = useCallback((): void => {
+    setSettingsOpen(false);
+    setMobileNavOpen(false);
+    void navigate({ to: "/" });
+    focusWorkspaceSurface();
+  }, [navigate]);
+
+  const handleInternalRoute = useCallback(
+    (rawRoute: string): void => {
+      const action = parseNotificationRoute(rawRoute);
+      if (action === null) {
+        return;
+      }
+      if (action.kind === "settings") {
+        openSettings(action.tab);
+        return;
+      }
+      focusWorkspaceRoute();
+    },
+    [focusWorkspaceRoute, openSettings]
+  );
+
+  const handleOpenTarget = useCallback(
+    (target: DesktopOpenTarget): void => {
+      const action = parseOpenTargetAction(target);
+      if (action === null) {
+        return;
+      }
+      if (action.kind === "open-path") {
+        setRepresentedFilename(action.filePath);
+        focusWorkspaceRoute();
+        toast.add({
+          id: DESKTOP_OPEN_TARGET_TOAST_ID,
+          title: action.basename,
+          timeout: DESKTOP_OPEN_TARGET_TOAST_TIMEOUT_MS,
+        });
+        return;
+      }
+      if (action.kind === "settings") {
+        openSettings(action.tab);
+        return;
+      }
+      focusWorkspaceRoute();
+      if (action.toastTitle !== undefined) {
+        toast.add({
+          id: DESKTOP_OPEN_TARGET_TOAST_ID,
+          title: action.toastTitle,
+          timeout: DESKTOP_OPEN_TARGET_TOAST_TIMEOUT_MS,
+        });
+      }
+    },
+    [focusWorkspaceRoute, openSettings]
+  );
+
   useShellShortcuts({
     isCompact,
+    onNewThread: focusWorkspaceRoute,
     openSettings,
     settingsOpen,
     toggleSidebar,
   });
 
-  const workspaceTitle = activeLive?.label ?? t("workspace.title");
+  useEffect(() => {
+    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+    if (bridge === undefined) {
+      return () => {
+        // Web shell has no native notification click or OS open-target channel.
+      };
+    }
+    const unsubscribeNotification = bridge.onNotificationClick((payload) => {
+      if (payload.route !== undefined) {
+        handleInternalRoute(payload.route);
+      }
+    });
+    const unsubscribeOpenTarget = bridge.onOpenTarget(handleOpenTarget);
+    // Establish live renderer -> main quit-guard seam (DI-03); Wave 3 active runs toggle true.
+    bridge.reportBeforeQuitStatus({ hasBlockingWork: false });
+    return () => {
+      unsubscribeNotification();
+      unsubscribeOpenTarget();
+      bridge.reportBeforeQuitStatus({ hasBlockingWork: false });
+    };
+  }, [handleInternalRoute, handleOpenTarget]);
+
+  const activeHostLabel = activeLive?.label ?? null;
+  const documentEdited = false;
+  const workspaceTitle = activeHostLabel ?? t("workspace.title");
 
   useEffect(() => {
-    if (globalThis.document !== undefined) {
-      globalThis.document.title =
-        activeLive === null ? "Maltor" : `${activeLive.label} — Maltor`;
+    const nextTitle = formatAppWindowTitle(
+      activeHostLabel,
+      representedFilename,
+      documentEdited
+    );
+    if (
+      globalThis.document !== undefined &&
+      globalThis.document.title !== nextTitle
+    ) {
+      globalThis.document.title = nextTitle;
     }
-  }, [activeLive]);
+
+    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+    if (bridge === undefined) {
+      return;
+    }
+    // On macOS, representedFilename drives the native proxy icon (must be a real path or empty);
+    // on Win/Linux, formatNonMacDocumentTitle derives the OS window title from representedFilename.
+    const nextFilename = (
+      bridge.platform === "darwin"
+        ? representedFilename
+        : representedFilename || (activeHostLabel ?? "")
+    ).slice(0, MAX_DOCUMENT_FILENAME_LENGTH);
+    const nextKey = `${nextFilename}:${String(documentEdited)}`;
+    if (lastDocumentStateKeyRef.current === nextKey) {
+      return;
+    }
+    lastDocumentStateKeyRef.current = nextKey;
+    const syncDocumentState = async (): Promise<void> => {
+      try {
+        await bridge.setDocumentState({
+          representedFilename: nextFilename,
+          documentEdited,
+        });
+      } catch {
+        if (lastDocumentStateKeyRef.current === nextKey) {
+          lastDocumentStateKeyRef.current = null;
+        }
+      }
+    };
+    void syncDocumentState();
+  }, [activeHostLabel, documentEdited, representedFilename]);
 
   const handleSelectHost = (hostId: HostId) => {
     pool.setActiveHost(hostId);

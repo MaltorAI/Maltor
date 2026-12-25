@@ -20,12 +20,14 @@ const APP_TARGETS = [
     name: "@maltor/web",
     htmlPath: path.join(repoRoot, "apps", "web", "index.html"),
     entryPath: path.join(repoRoot, "apps", "web", "src", "main.tsx"),
+    themeInitMarker: "createDesktopThemeSync(",
     renderMarker: "boot()",
   },
   {
     name: "@maltor/design-system",
     htmlPath: path.join(repoRoot, "apps", "design-system", "index.html"),
     entryPath: path.join(repoRoot, "apps", "design-system", "src", "main.tsx"),
+    themeInitMarker: "themeStore.getSnapshot()",
     renderMarker: "createRoot(",
   },
 ] as const;
@@ -57,10 +59,10 @@ describe("CSP-safe synchronous theme and font bootstrap", () => {
 
   it.each(APP_TARGETS)(
     "bootstraps themeStore and fontStore synchronously before render in $name",
-    ({ entryPath, renderMarker }) => {
+    ({ entryPath, themeInitMarker, renderMarker }) => {
       const source = fs.readFileSync(entryPath, "utf-8");
       const themeImportIdx = source.indexOf('from "@maltor/ui/theme"');
-      const themeInitIdx = source.indexOf("themeStore.getSnapshot()");
+      const themeInitIdx = source.indexOf(themeInitMarker);
       const fontInitIdx = source.indexOf("fontStore.initialize()");
       const renderIdx = source.indexOf(renderMarker);
 

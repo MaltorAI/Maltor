@@ -505,4 +505,253 @@ describe("HostConnection 8-state machine, replay, resync, and ref-piped PTY", ()
     unsubApproval();
     connection.dispose();
   });
+
+  it("suppresses heartbeat timeouts while hidden and probes immediately on visibility restore", () => {
+    const { clock, store, sockets, connection, connectAndAuth } =
+      createConnectionHarness();
+    const ws1 = connectAndAuth();
+
+    // Arm a mid-flight pongTimer before hiding to verify notifyHidden cancels it cleanly.
+    const framesBeforeMidFlightPing = ws1.sentFrames.length;
+    clock.advanceBy(1000);
+    const midFlightPingCount = ws1.sentFrames
+      .slice(framesBeforeMidFlightPing)
+      .filter((frame) => frame.type === "ping").length;
+
+    connection.notifyHidden();
+    const framesBeforeHiddenWait = ws1.sentFrames.length;
+    clock.advanceBy(60_000);
+
+    // Incoming events still arrive on the open socket while hidden.
+    ws1.emitServerFrame({
+      type: "event",
+      event: {
+        daemonInstanceId: INSTANCE_1,
+        stream: "host.status",
+        seq: 6,
+        eventId: EventIdSchema.parse("evt-hidden-status"),
+        occurredAt: "2026-12-25T10:00:00.000Z",
+        type: "host.status",
+        payload: { activeRuns: 1, pendingApprovals: 0, uptimeMs: 1000 },
+      },
+    });
+    const hiddenSnapshot = {
+      closed: ws1.closed,
+      state: store.getState().state,
+      pingsWhileHidden: ws1.sentFrames
+        .slice(framesBeforeHiddenWait)
+        .filter((frame) => frame.type === "ping").length,
+      heartbeatCount: store.getState().heartbeatCount,
+    };
+
+    // Restoring visibility immediately sends a single ping probe (duplicate calls are idempotent)
+    // and detects dead sockets within pongTimeoutMs.
+    const framesBeforeVisible = ws1.sentFrames.length;
+    connection.notifyVisible();
+    connection.notifyVisible();
+    const immediateProbeCount = ws1.sentFrames
+      .slice(framesBeforeVisible)
+      .filter((frame) => frame.type === "ping").length;
+
+    clock.advanceBy(500);
+    const stateAfterMissedPong = store.getState().state;
+
+    // Returning from hidden while degraded probes immediately and recovers on pong.
+    connection.notifyHidden();
+    const framesWhileDegradedHidden = ws1.sentFrames.length;
+    clock.advanceBy(10_000);
+    const pingsWhileDegradedHidden = ws1.sentFrames
+      .slice(framesWhileDegradedHidden)
+      .filter((frame) => frame.type === "ping").length;
+
+    connection.notifyVisible();
+    const degradedRestoreProbeCount = ws1.sentFrames
+      .slice(framesWhileDegradedHidden)
+      .filter((frame) => frame.type === "ping").length;
+    ws1.emitServerFrame({
+      type: "pong",
+      timestamp: "2026-12-25T10:01:00.000Z",
+    });
+    const stateAfterPong = store.getState().state;
+
+    // Duplicate notifyVisible while already visible must not emit pings or arm a pongTimer.
+    const framesWhileAlreadyVisible = ws1.sentFrames.length;
+    connection.notifyVisible();
+    clock.advanceBy(500);
+    const alreadyVisibleSnapshot = {
+      pings: ws1.sentFrames
+        .slice(framesWhileAlreadyVisible)
+        .filter((frame) => frame.type === "ping").length,
+      state: store.getState().state,
+    };
+
+    // Completing auth_ok while already hidden must not start a throttled heartbeat interval.
+    connection.notifyHidden();
+    connection.reconnect();
+    const ws2 = sockets.at(-1);
+    if (ws2 === undefined) {
+      throw new Error("Expected reconnect socket");
+    }
+    ws2.open();
+    ws2.emitServerFrame({ type: "auth_ok", daemonInstanceId: INSTANCE_1 });
+    ws2.emitServerFrame({
+      type: "replay_complete",
+      channel: "host.status",
+      latestSeq: 7,
+    });
+
+    clock.advanceBy(60_000);
+    const pingsAfterHiddenAuth = ws2.sentFrames.filter(
+      (frame) => frame.type === "ping"
+    ).length;
+    const stateAfterHiddenAuth = store.getState().state;
+
+    connection.notifyVisible();
+    const pingsAfterHiddenAuthVisible = ws2.sentFrames.filter(
+      (frame) => frame.type === "ping"
+    ).length;
+
+    expect({
+      midFlightPingCount,
+      hiddenSnapshot,
+      immediateProbeCount,
+      stateAfterMissedPong,
+      pingsWhileDegradedHidden,
+      degradedRestoreProbeCount,
+      stateAfterPong,
+      alreadyVisibleSnapshot,
+      pingsAfterHiddenAuth,
+      stateAfterHiddenAuth,
+      pingsAfterHiddenAuthVisible,
+    }).toStrictEqual({
+      midFlightPingCount: 1,
+      hiddenSnapshot: {
+        closed: false,
+        state: "connected",
+        pingsWhileHidden: 0,
+        heartbeatCount: 1,
+      },
+      immediateProbeCount: 1,
+      stateAfterMissedPong: "degraded",
+      pingsWhileDegradedHidden: 0,
+      degradedRestoreProbeCount: 1,
+      stateAfterPong: "connected",
+      alreadyVisibleSnapshot: { pings: 0, state: "connected" },
+      pingsAfterHiddenAuth: 0,
+      stateAfterHiddenAuth: "connected",
+      pingsAfterHiddenAuthVisible: 1,
+    });
+
+    connection.dispose();
+  });
+
+  it("immediately retries pending reconnect on visibility restore without reviving offline or terminal states", () => {
+    const { clock, store, sockets, connection, connectAndAuth, setOnline } =
+      createConnectionHarness();
+    const ws1 = connectAndAuth();
+
+    connection.notifyHidden();
+    ws1.simulateServerClose(1006, "sleep-drop");
+    const stateBeforeRestore = store.getState().state;
+
+    const countBeforeRestore = sockets.length;
+    clock.advanceBy(10);
+    const countAfterShortWait = sockets.length;
+
+    // Visibility restore cancels the pending backoff timer and reconnects immediately.
+    connection.notifyVisible();
+    const countRightAfterRestore = sockets.length;
+    clock.advanceBy(200);
+    const countAfterOldBackoff = sockets.length;
+
+    // While reconnecting with a pending timer, visibility restore still respects navigator.onLine.
+    const ws2 = sockets.at(-1);
+    ws2?.open();
+    ws2?.emitServerFrame({ type: "auth_ok", daemonInstanceId: INSTANCE_1 });
+    ws2?.emitServerFrame({
+      type: "replay_complete",
+      channel: "host.status",
+      latestSeq: 6,
+    });
+    connection.notifyHidden();
+    ws2?.simulateServerClose(1006, "sleep-drop-2");
+    setOnline(false);
+    const countWhileOffline = sockets.length;
+    connection.notifyVisible();
+    const offlineFromReconnect = {
+      state: store.getState().state,
+      openedSockets: sockets.length - countWhileOffline,
+    };
+
+    // Offline state is not revived by visibility changes (must wait for notifyOnline).
+    connection.notifyHidden();
+    setOnline(true);
+    connection.notifyVisible();
+    const offlineAfterVisibilityToggle = {
+      state: store.getState().state,
+      openedSockets: sockets.length - countWhileOffline,
+    };
+
+    // Host-unavailable state is not revived by visibility changes.
+    connection.notifyOnline();
+    sockets.at(-1)?.simulateServerClose(1006, "refused-1");
+    clock.advanceBy(200);
+    sockets.at(-1)?.simulateServerClose(1006, "refused-2");
+    const countAtUnavailable = sockets.length;
+    connection.notifyHidden();
+    connection.notifyVisible();
+    const unavailableAfterVisibilityToggle = {
+      state: store.getState().state,
+      openedSockets: sockets.length - countAtUnavailable,
+    };
+
+    // Auth-expired state is not revived by visibility changes.
+    connection.reconnect();
+    const authSocket = sockets.at(-1);
+    authSocket?.open();
+    authSocket?.emitServerFrame({
+      type: "auth_error",
+      error: {
+        code: "UNAUTHORIZED",
+        message: "Token revoked",
+        retryable: false,
+      },
+    });
+    const countAtAuthExpired = sockets.length;
+    connection.notifyHidden();
+    connection.notifyVisible();
+    const authExpiredAfterVisibilityToggle = {
+      state: store.getState().state,
+      openedSockets: sockets.length - countAtAuthExpired,
+    };
+
+    expect({
+      stateBeforeRestore,
+      reconnectedDeltaBeforeRestore: countAfterShortWait - countBeforeRestore,
+      reconnectedDeltaOnRestore: countRightAfterRestore - countBeforeRestore,
+      reconnectedDeltaAfterOldBackoff:
+        countAfterOldBackoff - countBeforeRestore,
+      offlineFromReconnect,
+      offlineAfterVisibilityToggle,
+      unavailableAfterVisibilityToggle,
+      authExpiredAfterVisibilityToggle,
+    }).toStrictEqual({
+      stateBeforeRestore: "reconnecting",
+      reconnectedDeltaBeforeRestore: 0,
+      reconnectedDeltaOnRestore: 1,
+      reconnectedDeltaAfterOldBackoff: 1,
+      offlineFromReconnect: { state: "offline", openedSockets: 0 },
+      offlineAfterVisibilityToggle: { state: "offline", openedSockets: 0 },
+      unavailableAfterVisibilityToggle: {
+        state: "host-unavailable",
+        openedSockets: 0,
+      },
+      authExpiredAfterVisibilityToggle: {
+        state: "auth-expired",
+        openedSockets: 0,
+      },
+    });
+
+    connection.dispose();
+  });
 });
