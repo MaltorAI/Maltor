@@ -46,6 +46,7 @@ import {
   getTokenBreakdown,
   haptic,
   HotkeyKbd,
+  releaseComposerFiles,
   setHapticHandler,
   UploadError,
   useComposer,
@@ -97,6 +98,10 @@ const dispatchKey = (
   });
   target.dispatchEvent(event);
   return event;
+};
+
+const noopStub = (): void => {
+  // Unused stub method for mocked browser APIs.
 };
 
 const Providers = ({ children }: { readonly children: ReactNode }) => (
@@ -1044,6 +1049,725 @@ describe("Composer block", () => {
         reasoning: 1000,
       },
       filteredValues: ["src/search.ts", "symbol:searchIndex"],
+    });
+  });
+
+  it("guards WebKit IME keys in open menus, supports pointer click selection, hides duplicate group heading, and anchors downward menus below ComposerInset", () => {
+    const selected: string[] = [];
+
+    act(() => {
+      root.render(
+        <Providers>
+          <Composer
+            onSubmit={() => {
+              // Unused in menu IME and positioning test.
+            }}
+          >
+            <ComposerInset>
+              <ComposerBody>
+                <ComposerAttachments />
+                <ComposerTextarea />
+              </ComposerBody>
+              <ComposerFooter>
+                <span>Footer control</span>
+              </ComposerFooter>
+            </ComposerInset>
+            <ComposerMenu
+              items={FILE_ITEMS}
+              label="Context"
+              onSelect={(item) => {
+                selected.push(item.value);
+              }}
+              trigger="@"
+            />
+          </Composer>
+        </Providers>
+      );
+    });
+
+    const inset = requireEl(container, '[data-slot="composer-inset"]');
+    const textarea = requireTextarea(container);
+
+    // Position the composer near the top of the viewport so the menu must open downward.
+    vi.spyOn(inset, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(20, 40, 600, 180)
+    );
+    vi.spyOn(textarea, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(28, 52, 580, 64)
+    );
+
+    act(() => {
+      textarea.focus();
+      setTextareaValue(textarea, "@se");
+    });
+
+    const menu = requireEl(document.body, '[data-slot="composer-menu"]');
+    const outerHeading = menu.querySelector(
+      `#${CSS.escape(requireEl(menu, '[role="listbox"]').getAttribute("aria-labelledby") ?? "")}`
+    );
+
+    // WebKit IME Enter (`keyCode: 229`, `isComposing: false`) and `"Process"` must neither select nor preventDefault.
+    const webkitEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      isComposing: false,
+    });
+    Object.defineProperty(webkitEnter, "keyCode", { value: 229 });
+    const processArrow = new KeyboardEvent("keydown", {
+      key: "Process",
+      bubbles: true,
+      cancelable: true,
+      isComposing: false,
+    });
+
+    act(() => {
+      textarea.dispatchEvent(webkitEnter);
+      textarea.dispatchEvent(processArrow);
+    });
+
+    const selectedAfterIme = [...selected];
+
+    // Clicking an option selects it and replaces the inline trigger text.
+    const options = menu.querySelectorAll('[role="option"]');
+    act(() => {
+      const [, secondOption] = options;
+      if (secondOption instanceof HTMLElement) {
+        secondOption.click();
+      }
+    });
+
+    expect({
+      side: menu.dataset.side,
+      menuY: menu.style.getPropertyValue("--menu-y"),
+      outerHeadingSrOnly: outerHeading?.className.includes("sr-only") ?? false,
+      webkitEnterPrevented: webkitEnter.defaultPrevented,
+      processArrowPrevented: processArrow.defaultPrevented,
+      selectedAfterIme,
+      selectedAfterClick: selected,
+      textareaValue: textarea.value,
+    }).toStrictEqual({
+      side: "bottom",
+      menuY: "226px",
+      outerHeadingSrOnly: true,
+      webkitEnterPrevented: false,
+      processArrowPrevented: false,
+      selectedAfterIme: [],
+      selectedAfterClick: ["src/session.ts"],
+      textareaValue: "@session.ts ",
+    });
+  });
+
+  it("attaches pasted images, converts long pastes into attachments, and accepts form drag-and-drop files", () => {
+    act(() => {
+      root.render(
+        <Providers>
+          <Composer
+            onSubmit={() => {
+              // Unused in paste and drag-drop test.
+            }}
+            pasteLimit={20}
+          >
+            <ComposerBody>
+              <ComposerAttachments />
+              <ComposerTextarea />
+            </ComposerBody>
+          </Composer>
+        </Providers>
+      );
+    });
+
+    const form = requireEl(container, '[data-slot="composer"]');
+    const textarea = requireTextarea(container);
+
+    // Paste an image file.
+    const pastedImage = new File(["png-bytes"], "diagram.png", {
+      type: "image/png",
+    });
+    const imagePaste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(imagePaste, "clipboardData", {
+      value: {
+        files: [pastedImage],
+        getData: () => "",
+      },
+    });
+    act(() => {
+      textarea.dispatchEvent(imagePaste);
+    });
+
+    // Paste long plain text exceeding pasteLimit=20.
+    const longText = "line 1\nline 2\nline 3 exceeding paste limit";
+    const textPaste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(textPaste, "clipboardData", {
+      value: {
+        files: [],
+        getData: (type: string) => (type === "text/plain" ? longText : ""),
+      },
+    });
+    act(() => {
+      textarea.dispatchEvent(textPaste);
+    });
+
+    // Drag and drop a file onto the composer form.
+    const droppedFile = new File(["export {}"], "dropped.ts", {
+      type: "text/plain",
+    });
+    const dropEvent = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, "dataTransfer", {
+      value: {
+        types: ["Files"],
+        files: [droppedFile],
+      },
+    });
+    act(() => {
+      form.dispatchEvent(dropEvent);
+    });
+
+    const titles = [
+      ...container.querySelectorAll('[data-slot="attachment-title"]'),
+    ].map((el) => el.textContent);
+
+    expect({
+      imagePastePrevented: imagePaste.defaultPrevented,
+      textPastePrevented: textPaste.defaultPrevented,
+      dropPrevented: dropEvent.defaultPrevented,
+      titles,
+    }).toStrictEqual({
+      imagePastePrevented: true,
+      textPastePrevented: true,
+      dropPrevented: true,
+      titles: ["diagram.png", "Pasted text.txt", "dropped.ts"],
+    });
+  });
+
+  it("revokes preview blob URLs on remove, releaseComposerFiles after submit, and unmount while aborting in-flight uploads", () => {
+    let urlCounter = 0;
+    const createdUrls: string[] = [];
+    const revokedUrls: string[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      urlCounter += 1;
+      const url = `blob:composer-test-${urlCounter}`;
+      createdUrls.push(url);
+      return url;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
+      revokedUrls.push(url);
+    });
+
+    const submitted: ComposerMessage[] = [];
+    const signals: AbortSignal[] = [];
+    const pendingUpload: ComposerUpload = async (_file, { signal }) => {
+      signals.push(signal);
+      // oxlint-disable-next-line promise/avoid-new -- Intentionally unsettled upload to verify unmount abort.
+      return await new Promise(() => {
+        // Stays pending until aborted on unmount.
+      });
+    };
+
+    const renderWithUpload = (upload?: ComposerUpload) => {
+      act(() => {
+        root.render(
+          <Providers>
+            <Composer
+              key={upload === undefined ? "direct" : "uploading"}
+              onSubmit={(message) => {
+                submitted.push(message);
+              }}
+              upload={upload}
+            >
+              <ComposerBody>
+                <ComposerAttachments />
+                <ComposerTextarea />
+                <ComposerActions>
+                  <ComposerSubmit />
+                </ComposerActions>
+              </ComposerBody>
+            </Composer>
+          </Providers>
+        );
+      });
+    };
+
+    const attachImages = (names: readonly string[]) => {
+      const input = container.querySelector('input[type="file"]');
+      if (!(input instanceof HTMLInputElement)) {
+        throw new TypeError("Expected hidden file input");
+      }
+      const files = names.map(
+        (name) => new File(["img"], name, { type: "image/png" })
+      );
+      act(() => {
+        Object.defineProperty(input, "files", {
+          configurable: true,
+          value: files,
+        });
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+
+    // 1. Remove revokes removed preview; submit keeps sent preview until releaseComposerFiles.
+    renderWithUpload();
+    attachImages(["remove-me.png", "send-me.png"]);
+
+    act(() => {
+      requireEl(container, 'button[aria-label="Remove remove-me.png"]').click();
+    });
+    const revokedAfterRemove = [...revokedUrls];
+
+    act(() => {
+      dispatchKey(requireTextarea(container), "Enter");
+    });
+    const revokedRightAfterSubmit = [...revokedUrls];
+
+    const [firstSubmitted] = submitted;
+    if (firstSubmitted !== undefined) {
+      releaseComposerFiles(firstSubmitted.files);
+    }
+    const revokedAfterRelease = [...revokedUrls];
+
+    // 2. Unmount revokes staged image preview AND aborts in-flight upload controller.
+    renderWithUpload(pendingUpload);
+    attachImages(["unmount-me.png"]);
+
+    const abortedBeforeUnmount = signals[0]?.aborted ?? false;
+    act(() => {
+      root.unmount();
+    });
+    // Recreate root so afterEach unmount stays clean.
+    root = createRoot(container);
+
+    expect({
+      createdUrls,
+      revokedAfterRemove,
+      revokedRightAfterSubmit,
+      revokedAfterRelease,
+      abortedBeforeUnmount,
+      abortedAfterUnmount: signals[0]?.aborted ?? false,
+      revokedAfterUnmount: revokedUrls,
+    }).toStrictEqual({
+      createdUrls: [
+        "blob:composer-test-1",
+        "blob:composer-test-2",
+        "blob:composer-test-3",
+      ],
+      revokedAfterRemove: ["blob:composer-test-1"],
+      revokedRightAfterSubmit: ["blob:composer-test-1"],
+      revokedAfterRelease: ["blob:composer-test-1", "blob:composer-test-2"],
+      abortedBeforeUnmount: false,
+      abortedAfterUnmount: true,
+      revokedAfterUnmount: [
+        "blob:composer-test-1",
+        "blob:composer-test-2",
+        "blob:composer-test-3",
+      ],
+    });
+  });
+
+  it("releases WebGL resources on shader failure with semantic fallback and stops after one frame under reduced motion", () => {
+    const loseContextFailure = vi.fn<() => void>();
+    const deleteShaderFailure = vi.fn<() => void>();
+    const deleteProgramFailure = vi.fn<() => void>();
+
+    const failingGl = {
+      VERTEX_SHADER: 1,
+      FRAGMENT_SHADER: 2,
+      COMPILE_STATUS: 3,
+      LINK_STATUS: 4,
+      createShader: () => ({}),
+      shaderSource: noopStub,
+      compileShader: noopStub,
+      getShaderParameter: () => false,
+      deleteShader: deleteShaderFailure,
+      createProgram: () => ({}),
+      deleteProgram: deleteProgramFailure,
+      getExtension: () => ({ loseContext: loseContextFailure }),
+    };
+
+    const originalGetContextDesc = Object.getOwnPropertyDescriptor(
+      HTMLCanvasElement.prototype,
+      "getContext"
+    );
+    const originalMatchMedia = window.matchMedia;
+    let activeGl: object = failingGl;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: () => activeGl,
+    });
+
+    try {
+      act(() => {
+        root.render(<EffortFill level={0.6} />);
+      });
+
+      const fallbackSlot = requireEl(
+        container,
+        '[data-slot="composer-effort-fill"]'
+      );
+      const hasFallbackGradient =
+        fallbackSlot.className.includes("bg-linear-to-r");
+
+      // Now test reduced-motion single-frame stop + unmount resource cleanup.
+      const loseContextSuccess = vi.fn<() => void>();
+      const deleteBufferSuccess = vi.fn<() => void>();
+      const deleteProgramSuccess = vi.fn<() => void>();
+      const deleteShaderSuccess = vi.fn<() => void>();
+      const drawArrays = vi.fn<() => void>();
+
+      activeGl = {
+        VERTEX_SHADER: 1,
+        FRAGMENT_SHADER: 2,
+        COMPILE_STATUS: 3,
+        LINK_STATUS: 4,
+        ARRAY_BUFFER: 5,
+        STATIC_DRAW: 6,
+        FLOAT: 7,
+        COLOR_BUFFER_BIT: 8,
+        TRIANGLES: 9,
+        createShader: () => ({}),
+        shaderSource: noopStub,
+        compileShader: noopStub,
+        getShaderParameter: () => true,
+        deleteShader: deleteShaderSuccess,
+        createProgram: () => ({}),
+        attachShader: noopStub,
+        linkProgram: noopStub,
+        getProgramParameter: () => true,
+        deleteProgram: deleteProgramSuccess,
+        useProgram: noopStub,
+        createBuffer: () => ({}),
+        bindBuffer: noopStub,
+        bufferData: noopStub,
+        deleteBuffer: deleteBufferSuccess,
+        getAttribLocation: () => 0,
+        enableVertexAttribArray: noopStub,
+        vertexAttribPointer: noopStub,
+        getUniformLocation: () => ({}),
+        viewport: noopStub,
+        uniform2f: noopStub,
+        uniform1f: noopStub,
+        uniform3fv: noopStub,
+        clearColor: noopStub,
+        clear: noopStub,
+        drawArrays,
+        getExtension: () => ({ loseContext: loseContextSuccess }),
+      };
+
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string) => ({
+          matches: query === "(prefers-reduced-motion: reduce)",
+          media: query,
+          addEventListener: noopStub,
+          removeEventListener: noopStub,
+        }),
+      });
+
+      const rafFrames: FrameRequestCallback[] = [];
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation(
+        (frameFn) => {
+          rafFrames.push(frameFn);
+          return rafFrames.length;
+        }
+      );
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {
+        // Tracked via spy.
+      });
+
+      act(() => {
+        root.render(<EffortFill key="reduced" level={0.8} />);
+      });
+      // Execute the single queued frame under reduced motion.
+      act(() => {
+        rafFrames[0]?.(100);
+      });
+
+      const rafCountAfterFirstDraw = rafFrames.length;
+      const drawCountAfterFirstDraw = drawArrays.mock.calls.length;
+
+      act(() => {
+        root.unmount();
+      });
+      root = createRoot(container);
+
+      expect({
+        hasFallbackGradient,
+        loseContextOnFailure: loseContextFailure.mock.calls.length,
+        deletedShadersOnFailure: deleteShaderFailure.mock.calls.length >= 1,
+        rafCountAfterFirstDraw,
+        drawCountAfterFirstDraw,
+        loseContextOnUnmount: loseContextSuccess.mock.calls.length,
+        deleteBufferOnUnmount: deleteBufferSuccess.mock.calls.length,
+        deleteProgramOnUnmount: deleteProgramSuccess.mock.calls.length,
+        deleteShaderOnUnmount: deleteShaderSuccess.mock.calls.length,
+      }).toStrictEqual({
+        hasFallbackGradient: true,
+        loseContextOnFailure: 1,
+        deletedShadersOnFailure: true,
+        rafCountAfterFirstDraw: 1,
+        drawCountAfterFirstDraw: 1,
+        loseContextOnUnmount: 1,
+        deleteBufferOnUnmount: 1,
+        deleteProgramOnUnmount: 1,
+        deleteShaderOnUnmount: 2,
+      });
+    } finally {
+      if (originalGetContextDesc !== undefined) {
+        Object.defineProperty(
+          HTMLCanvasElement.prototype,
+          "getContext",
+          originalGetContextDesc
+        );
+      }
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
+  it("guards dictation against sync throw leaks, getUserMedia cancel-restart races, and post-unmount autoSend", async () => {
+    vi.useFakeTimers();
+    const submitted: string[] = [];
+
+    try {
+      // 1. Synchronous throw from onDictate must not leak waveform interval or leave recording stuck.
+      const syncThrow = vi.fn<(signal: AbortSignal) => Promise<string>>(() => {
+        throw new Error("boom");
+      });
+
+      act(() => {
+        root.render(
+          <Providers>
+            <Composer
+              onSubmit={(msg) => {
+                submitted.push(msg.text);
+              }}
+            >
+              <ComposerBody>
+                <ComposerTextarea />
+                <ComposerActions>
+                  <ComposerDictation onDictate={syncThrow} />
+                </ComposerActions>
+              </ComposerBody>
+            </Composer>
+          </Providers>
+        );
+      });
+
+      const activeTimersBefore = vi.getTimerCount();
+      act(() => {
+        requireEl(container, 'button[aria-label="Voice input"]').click();
+      });
+      // Advance past one-shot refocus rAF so only leaked repeating intervals remain.
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      const activeIntervalsAfterSyncThrow = vi.getTimerCount();
+      const recordingBarAfterSyncThrow =
+        container.querySelector('fieldset[aria-label="Dictation"]') !== null;
+
+      // 2. Cancel session 1 during pending getUserMedia -> start session 2 -> reject session 1 -> session 2 stays active.
+      const deferredRejects: ((reason: Error) => void)[] = [];
+      const mockGetUserMedia = vi.fn<() => Promise<MediaStream>>(
+        async () =>
+          // oxlint-disable-next-line promise/avoid-new -- Controlled getUserMedia rejection order for race testing.
+          await new Promise<MediaStream>((_resolve, reject) => {
+            deferredRejects.push(reject);
+          })
+      );
+      const originalMediaDevices = navigator.mediaDevices;
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: { getUserMedia: mockGetUserMedia },
+      });
+
+      try {
+        act(() => {
+          root.render(
+            <Providers>
+              <Composer
+                key="race"
+                onSubmit={(msg) => {
+                  submitted.push(msg.text);
+                }}
+              >
+                <ComposerBody>
+                  <ComposerTextarea />
+                  <ComposerActions>
+                    <ComposerDictation
+                      transcribe={async () => {
+                        await Promise.resolve();
+                        return "ok";
+                      }}
+                    />
+                  </ComposerActions>
+                </ComposerBody>
+              </Composer>
+            </Providers>
+          );
+        });
+
+        // Start session 1, cancel it, then start session 2.
+        act(() => {
+          requireEl(container, 'button[aria-label="Voice input"]').click();
+        });
+        act(() => {
+          requireEl(container, 'button[aria-label="Cancel dictation"]').click();
+        });
+        act(() => {
+          requireEl(container, 'button[aria-label="Voice input"]').click();
+        });
+
+        // Reject session 1's stale getUserMedia promise while session 2 is active.
+        await act(async () => {
+          deferredRejects[0]?.(new Error("Permission dismissed"));
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        const session2StillRecording =
+          container.querySelector('fieldset[aria-label="Dictation"]') !== null;
+
+        // 3. autoSend timer must be cleared on unmount so onSubmit never fires after unmount.
+        let resolveAutoSend: ((text: string) => void) | null = null;
+        act(() => {
+          root.render(
+            <Providers>
+              <Composer
+                key="autosend"
+                onSubmit={(msg) => {
+                  submitted.push(msg.text);
+                }}
+              >
+                <ComposerBody>
+                  <ComposerTextarea />
+                  <ComposerActions>
+                    <ComposerDictation
+                      autoSend
+                      onDictate={async () =>
+                        // oxlint-disable-next-line promise/avoid-new -- Controlled promise for autoSend unmount test.
+                        await new Promise<string>((resolve) => {
+                          resolveAutoSend = resolve;
+                        })
+                      }
+                    />
+                  </ComposerActions>
+                </ComposerBody>
+              </Composer>
+            </Providers>
+          );
+        });
+
+        act(() => {
+          requireEl(container, 'button[aria-label="Voice input"]').click();
+        });
+        await act(async () => {
+          resolveAutoSend?.("Should not send after unmount");
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+
+        act(() => {
+          root.unmount();
+        });
+        root = createRoot(container);
+
+        act(() => {
+          vi.advanceTimersByTime(500);
+        });
+
+        expect({
+          intervalLeakedOnSyncThrow:
+            activeIntervalsAfterSyncThrow > activeTimersBefore,
+          recordingBarAfterSyncThrow,
+          session2StillRecording,
+          submittedAfterUnmount: submitted,
+        }).toStrictEqual({
+          intervalLeakedOnSyncThrow: false,
+          recordingBarAfterSyncThrow: false,
+          session2StillRecording: true,
+          submittedAfterUnmount: [],
+        });
+      } finally {
+        Object.defineProperty(navigator, "mediaDevices", {
+          configurable: true,
+          value: originalMediaDevices,
+        });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("renders separated usage limit detail/percentage spans and aligns breakdown cost precision consistently", () => {
+    act(() => {
+      root.render(
+        <Providers>
+          <Composer
+            onSubmit={() => {
+              // Unused in context usage formatting test.
+            }}
+          >
+            <ComposerFooter>
+              <ComposerContextUsage
+                limit={200_000}
+                limits={[
+                  {
+                    label: "Session",
+                    used: 0.42,
+                    detail: "Resets in 1 hr 12 min",
+                  },
+                ]}
+                model="Claude Sonnet 4.6"
+                pricing={{ input: 3, cachedInput: 0.3, output: 15 }}
+                usage={{
+                  inputTokens: 28_400,
+                  cachedInputTokens: 14_200,
+                  outputTokens: 4820,
+                  reasoningTokens: 2150,
+                }}
+              />
+            </ComposerFooter>
+          </Composer>
+        </Providers>
+      );
+    });
+
+    act(() => {
+      requireEl(container, 'button[aria-label="17% of context used"]').click();
+    });
+
+    const costCells = [
+      ...document.body.querySelectorAll(
+        '[data-slot="composer-context-breakdown"] tbody tr td:last-child'
+      ),
+    ].map((cell) => cell.textContent);
+    const totalCostText =
+      document.body.querySelector(
+        '[data-slot="composer-context-cost"] span:last-child'
+      )?.textContent ?? "";
+    const detailSpan = document.body.querySelector(
+      '[data-slot="composer-usage-detail"]'
+    );
+    const percentSpan = document.body.querySelector(
+      '[data-slot="composer-usage-percent"]'
+    );
+
+    expect({
+      costCells,
+      totalCostText,
+      detailText: detailSpan?.textContent ?? null,
+      percentText: percentSpan?.textContent ?? null,
+      separateElements:
+        detailSpan !== null &&
+        percentSpan !== null &&
+        detailSpan !== percentSpan,
+    }).toStrictEqual({
+      costCells: ["$0.0426", "$0.0043", "$0.0401", "$0.0323"],
+      totalCostText: "$0.1192",
+      detailText: "Resets in 1 hr 12 min",
+      percentText: "42%",
+      separateElements: true,
     });
   });
 });

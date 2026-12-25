@@ -30,8 +30,8 @@ import {
 import type { DesktopLogger } from "./logger";
 import {
   APP_ORIGIN,
-  isAllowedExternalUrl,
   isAllowedRendererOrigin,
+  sanitizeAllowedExternalUrl,
 } from "./security";
 import {
   getTrafficLightPosition,
@@ -55,6 +55,7 @@ const EXTERNAL_OPEN_DEDUPE_MS = 250;
 export interface BrowserInputLike {
   readonly type: string;
   readonly key: string;
+  readonly code?: string;
   readonly control: boolean;
   readonly meta: boolean;
   readonly alt: boolean;
@@ -110,12 +111,23 @@ const DEFAULT_CONTEXT_MENU_ACTIONS: ContextMenuActions = {
   isPackaged: true,
 };
 
+// Match physical key `code` alongside `key` because macOS Option combos emit `"Dead"` / diacritics and non-Latin layouts shift `key`.
+const isKeyMatch = (
+  key: string,
+  code: string | undefined,
+  expectedKey: string,
+  expectedCode: string
+): boolean => key === expectedKey || code === expectedCode;
+
 const isDevToolsShortcut = (
   input: BrowserInputLike,
   key: string,
   isDarwin: boolean
 ): boolean => {
-  if (key !== "i") {
+  const isDevToolsKey =
+    isKeyMatch(key, input.code, "i", "KeyI") ||
+    isKeyMatch(key, input.code, "j", "KeyJ");
+  if (!isDevToolsKey) {
     return false;
   }
   if (isDarwin) {
@@ -138,7 +150,10 @@ export const shouldBlockBrowserInput = (
   }
 
   const key = input.key.toLowerCase();
-  if (key === "f5" || key === "f12") {
+  if (
+    isKeyMatch(key, input.code, "f5", "F5") ||
+    isKeyMatch(key, input.code, "f12", "F12")
+  ) {
     return true;
   }
 
@@ -156,12 +171,16 @@ export const shouldBlockBrowserInput = (
   }
 
   // Reload & hard-reload (Cmd/Ctrl+R, Cmd/Ctrl+Shift+R)
-  if (key === "r") {
+  if (isKeyMatch(key, input.code, "r", "KeyR")) {
     return true;
   }
 
   // View-source (Cmd/Ctrl+U) and Print (Cmd/Ctrl+P), leaving Shift combos (e.g. Cmd+Shift+P) free.
-  return !input.shift && (key === "u" || key === "p");
+  return (
+    !input.shift &&
+    (isKeyMatch(key, input.code, "u", "KeyU") ||
+      isKeyMatch(key, input.code, "p", "KeyP"))
+  );
 };
 
 /** Re-applies exact macOS traffic-light coordinates so AppKit never drifts across zoom/fullscreen transitions. */
@@ -294,30 +313,29 @@ export const buildContextMenuTemplate = (
       { type: "separator" },
       { role: "selectAll", enabled: params.editFlags.canSelectAll }
     );
-  } else if (
-    params.linkURL.trim().length > 0 &&
-    isAllowedExternalUrl(params.linkURL)
-  ) {
-    const linkUrl = params.linkURL.trim();
-    items.push(
-      {
-        label: "Open in Browser",
-        click: () => {
-          actions.onOpenExternal?.(linkUrl);
+  } else {
+    const sanitizedLinkUrl = sanitizeAllowedExternalUrl(params.linkURL);
+    if (sanitizedLinkUrl !== null) {
+      items.push(
+        {
+          label: "Open in Browser",
+          click: () => {
+            actions.onOpenExternal?.(sanitizedLinkUrl);
+          },
         },
-      },
-      {
-        label: "Copy Link",
-        click: () => {
-          actions.onCopyLink?.(linkUrl);
-        },
-      }
-    );
-  } else if (params.selectionText.trim().length > 0) {
-    items.push(
-      { role: "copy", enabled: params.editFlags.canCopy },
-      { role: "selectAll", enabled: params.editFlags.canSelectAll }
-    );
+        {
+          label: "Copy Link",
+          click: () => {
+            actions.onCopyLink?.(sanitizedLinkUrl);
+          },
+        }
+      );
+    } else if (params.selectionText.trim().length > 0) {
+      items.push(
+        { role: "copy", enabled: params.editFlags.canCopy },
+        { role: "selectAll", enabled: params.editFlags.canSelectAll }
+      );
+    }
   }
 
   if (!actions.isPackaged) {
@@ -397,6 +415,9 @@ const loadStartUrlSafely = async (
   startUrl: string,
   logger: DesktopLogger
 ): Promise<void> => {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return;
+  }
   try {
     await window.loadURL(startUrl);
   } catch (error) {
@@ -567,19 +588,29 @@ export const createMainWindow = (
   });
 
   window.webContents.on("zoom-changed", (_event, zoomDirection) => {
+    if (window.isDestroyed() || window.webContents.isDestroyed()) {
+      return;
+    }
     const delta =
       zoomDirection === "in" ? DESKTOP_ZOOM_STEP : -DESKTOP_ZOOM_STEP;
     applyWindowZoom(window, window.webContents.getZoomFactor() + delta);
   });
 
   window.webContents.on("context-menu", (_event, params) => {
+    if (window.isDestroyed() || window.webContents.isDestroyed()) {
+      return;
+    }
     const template = buildContextMenuTemplate(params, {
       isPackaged: options.isPackaged === true,
       onReplaceMisspelling: (suggestion) => {
-        window.webContents.replaceMisspelling(suggestion);
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+          window.webContents.replaceMisspelling(suggestion);
+        }
       },
       onAddWordToDictionary: (word) => {
-        window.webContents.session.addWordToSpellCheckerDictionary(word);
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+          window.webContents.session.addWordToSpellCheckerDictionary(word);
+        }
       },
       onOpenExternal: (url) => {
         void openExternalSafely(url, "context menu link", options.logger);
@@ -588,10 +619,12 @@ export const createMainWindow = (
         void copyTextSafely(url, options.logger);
       },
       onInspectElement: (x, y) => {
-        window.webContents.inspectElement(x, y);
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+          window.webContents.inspectElement(x, y);
+        }
       },
     });
-    if (template.length > 0) {
+    if (template.length > 0 && !window.isDestroyed()) {
       Menu.buildFromTemplate(template).popup({ window });
     }
   });
@@ -613,8 +646,9 @@ export const createMainWindow = (
   };
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedExternalUrl(url)) {
-      openExternalOnce(url, "window open handler");
+    const sanitizedUrl = sanitizeAllowedExternalUrl(url);
+    if (sanitizedUrl !== null) {
+      openExternalOnce(sanitizedUrl, "window open handler");
     }
     return { action: "deny" };
   });
@@ -624,8 +658,9 @@ export const createMainWindow = (
       return;
     }
     details.preventDefault();
-    if (isAllowedExternalUrl(details.url)) {
-      openExternalOnce(details.url, "blocked navigation");
+    const sanitizedUrl = sanitizeAllowedExternalUrl(details.url);
+    if (sanitizedUrl !== null) {
+      openExternalOnce(sanitizedUrl, "blocked navigation");
     }
   });
 
@@ -634,8 +669,11 @@ export const createMainWindow = (
       return;
     }
     details.preventDefault();
-    if (details.isMainFrame && isAllowedExternalUrl(details.url)) {
-      openExternalOnce(details.url, "blocked frame navigation");
+    if (details.isMainFrame) {
+      const sanitizedUrl = sanitizeAllowedExternalUrl(details.url);
+      if (sanitizedUrl !== null) {
+        openExternalOnce(sanitizedUrl, "blocked frame navigation");
+      }
     }
   });
 

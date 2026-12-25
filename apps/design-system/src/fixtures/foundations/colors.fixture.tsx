@@ -937,9 +937,12 @@ const InteractiveTokenAnatomyMap = () => {
             </div>
 
             {/* Action Buttons + Focus Ring Demo */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               <Button
-                className={ringClassFor(["primary", "primary-foreground"])}
+                className={cn(
+                  "px-1.5",
+                  ringClassFor(["primary", "primary-foreground"])
+                )}
                 size="xs"
                 type="button"
                 {...bindRegion("Primary Action Button", [
@@ -950,7 +953,7 @@ const InteractiveTokenAnatomyMap = () => {
                 Primary
               </Button>
               <Button
-                className={ringClassFor(["secondary"])}
+                className={cn("px-1.5", ringClassFor(["secondary"]))}
                 size="xs"
                 type="button"
                 variant="secondary"
@@ -960,7 +963,7 @@ const InteractiveTokenAnatomyMap = () => {
               </Button>
               <button
                 className={cn(
-                  "bg-accent text-accent-foreground border-border inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium transition-shadow",
+                  "bg-accent text-accent-foreground border-border inline-flex h-6 items-center rounded-md border px-1.5 text-xs font-medium whitespace-nowrap transition-shadow",
                   ringClassFor(["accent", "accent-foreground", "border"])
                 )}
                 type="button"
@@ -970,10 +973,10 @@ const InteractiveTokenAnatomyMap = () => {
                   "border",
                 ])}
               >
-                Hover / Selected
+                Selected
               </button>
               <Button
-                className={ringClassFor(["destructive"])}
+                className={cn("px-1.5", ringClassFor(["destructive"]))}
                 size="xs"
                 type="button"
                 variant="destructive"
@@ -983,7 +986,7 @@ const InteractiveTokenAnatomyMap = () => {
               </Button>
               <button
                 className={cn(
-                  "bg-card text-foreground border-border outline-ring inline-flex h-6 items-center rounded-md border px-2 text-xs font-medium outline-2 outline-offset-2 transition-shadow outline-solid",
+                  "bg-card text-foreground border-border outline-ring inline-flex h-6 items-center rounded-md border px-1.5 text-xs font-medium whitespace-nowrap outline-2 outline-offset-2 transition-shadow outline-solid",
                   ringClassFor(["ring"])
                 )}
                 type="button"
@@ -1115,13 +1118,11 @@ const InteractiveTokenAnatomyMap = () => {
                       className="flex min-w-0 flex-1 flex-col gap-0.5"
                       id={`token-row-label-${spec.id}`}
                     >
-                      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-                        <code className="font-mono text-xs font-semibold">
-                          {spec.cssVar}
-                        </code>
-                        <span className="text-muted-foreground truncate font-mono text-xs">
-                          {spec.classes}
-                        </span>
+                      <code className="font-mono text-xs font-semibold">
+                        {spec.cssVar}
+                      </code>
+                      <span className="text-muted-foreground font-mono text-xs wrap-break-word">
+                        {spec.classes}
                       </span>
                       <span className="text-muted-foreground text-xs leading-snug">
                         {spec.role}

@@ -11,8 +11,8 @@ const attachmentVariants = cva(
     variants: {
       size: {
         default:
-          "max-w-64 gap-2 text-sm has-data-[slot=attachment-content]:px-2.5 has-data-[slot=attachment-content]:py-2 has-data-[slot=attachment-media]:p-2 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*2+1px)]",
-        sm: "max-w-56 gap-2 text-xs has-data-[slot=attachment-content]:px-2 has-data-[slot=attachment-content]:py-1.5 has-data-[slot=attachment-media]:p-1.5 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*1.5+1px)]",
+          "max-w-80 gap-2 text-sm has-data-[slot=attachment-content]:px-2.5 has-data-[slot=attachment-content]:py-2 has-data-[slot=attachment-media]:p-2 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*2+1px)]",
+        sm: "max-w-72 gap-2 text-xs has-data-[slot=attachment-content]:px-2 has-data-[slot=attachment-content]:py-1.5 has-data-[slot=attachment-media]:p-1.5 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*1.5+1px)]",
         xs: "max-w-48 gap-1.5 text-xs [--attachment-radius-resolved:var(--attachment-xs-radius,var(--radius-lg))] has-data-[slot=attachment-content]:px-1.5 has-data-[slot=attachment-content]:py-1 has-data-[slot=attachment-media]:p-1 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)+1px)]",
       },
       orientation: {
@@ -68,8 +68,9 @@ function Attachment({
           data-slot="attachment-progress"
           role="progressbar"
         >
+          {/* Inset horizontally so the flat bar stays clear of rounded bottom corner arcs. */}
           <span
-            className="bg-primary absolute inset-x-0 bottom-0 h-0.5 origin-left transition-transform duration-150 ease-out"
+            className="bg-primary absolute inset-x-[min(0.75rem,var(--attachment-radius-resolved))] bottom-0 h-0.5 origin-left rounded-full transition-transform duration-150 ease-out"
             style={{ transform: `scaleX(${uploadProgress / 100})` }}
           />
         </span>

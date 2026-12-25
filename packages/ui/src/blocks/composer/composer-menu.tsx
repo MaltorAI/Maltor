@@ -13,7 +13,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { haptic } from "./haptics";
-import { findTrigger, getCaretRect, insertText } from "./text";
+import { findTrigger, getCaretRect, insertText, isImeComposing } from "./text";
 import { useComposer } from "./use-composer-files";
 
 export interface ComposerMenuItem {
@@ -286,18 +286,26 @@ const ComposerMenuList = ({
 const useMenuPosition = ({
   open,
   matchStart,
+  resultsCount,
   popupRef,
   textareaRef,
 }: {
   readonly open: boolean;
   readonly matchStart: number | null;
+  readonly resultsCount: number;
   readonly popupRef: React.RefObject<HTMLDivElement | null>;
   readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
 }): void => {
   useLayoutEffect(() => {
     const field = textareaRef.current;
     const popup = popupRef.current;
-    if (!open || field === null || popup === null || matchStart === null) {
+    if (
+      !open ||
+      field === null ||
+      popup === null ||
+      matchStart === null ||
+      resultsCount === 0
+    ) {
       return;
     }
     const caret = getCaretRect(field, matchStart);
@@ -306,16 +314,26 @@ const useMenuPosition = ({
       8,
       Math.min(caret.left, window.innerWidth - width - 8)
     );
-    const above = caret.top > Math.min(320, window.innerHeight / 2);
+    // Anchor downward menus below the outer composer shell so popups never slice
+    // across toolbar buttons or footer selectors.
+    const composerContainer =
+      field.closest('[data-slot="composer-inset"]') ??
+      field.closest('[data-slot="composer"]') ??
+      field;
+    const containerRect = composerContainer.getBoundingClientRect();
+    const popupHeight = popup.offsetHeight > 0 ? popup.offsetHeight : 280;
+    const spaceAbove = caret.top - 12;
+    const spaceBelow = window.innerHeight - containerRect.bottom - 12;
+    const above = spaceAbove >= popupHeight || spaceAbove >= spaceBelow;
+    const downwardTop =
+      Math.max(containerRect.bottom, caret.top + caret.height) + 6;
     popup.dataset.side = above ? "top" : "bottom";
     popup.style.setProperty("--menu-left", `${left}px`);
     popup.style.setProperty(
       "--menu-y",
-      above
-        ? `${window.innerHeight - caret.top + 6}px`
-        : `${caret.top + caret.height + 6}px`
+      above ? `${window.innerHeight - caret.top + 6}px` : `${downwardTop}px`
     );
-  }, [open, matchStart, popupRef, textareaRef]);
+  }, [open, matchStart, resultsCount, popupRef, textareaRef]);
 };
 
 const resolveMenuDefaults = (
@@ -421,7 +439,7 @@ export const ComposerMenu = ({
 
   useLayoutEffect(() => {
     handleRef.current = (event) => {
-      if (!open || event.nativeEvent.isComposing) {
+      if (!open || isImeComposing(event.nativeEvent)) {
         return false;
       }
       const count = results.length;
@@ -481,6 +499,7 @@ export const ComposerMenu = ({
   useMenuPosition({
     open,
     matchStart,
+    resultsCount,
     popupRef,
     textareaRef: context.textareaRef,
   });
@@ -498,15 +517,23 @@ export const ComposerMenu = ({
     return null;
   }
 
+  const hasGroupHeaders = groupedResults.some(
+    (bucket) => bucket.group !== null
+  );
+
   return createPortal(
     <div
-      className="fixed left-(--menu-left) z-50 w-80 max-w-[calc(100vw-1rem)] data-[side=bottom]:top-(--menu-y) data-[side=top]:bottom-(--menu-y)"
+      className="fixed left-(--menu-left) z-50 w-96 max-w-[min(28rem,calc(100vw-1rem))] min-w-80 data-[side=bottom]:top-(--menu-y) data-[side=top]:bottom-(--menu-y)"
       data-slot="composer-menu"
       ref={popupRef}
     >
       <div className="bg-popover text-popover-foreground ring-foreground/10 motion-safe:animate-in motion-safe:fade-in-0 flex flex-col overflow-hidden rounded-2xl p-1.5 shadow-lg ring-1 duration-100">
         <div
-          className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-medium"
+          className={
+            hasGroupHeaders
+              ? "sr-only"
+              : "text-muted-foreground px-2 pt-1 pb-1 text-xs font-medium"
+          }
           id={headingId}
         >
           {resolvedLabel}

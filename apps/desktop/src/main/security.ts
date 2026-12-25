@@ -6,6 +6,8 @@ export const APP_HOST = "maltor";
 export const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
 export const DEFAULT_DEV_RENDERER_ORIGIN = "http://127.0.0.1:5173";
 
+const MAX_URL_LENGTH = 4096;
+const MAILTO_RECIPIENT_PATTERN = /^[^@\s/]+@[^@\s/]+/u;
 const RAW_TRAVERSAL_PATTERN = /(?:^|[/\\])\.\.(?:[/\\]|$)|%2e%2e/iu;
 const RAW_BACKSLASH_PATTERN = /\\|%5c/iu;
 const RAW_NULL_BYTE_PATTERN = /\0|%00/iu;
@@ -34,33 +36,69 @@ export type ResolveRendererFileResult =
   | { ok: true; filePath: string }
   | { ok: false; status: 403 | 404 };
 
-export const isAllowedExternalUrl = (rawUrl: string): boolean => {
+const hasControlCharacters = (input: string): boolean => {
+  for (let index = 0; index < input.length; index += 1) {
+    const code = input.codePointAt(index);
+    if (code !== undefined && (code <= 0x1f || code === 0x7f)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Validates and trims an external URL before handing it to `shell.openExternal`.
+ * Rejects ASCII control characters and overlong values BEFORE WHATWG `new URL()`, which silently strips `\r\n\t` and C0 controls.
+ */
+export const sanitizeAllowedExternalUrl = (rawUrl: string): string | null => {
+  if (hasControlCharacters(rawUrl)) {
+    return null;
+  }
   const trimmed = rawUrl.trim();
-  if (trimmed.length === 0) {
-    return false;
+  if (trimmed.length === 0 || trimmed.length > MAX_URL_LENGTH) {
+    return null;
   }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return true;
+      return trimmed;
     }
     if (parsed.protocol === "mailto:") {
-      return parsed.pathname.trim().length > 0;
+      const recipient = parsed.pathname.trim();
+      if (
+        recipient.length > 0 &&
+        !recipient.startsWith("/") &&
+        MAILTO_RECIPIENT_PATTERN.test(recipient)
+      ) {
+        return trimmed;
+      }
     }
-    return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
 };
 
+export const isAllowedExternalUrl = (rawUrl: string): boolean =>
+  sanitizeAllowedExternalUrl(rawUrl) !== null;
+
 export const isAllowedDeepLinkUrl = (rawUrl: string): boolean => {
+  if (hasControlCharacters(rawUrl)) {
+    return false;
+  }
   const trimmed = rawUrl.trim();
-  if (trimmed.length === 0) {
+  if (trimmed.length === 0 || trimmed.length > MAX_URL_LENGTH) {
     return false;
   }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "maltor:";
+    if (parsed.protocol !== "maltor:") {
+      return false;
+    }
+    return (
+      parsed.hostname.length > 0 ||
+      parsed.pathname.replace(/^\/+/u, "").length > 0
+    );
   } catch {
     return false;
   }

@@ -1,7 +1,7 @@
 import type { DesktopPlatform } from "@maltor/contract";
 import { DESKTOP_WINDOW_BACKGROUND } from "@maltor/contract";
 import { fontStore } from "@maltor/ui/fonts/store";
-import { themeStore } from "@maltor/ui/theme";
+import { oklchToHex, resolveThemeTokens, themeStore } from "@maltor/ui/theme";
 import { QueryClient } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -32,6 +32,12 @@ const resolveHostPlatform = (
   return "darwin";
 };
 
+const resolveActiveBackgroundHex = (): string => {
+  const { activePack, resolvedTheme } = themeStore.getSnapshot();
+  const { background } = resolveThemeTokens(activePack, resolvedTheme).tokens;
+  return oklchToHex(background) ?? DESKTOP_WINDOW_BACKGROUND[resolvedTheme];
+};
+
 const syncThemeColorMeta = (): void => {
   const themeColorMeta = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]'
@@ -39,8 +45,7 @@ const syncThemeColorMeta = (): void => {
   if (themeColorMeta === null) {
     return;
   }
-  themeColorMeta.content =
-    DESKTOP_WINDOW_BACKGROUND[themeStore.getSnapshot().resolvedTheme];
+  themeColorMeta.content = resolveActiveBackgroundHex();
 };
 
 // Prevent unhandled external file drops from navigating the webview away from the app (DN-23).
@@ -128,7 +133,10 @@ themeStore.initialize(
     : {
         syncDesktopThemeSource: async (theme) => {
           try {
-            await desktopBridge.setThemeSource(theme);
+            await desktopBridge.setThemeSource(
+              theme,
+              resolveActiveBackgroundHex()
+            );
           } catch {
             // Ignore desktop bridge sync errors outside Electron or during shutdown.
           }

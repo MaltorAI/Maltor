@@ -49,6 +49,7 @@ const IPC_SHOW_NOTIFICATION = "maltor:show-notification";
 const IPC_NOTIFICATION_CLICK = "maltor:notification-click";
 const IPC_OPEN_TARGET = "maltor:open-target";
 const IPC_OPEN_TARGET_READY = "maltor:open-target-ready";
+const IPC_OPEN_TARGET_NOT_READY = "maltor:open-target-not-ready";
 const IPC_SET_BADGE_COUNT = "maltor:set-badge-count";
 const IPC_SET_PROGRESS_BAR = "maltor:set-progress-bar";
 const IPC_CONFIRM_DIALOG = "maltor:confirm-dialog";
@@ -63,6 +64,8 @@ try {
 } catch {
   // Ignore if unsupported in minimal test harnesses.
 }
+
+let activeOpenTargetListenerCount = 0;
 
 const resolveDesktopPlatform = (): DesktopPlatform => {
   if (process.platform === "darwin" || process.platform === "win32") {
@@ -249,11 +252,27 @@ const desktopBridge: MaltorDesktopBridge = {
         listener(parsed.data);
       }
     };
+    let disposed = false;
     ipcRenderer.on(IPC_OPEN_TARGET, handleOpenTarget);
-    // Notify main process that a listener is attached so cold-launch deep links/files flush immediately.
-    ipcRenderer.send(IPC_OPEN_TARGET_READY);
+    activeOpenTargetListenerCount += 1;
+    if (activeOpenTargetListenerCount === 1) {
+      // Notify main on 0 -> 1 transition so cold-launch deep links/files flush immediately.
+      ipcRenderer.send(IPC_OPEN_TARGET_READY);
+    }
     return () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
       ipcRenderer.removeListener(IPC_OPEN_TARGET, handleOpenTarget);
+      activeOpenTargetListenerCount = Math.max(
+        0,
+        activeOpenTargetListenerCount - 1
+      );
+      if (activeOpenTargetListenerCount === 0) {
+        // Re-buffer targets on 1 -> 0 transition so StrictMode or route unmounts never drop open events.
+        ipcRenderer.send(IPC_OPEN_TARGET_NOT_READY);
+      }
     };
   },
   showNotification: async (

@@ -3,7 +3,9 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { DESKTOP_WINDOW_BACKGROUND } from "../packages/contract/src/desktop-bridge";
 import { BUILTIN_THEME_PACKS } from "../packages/ui/src/theme/catalog";
+import { oklchToHex } from "../packages/ui/src/theme/color-math";
 import {
   DEFAULT_DARK_TOKENS,
   DEFAULT_LIGHT_TOKENS,
@@ -88,6 +90,10 @@ describe("CSP-safe synchronous theme and font bootstrap", () => {
 
     expect(parsed.light).toMatchObject(DEFAULT_LIGHT_TOKENS);
     expect(parsed.dark).toMatchObject(DEFAULT_DARK_TOKENS);
+    expect({
+      light: oklchToHex(parsed.light.background ?? ""),
+      dark: oklchToHex(parsed.dark.background ?? ""),
+    }).toStrictEqual(DESKTOP_WINDOW_BACKGROUND);
     for (const pack of BUILTIN_THEME_PACKS) {
       expect(evaluateThemePackContrast(pack, parsed)).toStrictEqual([]);
     }

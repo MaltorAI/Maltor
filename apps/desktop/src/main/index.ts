@@ -6,7 +6,7 @@ import type {
   DesktopShellCommand,
 } from "@maltor/contract/desktop-bridge";
 import { DESKTOP_ZOOM_FACTOR_DEFAULT } from "@maltor/contract/desktop-bridge";
-import type { BrowserWindow, MessageBoxOptions } from "electron";
+import type { BrowserWindow } from "electron";
 import {
   app,
   dialog,
@@ -17,7 +17,10 @@ import {
 } from "electron";
 
 import { createDaemonManager, resolveDesktopMode } from "./daemon-manager";
-import { registerDesktopIpcHandlers } from "./ipc";
+import {
+  buildConfirmDialogMessageBoxOptions,
+  registerDesktopIpcHandlers,
+} from "./ipc";
 import { createQuitCoordinator } from "./lifecycle";
 import { initDesktopLogger } from "./logger";
 import { buildApplicationMenu } from "./menu";
@@ -64,14 +67,14 @@ const mode = resolveDesktopMode({
 
 app.setAppUserModelId(mode === "development" ? DEV_APP_ID : PROD_APP_ID);
 
-if (mode === "development") {
-  const customUserData = process.env.MALTOR_DESKTOP_USER_DATA?.trim();
-  app.setPath(
-    "userData",
-    customUserData !== undefined && customUserData.length > 0
-      ? path.resolve(customUserData)
-      : path.join(app.getPath("appData"), "Maltor-Dev")
-  );
+// Honor MALTOR_DESKTOP_USER_DATA in any unpackaged run (dev or production E2E) before acquiring the single-instance lock.
+const customUserData = app.isPackaged
+  ? undefined
+  : process.env.MALTOR_DESKTOP_USER_DATA?.trim();
+if (customUserData !== undefined && customUserData.length > 0) {
+  app.setPath("userData", path.resolve(customUserData));
+} else if (mode === "development") {
+  app.setPath("userData", path.join(app.getPath("appData"), "Maltor-Dev"));
 }
 
 // Acquire single-instance lock after userData path resolution so isolated dev/test profiles do not collide.
@@ -145,6 +148,9 @@ let isAppReady = false;
 let currentShellPrefs: ShellPrefs = { themeSource: "system" };
 
 const focusMainWindow = (window: BrowserWindow): void => {
+  if (window.isDestroyed()) {
+    return;
+  }
   if (window.isMinimized()) {
     window.restore();
   }
@@ -167,22 +173,21 @@ const showQuitConfirmationDialog = async (
     status.reason !== undefined && status.reason.length > 0
       ? status.reason
       : "Quitting now will interrupt active work in Maltor.";
-  // Non-destructive Cancel is both defaultId and cancelId so Enter/Escape never quits accidentally.
-  const dialogOptions: MessageBoxOptions = {
-    type: "warning",
-    title: "Quit Maltor?",
-    message: "Active work is still running.",
-    detail,
-    buttons: ["Cancel", "Quit"],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-  };
+  const { messageBoxOptions, confirmResponseIndex } =
+    buildConfirmDialogMessageBoxOptions({
+      type: "warning",
+      title: "Quit Maltor?",
+      message: "Active work is still running.",
+      detail,
+      confirmLabel: "Quit",
+      cancelLabel: "Cancel",
+      destructive: true,
+    });
   const result =
     parent === undefined
-      ? await dialog.showMessageBox(dialogOptions)
-      : await dialog.showMessageBox(parent, dialogOptions);
-  return result.response === 1;
+      ? await dialog.showMessageBox(messageBoxOptions)
+      : await dialog.showMessageBox(parent, messageBoxOptions);
+  return result.response === confirmResponseIndex;
 };
 
 const openDocumentationSafely = async (): Promise<void> => {
@@ -268,7 +273,11 @@ const dispatchShellCommandToMainWindow = (
   const wasClosed = mainWindow === null || mainWindow.isDestroyed();
   showOrCreateMainWindow();
   const target = mainWindow;
-  if (target === null || target.isDestroyed()) {
+  if (
+    target === null ||
+    target.isDestroyed() ||
+    target.webContents.isDestroyed()
+  ) {
     return;
   }
   if (wasClosed || target.webContents.isLoading()) {
@@ -284,7 +293,11 @@ const dispatchNotificationClickToMainWindow = (
   payload: DesktopNotificationClickPayload
 ): void => {
   const target = mainWindow;
-  if (target === null || target.isDestroyed()) {
+  if (
+    target === null ||
+    target.isDestroyed() ||
+    target.webContents.isDestroyed()
+  ) {
     return;
   }
   if (target.webContents.isLoading()) {
@@ -297,14 +310,22 @@ const dispatchNotificationClickToMainWindow = (
 };
 
 const adjustMainWindowZoom = (delta: number): void => {
-  if (mainWindow === null || mainWindow.isDestroyed()) {
+  if (
+    mainWindow === null ||
+    mainWindow.isDestroyed() ||
+    mainWindow.webContents.isDestroyed()
+  ) {
     return;
   }
   applyWindowZoom(mainWindow, mainWindow.webContents.getZoomFactor() + delta);
 };
 
 const resetMainWindowZoom = (): void => {
-  if (mainWindow === null || mainWindow.isDestroyed()) {
+  if (
+    mainWindow === null ||
+    mainWindow.isDestroyed() ||
+    mainWindow.webContents.isDestroyed()
+  ) {
     return;
   }
   applyWindowZoom(mainWindow, DESKTOP_ZOOM_FACTOR_DEFAULT);
@@ -496,6 +517,9 @@ const bootstrap = async (): Promise<void> => {
       openTargetQueue.markRendererReady((target) => {
         sendOpenTarget(mainWindow, target);
       });
+    },
+    onOpenTargetNotReady: () => {
+      openTargetQueue.markRendererNotReady();
     },
     onSetBadgeCount: updateBadgeCount,
     onReportBeforeQuitStatus: (status) => {

@@ -487,6 +487,8 @@ const WorkspaceShellCase = ({
         toggleSidebarShortcut="⌘B"
       >
         <DesktopPanes
+          // Reserve extra width so "Inspect · Changes" clears Win/Linux WCO padding plus 4 toolbar buttons.
+          defaultInspectWidth={chrome === "win-linux-desktop" ? 440 : 320}
           inspect={
             <ScrollArea className="h-full min-h-0" data-edge-fade="vertical">
               <div className="flex flex-col gap-2 px-4 py-3 text-xs">

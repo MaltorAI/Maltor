@@ -49,6 +49,7 @@ import {
   ComposerSubmit,
   ComposerTextarea,
   ComposerTools,
+  releaseComposerFiles,
   UploadError,
 } from "@maltor/ui/blocks/composer/composer";
 import { Button } from "@maltor/ui/components/ui/button";
@@ -414,6 +415,7 @@ const AdeComposerCase = () => {
   const activeModel = MODELS.find((entry) => entry.value === model);
 
   const handleSubmit = (message: ComposerMessage) => {
+    releaseComposerFiles(message.files);
     setLastSubmitted(message.text || `${message.files.length} attachment(s)`);
     setStatus("streaming");
     setTurnTokens((prev) => prev + Math.max(800, message.text.length * 14));
@@ -724,6 +726,7 @@ const AttachmentsQueueStreamingCase = () => {
           });
         }}
         onSubmit={(message) => {
+          releaseComposerFiles(message.files);
           toast.add({
             title: `Delivered: ${message.text || "Attachments"}`,
             type: "success",
@@ -882,6 +885,7 @@ const PermissionWarningAndUploadStatesCase = () => {
         defaultFiles={uploadFiles}
         layout="expanded"
         onSubmit={(message) => {
+          releaseComposerFiles(message.files);
           toast.add({
             title: `Sent with ${message.files.length} file(s)`,
             type: "success",

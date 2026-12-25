@@ -267,6 +267,32 @@ describe("theme contrast guards and deterministic derivation", () => {
     expect(borderParsed?.alpha).toBeCloseTo(0.08, 3);
   });
 
+  it("forces unfocused sidebar selection to true 0-chroma neutral gray across tinted packs", () => {
+    const pineMist = BUILTIN_THEME_PACKS.find(
+      (pack) => pack.id === "pine-mist"
+    );
+    expect(pineMist).toBeDefined();
+    if (pineMist === undefined) {
+      return;
+    }
+
+    for (const appearance of ["light", "dark"] as const) {
+      const unfocused = resolveThemeTokens(pineMist, appearance).internal[
+        "sidebar-accent-unfocused"
+      ];
+      expect(parseOklch(unfocused)?.chroma).toBe(0);
+      expect(parseOklch(unfocused)?.hue).toBe(0);
+    }
+
+    expect(
+      parseOklch(DEFAULT_DARK_INTERNAL_TOKENS["sidebar-accent-unfocused"])
+        ?.chroma
+    ).toBe(0);
+    expect(
+      parseOklch(DEFAULT_DARK_INTERNAL_TOKENS["sidebar-accent-unfocused"])?.hue
+    ).toBe(0);
+  });
+
   it("does not fail on subtle borders, focus rings, or muted surface fills", () => {
     const result = parseOrThrow({
       id: "subtle-chrome",

@@ -8,7 +8,7 @@ export const DESKTOP_TITLEBAR_HEIGHT = 44;
 /** Canonical native window background colors shared across startup and browser chrome (matches default `--background` OKLCH). */
 export const DESKTOP_WINDOW_BACKGROUND = {
   light: "#ffffff",
-  dark: "#121214",
+  dark: "#121215",
 } as const;
 
 export const DESKTOP_PLATFORMS = ["darwin", "win32", "linux"] as const;

@@ -262,10 +262,11 @@ export const insertText = (
 };
 
 /**
- * Guards against IME composition Enter confirmation, including WebKit's
- * legacy `keyCode === 229` and `"Process"` key edge cases.
+ * Guards against active IME composition keys (Enter, Tab, Arrows, Escape),
+ * including WebKit's legacy `keyCode === 229` and `"Process"` key edge cases
+ * where `event.isComposing` can already be `false`.
  */
-export const isImeEnter = (event: KeyboardEvent): boolean =>
+export const isImeComposing = (event: KeyboardEvent): boolean =>
   event.isComposing ||
   event.key === "Process" ||
   Reflect.get(event, "keyCode") === 229;

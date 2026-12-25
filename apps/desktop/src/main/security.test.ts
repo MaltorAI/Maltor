@@ -33,6 +33,7 @@ import {
   isAllowedExternalUrl,
   isAllowedRendererOrigin,
   resolveRendererFilePath,
+  sanitizeAllowedExternalUrl,
 } from "./security";
 import {
   buildBadgeOverlayPngBuffer,
@@ -87,6 +88,7 @@ const makeBrowserInput = (
   key: string,
   mods: Partial<{
     type: string;
+    code: string;
     control: boolean;
     meta: boolean;
     alt: boolean;
@@ -95,6 +97,7 @@ const makeBrowserInput = (
 ) => ({
   type: mods.type ?? "keyDown",
   key,
+  ...(mods.code === undefined ? {} : { code: mods.code }),
   control: mods.control ?? false,
   meta: mods.meta ?? false,
   alt: mods.alt ?? false,
@@ -134,15 +137,29 @@ describe("desktop shell security helpers", () => {
     }
   });
 
-  it("allows http, https, and non-empty mailto external URLs", () => {
-    expect(isAllowedExternalUrl("https://maltor.ai/docs")).toBeTruthy();
-    expect(isAllowedExternalUrl("http://127.0.0.1:4310/healthz")).toBeTruthy();
-    expect(
-      isAllowedExternalUrl("mailto:support@maltor.ai?subject=Help")
-    ).toBeTruthy();
+  it("allows http, https, and non-empty mailto external URLs and returns trimmed sanitized strings", () => {
+    expect({
+      https: isAllowedExternalUrl("https://maltor.ai/docs"),
+      http: isAllowedExternalUrl("http://127.0.0.1:4310/healthz"),
+      mailtoWithQuery: isAllowedExternalUrl(
+        "mailto:support@maltor.ai?subject=Help"
+      ),
+      mailtoOps: isAllowedExternalUrl("mailto:ops@maltor.dev"),
+      trimmed: sanitizeAllowedExternalUrl("  https://maltor.ai/docs  "),
+      rejectedCrlf: sanitizeAllowedExternalUrl(
+        "mailto:a@b.com\r\nBcc:evil@x.com"
+      ),
+    }).toStrictEqual({
+      https: true,
+      http: true,
+      mailtoWithQuery: true,
+      mailtoOps: true,
+      trimmed: "https://maltor.ai/docs",
+      rejectedCrlf: null,
+    });
   });
 
-  it("rejects non-http/mailto external URLs, empty mailto, and malformed values", () => {
+  it("rejects non-http/mailto external URLs, empty or malformed mailto, control chars, and overlong values", () => {
     const blockedScheme = "javascript";
     const scriptUrl = `${blockedScheme}:alert(1)`;
     const blocked = [
@@ -153,6 +170,13 @@ describe("desktop shell security helpers", () => {
       "app://maltor/",
       "mailto:",
       "mailto:   ",
+      "mailto:/",
+      "mailto://evil",
+      "mailto:a@b.com\r\nBcc:evil@x.com",
+      "\u0000https://example.com",
+      "https://example.com/\tpath",
+      "https://example.com/\u007Fpath",
+      `https://maltor.ai/${"a".repeat(4096)}`,
       "not a url",
       "",
     ];
@@ -168,12 +192,26 @@ describe("desktop shell security helpers", () => {
       validSettings: isAllowedDeepLinkUrl("maltor://settings"),
       httpsBlocked: isAllowedDeepLinkUrl("https://maltor.ai"),
       fileBlocked: isAllowedDeepLinkUrl("file:///etc/passwd"),
+      bareSchemeBlocked: isAllowedDeepLinkUrl("maltor:"),
+      emptyHostBlocked: isAllowedDeepLinkUrl("maltor://"),
+      emptyPathBlocked: isAllowedDeepLinkUrl("maltor:///"),
+      crlfBlocked: isAllowedDeepLinkUrl("maltor://x\r\ny"),
+      nullByteBlocked: isAllowedDeepLinkUrl("\u0000maltor://thread/abc"),
+      overlongBlocked: isAllowedDeepLinkUrl(
+        `maltor://thread/${"a".repeat(4096)}`
+      ),
       emptyBlocked: isAllowedDeepLinkUrl(""),
     }).toStrictEqual({
       validThread: true,
       validSettings: true,
       httpsBlocked: false,
       fileBlocked: false,
+      bareSchemeBlocked: false,
+      emptyHostBlocked: false,
+      emptyPathBlocked: false,
+      crlfBlocked: false,
+      nullByteBlocked: false,
+      overlongBlocked: false,
       emptyBlocked: false,
     });
   });
@@ -372,7 +410,7 @@ describe("desktop shell security helpers", () => {
       platform: "linux" as const,
       shouldUseDarkColors: true,
       customBackground: undefined,
-      expectedBackground: "#121214",
+      expectedBackground: "#121215",
       expectedTitleBar: {
         autoHideMenuBar: true,
       },
@@ -530,13 +568,43 @@ describe("desktop shell security helpers", () => {
         true
       ),
       macDevTools: shouldBlockBrowserInput(
-        makeBrowserInput("i", { meta: true, alt: true }),
+        makeBrowserInput("Dead", { code: "KeyI", meta: true, alt: true }),
+        "darwin",
+        true
+      ),
+      macDevToolsConsole: shouldBlockBrowserInput(
+        makeBrowserInput("∆", { code: "KeyJ", meta: true, alt: true }),
+        "darwin",
+        true
+      ),
+      macCmdJTerminalAllowed: shouldBlockBrowserInput(
+        makeBrowserInput("j", { code: "KeyJ", meta: true }),
         "darwin",
         true
       ),
       winDevTools: shouldBlockBrowserInput(
-        makeBrowserInput("I", { control: true, shift: true }),
+        makeBrowserInput("I", { code: "KeyI", control: true, shift: true }),
         "win32",
+        true
+      ),
+      winDevToolsConsole: shouldBlockBrowserInput(
+        makeBrowserInput("J", { code: "KeyJ", control: true, shift: true }),
+        "win32",
+        true
+      ),
+      nonLatinReloadBlocked: shouldBlockBrowserInput(
+        makeBrowserInput("к", { code: "KeyR", control: true }),
+        "win32",
+        true
+      ),
+      nonLatinViewSourceBlocked: shouldBlockBrowserInput(
+        makeBrowserInput("г", { code: "KeyU", control: true }),
+        "linux",
+        true
+      ),
+      nonLatinPrintBlocked: shouldBlockBrowserInput(
+        makeBrowserInput("з", { code: "KeyP", meta: true }),
+        "darwin",
         true
       ),
       macPrintBlocked: shouldBlockBrowserInput(
@@ -571,7 +639,13 @@ describe("desktop shell security helpers", () => {
       winCtrlR: true,
       winMetaRAllowed: false,
       macDevTools: true,
+      macDevToolsConsole: true,
+      macCmdJTerminalAllowed: false,
       winDevTools: true,
+      winDevToolsConsole: true,
+      nonLatinReloadBlocked: true,
+      nonLatinViewSourceBlocked: true,
+      nonLatinPrintBlocked: true,
       macPrintBlocked: true,
       macCmdShiftPAllowed: false,
       winViewSourceBlocked: true,
@@ -1069,23 +1143,103 @@ describe("desktop shell security helpers", () => {
     ]);
   });
 
-  it("maps progress bar states, native confirm dialogs, document titles, and login item support accurately", () => {
-    const destructiveDialog = buildConfirmDialogMessageBoxOptions({
-      title: "Delete Project",
-      message: "Delete this project?",
-      detail: "This cannot be undone.",
-      confirmLabel: "Delete",
-      cancelLabel: "Cancel",
+  it.each([
+    {
+      platform: "darwin" as const,
       destructive: true,
-    });
-    const normalDialog = buildConfirmDialogMessageBoxOptions({
-      title: "Switch Host",
-      message: "Connect to remote host?",
-      confirmLabel: "Connect",
-      cancelLabel: "Cancel",
+      expectedType: "warning" as const,
+      expectedButtons: ["Delete", "Cancel"],
+      expectedConfirmResponseIndex: 0,
+      expectedCancelId: 1,
+      expectedDefaultId: 1,
+    },
+    {
+      platform: "darwin" as const,
       destructive: false,
-    });
+      expectedType: "question" as const,
+      expectedButtons: ["Delete", "Cancel"],
+      expectedConfirmResponseIndex: 0,
+      expectedCancelId: 1,
+      expectedDefaultId: 0,
+    },
+    {
+      platform: "win32" as const,
+      destructive: true,
+      expectedType: "warning" as const,
+      expectedButtons: ["Delete", "Cancel"],
+      expectedConfirmResponseIndex: 0,
+      expectedCancelId: 1,
+      expectedDefaultId: 1,
+    },
+    {
+      platform: "win32" as const,
+      destructive: false,
+      expectedType: "question" as const,
+      expectedButtons: ["Delete", "Cancel"],
+      expectedConfirmResponseIndex: 0,
+      expectedCancelId: 1,
+      expectedDefaultId: 0,
+    },
+    {
+      platform: "linux" as const,
+      destructive: true,
+      expectedType: "warning" as const,
+      expectedButtons: ["Cancel", "Delete"],
+      expectedConfirmResponseIndex: 1,
+      expectedCancelId: 0,
+      expectedDefaultId: 0,
+    },
+    {
+      platform: "linux" as const,
+      destructive: false,
+      expectedType: "question" as const,
+      expectedButtons: ["Cancel", "Delete"],
+      expectedConfirmResponseIndex: 1,
+      expectedCancelId: 0,
+      expectedDefaultId: 1,
+    },
+  ])(
+    "builds OS-native confirm dialog button order on $platform (destructive=$destructive)",
+    ({
+      platform,
+      destructive,
+      expectedType,
+      expectedButtons,
+      expectedConfirmResponseIndex,
+      expectedCancelId,
+      expectedDefaultId,
+    }) => {
+      const built = buildConfirmDialogMessageBoxOptions(
+        {
+          title: "Delete Project",
+          message: "Delete this project?",
+          detail: "This cannot be undone.",
+          confirmLabel: "Delete",
+          cancelLabel: "Cancel",
+          destructive,
+        },
+        platform
+      );
 
+      expect({
+        type: built.messageBoxOptions.type,
+        buttons: built.messageBoxOptions.buttons,
+        confirmResponseIndex: built.confirmResponseIndex,
+        cancelId: built.messageBoxOptions.cancelId,
+        defaultId: built.messageBoxOptions.defaultId,
+        noLink: built.messageBoxOptions.noLink,
+      }).toStrictEqual({
+        type: expectedType,
+        buttons: expectedButtons,
+        confirmResponseIndex: expectedConfirmResponseIndex,
+        cancelId: expectedCancelId,
+        defaultId: expectedDefaultId,
+        noLink: true,
+      });
+    }
+  );
+
+  it("maps progress bar states, document titles, and login item support accurately", () => {
     expect({
       progressNone: resolveElectronProgressBarArgs({ mode: "none" }),
       progressIndeterminate: resolveElectronProgressBarArgs({
@@ -1099,17 +1253,6 @@ describe("desktop shell security helpers", () => {
         mode: "error",
         progress: 0.9,
       }),
-      destructiveDefaults: {
-        type: destructiveDialog.messageBoxOptions.type,
-        buttons: destructiveDialog.messageBoxOptions.buttons,
-        defaultId: destructiveDialog.messageBoxOptions.defaultId,
-        cancelId: destructiveDialog.messageBoxOptions.cancelId,
-      },
-      normalDefaults: {
-        type: normalDialog.messageBoxOptions.type,
-        defaultId: normalDialog.messageBoxOptions.defaultId,
-        cancelId: normalDialog.messageBoxOptions.cancelId,
-      },
       nonMacTitles: {
         empty: formatNonMacDocumentTitle({}),
         file: formatNonMacDocumentTitle({
@@ -1131,17 +1274,6 @@ describe("desktop shell security helpers", () => {
       progressIndeterminate: { value: 2, options: { mode: "indeterminate" } },
       progressNormal: { value: 0.45, options: { mode: "normal" } },
       progressError: { value: 0.9, options: { mode: "error" } },
-      destructiveDefaults: {
-        type: "warning",
-        buttons: ["Cancel", "Delete"],
-        defaultId: 0,
-        cancelId: 0,
-      },
-      normalDefaults: {
-        type: "question",
-        defaultId: 1,
-        cancelId: 0,
-      },
       nonMacTitles: {
         empty: "Maltor",
         file: "report.md - Maltor",
@@ -1155,7 +1287,7 @@ describe("desktop shell security helpers", () => {
     });
   });
 
-  it("extracts deep-link and file targets from argv safely and buffers until renderer subscribes", () => {
+  it("extracts deep-link and file targets from argv safely and buffers across ready/not-ready transitions", () => {
     const dir = makeTempDir();
     const realFile = path.join(dir, "workspace.txt");
     const entryScript = path.join(dir, "index.mjs");
@@ -1199,12 +1331,25 @@ describe("desktop shell security helpers", () => {
     });
     queue.enqueue({ kind: "url", url: "maltor://thread/99" });
 
+    // Unsubscribe (e.g. StrictMode unmount): subsequent targets must re-buffer until re-subscribed.
+    queue.markRendererNotReady();
+    queue.enqueue({ kind: "url", url: "maltor://thread/100" });
+    queue.enqueue({ kind: "path", filePath: realFile });
+    const pendingAfterNotReady = queue.pendingCount();
+
+    const deliveredAfterResubscribe: unknown[] = [];
+    queue.markRendererReady((target) => {
+      deliveredAfterResubscribe.push(target);
+    });
+
     expect({
       unpackagedTargets,
       packagedTargets,
       pendingBeforeReady,
-      pendingAfterReady: queue.pendingCount(),
+      pendingAfterNotReady,
+      pendingAfterResubscribe: queue.pendingCount(),
       delivered,
+      deliveredAfterResubscribe,
     }).toStrictEqual({
       unpackagedTargets: [
         { kind: "url", url: "maltor://thread/42" },
@@ -1215,11 +1360,16 @@ describe("desktop shell security helpers", () => {
         { kind: "url", url: "maltor://settings" },
       ],
       pendingBeforeReady: 2,
-      pendingAfterReady: 0,
+      pendingAfterNotReady: 2,
+      pendingAfterResubscribe: 0,
       delivered: [
         { kind: "url", url: "maltor://thread/42" },
         { kind: "path", filePath: realFile },
         { kind: "url", url: "maltor://thread/99" },
+      ],
+      deliveredAfterResubscribe: [
+        { kind: "url", url: "maltor://thread/100" },
+        { kind: "path", filePath: realFile },
       ],
     });
   });

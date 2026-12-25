@@ -61,7 +61,7 @@ import { haptic } from "./haptics";
 import {
   formatBytes,
   insertText,
-  isImeEnter,
+  isImeComposing,
   isPlatformMod,
   useIsMacPlatform,
 } from "./text";
@@ -79,6 +79,7 @@ import type {
 import {
   ComposerContext,
   DEFAULT_COMPOSER_LABELS,
+  releaseComposerFiles,
   useComposer,
   useComposerFiles,
 } from "./use-composer-files";
@@ -372,6 +373,20 @@ const useComposerQueue = ({
   const [queue, setQueue] = useState<ComposerQueuedMessage[]>(() => [
     ...defaultQueue,
   ]);
+  const queueRef = useRef(queue);
+
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+
+  useEffect(
+    () => () => {
+      for (const item of queueRef.current) {
+        releaseComposerFiles(item.files);
+      }
+    },
+    []
+  );
 
   useDrainQueue({ busy, queue, setQueue, deliver });
 
@@ -419,6 +434,10 @@ const useComposerQueue = ({
   );
 
   const removeQueued = useCallback((id: string) => {
+    const target = queueRef.current.find((item) => item.id === id);
+    if (target !== undefined) {
+      releaseComposerFiles(target.files);
+    }
     setQueue((list) => list.filter((item) => item.id !== id));
   }, []);
 
@@ -960,7 +979,7 @@ export const ComposerBody = ({
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       className={cn(
-        "group/composer bg-background border-input ease-out-quint focus-within:border-foreground/25 relative flex min-w-0 cursor-text flex-wrap items-center gap-1 rounded-(--composer-radius) border p-2 transition-colors duration-150 outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-morphing:overflow-clip motion-reduce:transition-none",
+        "group/composer bg-background border-input ease-out-quint focus-within:border-foreground/25 relative flex min-w-0 cursor-text flex-wrap items-center gap-1.5 rounded-(--composer-radius) border p-2 transition-colors duration-150 outline-none data-disabled:cursor-not-allowed data-disabled:opacity-50 data-morphing:overflow-clip motion-reduce:transition-none",
         className
       )}
       data-dictating={context.dictating ? "" : undefined}
@@ -1066,7 +1085,7 @@ const handleTextareaKeyDown = (
   if (
     event.defaultPrevented ||
     context.menu?.handleKey(event) === true ||
-    isImeEnter(event.nativeEvent)
+    isImeComposing(event.nativeEvent)
   ) {
     return;
   }
@@ -1248,7 +1267,7 @@ export const ComposerTools = ({
 }: ComponentProps<"div">) => (
   <div
     className={cn(
-      "order-1 flex min-w-0 items-center gap-0.5 group-data-dictating/composer:invisible group-data-[layout=expanded]/composer:order-2",
+      "order-1 flex min-w-0 items-center gap-1.5 group-data-dictating/composer:invisible group-data-[layout=expanded]/composer:order-2",
       className
     )}
     data-slot="composer-tools"
@@ -1261,7 +1280,10 @@ export const ComposerActions = ({
   ...props
 }: ComponentProps<"div">) => (
   <div
-    className={cn("order-3 ms-auto flex min-w-0 items-center gap-1", className)}
+    className={cn(
+      "order-3 ms-auto flex min-w-0 items-center gap-1.5",
+      className
+    )}
     data-slot="composer-actions"
     {...props}
   />
@@ -1389,7 +1411,7 @@ export const ComposerSubmit = ({
 
   return (
     <div
-      className={cn("flex shrink-0 items-center gap-1", className)}
+      className={cn("flex shrink-0 items-center gap-1.5", className)}
       data-slot="composer-submit-group"
     >
       {context.busy && hasContent && context.stop !== undefined ? (
@@ -1485,6 +1507,7 @@ export const ComposerAttachments = ({
             >
               {context.files.map((file) => (
                 <Attachment
+                  className="max-w-72 [&_[data-slot=attachment-progress]>span]:inset-x-2.5 [&_[data-slot=attachment-progress]>span]:bottom-0.5 [&_[data-slot=attachment-progress]>span]:rounded-full"
                   key={file.id}
                   progress={file.progress}
                   size="sm"
@@ -1776,6 +1799,7 @@ export {
 } from "./haptics";
 export {
   DEFAULT_COMPOSER_LABELS,
+  releaseComposerFiles,
   UploadError,
   useComposer,
   useComposerFiles,

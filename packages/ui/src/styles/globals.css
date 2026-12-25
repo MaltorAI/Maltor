@@ -24,7 +24,7 @@
   /* Global Retina subpixel hairline border width (0.5px @ 2x, 1px @ 1x fallback) */
   --default-border-width: var(--hairline);
 
-  /* Semantic color tokens (29 ThemePack keys + 2 internal derived vars; zero redundant sidebar aliases) */
+  /* Semantic color tokens (29 ThemePack keys + 3 internal derived vars; zero redundant sidebar aliases) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -194,11 +194,7 @@
     var(--sidebar-accent) 50%,
     var(--sidebar)
   );
-  --sidebar-accent-unfocused: color-mix(
-    in oklab,
-    var(--sidebar-foreground) 4.5%,
-    var(--sidebar)
-  );
+  --sidebar-accent-unfocused: oklch(0.9239 0 0);
   --primary-text: var(--primary);
 
   --radius: 0.375rem;
@@ -251,11 +247,7 @@
     var(--sidebar-foreground) 9%,
     var(--sidebar)
   );
-  --sidebar-accent-unfocused: color-mix(
-    in oklab,
-    var(--sidebar-foreground) 6%,
-    var(--sidebar)
-  );
+  --sidebar-accent-unfocused: oklch(0.2665 0 0);
   --primary-text: oklch(0.725 0.1448 255.4);
 }
 
@@ -345,6 +337,18 @@ html[data-window-focused="false"] {
 }
 
 :where(
+  button,
+  [role="button"],
+  [data-slot="button"],
+  [role="tab"],
+  [role="menuitem"],
+  summary,
+  label
+) {
+  cursor: default;
+}
+
+:where(
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
       [type="color"]
     ):not([type="button"]):not([type="submit"]),
@@ -354,7 +358,10 @@ html[data-window-focused="false"] {
   cursor: text;
 }
 
-a[href] {
+a[href]:not([data-slot="button"]):not([role="button"]),
+[data-nav-link="true"],
+[data-slot="markdown-file-link"],
+.maltor-prose a[href] {
   cursor: pointer;
 }
 
@@ -511,20 +518,20 @@ button [data-slot="trace"] {
 }
 
 /* Semantic Toast status accents driven directly by @base-ui/react Toast.Root `data-type` (zero primitive edits). */
-[data-slot="toast"][data-type="info"] [data-slot="toast-title"] {
-  color: var(--info-foreground);
+[data-slot="toast"][data-type="info"] [data-slot="toast-icon"] {
+  color: var(--info);
 }
 
-[data-slot="toast"][data-type="success"] [data-slot="toast-title"] {
-  color: var(--success-foreground);
+[data-slot="toast"][data-type="success"] [data-slot="toast-icon"] {
+  color: var(--success);
 }
 
-[data-slot="toast"][data-type="warning"] [data-slot="toast-title"] {
-  color: var(--warning-foreground);
+[data-slot="toast"][data-type="warning"] [data-slot="toast-icon"] {
+  color: var(--warning);
 }
 
-[data-slot="toast"][data-type="error"] [data-slot="toast-title"] {
-  color: var(--destructive-foreground);
+[data-slot="toast"][data-type="error"] [data-slot="toast-icon"] {
+  color: var(--destructive);
 }
 
 /* Desktop auto-hiding ScrollArea thumbs + data-driven vertical edge fade (zero primitive edits). */

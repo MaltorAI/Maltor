@@ -284,6 +284,10 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
     launchEnv.MALTOR_RENDERER_DIR = WEB_DIST_DIR;
     launchEnv.MALTOR_DAEMON_PORT = "0";
     launchEnv.MALTOR_DATA_DIR = tempDataDir;
+    launchEnv.MALTOR_DESKTOP_USER_DATA = path.join(
+      tempDataDir,
+      "electron-user-data"
+    );
     launchEnv.MALTOR_HEADLESS_TRAY = "1";
 
     const launchArgs = [

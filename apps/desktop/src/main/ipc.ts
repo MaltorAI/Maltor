@@ -36,7 +36,10 @@ import {
 } from "electron";
 
 import type { DesktopLogger } from "./logger";
-import { isAllowedExternalUrl, isAllowedRendererOrigin } from "./security";
+import {
+  isAllowedRendererOrigin,
+  sanitizeAllowedExternalUrl,
+} from "./security";
 
 export const IPC_GET_LOCAL_DAEMON_CREDENTIALS =
   "maltor:get-local-daemon-credentials";
@@ -57,6 +60,7 @@ export const IPC_SHOW_NOTIFICATION = "maltor:show-notification";
 export const IPC_NOTIFICATION_CLICK = "maltor:notification-click";
 export const IPC_OPEN_TARGET = "maltor:open-target";
 export const IPC_OPEN_TARGET_READY = "maltor:open-target-ready";
+export const IPC_OPEN_TARGET_NOT_READY = "maltor:open-target-not-ready";
 export const IPC_SET_BADGE_COUNT = "maltor:set-badge-count";
 export const IPC_SET_PROGRESS_BAR = "maltor:set-progress-bar";
 export const IPC_CONFIRM_DIALOG = "maltor:confirm-dialog";
@@ -76,6 +80,7 @@ export interface RegisterDesktopIpcOptions {
   onFocusMainWindow?: () => void;
   onNotificationClick?: (payload: DesktopNotificationClickPayload) => void;
   onOpenTargetReady?: () => void;
+  onOpenTargetNotReady?: () => void;
   onSetBadgeCount?: (count: number) => void;
   onReportBeforeQuitStatus?: (status: DesktopBeforeQuitStatus) => void;
   devOrigin?: string;
@@ -101,30 +106,43 @@ export const resolveElectronProgressBarArgs = (
 };
 
 /**
- * Builds native `dialog.showMessageBox` options (DN-22, PC-01).
+ * Builds native `dialog.showMessageBox` options matching per-OS button placement (DN-22, PC-01):
+ * - macOS (`NSAlert` puts `buttons[0]` on the right -> `[Cancel] [Confirm]`) & Windows (`TaskDialogIndirect` with `noLink` puts `buttons[0]` on the left -> `[Confirm] [Cancel]`): `[confirmLabel, cancelLabel]`.
+ * - Linux (GTK puts `buttons[0]` on the left -> `[Cancel] [Confirm]`): `[cancelLabel, confirmLabel]`.
  * Cancel is always `cancelId`, and becomes `defaultId` whenever `destructive` is true.
  */
 export const buildConfirmDialogMessageBoxOptions = (
-  options: DesktopConfirmDialogOptions
+  options: DesktopConfirmDialogOptions,
+  platform: NodeJS.Platform = process.platform
 ): {
   readonly messageBoxOptions: MessageBoxOptions;
   readonly confirmResponseIndex: number;
-} => ({
-  messageBoxOptions: {
-    type:
-      options.type ?? (options.destructive === true ? "warning" : "question"),
-    title: options.title,
-    message: options.message,
-    ...(options.detail === undefined || options.detail.length === 0
-      ? {}
-      : { detail: options.detail }),
-    buttons: [options.cancelLabel, options.confirmLabel],
-    defaultId: options.destructive === true ? 0 : 1,
-    cancelId: 0,
-    noLink: true,
-  },
-  confirmResponseIndex: 1,
-});
+} => {
+  const confirmFirst = platform === "darwin" || platform === "win32";
+  const confirmResponseIndex = confirmFirst ? 0 : 1;
+  const cancelId = confirmFirst ? 1 : 0;
+  const defaultId =
+    options.destructive === true ? cancelId : confirmResponseIndex;
+
+  return {
+    messageBoxOptions: {
+      type:
+        options.type ?? (options.destructive === true ? "warning" : "question"),
+      title: options.title,
+      message: options.message,
+      ...(options.detail === undefined || options.detail.length === 0
+        ? {}
+        : { detail: options.detail }),
+      buttons: confirmFirst
+        ? [options.confirmLabel, options.cancelLabel]
+        : [options.cancelLabel, options.confirmLabel],
+      defaultId,
+      cancelId,
+      noLink: true,
+    },
+    confirmResponseIndex,
+  };
+};
 
 /** Formats a Windows/Linux window title reflecting represented document and edited state (DI-08). */
 export const formatNonMacDocumentTitle = (
@@ -157,6 +175,8 @@ export const registerDesktopIpcHandlers = (
   options: RegisterDesktopIpcOptions
 ): (() => void) => {
   let documentState: DesktopDocumentState = {};
+  // Retain active Notification instances until click/close/failed so V8 GC cannot drop click listeners.
+  const activeNotifications = new Set<Notification>();
 
   ipcMain.handle(IPC_GET_LOCAL_DAEMON_CREDENTIALS, async (event) => {
     assertAllowedSender(event, options.devOrigin);
@@ -187,13 +207,15 @@ export const registerDesktopIpcHandlers = (
     IPC_OPEN_EXTERNAL,
     async (event, rawUrl: unknown): Promise<void> => {
       assertAllowedSender(event, options.devOrigin);
-      if (typeof rawUrl !== "string" || !isAllowedExternalUrl(rawUrl)) {
+      const sanitizedUrl =
+        typeof rawUrl === "string" ? sanitizeAllowedExternalUrl(rawUrl) : null;
+      if (sanitizedUrl === null) {
         options.logger.warn("Blocked disallowed external URL IPC request");
         throw new Error(
           "Only http://, https://, and mailto: external URLs are allowed"
         );
       }
-      await shell.openExternal(rawUrl);
+      await shell.openExternal(sanitizedUrl);
     }
   );
 
@@ -269,12 +291,19 @@ export const registerDesktopIpcHandlers = (
         title: parsed.data.title,
         body: parsed.data.body,
       });
+      activeNotifications.add(notification);
+      const releaseNotification = (): void => {
+        activeNotifications.delete(notification);
+      };
       const clickPayload: DesktopNotificationClickPayload =
         parsed.data.route === undefined ? {} : { route: parsed.data.route };
-      notification.on("click", () => {
+      notification.once("click", () => {
+        releaseNotification();
         options.onFocusMainWindow?.();
         options.onNotificationClick?.(clickPayload);
       });
+      notification.once("close", releaseNotification);
+      notification.once("failed", releaseNotification);
       notification.show();
     }
   });
@@ -462,11 +491,25 @@ export const registerDesktopIpcHandlers = (
     options.onOpenTargetReady?.();
   };
 
+  const handleOpenTargetNotReady = (event: IpcMainEvent): void => {
+    try {
+      assertAllowedSender(event, options.devOrigin);
+    } catch {
+      options.logger.warn(
+        "Blocked open-target not-ready IPC message from unauthorized renderer origin"
+      );
+      return;
+    }
+    options.onOpenTargetNotReady?.();
+  };
+
   ipcMain.on(IPC_SYNC_ZOOM_FACTOR, handleSyncZoomFactor);
   ipcMain.on(IPC_REPORT_BEFORE_QUIT_STATUS, handleReportBeforeQuitStatus);
   ipcMain.on(IPC_OPEN_TARGET_READY, handleOpenTargetReady);
+  ipcMain.on(IPC_OPEN_TARGET_NOT_READY, handleOpenTargetNotReady);
 
   return () => {
+    activeNotifications.clear();
     ipcMain.removeHandler(IPC_GET_LOCAL_DAEMON_CREDENTIALS);
     ipcMain.removeHandler(IPC_PICK_DIRECTORY);
     ipcMain.removeHandler(IPC_OPEN_EXTERNAL);
@@ -487,5 +530,6 @@ export const registerDesktopIpcHandlers = (
       handleReportBeforeQuitStatus
     );
     ipcMain.removeListener(IPC_OPEN_TARGET_READY, handleOpenTargetReady);
+    ipcMain.removeListener(IPC_OPEN_TARGET_NOT_READY, handleOpenTargetNotReady);
   };
 };

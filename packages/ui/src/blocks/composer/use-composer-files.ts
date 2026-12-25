@@ -278,6 +278,24 @@ const revoke = (entry: ComposerFile): void => {
   }
 };
 
+/**
+ * Revokes preview object URLs attached to submitted `ComposerFile` entries.
+ *
+ * Ownership contract: `useComposerFiles` automatically revokes preview URLs on
+ * `remove()`, non-`done` entries discarded by `take()`, and hook unmount for
+ * files still staged in the composer. Once `onSubmit(message)` receives
+ * `message.files`, ownership transfers to the consumer, which should call
+ * `releaseComposerFiles(message.files)` once those previews are no longer needed
+ * (for example after upload persistence, message removal, or view unmount).
+ */
+export const releaseComposerFiles = (
+  entries: readonly ComposerFile[]
+): void => {
+  for (const entry of entries) {
+    revoke(entry);
+  }
+};
+
 const validateIncomingFile = (
   file: File,
   room: number,

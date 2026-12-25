@@ -134,8 +134,11 @@ const compileShader = (
   }
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  const compiled = gl.getShaderParameter(shader, gl.COMPILE_STATUS) === true;
-  return compiled ? shader : null;
+  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) !== true) {
+    gl.deleteShader(shader);
+    return null;
+  }
+  return shader;
 };
 
 interface Target {
@@ -156,30 +159,78 @@ const startFill = (
   if (gl === null) {
     return null;
   }
-  const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
-  const program = gl.createProgram();
-  if (vertex === null || fragment === null) {
-    return null;
-  }
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
-    return null;
-  }
-  gl.useProgram(program);
 
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 3, -1, -1, 3]),
-    gl.STATIC_DRAW
-  );
-  const position = gl.getAttribLocation(program, "position");
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  let vertex: WebGLShader | null = null;
+  let fragment: WebGLShader | null = null;
+  let program: WebGLProgram | null = null;
+  let buffer: WebGLBuffer | null = null;
+  let frame = 0;
+
+  // Release every allocated GL handle and force context loss on both init
+  // failure and teardown so rapid popover opens never exhaust browser WebGL slots.
+  const cleanup = (): void => {
+    if (frame !== 0) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+    if (buffer !== null) {
+      gl.deleteBuffer(buffer);
+      buffer = null;
+    }
+    if (program !== null) {
+      gl.deleteProgram(program);
+      program = null;
+    }
+    if (vertex !== null) {
+      gl.deleteShader(vertex);
+      vertex = null;
+    }
+    if (fragment !== null) {
+      gl.deleteShader(fragment);
+      fragment = null;
+    }
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  };
+
+  try {
+    vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+    fragment = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    program = gl.createProgram();
+    if (vertex === null || fragment === null || program === null) {
+      cleanup();
+      return null;
+    }
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) {
+      cleanup();
+      return null;
+    }
+    gl.useProgram(program);
+
+    buffer = gl.createBuffer();
+    if (buffer === null) {
+      cleanup();
+      return null;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 3, -1, -1, 3]),
+      gl.STATIC_DRAW
+    );
+    const position = gl.getAttribLocation(program, "position");
+    if (position < 0) {
+      cleanup();
+      return null;
+    }
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  } catch {
+    cleanup();
+    return null;
+  }
 
   const uniforms = {
     resolution: gl.getUniformLocation(program, "resolution"),
@@ -211,7 +262,6 @@ const startFill = (
   };
   const offset = 17.5;
   let previous = performance.now();
-  let frame = 0;
 
   const draw = (now: number) => {
     const blend = still ? 1 : 1 - Math.exp(-((now - previous) / 1000) * 9);
@@ -243,10 +293,7 @@ const startFill = (
   };
   frame = requestAnimationFrame(draw);
 
-  return () => {
-    cancelAnimationFrame(frame);
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-  };
+  return cleanup;
 };
 
 export interface EffortFillProps {

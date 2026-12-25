@@ -334,13 +334,20 @@ const resolveSidebarBundle = (params: {
   const sidebarAccentForeground =
     overrides["sidebar-accent-foreground"] ?? sidebarForeground;
 
-  // Unfocused sidebar selection strips primary tint back to neutral 0%-tint gray.
+  // Unfocused sidebar selection strips all chroma back to neutral gray so inactive windows never bleed theme tint.
   const unfocusedSidebarBase = overrides.sidebar ?? sidebarBase;
-  const sidebarAccentUnfocused = mixOklchInOklab(
+  const unfocusedMixed = mixOklchInOklab(
     sidebarForeground,
     sidebarMix.sidebarAccentUnfocused,
     unfocusedSidebarBase
   );
+  const unfocusedParsed = parseOklch(unfocusedMixed);
+  if (unfocusedParsed === null) {
+    throw new TypeError(
+      `Invalid OKLCH unfocused sidebar accent token: ${unfocusedMixed}`
+    );
+  }
+  const sidebarAccentUnfocused = formatOklch(unfocusedParsed.lightness, 0, 0);
   const sidebarHover = mixOklchInOklab(sidebarAccent, 50, sidebar);
 
   return {

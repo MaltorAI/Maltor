@@ -517,7 +517,7 @@ const EffortTrack = ({
             </span>
           ))}
         </div>
-        <div className="border-foreground/15 bg-card ease-spring group-hover/effort:border-foreground/25 pointer-events-none absolute inset-y-0.5 start-(--effort-thumb) w-7 rounded-full border shadow-sm transition-all duration-500 group-data-dragging/effort:scale-95 group-data-dragging/effort:shadow-md group-data-dragging/effort:duration-0 motion-reduce:transition-none" />
+        <div className="bg-primary-foreground ring-foreground/15 ease-spring group-hover/effort:ring-foreground/25 pointer-events-none absolute inset-y-0.5 start-(--effort-thumb) w-7 rounded-full shadow-sm ring-1 transition-all duration-500 group-data-dragging/effort:scale-95 group-data-dragging/effort:shadow-md group-data-dragging/effort:duration-0 motion-reduce:transition-none" />
       </div>
       {recommended === undefined ? null : (
         <div className="text-muted-foreground/80 relative h-4 text-xs">
@@ -997,10 +997,11 @@ export const ComposerModel = ({
         }
       >
         <span className="min-w-0 truncate">{current?.label}</span>{" "}
-        <span className="text-muted-foreground grid shrink-0 justify-items-start *:col-start-1 *:row-start-1">
-          <EffortWidth levels={props.levels} />
-          <FlowText direction={direction} value={level?.label ?? ""} />
-        </span>
+        <FlowText
+          className="text-muted-foreground shrink-0"
+          direction={direction}
+          value={level?.label ?? ""}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -1204,20 +1205,18 @@ const tokenRate = (
   return pricing[kind];
 };
 
-/** Formats USD token cost values with precision-scaled decimals. */
-export const formatCost = (value: number): string => {
+/** Formats USD token cost values with precision-scaled or table-aligned decimals. */
+export const formatCost = (value: number, decimals?: 2 | 4): string => {
   if (!Number.isFinite(value) || value <= 0) {
-    return "$0.00";
+    return decimals === 4 ? "$0.0000" : "$0.00";
   }
   if (value < 0.0001) {
     return "<$0.0001";
   }
-  if (value < 0.01) {
-    return `$${value.toFixed(4)}`;
-  }
+  const precision = decimals ?? (value < 0.01 ? 4 : 2);
   return `$${value.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: precision,
+    maximumFractionDigits: precision,
   })}`;
 };
 
@@ -1345,7 +1344,7 @@ const computeContextMetrics = ({
   const percent = Math.min(100, Math.round(ratio * 100));
   const filled = Math.min(ratio, 1);
 
-  let tone = "text-foreground/70";
+  let tone = "text-foreground/90";
   let fill = "bg-chart-1";
   if (ratio >= 0.95) {
     tone = "text-destructive";
@@ -1383,6 +1382,13 @@ const computeContextMetrics = ({
       : [{ key: "used", share: filled, className: fill }];
 
   const priced = rows.length > 0 && pricing !== undefined;
+  const costDecimals: 2 | 4 =
+    priced &&
+    rows.some(
+      (row) => row.cost !== undefined && row.cost > 0 && row.cost < 0.01
+    )
+      ? 4
+      : 2;
   let total = cost;
   if (total === undefined && priced) {
     let sum = 0;
@@ -1392,16 +1398,29 @@ const computeContextMetrics = ({
     total = sum;
   }
 
-  return { used, ratio, percent, filled, tone, rows, segments, priced, total };
+  return {
+    used,
+    ratio,
+    percent,
+    filled,
+    tone,
+    rows,
+    segments,
+    priced,
+    costDecimals,
+    total,
+  };
 };
 
 const ContextBreakdownTable = ({
   rows,
   priced,
+  costDecimals,
   caption,
 }: {
   readonly rows: readonly BreakdownRow[];
   readonly priced: boolean;
+  readonly costDecimals: 2 | 4;
   readonly caption: string;
 }) => (
   <table
@@ -1433,7 +1452,7 @@ const ContextBreakdownTable = ({
           </td>
           {priced ? (
             <td className="text-muted-foreground w-0 py-0.5 ps-4 text-end">
-              {formatCost(row.cost ?? 0)}
+              {formatCost(row.cost ?? 0, costDecimals)}
             </td>
           ) : null}
         </tr>
@@ -1462,9 +1481,26 @@ const UsageLimitsSection = ({
         <div className="flex flex-col gap-1.5" key={item.label}>
           <div className="flex items-baseline justify-between gap-3">
             <span className="min-w-0 truncate">{item.label}</span>
-            <span className="text-muted-foreground shrink-0 tabular-nums">
-              {item.detail === undefined ? "" : `${item.detail}  `}
-              {Math.round(item.used * 100)}%
+            <span className="flex shrink-0 items-baseline gap-1.5">
+              {item.detail === undefined ? null : (
+                <>
+                  <span
+                    className="text-muted-foreground"
+                    data-slot="composer-usage-detail"
+                  >
+                    {item.detail}
+                  </span>
+                  <span aria-hidden="true" className="text-muted-foreground/50">
+                    ·
+                  </span>
+                </>
+              )}
+              <span
+                className="text-foreground font-medium tabular-nums"
+                data-slot="composer-usage-percent"
+              >
+                {Math.round(item.used * 100)}%
+              </span>
             </span>
           </div>
           <UsageBar className={limitClass} value={item.used} />
@@ -1492,7 +1528,7 @@ const ContextGaugeSvg = ({
       viewBox="0 0 18 18"
     >
       <circle
-        className="stroke-foreground/15"
+        className="stroke-foreground/20"
         cx="9"
         cy="9"
         fill="none"
@@ -1621,6 +1657,7 @@ const ContextPopoverBody = ({
       {metrics.rows.length > 0 ? (
         <ContextBreakdownTable
           caption={copy.breakdownCaption}
+          costDecimals={metrics.costDecimals}
           priced={metrics.priced}
           rows={metrics.rows}
         />
@@ -1632,7 +1669,10 @@ const ContextPopoverBody = ({
         >
           <span className="text-muted-foreground">{copy.costHeading}</span>
           <span className="font-medium tabular-nums">
-            {formatCost(metrics.total)}
+            {formatCost(
+              metrics.total,
+              metrics.priced ? metrics.costDecimals : undefined
+            )}
           </span>
         </div>
       )}
@@ -2217,10 +2257,19 @@ export const ComposerDictation = ({
     readonly sendNow: boolean;
   } | null>(null);
   const sessionRef = useRef<DictationSession | null>(null);
+  const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
   const levelsRef = useRef<number[]>([]);
   const sampledRef = useRef(0);
   const latest = useRef(context);
   const { announce, setDictating, textareaRef } = context;
+
+  const clearAutoSendTimer = useCallback(() => {
+    if (autoSendTimerRef.current !== null) {
+      clearTimeout(autoSendTimerRef.current);
+      autoSendTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     latest.current = context;
@@ -2258,23 +2307,46 @@ export const ComposerDictation = ({
       return;
     }
     if (pending.sendNow || autoSend) {
-      setTimeout(() => {
-        latest.current.submit();
+      clearAutoSendTimer();
+      autoSendTimerRef.current = setTimeout(() => {
+        autoSendTimerRef.current = null;
+        if (mountedRef.current) {
+          latest.current.submit();
+        }
       }, 350);
     }
-  }, [announce, autoSend, insert, status, textareaRef]);
+  }, [announce, autoSend, clearAutoSendTimer, insert, status, textareaRef]);
 
   const startCustomDictation = useCallback(
     (handler: (signal: AbortSignal) => Promise<string>) => {
+      clearAutoSendTimer();
       const controller = new AbortController();
       const session = createBaseDictationSession(Promise.resolve());
       session.customAbort = controller;
-      session.timer = startSyntheticWaveform(levelsRef, sampledRef);
-      const promise = Promise.resolve(handler(controller.signal));
-      session.customPromise = promise;
       sessionRef.current = session;
       levelsRef.current = [];
       sampledRef.current = performance.now();
+
+      // Invoke handler before starting the synthetic waveform interval so a
+      // synchronous throw never leaks timers or surfaces an unhandled rejection.
+      let promise: Promise<string>;
+      try {
+        promise = Promise.resolve(handler(controller.signal));
+      } catch {
+        if (sessionRef.current === session) {
+          sessionRef.current = null;
+        }
+        session.stopped = true;
+        releaseDictationSession(session);
+        setDictating(false);
+        setStatus("idle");
+        announce("Couldn’t transcribe that. Try again.");
+        refocus(textareaRef.current);
+        return;
+      }
+
+      session.customPromise = promise;
+      session.timer = startSyntheticWaveform(levelsRef, sampledRef);
       setDictating(true);
       setStatus("recording");
       haptic("tap");
@@ -2307,7 +2379,7 @@ export const ComposerDictation = ({
       };
       void settle();
     },
-    [announce, setDictating, textareaRef]
+    [announce, clearAutoSendTimer, setDictating, textareaRef]
   );
 
   const start = useCallback(async () => {
@@ -2321,6 +2393,7 @@ export const ComposerDictation = ({
     if (!canRecord()) {
       return;
     }
+    clearAutoSendTimer();
     let finish: () => void = () => {
       // Overwritten synchronously inside the Promise executor.
     };
@@ -2340,62 +2413,79 @@ export const ComposerDictation = ({
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      if (sessionRef.current === session) {
-        sessionRef.current = null;
+      // Guard against stale rejections after cancel + restart clobbering a new session.
+      if (session.stopped || sessionRef.current !== session) {
+        return;
       }
+      sessionRef.current = null;
+      session.stopped = true;
+      releaseDictationSession(session);
       setDictating(false);
       setStatus("idle");
       announce("Microphone access is blocked");
       refocus(textareaRef.current);
       return;
     }
-    if (session.stopped) {
+    if (session.stopped || sessionRef.current !== session) {
       for (const track of stream.getTracks()) {
         track.stop();
       }
       return;
     }
     session.stream = stream;
-    const audio = new AudioContext();
-    session.audio = audio;
-    const analyser = audio.createAnalyser();
-    analyser.fftSize = 1024;
-    audio.createMediaStreamSource(stream).connect(analyser);
-    const samples = new Float32Array(analyser.fftSize);
-    let smooth = 0;
-    session.timer = setInterval(() => {
-      analyser.getFloatTimeDomainData(samples);
-      let sum = 0;
-      for (const sample of samples) {
-        sum += sample * sample;
-      }
-      const level = Math.min(1, Math.sqrt(sum / samples.length) * 6);
-      smooth += (level - smooth) * (level > smooth ? 0.65 : 0.3);
-      levelsRef.current.push(smooth);
-      if (levelsRef.current.length > 400) {
-        levelsRef.current.shift();
-      }
-      sampledRef.current = performance.now();
-    }, SAMPLE_EVERY_MS);
-
-    if (transcribe === undefined) {
-      attachSpeechRecognition(session, announce, finish);
-    } else {
-      const recorder = new MediaRecorder(stream);
-      recorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size > 0) {
-          session.chunks.push(event.data);
+    try {
+      const audio = new AudioContext();
+      session.audio = audio;
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 1024;
+      audio.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      let smooth = 0;
+      session.timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        let sum = 0;
+        for (const sample of samples) {
+          sum += sample * sample;
         }
-      });
-      recorder.addEventListener("stop", () => {
-        finish();
-      });
-      recorder.start();
-      session.recorder = recorder;
+        const level = Math.min(1, Math.sqrt(sum / samples.length) * 6);
+        smooth += (level - smooth) * (level > smooth ? 0.65 : 0.3);
+        levelsRef.current.push(smooth);
+        if (levelsRef.current.length > 400) {
+          levelsRef.current.shift();
+        }
+        sampledRef.current = performance.now();
+      }, SAMPLE_EVERY_MS);
+
+      if (transcribe === undefined) {
+        attachSpeechRecognition(session, announce, finish);
+      } else {
+        const recorder = new MediaRecorder(stream);
+        recorder.addEventListener("dataavailable", (event) => {
+          if (event.data.size > 0) {
+            session.chunks.push(event.data);
+          }
+        });
+        recorder.addEventListener("stop", () => {
+          finish();
+        });
+        recorder.start();
+        session.recorder = recorder;
+      }
+      announce("Recording. Press Escape to cancel.");
+    } catch {
+      if (sessionRef.current === session) {
+        sessionRef.current = null;
+      }
+      session.stopped = true;
+      releaseDictationSession(session);
+      setDictating(false);
+      setStatus("idle");
+      announce("Couldn’t start recording. Try again.");
+      refocus(textareaRef.current);
     }
-    announce("Recording. Press Escape to cancel.");
   }, [
     announce,
+    clearAutoSendTimer,
     onDictate,
     setDictating,
     startCustomDictation,
@@ -2414,6 +2504,7 @@ export const ComposerDictation = ({
       releaseDictationSession(session);
       haptic("tick");
       if (action === "cancel") {
+        clearAutoSendTimer();
         session.customAbort?.abort();
         session.recorder?.stop();
         session.recognition?.abort();
@@ -2429,27 +2520,33 @@ export const ComposerDictation = ({
         announce,
         setStatus,
       });
+      if (!mountedRef.current) {
+        return;
+      }
       pendingInsertRef.current = { text, sendNow: action === "send" };
       setDictating(false);
       setStatus("idle");
     },
-    [announce, setDictating, textareaRef, transcribe]
+    [announce, clearAutoSendTimer, setDictating, textareaRef, transcribe]
   );
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearAutoSendTimer();
       const session = sessionRef.current;
       if (session === null) {
         return;
       }
+      sessionRef.current = null;
       session.stopped = true;
       session.customAbort?.abort();
       releaseDictationSession(session);
       session.recorder?.stop();
       session.recognition?.abort();
-    },
-    []
-  );
+    };
+  }, [clearAutoSendTimer]);
 
   useEffect(() => {
     if (!supported) {
@@ -2795,7 +2892,7 @@ export const ComposerFooter = ({
 }: ComponentProps<"div">) => (
   <div
     className={cn(
-      "text-muted-foreground flex min-h-9 min-w-0 flex-wrap items-center gap-1 px-2 pt-1.5 pb-0.5",
+      "text-muted-foreground flex min-h-9 min-w-0 flex-wrap items-center gap-1.5 px-2 pt-1.5 pb-0.5",
       className
     )}
     data-slot="composer-footer"
