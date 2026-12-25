@@ -46,8 +46,8 @@ const HostListItem = ({
   return (
     <div
       className={cn(
-        "border-border flex flex-col gap-2 rounded-lg border p-2.5 transition-colors",
-        isActive ? "bg-accent/65" : "bg-muted/35"
+        "flex flex-col gap-2 rounded-md p-2.5 transition-colors",
+        isActive ? "bg-accent/70" : "bg-muted/35 hover:bg-muted/55"
       )}
       data-host-active={isActive ? "true" : "false"}
       data-host-label={live.label}
@@ -55,27 +55,30 @@ const HostListItem = ({
       data-testid="host-list-item"
     >
       <div className="flex items-start justify-between gap-2">
-        <button
-          className="hover:bg-muted/70 flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors"
-          data-testid="host-select-button"
-          onClick={handleSelect}
-          type="button"
-        >
-          <HugeiconsIcon
-            aria-hidden="true"
-            className="text-muted-foreground size-3.5 shrink-0"
-            icon={ServerStack01Icon}
-            strokeWidth={1.75}
-          />
-          <span className="flex min-w-0 flex-1 flex-col items-start">
-            <span className="text-foreground w-full truncate text-sm font-medium">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <button
+            className="hover:bg-muted/70 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors"
+            data-testid="host-select-button"
+            onClick={handleSelect}
+            type="button"
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              className="text-muted-foreground size-3.5 shrink-0"
+              icon={ServerStack01Icon}
+              strokeWidth={1.75}
+            />
+            <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
               {live.label}
             </span>
-            <span className="text-muted-foreground w-full truncate font-mono text-xs">
-              {live.baseUrl}
-            </span>
+          </button>
+          <span
+            className="text-muted-foreground block truncate pr-2 pl-7.5 font-mono text-xs"
+            data-selectable="true"
+          >
+            {live.baseUrl}
           </span>
-        </button>
+        </div>
         <Tooltip>
           <TooltipTrigger
             render={

@@ -330,6 +330,9 @@ html[data-window-focused="false"] {
   [data-slot="message-content"],
   [data-slot="bubble"],
   [data-slot="code-block-content"],
+  [data-slot="field-error"],
+  [data-slot="toast-title"],
+  [data-slot="toast-description"],
   [data-selectable="true"]
 ) {
   user-select: text;

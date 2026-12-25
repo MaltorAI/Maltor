@@ -143,25 +143,29 @@ const HostEchoRow = ({ hostId, isConnected }: HostEchoRowProps) => {
             : t("echo.sendButton")}
         </Button>
       </form>
-      {live?.lastEcho === null || live?.lastEcho === undefined ? null : (
-        <div
-          className="bg-muted/60 flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-xs"
-          data-testid="echo-result"
-        >
-          <p
-            className="text-foreground truncate font-mono"
-            data-testid="echo-result-message"
+      <div aria-live="polite">
+        {live?.lastEcho === null || live?.lastEcho === undefined ? null : (
+          <div
+            className="bg-muted/60 flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-xs"
+            data-testid="echo-result"
           >
-            {live.lastEcho.message}
-          </p>
-          <span
-            className="text-muted-foreground truncate font-mono"
-            data-testid="echo-result-daemon-instance-id"
-          >
-            {t("system.daemonInstanceId")}: {live.lastEcho.daemonInstanceId}
-          </span>
-        </div>
-      )}
+            <p
+              className="text-foreground truncate font-mono"
+              data-selectable="true"
+              data-testid="echo-result-message"
+            >
+              {live.lastEcho.message}
+            </p>
+            <span
+              className="text-muted-foreground truncate font-mono"
+              data-selectable="true"
+              data-testid="echo-result-daemon-instance-id"
+            >
+              {t("system.daemonInstanceId")}: {live.lastEcho.daemonInstanceId}
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -199,13 +203,12 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
 
   return (
     <section
-      aria-live="polite"
-      className="border-border divide-border flex flex-col divide-y rounded-lg border p-3"
+      className="bg-muted/30 divide-border/60 flex flex-col divide-y rounded-lg p-3"
       data-connection-state={live.state}
       data-testid="connection-status-banner"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div aria-live="polite" className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <ConnectionStatusBadge
               state={live.state}
@@ -218,13 +221,14 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
           {live.lastResyncReason === null ? null : (
             <span
               className="text-muted-foreground text-xs"
+              data-selectable="true"
               data-testid="resync-reason"
             >
               {t("connection.resyncReasonLabel")}: {live.lastResyncReason}
             </span>
           )}
           {live.lastError === null ? null : (
-            <p className="text-destructive text-xs">
+            <p className="text-destructive text-xs" data-selectable="true">
               [{live.lastError.code}] {live.lastError.message}
             </p>
           )}
@@ -268,6 +272,7 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
           </dt>
           <dd
             className="text-foreground truncate font-mono"
+            data-selectable="true"
             data-testid="daemon-instance-id"
           >
             {live.daemonInstanceId ?? unavailable}
@@ -275,13 +280,13 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-muted-foreground">{t("system.version")}</dt>
-          <dd className="text-foreground font-mono">
+          <dd className="text-foreground font-mono" data-selectable="true">
             {systemInfo?.version ?? unavailable}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5">
           <dt className="text-muted-foreground">{t("system.platform")}</dt>
-          <dd className="text-foreground font-mono">
+          <dd className="text-foreground font-mono" data-selectable="true">
             {systemInfo === null
               ? unavailable
               : `${systemInfo.platform}/${systemInfo.arch}`}

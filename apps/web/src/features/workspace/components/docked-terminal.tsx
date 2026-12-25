@@ -91,12 +91,17 @@ export const DockedWorkspaceTerminal = ({
 
     let disposed = false;
 
+    const initialFontSnapshot = fontStore.getSnapshot();
+    let lastFontFamily = readTerminalFontFamily();
+    let lastFontSize = initialFontSnapshot.preferences.codeFontSize;
+    let lastMonoStatus = initialFontSnapshot.monoStatus;
+
     const terminal = new Terminal({
       allowProposedApi: true,
       convertEol: true,
       cursorBlink: true,
-      fontFamily: readTerminalFontFamily(),
-      fontSize: fontStore.getSnapshot().preferences.codeFontSize,
+      fontFamily: lastFontFamily,
+      fontSize: lastFontSize,
       fontWeight: "400",
       fontWeightBold: "600",
       minimumContrastRatio: 4.5,
@@ -122,14 +127,23 @@ export const DockedWorkspaceTerminal = ({
       if (disposed) {
         return;
       }
+      const snapshot = fontStore.getSnapshot();
       const nextFontFamily = readTerminalFontFamily();
-      const nextFontSize = fontStore.getSnapshot().preferences.codeFontSize;
-      if (terminal.options.fontFamily !== nextFontFamily) {
-        terminal.options.fontFamily = nextFontFamily;
+      const nextFontSize = snapshot.preferences.codeFontSize;
+      const nextMonoStatus = snapshot.monoStatus;
+      // Track `monoStatus` so lazy Fontsource mono chunks clear xterm's cached fallback glyphs once ready.
+      if (
+        nextFontFamily === lastFontFamily &&
+        nextFontSize === lastFontSize &&
+        nextMonoStatus === lastMonoStatus
+      ) {
+        return;
       }
-      if (terminal.options.fontSize !== nextFontSize) {
-        terminal.options.fontSize = nextFontSize;
-      }
+      lastFontFamily = nextFontFamily;
+      lastFontSize = nextFontSize;
+      lastMonoStatus = nextMonoStatus;
+      terminal.options.fontFamily = nextFontFamily;
+      terminal.options.fontSize = nextFontSize;
       terminal.clearTextureAtlas();
       fitSafely();
     };

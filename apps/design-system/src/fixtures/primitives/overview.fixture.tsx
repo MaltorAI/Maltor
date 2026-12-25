@@ -590,7 +590,7 @@ const TabsAndOverlaysCase = () => {
               <CollapsibleContent className="mt-2">
                 <div className="border-border flex flex-col gap-1 rounded-lg border p-2.5 font-mono text-xs">
                   <span className="truncate">markdown/markdown.tsx</span>
-                  <span className="truncate">composer/tray-well.tsx</span>
+                  <span className="truncate">composer/composer.tsx</span>
                 </div>
               </CollapsibleContent>
             </Collapsible>

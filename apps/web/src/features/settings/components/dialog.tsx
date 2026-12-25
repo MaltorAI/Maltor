@@ -667,10 +667,10 @@ const KeybindingsSection = () => {
     globalThis.window?.__MALTOR_DESKTOP__?.platform === "darwin";
 
   return (
-    <div className="border-border divide-border flex flex-col divide-y rounded-lg border">
+    <div className="divide-border/50 flex flex-col divide-y">
       {SHORTCUT_ORDER.map((id) => (
         <div
-          className="flex items-center justify-between gap-3 px-3 py-2.5"
+          className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
           key={id}
         >
           <div className="flex min-w-0 items-center gap-2">
@@ -743,7 +743,7 @@ const CategoryNav = ({
   return (
     <nav
       aria-label={t("settings.title")}
-      className="flex flex-row gap-1 overflow-x-auto sm:flex-col sm:gap-0.5 sm:overflow-x-visible"
+      className="flex flex-row gap-1 overflow-x-auto overscroll-x-contain sm:flex-col sm:gap-0.5 sm:overflow-x-visible"
     >
       {visibleCategories.map((category, index) => {
         const isActive = category.id === activeTab;
@@ -858,7 +858,7 @@ export const SettingsDialog = ({
         initialFocus={searchInputRef}
         showCloseButton={false}
       >
-        <aside className="bg-sidebar border-border flex shrink-0 flex-col gap-2 border-b p-3 sm:w-[204px] sm:border-r sm:border-b-0">
+        <aside className="bg-sidebar border-border/50 flex shrink-0 flex-col gap-2 border-b p-3 sm:w-[204px] sm:border-r sm:border-b-0">
           <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5">
             <DialogTitle className="text-sidebar-foreground text-sm font-semibold">
               {t("settings.title")}
@@ -890,7 +890,7 @@ export const SettingsDialog = ({
             autoCapitalize="off"
             autoComplete="off"
             autoCorrect="off"
-            className="bg-background/85 h-[26px] px-2.5 text-xs"
+            className="bg-background/85 px-2.5 text-xs"
             data-testid="settings-search-input"
             onChange={(event) => {
               setFilterQuery(event.target.value);
@@ -910,7 +910,7 @@ export const SettingsDialog = ({
         </aside>
 
         <div className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <header className="border-border flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5">
+          <header className="border-border/50 flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5">
             <div className="min-w-0 flex-1">
               <h2 className="text-foreground truncate text-sm font-semibold">
                 {t(`settings.tabs.${effectiveTab}`)}
@@ -939,7 +939,7 @@ export const SettingsDialog = ({
             </DialogClose>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
             {effectiveTab === "appearance" ? <AppearanceSection /> : null}
             {effectiveTab === "typography" ? <TypographySection /> : null}
             {effectiveTab === "hosts" ? hostsSlot : null}
