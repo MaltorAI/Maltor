@@ -10,6 +10,7 @@ pub(crate) use unix::*;
 #[cfg(windows)]
 pub(crate) use windows::*;
 
+#[cfg(unix)]
 pub(crate) const KILL_POLL_INTERVAL: Duration = Duration::from_millis(25);
 pub(crate) const MIN_SIGKILL_WAIT: Duration = Duration::from_millis(500);
 pub(crate) const MAX_SIGKILL_WAIT: Duration = Duration::from_millis(1_000);

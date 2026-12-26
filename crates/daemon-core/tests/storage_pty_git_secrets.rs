@@ -59,16 +59,6 @@ fn init_temp_repo(repo_dir: &Path) -> String {
     run_git_helper(repo_dir, &["rev-parse", "HEAD"])
 }
 
-#[cfg(unix)]
-fn is_pid_alive(pid: u32) -> bool {
-    let status = std::process::Command::new("kill")
-        .args(["-0", &pid.to_string()])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    matches!(status, Ok(s) if s.success())
-}
-
 struct UnavailableKeyring;
 
 impl KeyringBackend for UnavailableKeyring {
@@ -657,19 +647,16 @@ async fn class5_pty_pid_reaping_worktree_cleanup_and_proxy_no_proxy_merge() {
     pool.destroy_all().await;
     assert!(pool.list().is_empty());
 
-    #[cfg(unix)]
-    {
-        for pid in [s1.pid, s2.pid].into_iter().flatten() {
-            let mut dead = false;
-            for _ in 0..30 {
-                if !is_pid_alive(pid) {
-                    dead = true;
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
+    for pid in [s1.pid, s2.pid].into_iter().flatten() {
+        let mut dead = false;
+        for _ in 0..30 {
+            if !maltor_process::is_process_alive(pid) {
+                dead = true;
+                break;
             }
-            assert!(dead, "PTY child PID {pid} must be reaped after destroy_all");
+            tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        assert!(dead, "PTY child PID {pid} must be reaped after destroy_all");
     }
 
     // 5b. ProxyConfig env injection + GitAdapter worktree cleanup + zero-dirty-tree merge-tree

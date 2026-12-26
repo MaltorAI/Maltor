@@ -101,9 +101,10 @@ pub fn validate_worktree_path(root: &Path, target: &Path) -> Result<PathBuf, Git
         });
     }
 
-    let canonical_root = root.canonicalize().map_err(|err| GitError::InvalidPath {
-        reason: format!("worktree root '{}' is inaccessible: {err}", root.display()),
-    })?;
+    let canonical_root =
+        normalize_canonical_path(root.canonicalize().map_err(|err| GitError::InvalidPath {
+            reason: format!("worktree root '{}' is inaccessible: {err}", root.display()),
+        })?);
     if !canonical_root.is_dir() {
         return Err(GitError::InvalidPath {
             reason: format!(
@@ -154,14 +155,17 @@ pub fn validate_worktree_path(root: &Path, target: &Path) -> Result<PathBuf, Git
         existing = parent;
     }
 
-    let mut resolved = existing
-        .canonicalize()
-        .map_err(|err| GitError::InvalidPath {
-            reason: format!(
-                "failed to canonicalize worktree ancestor '{}': {err}",
-                existing.display()
-            ),
-        })?;
+    let mut resolved =
+        normalize_canonical_path(
+            existing
+                .canonicalize()
+                .map_err(|err| GitError::InvalidPath {
+                    reason: format!(
+                        "failed to canonicalize worktree ancestor '{}': {err}",
+                        existing.display()
+                    ),
+                })?,
+        );
     for segment in tail_segments.into_iter().rev() {
         resolved.push(segment);
     }
@@ -185,4 +189,55 @@ pub fn validate_worktree_path(root: &Path, target: &Path) -> Result<PathBuf, Git
     }
 
     Ok(resolved)
+}
+
+/// Strips Win32 extended-length verbatim prefixes (`\\?\C:\...` / `\\?\UNC\...`) produced by
+/// `std::fs::canonicalize` on Windows so Git for Windows (`git worktree add/remove`) receives
+/// standard Win32 paths rather than rejecting `\\?\` arguments.
+fn normalize_canonical_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        strip_windows_verbatim_prefix(path)
+    }
+    #[cfg(not(windows))]
+    {
+        path
+    }
+}
+
+#[cfg(any(windows, test))]
+fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let Some(s) = path.to_str() else {
+        return path;
+    };
+    if let Some(unc_rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unc_rest}"));
+    }
+    if let Some(drive_rest) = s.strip_prefix(r"\\?\")
+        && drive_rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(drive_rest);
+    }
+    path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_windows_verbatim_drive_and_unc_prefixes() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(PathBuf::from(r"\\?\C:\Users\runner\worktrees\wt1")),
+            PathBuf::from(r"C:\Users\runner\worktrees\wt1")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(PathBuf::from(r"\\?\UNC\srv\share\wt1")),
+            PathBuf::from(r"\\srv\share\wt1")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(PathBuf::from("/tmp/worktrees/wt1")),
+            PathBuf::from("/tmp/worktrees/wt1")
+        );
+    }
 }
