@@ -32,12 +32,13 @@
    - 进程树对账：对齐 `packages/process/test/integration/` 中的真实 OS 子进程/孙进程回收行为。
    - 端到端对账：Wave 3–Wave 4 使用 `e2e/{web-multi-host,mobile-shell,design-system-audit}.spec.ts` 及替换 `electron-smoke.spec.ts` 的 Tauri 冒烟测试完成验收。
 3. **原子退役**：只有当 Wave 0 – Wave 3 全部对账通过后，才在 **Wave 4** 一次性原子移除旧 TS `apps/daemon`、Electron `apps/desktop`、`packages/{process,agents}` 及 `node-pty`/`drizzle`/`electron-builder` 等依赖，避免仓库长期卡在「半新半旧、两边都坏」的状态。
-4. **给 0 基础创始人的 5 条 Agent 编排铁律**：
-   - 一次只派发一个「拥有明确文件边界 + 自带验证命令」的切片，严禁把一整波直接甩给单个 Agent。
-   - 所有跨 crate / 跨端类型必须先在 **Wave 0**（`crates/contract`）锁定，再并行启动 Wave 1。
-   - 验收只看**真实退出码、测试日志与构建产物**，不接受「我感觉写好了」的口头汇报。
-   - 涉及并发、进程回收、安全校验、数据迁移的切片，完成后必须另开只读审计上下文核查。
-   - 任意切片卡住超过 2 轮自修立即停下汇报，优先拆分或回滚，绝不硬打补丁破坏主干。
+4. **给 0 基础创始人的 6 条 Agent 质量闭环铁律（解决「点、线、面」与测试膨胀）**：
+   - **切片与显式 Push 技能注入**：一次只派发一个「拥有明确文件边界 + 自带验证命令」的切片；主会话派单必须在 `Read first:` 栏**显式填入必读技能路径**（新建模块必带 `semantic-paths` + `codebase-design`；状态机/协议/契约必带 `tdd` + `rust-async`；桌面壳必带 `tauri-shell` + `webview-quirks`；修 Bug 必带 `diagnosing-bugs`），绝不指望子代理自觉翻列表。
+   - **契约代码先行 + 5 类失败边界必填**：所有跨 crate / 跨端类型必须先在 **Wave 0**（`crates/contract`）写成代码锁死再并行派单；每个派单 Brief 的 `Contract` 栏必须显式列出适用的 **5 类异常边界**（① 畸形/超长输入；② 超时/崩溃 Fail-closed；③ 并发重入；④ 重启/断线恢复；⑤ 进程/句柄零泄漏），逼子代理从第一轮测试开始覆盖非 Happy Path。
+   - **真实证据回执验收**：验收只看**真实退出码、测试日志与 3 行 `[TDD Receipt]`（含改代码前观察到的 Red 报错名）**，高危状态机可采用「先只授权改测试看红灯、再授权改源码」的两步拆单。
+   - **异构只读对抗审计（卡点 1 — 吹哨人）**：核心切片完成后必须另开全新空白上下文运行 [verifier-checklist.md](../.agents/skills/feat-ledger/references/verifier-checklist.md) 只读审查，专门抓测试假绿、漏掉的失败分支，以及**同一接缝下复制粘贴的雷同测试（打回要求归并为表驱动用例）**。
+   - **波次收官专项重构与测试修剪（卡点 2 — Simplify & Prune Pass）**：把“写功能”和“重构修剪”彻底解耦——在 **Wave 1、Wave 2、Wave 3 每个波次全部切片合入绿灯后**，固定追加一次 20–30 分钟的**纯减法收口切片**（严禁改外部行为：① 按 [`codebase-design/DEEPENING.md`](../.agents/skills/codebase-design/DEEPENING.md) 删除测试法合并浅模块、抽公共 `TestHarness`；② 按 Kill-Switch 原则修剪已被同层表驱动或上层契约覆盖的冗余测试，每删一处跑绿测试）。
+   - **止损熔断**：任意切片卡住超过 2 轮自修立即停下汇报，优先拆分或回滚，绝不硬打补丁破坏主干。
 
 ---
 

@@ -1,70 +1,64 @@
 ---
 name: tdd
-description: Test-driven development and anti-bloat test hygiene for Maltor. Use when building core state machines, contract/protocol/security boundaries, or fixing bugs test-first (red-green-refactor), or consolidating bloated/redundant tests.
+description: Test-driven development workflow. MUST read BEFORE coding state machines, protocols, contracts, security guards, or bug fixes — enforces vertical Red-Green slices, failure-mode coverage, and a verifiable Red-Green receipt.
 ---
 
-# Maltor TDD & Test Hygiene
+# Test-Driven Development
 
-Test observable behavior at public seams using vertical Red-Green-Refactor slices, and keep the test suite lean by modeling invariants instead of appending incident logs.
+TDD is the red → green loop. This skill is the reference that makes that loop produce tests worth keeping: what a good test is, where tests go, the anti-patterns, and the rules of the loop. Every section applies on every cycle: consult them before and during the loop, not after.
 
-## When TDD Applies vs. When to Skip
+When exploring the codebase, read `GLOSSARY.md` (if it exists) so test names and interface vocabulary match the project's domain language, and respect ADRs in the area you're touching.
 
-| Scope | Discipline |
-| --- | --- |
-| **Required**: Core business state machines (DAG/task transitions, approvals, WS reconnect/resync, worktree/process lifecycle), contract/protocol/security boundaries (`packages/contract`, oRPC, WS envelopes, auth/Origin/path traversal, ACP normalization), and all bug fixes or P0/P1 review fixes | **Test-first**: write a minimal failing test reproducing the requirement or bug before editing production code. |
-| **Skip rigid test-first**: Pure CSS/visual layout polish, copy/i18n tweaks, docs, and throwaway spikes | Still verify with `pnpm check` and visual review before finishing. |
+<!-- Maltor customization: explicit scope boundary so agents skip ceremony on pure visual/doc edits -->
+## Scope: when to use vs. skip
 
-## What a Good Test Is
+- **Mandatory test-first**: state machines, concurrency/lifecycle coordinators, wire protocols, public contracts/schemas, auth/path/security guards, and all bug or P0/P1 review fixes.
+- **Skip test-first**: pure visual styling/layout polish, copy/i18n strings, documentation, and throwaway spikes.
+<!-- End Maltor customization -->
 
-- Tests observable behavior at public **seams** (`@maltor/contract`, oRPC procedures, WS frames, `AgentDriver` / `PtyPool`, `HostConnectionPool`, desktop security/lifecycle helpers), never private internals.
-- Consult `docs/architecture/overview.md`, `docs/adrs/`, and `packages/contract` so test vocabulary matches Maltor's domain language.
-- See [tests.md](./tests.md) for Vitest seam and consolidation patterns, and [mocking.md](./mocking.md) for Maltor boundary rules.
+## What a good test is
 
-## Seams Policy (No Unnecessary Stalls)
+Tests verify behavior through public interfaces, not implementation details. Code can change entirely; tests shouldn't. A good test reads like a specification: "user can checkout with valid cart" tells you exactly what capability exists, and it survives refactors because it doesn't care about internal structure.
 
-- State the seam under test briefly (what it catches and what it leaves out).
-- For already-locked contracts, ADRs, or clear bug repros, proceed directly without halting to ask the user.
-- Confirm seams with the user **only** when introducing an ambiguous new cross-package public contract or boundary.
+See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
-## The Loop (Vertical Slicing: Red → Green → Refactor)
+## Seams: where tests go
 
-Work in **vertical slices (tracer bullets)**—never horizontal slicing (never dump 20 imagined tests before implementing).
+A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
 
-1. **Red**: Write ONE minimal failing test at the seam and watch it fail for the right reason.
-2. **Green**: Write only enough production code to pass that test.
-3. **Refactor (while green)**: Clean up duplication in both production code and test code before starting the next slice.
+**Test only at pre-agreed seams.** Before writing any test, write down the seams under test and confirm them with the user. No test is written at an unconfirmed seam. You can't test everything, so agreeing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
 
-## Anti-Patterns
+Ask: "What's the public interface, and which seams should we test?" Give each proposed seam a one-line note on what it catches and what it misses.
 
-- **Implementation-coupled**: Mocking internal collaborators, testing private helpers, or asserting call order that breaks on behavior-preserving refactors.
-- **Tautological**: Recomputing expected values with the same formula as the code under test; expected values must come from independent known-good literals or specs.
-- **Mock drift**: Hand-crafted mocks inventing shapes the real dependency never produces.
-- **Horizontal slicing**: Bulk test generation ahead of implementation.
-- **Append-only regression rot (test bloat)**: Adding a copy-pasted `it(...)` for every bug or PR instead of modeling invariants.
+When the shape of that interface is itself in question (how deep the module is, where the seam belongs, what the interface should expose), call the Skill tool with "codebase-design" for the vocabulary. It is the shared source of the module, interface, depth, seam, adapter, leverage and locality terms, and it is a reference to consult, not a session to run.
 
-## Anti-Bloat & Test Hygiene Rules
+<!-- Maltor customization: non-blocking seam confirmation for background subagents + mandatory failure-mode checklist -->
+- **Delegated / locked-spec execution**: If an ADR, spec, or task brief already defines the interface seam (or you are reproducing a bug), do **not** stall waiting for interactive confirmation — state the seam and proceed. Ask the user only when inventing an ambiguous new public interface.
+- **Beyond the happy path**: At every stateful or boundary seam, check which of these 5 failure classes apply and cover them in vertical slices: (1) malformed/oversized/hostile input, (2) downstream timeout/crash/disconnect (fail-closed), (3) concurrent or duplicate calls, (4) restart/reconnect recovery, and (5) resource cleanup.
+<!-- End Maltor customization -->
 
-1. **Extend or parameterize before appending**: For a new edge case or bug fix on an existing seam, first check if it belongs as a new row in `it.each(...)` or a strengthened assertion inside an existing spec. Add a new `it(...)` **only** for a distinct invariant or failure mode not yet represented.
-2. **Name by invariant, never by incident**: Describe contractual behavior (`"rejects traversal, null-byte, and symlink escapes"`), never archaeology (`"fixes bug #42 when X was undefined"`). Cover equivalence classes rather than anecdotal inputs.
-3. **Put tests at the cheapest layer that catches the bug (Testing Trophy)**:
-   - Pure logic, state transitions, parsers, path guards → fast millisecond Vitest unit tests (zero I/O).
-   - Persistence, HTTP, WS, PTY, ACP, process reaping → focused real integration tests (`node:sqlite`, Hono, `fake-acp-agent.mjs`) verifying wiring and concurrency invariants, not re-testing every input permutation.
-   - Playwright E2E (`e2e/`) → small, high-value cross-layer journeys only (zero MSW, never a bug dumping ground).
-4. **Tests are not sacred — prune and consolidate**: During Refactor and milestone Simplify reviews, merge overlapping tests covering the same invariant, delete obsolete tests subsumed by stronger seam tests, and extract shared test builders once setup repeats ≥3 times.
-5. **Kill-switch check**: Ask *"If I delete this test and reintroduce the bug, would another test at the same or higher seam already fail?"* If yes, fold or delete it.
+## Anti-patterns
 
-## Compliance & Verification Receipts
+- **Implementation-coupled**: mocks internal collaborators, tests private methods, or verifies through a side channel (querying the database instead of using the interface). The tell: the test breaks when you refactor but behavior hasn't changed.
+- **Tautological**: the assertion recomputes the expected value the way the code does (`expect(add(a, b)).toBe(a + b)`, a snapshot derived by hand the same way, a constant asserted equal to itself), so it passes by construction and can never disagree with the code. Expected values must come from an independent source of truth: a known-good literal, a worked example, the spec.
+- **Mock drift**: a boundary mock returns, raises or writes something the real dependency never would, so the test passes against behaviour that doesn't exist. Take the mock's behaviour from an independent source of truth too: a recorded response, the dependency's docs or types, a contract test.
+- **Horizontal slicing**: writing all tests first, then all implementation. Bulk tests verify _imagined_ behavior: you test the _shape_ of things rather than user-facing behavior, the tests go insensitive to real changes, and you commit to test structure before understanding the implementation. Work in **vertical slices** instead: one test → one implementation → repeat, each test a **tracer bullet** that responds to what the last cycle taught you.
+<!-- Maltor customization: write-time equivalence table habit (suite-wide pruning stays in separate review/refactor passes) -->
+- **Append-only incident logs**: copy-pasting a near-duplicate test per bug fix or naming tests after ticket IDs (`"fixes bug #42"`). Name tests by contractual invariant, and when adding edge cases to an existing seam, add rows to a parameterized/table-driven test (or property test) instead of duplicating setup blocks.
+<!-- End Maltor customization -->
 
-Prompts alone cannot guarantee test-first execution; enforce it structurally:
+## Rules of the loop
 
-- **High-risk bugs, P0/P1 review fixes, and core state machines (Two-Step Split)**: Run Step 1 (`test/**` only, no `src/**` edits) to observe a real failing Red run, then Step 2 (`src/**` edits) to turn it Green.
-- **Standard vertical slices (3-Line Receipt)**: Every implementation handoff must report:
-  1. **Red**: failing test name and error observed before production edits;
-  2. **Green**: passing command result after edits;
-  3. **Hygiene**: which existing spec/`it.each` was extended, or why a new `it(...)` was necessary.
-- **Fallback proof (`Revert-src` Red Check)**: If code was written before tests by mistake, temporarily revert/flip only the `src/` fix, run the targeted `vitest` file to prove it turns Red, then restore to Green.
-- **Independent review gate**: Treat tautological/mock-drift tests (still green if the bug returns) and append-only duplicate test bloat as explicit P1 review findings.
+- **Red before green.** Write the failing test first, then only enough code to pass it. Don't anticipate future tests or add speculative features.
+- **One slice at a time.** One seam, one test, one minimal implementation per cycle.
+- **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
 
----
+<!-- Maltor customization: observable proof-of-work receipt so skipped TDD is immediately visible -->
+## Verification Receipt
 
-*Adapted from `mattpocock/skills` (`skills/engineering/tdd`, MIT License), tailored for Maltor.*
+Include a 3-line `[TDD Receipt]` in your completion summary whenever this skill applies:
+
+1. **Seam & failures covered**: public interface tested + non-happy-path cases exercised.
+2. **Red**: exact failing test name and failure reason observed *before* production code edits (if you edited production code first by mistake, temporarily revert the production fix, observe Red, then restore Green).
+3. **Green**: exact test command run and passing result.
+<!-- End Maltor customization -->

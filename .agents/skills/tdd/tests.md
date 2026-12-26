@@ -1,72 +1,100 @@
-# Vitest Seam & Consolidation Examples
+# Good and Bad Tests
 
-Use Vitest (`vitest`) with TypeScript. Test public seams and invariants, not private call sequences.
+## Good Tests
 
-## 1. Seam Test vs. Implementation-Coupled Test
+**Integration-style**: Test through real interfaces, not mocks of internal parts.
 
-```ts
-// BAD: coupled to internal helper calls and mock call order
-it("calls normalizePath before spawning worktree", async () => {
-  const normalizeSpy = vi.spyOn(pathGuard, "normalizeRepoPath");
-  const gitSpy = vi.spyOn(gitExec, "run").mockResolvedValue({ stdout: "" });
-
-  await worktreeService.create({ repoRoot: "/repo", branch: "feat/a" });
-
-  expect(normalizeSpy).toHaveBeenCalledBefore(gitSpy);
-});
-
-// GOOD: tests observable seam behavior against real temp repo / boundary
-it("creates an isolated worktree and rejects paths escaping repoRoot", async () => {
-  const created = await worktreeService.create({
-    repoRoot,
-    branch: "feat/a",
-  });
-  expect(created.worktreePath.startsWith(repoRoot)).toBe(true);
-
-  await expect(
-    worktreeService.create({ repoRoot, branch: "../../escape" }),
-  ).rejects.toThrowError(/INVALID_PATH|traversal/i);
+```typescript
+// GOOD: Tests observable behavior
+test("user can checkout with valid cart", async () => {
+  const cart = createCart();
+  cart.add(product);
+  const result = await checkout(cart, paymentMethod);
+  expect(result.status).toBe("confirmed");
 });
 ```
 
-## 2. Independent-Literal Expectation vs. Tautology
+Characteristics:
 
-```ts
-// BAD: mirrors production formula, so bugs in both pass silently
-it("computes next reconnect delay", () => {
-  const attempt = 3;
-  expect(nextBackoffMs(attempt, 500)).toBe(500 * 2 ** attempt);
-});
+- Tests behavior users/callers care about
+- Uses public API only
+- Survives internal refactors
+- Describes WHAT, not HOW
+- One logical assertion per test
 
-// GOOD: independent literal spec values
-it("caps exponential reconnect backoff at 30_000 ms", () => {
-  expect(nextBackoffMs(0, 500)).toBe(500);
-  expect(nextBackoffMs(3, 500)).toBe(4_000);
-  expect(nextBackoffMs(10, 500)).toBe(30_000);
+## Bad Tests
+
+**Implementation-detail tests**: Coupled to internal structure.
+
+```typescript
+// BAD: Tests implementation details
+test("checkout calls paymentService.process", async () => {
+  const mockPayment = jest.mock(paymentService);
+  await checkout(cart, payment);
+  expect(mockPayment.process).toHaveBeenCalledWith(cart.total);
 });
 ```
 
-## 3. Invariant Consolidation (`it.each`) vs. Append-Only Incident Log
+Red flags:
 
-```ts
-// BAD: append-only regression rot — copy-pasted tests per bug/PR
-it("rejects .. traversal", () => {
-  expect(() => assertSafeRelativePath("../etc/passwd")).toThrow();
-});
-it("fixes bug when path has null byte", () => {
-  expect(() => assertSafeRelativePath("src/a.ts\0.png")).toThrow();
-});
-it("fixes review issue for absolute path on unix", () => {
-  expect(() => assertSafeRelativePath("/etc/passwd")).toThrow();
+- Mocking internal collaborators
+- Testing private methods
+- Asserting on call counts/order
+- Test breaks when refactoring without behavior change
+- Test name describes HOW not WHAT
+- Verifying through external means instead of interface
+
+```typescript
+// BAD: Bypasses interface to verify
+test("createUser saves to database", async () => {
+  await createUser({ name: "Alice" });
+  const row = await db.query("SELECT * FROM users WHERE name = ?", ["Alice"]);
+  expect(row).toBeDefined();
 });
 
-// GOOD: single equivalence-class invariant table; add new edge cases as rows
-it.each([
-  { label: "parent traversal", input: "../etc/passwd" },
-  { label: "nested traversal", input: "src/../../secret" },
-  { label: "null byte", input: "src/a.ts\0.png" },
-  { label: "absolute path", input: "/etc/passwd" },
-])("rejects unsafe relative path ($label)", ({ input }) => {
-  expect(() => assertSafeRelativePath(input)).toThrowError(/unsafe path/i);
+// GOOD: Verifies through interface
+test("createUser makes user retrievable", async () => {
+  const user = await createUser({ name: "Alice" });
+  const retrieved = await getUser(user.id);
+  expect(retrieved.name).toBe("Alice");
 });
 ```
+
+**Tautological tests**: Expected value restates the implementation, so the test passes by construction.
+
+```typescript
+// BAD: Expected value is recomputed the way the code computes it
+test("calculateTotal sums line items", () => {
+  const items = [{ price: 10 }, { price: 5 }];
+  const expected = items.reduce((sum, i) => sum + i.price, 0);
+  expect(calculateTotal(items)).toBe(expected);
+});
+
+// GOOD: Expected value is an independent, known literal
+test("calculateTotal sums line items", () => {
+  expect(calculateTotal([{ price: 10 }, { price: 5 }])).toBe(15);
+});
+```
+
+<!-- Maltor customization: language-agnostic equivalence-class table pattern -->
+## Table-Driven Equivalence Classes Over Incident Copy-Paste
+
+When covering multiple failure modes or edge cases on the same seam (parsers, path/auth guards, state transitions), express them as a single table-driven test (or property test in languages that support generative testing) rather than copy-pasting separate incident tests:
+
+```text
+// BAD: append-only incident tests named after bug reports
+test("rejects ..")
+test("fixes bug #42 null byte")
+test("fixes review comment absolute path")
+
+// GOOD: single invariant table across equivalence classes (works in any test runner)
+cases = [
+  ("parent traversal", "../etc/passwd"),
+  ("nested traversal", "a/../../secret"),
+  ("null byte",        "a.txt\0.png"),
+  ("absolute path",    "/etc/passwd"),
+]
+for (label, input) in cases:
+  assert parse_relative_path(input) is Err(UnsafePath)
+```
+<!-- End Maltor customization -->

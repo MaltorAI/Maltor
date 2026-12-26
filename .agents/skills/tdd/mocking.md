@@ -1,32 +1,74 @@
-# Maltor Boundary Mocking Guide
+# When to Mock
 
-## Prefer Real Local Boundaries
+Mock at **system boundaries** only:
 
-Maltor tests run locally against real lightweight boundaries by default:
+- External APIs (payment, email, etc.)
+- Databases (sometimes - prefer test DB)
+- Time/randomness
+- File system (sometimes)
 
-- **SQLite**: real `node:sqlite` (`DatabaseSync`) in a temporary directory.
-- **Filesystem & Git**: real `mkdtemp` directories and local Git repos.
-- **HTTP & WebSocket**: real local Hono / oRPC / WS server bound to `127.0.0.1` on ephemeral port `0`.
-- **PTY & ACP**: real `node-pty` and the `fake-acp-agent.mjs` fixture.
-- **E2E (`e2e/`)**: real daemon + real UI with **zero MSW** (MSW is opt-in `dev:mock` only).
+Don't mock:
 
-## When to Mock
+- Your own classes/modules
+- Internal collaborators
+- Anything you control
 
-Mock **only** true external or nondeterministic boundaries:
+<!-- Maltor customization: language-agnostic real local boundary rule -->
+## Prefer Real Local Ephemeral Boundaries
 
-1. **External network APIs** outside the local Maltor host.
-2. **Clocks & timers**: `vi.useFakeTimers()` when testing reconnect backoff, heartbeats, or timeouts.
-3. **Randomness / IDs**: deterministic ID/token generators when exact output stability is required.
-4. **Forced OS error injection**: e.g., simulating `EROFS` or `EACCES` on `chmodSync` or disk-full errors that are impractical to trigger reliably on a real filesystem.
+Whenever a boundary runs fast, deterministically, and offline on the local machine, exercise a **real ephemeral instance** instead of a mock:
 
-## Never Mock
+- **Embedded databases**: real temporary/in-memory database instances with real migrations.
+- **Local network transports**: real HTTP/RPC/WebSocket servers bound to `127.0.0.1` on ephemeral port `0`.
+- **Filesystem & VCS**: real OS temporary directories and temporary local Git repositories.
+- **Subprocess protocols**: deterministic fake protocol executables speaking real stdio/socket wire frames.
+- **End-to-end tests**: real frontend talking to real local backend (never network-mocking interceptors in E2E).
 
-- Your own domain modules, state machines, or `@maltor/contract` validators.
-- Internal collaborators inside the same feature slice.
-- Anything you control and can run fast in-process or in a temp directory.
+Reserve mocks/fakes strictly for external third-party networks, wall-clock timers/backoff, randomness/IDs, and OS error conditions (such as `EACCES` or disk-full) that cannot be triggered reliably on a real filesystem.
+<!-- End Maltor customization -->
 
-## Designing Clean Boundary Ports
+## Designing for Mockability
 
-- Follow Maltor's feature-port convention (e.g., `apps/daemon/src/features/` depending only on port interfaces, wired in composition roots).
-- Inject narrow, SDK-style port methods (e.g., `readFile`, `writeFile`, `spawnAgent`) rather than generic stringly-typed dispatchers (`call("fs", ...)`).
-- Keep port contracts small enough that a real local implementation and an in-memory test double (when a real boundary is truly unavailable) satisfy the exact same TypeScript interface.
+At system boundaries, design interfaces that are easy to mock:
+
+**1. Use dependency injection**
+
+Pass external dependencies in rather than creating them internally:
+
+```typescript
+// Easy to mock
+function processPayment(order, paymentClient) {
+  return paymentClient.charge(order.total);
+}
+
+// Hard to mock
+function processPayment(order) {
+  const client = new StripeClient(process.env.STRIPE_KEY);
+  return client.charge(order.total);
+}
+```
+
+**2. Prefer SDK-style interfaces over generic fetchers**
+
+Create specific functions for each external operation instead of one generic function with conditional logic:
+
+```typescript
+// GOOD: Each function is independently mockable
+const api = {
+  getUser: (id) => fetch(`/users/${id}`),
+  getOrders: (userId) => fetch(`/users/${userId}/orders`),
+  createOrder: (data) => fetch("/orders", { method: "POST", body: data }),
+};
+
+// BAD: Mocking requires conditional logic inside the mock
+const api = {
+  fetch: (endpoint, options) => fetch(endpoint, options),
+};
+```
+
+The SDK approach means:
+
+- Each mock returns one specific shape
+- No conditional logic in test setup
+- Easier to see which endpoints a test exercises
+- Type safety per endpoint

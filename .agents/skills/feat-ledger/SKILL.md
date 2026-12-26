@@ -10,8 +10,8 @@ Manage daily product features and complex bugs in a flat, Git-tracked local ledg
 ## Layout & Scope
 
 - **Flat `specs/` layout**: All files live directly under `specs/` (`specs/LEDGER.md`, `specs/CAPABILITIES.md`, `specs/FEAT-XX-<slug>.md`, `specs/BUG-XX-<slug>.md`). NEVER create `specs/items/`, `specs/active/`, or `specs/archive/` subfolders, and NEVER `git mv` spec files across lifecycle transitions — paths stay immutable.
-- **Whole-repo scope**: `specs/LEDGER.md` tracks daily product and engineering features, ideas, and bugs across the repository; `specs/CAPABILITIES.md` stays flat alongside it as the human-facing non-technical product capability map.
-- **No `docs/` translation overhead**: `specs/` (including `specs/CAPABILITIES.md`) is a Chinese-friendly working area outside `docs/` and does not require `zh/` mirrors.
+- **Whole-repo scope**: `specs/LEDGER.md` tracks daily product and engineering features, migration waves, ideas, and bugs across the repository.
+- **No `docs/` translation overhead**: `specs/` is a Chinese-friendly working area outside `docs/` and does not require `zh/` mirrors.
 
 ## Tiered Fast-Track
 
@@ -41,8 +41,8 @@ Manage daily product features and complex bugs in a flat, Git-tracked local ledg
 
 1. Update status to `In Progress` in `specs/LEDGER.md` and `specs/<ID>-<slug>.md`.
 2. **AC Lock**: NEVER delete, reorder, or weaken Acceptance Criteria text without explicit user approval.
-3. Inject [references/coder-contract.md](./references/coder-contract.md) plus the `specs/<ID>-<slug>.md` path into the Coding Worker brief (works across T3 Code `delegate_task`, Claude Code, Codex, or direct execution).
-4. Worker follows [.agents/skills/tdd/SKILL.md](../tdd/SKILL.md) (vertical Red-Green-Refactor slices, anti-bloat invariant tests, real `node:sqlite`/Hono/WS/`fake-acp-agent.mjs`, zero MSW in E2E), passes `pnpm check` + `pnpm spec:check --id <ID>`, fills `Verification Evidence` + `TDD Receipt`, and sets `Status: In Audit`.
+3. Inject [references/coder-contract.md](./references/coder-contract.md), the `specs/<ID>-<slug>.md` path, explicit **Push-routed `Read first` skill paths** (`tdd`, `semantic-paths`, plus `codebase-design` for new interfaces or `diagnosing-bugs` for bug fixes), and the applicable **5 failure classes** (malformed input, timeout/crash fail-closed, concurrency/re-entrancy, restart/reconnect recovery, resource cleanup) into the Coding Worker brief.
+4. Worker executes vertical Red → Green slices ([.agents/skills/tdd/SKILL.md](../tdd/SKILL.md)) against real local ephemeral boundaries (zero network-mocking interceptors in E2E), passes `pnpm check` + `pnpm spec:check`, fills `Verification Evidence` + the 3-line `[TDD Receipt]`, and sets `Status: In Audit`.
 
 ### Step 4: Independent Read-Only Audit & Sign-Off (`In Audit` → `Verified`)
 
@@ -50,11 +50,17 @@ Manage daily product features and complex bugs in a flat, Git-tracked local ledg
    - [references/verifier-checklist.md](./references/verifier-checklist.md)
    - `specs/<ID>-<slug>.md`
    - `git diff`
-   - `pnpm spec:check --id <ID>` output
-2. Reviewer re-runs targeted evidence test files (`pnpm vitest run <files>`) rather than dirtying `dist/` with a full build, and outputs strictly `[VERIFIED]` or `[REJECTED]` with exact `file:line` citations.
+   - `pnpm spec:check` output
+2. Reviewer re-runs targeted evidence test suites (`cargo test -p <crate> <test>` / `pnpm vitest run <files>`) and outputs strictly `[VERIFIED]` or `[REJECTED]` with exact `file:line` citations (flagging missing failure-mode tests or copy-pasted duplicate incident tests as P1).
 3. After `[VERIFIED]` plus the user's ~30s black-box smoke check:
    - Check off `- [x]` on all ACs in `specs/<ID>-<slug>.md` and set `Status: Verified`.
-   - Run `pnpm spec:check --id <ID> --require-verified`.
    - Move the entry from `## 2. Active` to `## 3. Verified` in `specs/LEDGER.md`.
-   - When closing a verified `FEAT`, update the corresponding 1–2 line entry in `specs/CAPABILITIES.md` (plain non-technical user-facing description + status + `FEAT-XX`) so the human product capability map stays current automatically.
    - Run `pnpm fmt`.
+
+### Step 5: Dedicated Simplify & Test-Prune Pass (Wave / Milestone Cadence)
+
+Keep refactoring and test-suite pruning **separate** from Red → Green feature coding:
+
+- At the end of each migration wave (or every 3–5 merged features touching the same module), dispatch a dedicated green-to-green **Simplify & Prune** task (`Contract: zero external behavior change, tests stay green after every edit`):
+  1. **Deepen shallow modules**: Apply [`.agents/skills/codebase-design/SKILL.md`](../codebase-design/SKILL.md) (`DEEPENING.md` deletion test) to collapse pass-through layers and extract test builders repeated ≥3 times.
+  2. **Prune redundant tests (Kill-Switch rule)**: Fold duplicate edge-case tests into table-driven equivalence tests, and delete any lower-level test where reintroducing the bug already fails a cleaner test at the same or higher public seam.
