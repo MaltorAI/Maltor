@@ -23,7 +23,7 @@ pub const DEFAULT_MAX_PTYS: usize = 32;
 const WRITER_CHANNEL_CAPACITY: usize = 256;
 const DATA_BROADCAST_CAPACITY: usize = 1024;
 const EXIT_BROADCAST_CAPACITY: usize = 256;
-const READER_DRAIN_WAIT: Duration = Duration::from_millis(250);
+const READER_DRAIN_WAIT: Duration = Duration::from_millis(1_000);
 const REAP_WAIT_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Default)]
@@ -576,7 +576,12 @@ fn spawn_waiter_thread(
             let _ = reader_done_rx.recv_timeout(READER_DRAIN_WAIT);
 
             let (exit_code, signal) = match status {
-                Ok(exit) => (exit.exit_code(), exit.signal().map(ToOwned::to_owned)),
+                Ok(exit) => (
+                    exit.exit_code(),
+                    exit.to_string()
+                        .strip_prefix("Terminated by ")
+                        .map(ToOwned::to_owned),
+                ),
                 Err(_) => (1, None),
             };
             let _ = exit_tx.send(PtyExitEvent {
@@ -746,7 +751,10 @@ mod tests {
         let pool = PtyPool::new(PtyPoolOptions { max_ptys: 8 });
         let mut exit_rx = pool.subscribe_exit();
         let (shell, args) = if cfg!(windows) {
-            ("cmd.exe", vec!["/C".to_owned(), "exit 0".to_owned()])
+            (
+                "cmd.exe",
+                vec!["/C".to_owned(), "exit".to_owned(), "0".to_owned()],
+            )
         } else {
             ("/bin/sh", vec!["-c".to_owned(), "exit 0".to_owned()])
         };
