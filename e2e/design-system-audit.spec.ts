@@ -892,4 +892,277 @@ test.describe("Design System Mechanical Compliance Audit E2E", () => {
       `Design System mechanical audit failed for ${fixtureCount} fixtures:\n\n${failures.join("\n\n")}`
     ).toEqual([]);
   });
+
+  test("audits Composer long-filename containment, pill hover cards, transparent remove icon, and Lightbox HUD hover/alignment", async ({
+    page,
+  }) => {
+    const sampleBackgroundRgba = async (
+      selector: string
+    ): Promise<readonly [number, number, number, number]> =>
+      await page.evaluate((targetSelector) => {
+        const element = document.querySelector(targetSelector);
+        if (!(element instanceof HTMLElement)) {
+          throw new TypeError(
+            `Missing element for selector: ${targetSelector}`
+          );
+        }
+        const rawColor = getComputedStyle(element).backgroundColor;
+        const canvas = document.createElement("canvas");
+        canvas.width = 1;
+        canvas.height = 1;
+        const context = canvas.getContext("2d");
+        if (context === null) {
+          throw new Error("Could not create 2D canvas context");
+        }
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = rawColor;
+        context.fillRect(0, 0, 1, 1);
+        const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(
+          0,
+          0,
+          1,
+          1
+        ).data;
+        return [red, green, blue, alpha] as const;
+      }, selector);
+
+    const maxRgbaDelta = (
+      first: readonly [number, number, number, number],
+      second: readonly [number, number, number, number]
+    ): number =>
+      Math.max(
+        Math.abs(first[0] - second[0]),
+        Math.abs(first[1] - second[1]),
+        Math.abs(first[2] - second[2]),
+        Math.abs(first[3] - second[3])
+      );
+
+    const maxRgbDelta = (
+      first: readonly [number, number, number, number],
+      second: readonly [number, number, number, number]
+    ): number =>
+      Math.max(
+        Math.abs(first[0] - second[0]),
+        Math.abs(first[1] - second[1]),
+        Math.abs(first[2] - second[2])
+      );
+
+    const longZipId = "gated-long-zip-1";
+    const longZipName = "0c5bc1540564e256b1ab5491aabd35039b6eeae6 (1).zip";
+    const longZipSelector = `[data-mention-id="${longZipId}"]`;
+    const longZipBodySelector = `${longZipSelector} [data-slot="composer-pill-body"]`;
+    const longZipIconSelector = `${longZipSelector} [data-slot="composer-pill-icon"]`;
+    const longZipRemoveSelector = `${longZipSelector} [data-slot="composer-mention-remove"]`;
+
+    await page.goto(baseUrl);
+    const sidebar = page.locator('[data-slot="sidebar-rail"]');
+    await expect(sidebar).toBeVisible();
+
+    const composerTrigger = sidebar
+      .locator('[data-slot="sidebar-item-trigger"]')
+      .filter({
+        has: page.locator('[data-slot="sidebar-item-label"]', {
+          hasText: /^Composer$/u,
+        }),
+      });
+    await composerTrigger.click();
+    await expect(composerTrigger).toHaveAttribute("data-active", "true");
+    await expect(
+      page.locator('[data-slot="composer-mention-chip"]').first()
+    ).toBeVisible();
+
+    const longZipChip = page.locator(longZipSelector);
+    await longZipChip.scrollIntoViewIfNeeded();
+    await expect(longZipChip).toBeVisible();
+    await expect(longZipChip).toContainText(".zip");
+
+    // 1. Long filename containment & zero overlap with adjacent CJK text.
+    const containment = await longZipChip.evaluate((chip) => {
+      const chipRect = chip.getBoundingClientRect();
+      const body = chip.querySelector('[data-slot="composer-pill-body"]');
+      const bodyRect = body?.getBoundingClientRect() ?? null;
+      const overflowingChild = [...(body?.querySelectorAll("*") ?? [])].find(
+        (child) => {
+          const rect = child.getBoundingClientRect();
+          return rect.width > 0 && rect.right > chipRect.right + 1;
+        }
+      );
+
+      const walker = document.createTreeWalker(
+        chip.closest("p") ?? document.body,
+        NodeFilter.SHOW_TEXT
+      );
+      let nextTextNode: Text | null = null;
+      let cursor: Node | null = walker.nextNode();
+      while (cursor !== null) {
+        const position = chip.compareDocumentPosition(cursor);
+        if (
+          !chip.contains(cursor) &&
+          // oxlint-disable-next-line no-bitwise -- DOM compareDocumentPosition returns bit flags.
+          (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+          cursor instanceof Text &&
+          (cursor.textContent?.trim().length ?? 0) > 0
+        ) {
+          nextTextNode = cursor;
+          break;
+        }
+        cursor = walker.nextNode();
+      }
+
+      let nextCharRect: { left: number; top: number } | null = null;
+      let nextTextSnippet = "";
+      if (nextTextNode !== null) {
+        const content = nextTextNode.textContent ?? "";
+        const firstNonSpace = content.search(/\S/u);
+        if (firstNonSpace >= 0) {
+          const range = document.createRange();
+          range.setStart(nextTextNode, firstNonSpace);
+          range.setEnd(nextTextNode, firstNonSpace + 1);
+          const rect = range.getBoundingClientRect();
+          nextCharRect = { left: rect.left, top: rect.top };
+          nextTextSnippet = content.trim().slice(0, 12);
+        }
+      }
+
+      return {
+        chipWidth: chipRect.width,
+        chipRight: chipRect.right,
+        chipTop: chipRect.top,
+        chipHeight: chipRect.height,
+        bodyRight: bodyRect?.right ?? null,
+        overflowingChildTag: overflowingChild?.tagName ?? null,
+        nextCharRect,
+        nextTextSnippet,
+      };
+    });
+
+    expect(containment.chipWidth).toBeLessThanOrEqual(232);
+    expect(containment.bodyRight).not.toBeNull();
+    expect(containment.bodyRight ?? 0).toBeLessThanOrEqual(
+      containment.chipRight + 1
+    );
+    expect(containment.overflowingChildTag).toBeNull();
+    expect(containment.nextTextSnippet).toContain("校验归档内容");
+    expect(containment.nextCharRect).not.toBeNull();
+    if (
+      containment.nextCharRect !== null &&
+      Math.abs(containment.nextCharRect.top - containment.chipTop) <
+        containment.chipHeight
+    ) {
+      expect(containment.nextCharRect.left).toBeGreaterThanOrEqual(
+        containment.chipRight - 1
+      );
+    }
+
+    // 2. Non-image file pill hover contrast & 150ms info card.
+    await page.mouse.move(0, 0);
+    await delay(140);
+    const restingPillBg = await sampleBackgroundRgba(longZipSelector);
+
+    await page.locator(longZipBodySelector).hover();
+    await expect
+      .poll(async () => {
+        const hoveredBg = await sampleBackgroundRgba(longZipSelector);
+        return maxRgbaDelta(restingPillBg, hoveredBg);
+      })
+      .toBeGreaterThanOrEqual(4);
+
+    const hoverCard = page.locator('[data-slot="composer-pill-hover-card"]');
+    await expect(hoverCard).toBeVisible();
+    await expect(hoverCard).toContainText(longZipName);
+    await expect(hoverCard).toContainText("ZIP");
+
+    // 3. Instant hover card dismiss & transparent `×` remove icon on icon hover.
+    await page.locator(longZipIconSelector).hover();
+    await expect(hoverCard).toHaveCount(0);
+    const removeIcon = page.locator(longZipRemoveSelector);
+    await expect(removeIcon).toBeVisible();
+    const removeBg = await sampleBackgroundRgba(longZipRemoveSelector);
+    expect(removeBg[3]).toBe(0);
+
+    // 4. Lightbox `< > X` hover contrast & top HUD baseline alignment.
+    const adeImageBody = page.locator(
+      '[data-mention-id="ade-img-1"] [data-slot="composer-pill-body"]'
+    );
+    await adeImageBody.scrollIntoViewIfNeeded();
+    await adeImageBody.click();
+
+    const lightbox = page.locator('[data-slot="image-lightbox"]');
+    await expect(lightbox).toBeVisible();
+
+    const lightboxButtonSelectors = [
+      '[data-slot="image-lightbox-close"]',
+      '[data-slot="image-lightbox-prev"]',
+      '[data-slot="image-lightbox-next"]',
+    ] as const;
+
+    const assertLightboxHoverContrast = async (
+      index: number
+    ): Promise<void> => {
+      const selector = lightboxButtonSelectors[index];
+      if (selector === undefined) {
+        return;
+      }
+      const button = page.locator(selector);
+      await expect(button).toBeVisible();
+      await page.mouse.move(0, 0);
+      await delay(140);
+      const restingBg = await sampleBackgroundRgba(selector);
+      await button.hover();
+      await delay(160);
+      const hoveredBg = await sampleBackgroundRgba(selector);
+      expect(
+        maxRgbDelta(restingBg, hoveredBg),
+        `Expected Lightbox button ${selector} hover RGB delta >= 18, got ${JSON.stringify({ restingBg, hoveredBg })}`
+      ).toBeGreaterThanOrEqual(18);
+      await assertLightboxHoverContrast(index + 1);
+    };
+
+    await assertLightboxHoverContrast(0);
+
+    const hudAlignment = await page.evaluate(() => {
+      const topHud = document.querySelector(
+        '[data-slot="image-lightbox-hud-top"]'
+      );
+      const title = topHud?.querySelector('[data-slot="dialog-title"]');
+      const meta = topHud?.querySelector('[data-slot="image-lightbox-meta"]');
+      const capsule = title?.closest(".rounded-full");
+      if (
+        !(title instanceof HTMLElement) ||
+        !(meta instanceof HTMLElement) ||
+        !(capsule instanceof HTMLElement)
+      ) {
+        return null;
+      }
+      const titleRect = title.getBoundingClientRect();
+      const metaRect = meta.getBoundingClientRect();
+      const capsuleRect = capsule.getBoundingClientRect();
+      return {
+        titleCenterY: titleRect.top + titleRect.height / 2,
+        metaCenterY: metaRect.top + metaRect.height / 2,
+        titleInside:
+          titleRect.left >= capsuleRect.left - 1 &&
+          titleRect.right <= capsuleRect.right + 1 &&
+          titleRect.top >= capsuleRect.top - 1 &&
+          titleRect.bottom <= capsuleRect.bottom + 1,
+        metaInside:
+          metaRect.left >= capsuleRect.left - 1 &&
+          metaRect.right <= capsuleRect.right + 1 &&
+          metaRect.top >= capsuleRect.top - 1 &&
+          metaRect.bottom <= capsuleRect.bottom + 1,
+      };
+    });
+
+    expect(hudAlignment).not.toBeNull();
+    expect(hudAlignment?.titleInside).toBe(true);
+    expect(hudAlignment?.metaInside).toBe(true);
+    expect(
+      Math.abs(
+        (hudAlignment?.titleCenterY ?? 0) - (hudAlignment?.metaCenterY ?? 0)
+      )
+    ).toBeLessThanOrEqual(2);
+
+    await page.keyboard.press("Escape");
+    await expect(lightbox).toBeHidden();
+  });
 });

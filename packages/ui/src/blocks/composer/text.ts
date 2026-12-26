@@ -7,7 +7,7 @@ export interface Trigger {
   readonly end: number;
 }
 
-const TRIGGER_PATTERN = /(?<prefix>^|\s)(?<char>\S)(?<query>\S*)$/u;
+const TRIGGER_PATTERN = /(?<prefix>^|\s|\uFFFC)(?<char>\S)(?<query>\S*)$/u;
 const PHYSICAL_KEY_PATTERN = /^(?:Key(?<letter>[A-Z])|Digit(?<digit>[0-9]))$/u;
 const APPLE_PLATFORM_PATTERN = /Mac|iPhone|iPad|iPod/iu;
 
@@ -222,46 +222,6 @@ export const matchesHotkey = (
 };
 
 /**
- * Inserts text into a controlled textarea while preserving browser undo history
- * when `execCommand("insertText")` is available, falling back to `setRangeText` +
- * a synthetic `input` event in environments such as happy-dom.
- */
-export const insertText = (
-  element: HTMLTextAreaElement,
-  text: string,
-  start = element.selectionStart,
-  end = element.selectionEnd
-): void => {
-  element.focus();
-  element.setSelectionRange(start, end);
-  let inserted = false;
-  try {
-    // oxlint-disable-next-line typescript/no-deprecated -- Intentional native undo-preserving path with setRangeText fallback.
-    inserted = document.execCommand("insertText", false, text);
-  } catch {
-    inserted = false;
-  }
-  if (!inserted || element.value.slice(start, start + text.length) !== text) {
-    const nextValue = `${element.value.slice(0, start)}${text}${element.value.slice(end)}`;
-    // Invoke the native prototype setter so React's controlled `_valueTracker` detects
-    // the mutation even in JS-implemented DOMs (such as happy-dom) where `setRangeText`
-    // routes through `this.value = ...`.
-    const descriptor = Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value"
-    );
-    if (descriptor?.set === undefined) {
-      element.setRangeText(text, start, end, "end");
-    } else {
-      descriptor.set.call(element, nextValue);
-      const nextCaret = start + text.length;
-      element.setSelectionRange(nextCaret, nextCaret);
-    }
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-};
-
-/**
  * Guards against IME composition Enter confirmation, including WebKit's
  * legacy `keyCode === 229` and `"Process"` key edge cases.
  */
@@ -293,66 +253,6 @@ export const findTrigger = (
     return null;
   }
   return { char, query, start, end: caret };
-};
-
-const MIRRORED_STYLE_PROPERTIES = [
-  "boxSizing",
-  "width",
-  "paddingTop",
-  "paddingRight",
-  "paddingBottom",
-  "paddingLeft",
-  "borderTopWidth",
-  "borderRightWidth",
-  "borderBottomWidth",
-  "borderLeftWidth",
-  "fontFamily",
-  "fontSize",
-  "fontWeight",
-  "fontStyle",
-  "letterSpacing",
-  "lineHeight",
-  "textTransform",
-  "wordSpacing",
-  "tabSize",
-  "direction",
-] as const;
-
-const parsePx = (value: string): number => Number(value.replace(/px$/u, ""));
-
-/** Measures the viewport rectangle of a character offset inside a textarea using an offscreen mirror div. */
-export const getCaretRect = (
-  element: HTMLTextAreaElement,
-  index: number
-): { readonly left: number; readonly top: number; readonly height: number } => {
-  const box = element.getBoundingClientRect();
-  const style = getComputedStyle(element);
-  const mirror = document.createElement("div");
-  for (const property of MIRRORED_STYLE_PROPERTIES) {
-    mirror.style[property] = style[property];
-  }
-  mirror.style.position = "absolute";
-  mirror.style.visibility = "hidden";
-  mirror.style.top = "0";
-  mirror.style.left = "-9999px";
-  mirror.style.whiteSpace = "pre-wrap";
-  mirror.style.overflowWrap = "break-word";
-  mirror.textContent = element.value.slice(0, index);
-  const marker = document.createElement("span");
-  marker.textContent = element.value.slice(index) || ".";
-  mirror.append(marker);
-  document.body.append(mirror);
-  const parsedLineHeight = parsePx(style.lineHeight);
-  const lineHeight = Number.isFinite(parsedLineHeight)
-    ? parsedLineHeight
-    : marker.offsetHeight;
-  const rect = {
-    left: box.left + marker.offsetLeft - element.scrollLeft,
-    top: box.top + marker.offsetTop - element.scrollTop,
-    height: lineHeight,
-  };
-  mirror.remove();
-  return rect;
 };
 
 /** Checks whether a File satisfies a standard HTML `accept` filter string. */

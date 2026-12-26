@@ -12,7 +12,7 @@ const attachmentVariants = cva(
       size: {
         default:
           "max-w-64 gap-2 text-sm has-data-[slot=attachment-content]:px-2.5 has-data-[slot=attachment-content]:py-2 has-data-[slot=attachment-media]:p-2 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*2+1px)]",
-        sm: "max-w-56 gap-2 text-xs has-data-[slot=attachment-content]:px-2 has-data-[slot=attachment-content]:py-1.5 has-data-[slot=attachment-media]:p-1.5 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*1.5+1px)]",
+        sm: "h-11 max-w-56 gap-2 px-2.5 text-xs has-data-[slot=attachment-media]:py-1 has-data-[slot=attachment-media]:ps-1.5 has-data-[slot=attachment-media]:pe-2 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)*1.5+1px)]",
         xs: "max-w-48 gap-1.5 text-xs [--attachment-radius-resolved:var(--attachment-xs-radius,var(--radius-lg))] has-data-[slot=attachment-content]:px-1.5 has-data-[slot=attachment-content]:py-1 has-data-[slot=attachment-media]:p-1 has-data-[slot=attachment-media]:[--attachment-inset:calc(var(--spacing)+1px)]",
       },
       orientation: {
@@ -133,7 +133,7 @@ function AttachmentTitle({
     <span
       data-slot="attachment-title"
       className={cn(
-        "group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer block max-w-full min-w-0 truncate font-medium",
+        "group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer block max-w-full min-w-0 truncate leading-tight font-medium",
         className
       )}
       {...props}
@@ -149,7 +149,7 @@ function AttachmentDescription({
     <span
       data-slot="attachment-description"
       className={cn(
-        "text-muted-foreground group-data-[state=error]/attachment:text-destructive/80 mt-0.5 block max-w-full min-w-0 truncate text-xs",
+        "text-muted-foreground group-data-[state=error]/attachment:text-destructive/80 mt-0.5 block max-w-full min-w-0 truncate text-xs leading-tight",
         className
       )}
       {...props}

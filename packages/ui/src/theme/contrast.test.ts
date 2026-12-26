@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { BUILTIN_THEME_PACKS } from "./catalog";
-import { isOklchInSrgbGamut, oklchToHex, parseOklch } from "./color-math";
+import {
+  compositeOklchEncoded,
+  isOklchInSrgbGamut,
+  oklchToHex,
+  parseOklch,
+} from "./color-math";
 import {
   CONTRAST_REQUIREMENTS,
   contrastRatio,
@@ -46,6 +51,62 @@ describe("theme contrast guards and deterministic derivation", () => {
     expect(parsed.dark).toStrictEqual(DEFAULT_DARK_TOKENS);
     expect(parsed.internal.light).toStrictEqual(DEFAULT_LIGHT_INTERNAL_TOKENS);
     expect(parsed.internal.dark).toStrictEqual(DEFAULT_DARK_INTERNAL_TOKENS);
+  });
+
+  it("keeps scrim tokens WCAG AA legible with a perceptually distinct hover delta", () => {
+    const css = readGlobalsCssSource();
+    const readToken = (name: string): string => {
+      const match = new RegExp(`--${name}:\\s*([^;]+);`, "u").exec(css);
+      const value = match?.[1]?.trim();
+      if (value === undefined) {
+        throw new Error(`Missing --${name} declaration in globals.css`);
+      }
+      return value;
+    };
+
+    const scrim = readToken("scrim");
+    const scrimSurface = readToken("scrim-surface");
+    const scrimSurfaceHover = readToken("scrim-surface-hover");
+    const scrimForeground = readToken("scrim-foreground");
+    const scrimBorder = readToken("scrim-border");
+    const scrimBorderHover = readToken("scrim-border-hover");
+
+    const parsedBorder = parseOklch(scrimBorder);
+    const parsedBorderHover = parseOklch(scrimBorderHover);
+    expect({
+      borderValid: parsedBorder !== null,
+      borderHoverValid: parsedBorderHover !== null,
+      borderHoverStronger:
+        (parsedBorderHover?.alpha ?? 0) > (parsedBorder?.alpha ?? 1),
+    }).toStrictEqual({
+      borderValid: true,
+      borderHoverValid: true,
+      borderHoverStronger: true,
+    });
+
+    const scrimComposited = compositeOklchEncoded(scrim, [1, 1, 1]);
+    const surfaceComposited = compositeOklchEncoded(
+      scrimSurface,
+      scrimComposited
+    );
+    const hoverComposited = compositeOklchEncoded(
+      scrimSurfaceHover,
+      scrimComposited
+    );
+
+    expect(
+      contrastRatio(scrimForeground, scrimSurface, scrimComposited)
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(scrimForeground, scrimSurfaceHover, scrimComposited)
+    ).toBeGreaterThanOrEqual(4.5);
+
+    const channelDelta = Math.max(
+      Math.abs(hoverComposited[0] - surfaceComposited[0]),
+      Math.abs(hoverComposited[1] - surfaceComposited[1]),
+      Math.abs(hoverComposited[2] - surfaceComposited[2])
+    );
+    expect(channelDelta).toBeGreaterThanOrEqual(0.08);
   });
 
   it("scopes rendered contrast pairs strictly to body, muted, and status text (>= 4.5:1)", () => {
