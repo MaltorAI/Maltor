@@ -131,7 +131,7 @@ flowchart TB
       ```
       同时在本机与开发文档配置 **`sccache`（`RUSTC_WRAPPER=sccache`，跨 Worktree 共享编译缓存且默认 `10 GB` 硬封顶；严禁多 Worktree 共享同一 `CARGO_TARGET_DIR` 以防并发锁死）** + `cargo-sweep`（定期 `cargo sweep --time 7` 清理过期哈希产物）。
     - **编译器级机器防呆门禁（`[workspace.lints]`）**：统一开启 `clippy::unwrap_used = "deny"` 与 `clippy::expect_used = "deny"`（生产代码严禁裸 `.unwrap()`/`.expect()` 防线上 panic，仅 `#[cfg(test)]` 放行），以及 `unsafe_code = "forbid"`（仅 `crates/process` 调用底层 OS 进程组 / Win32 Job Object 时局部显式豁免并强制写 `// SAFETY:` 注释）。
-    - **分层协议头与遗留空壳清理**：落地根目录双协议声明与 `Apache-2.0` / `AGPL-3.0` 分层 LICENSE 文件；顺手删除遗留的空壳 `apps/web/components.json`（组件唯一真相早已在 `packages/ui/components.json`），并核查 T3 Code 环境级 `context7` MCP 就绪（确保非 `AGY` 子代理也能实时检索最新 Rust/Tauri 文档）及 `.agents/skills/` 冗余泛 UI 技能精简。
+    - **分层协议头、遗留空壳与 Prompt Token 预算治理**：落地根目录双协议声明与 `Apache-2.0` / `AGPL-3.0` 分层 LICENSE 文件；顺手删除遗留的空壳 `apps/web/components.json`（组件唯一真相早已在 `packages/ui/components.json`）；核查 T3 Code 环境级 `context7` MCP 就绪（确保非 `AGY` 子代理也能实时检索最新 Rust/Tauri 文档）；精简 `.agents/skills/` 中重叠的泛 UI 技能与过长的 frontmatter `description`（减少每轮系统提示词注入体积），并为新建 `crates/*/AGENTS.md` 严守 **Token 预算（根 `AGENTS.md <= 4.5 KB`、子包/Crate `AGENTS.md <= 1.5 KB`）**。
   - **Slice 0B — `crates/contract` 纯净协议与代码生成管道**（Owned：`crates/contract/**`、`scripts/generate-contract.*`、`packages/contract/src/generated/**`）：
     - **趁未公开发版砍掉历史过渡双字段（零包袱起步）**：在 `crates/contract` 用 `utoipa` 定义 OpenAPI 3.1 契约、用 `specta` 定义 WS 控制帧与事件信封时，只保留唯一标准命名（例如只保留 `lastSeq` 彻底砍掉旧兼容别名 `afterSeq`；桌面桥接去除 Node 专属 `darwin/win32` 平台命名与 Electron 硬编码底色）；
     - 使用 `@hey-api/openapi-ts` 生成 TS SDK + Zod v4 校验器输出到 `packages/contract/src/generated/`（**暂不破坏**旧 TS `daemon` 并跑期引用的现有 `packages/contract/src/*.ts` 导出）；

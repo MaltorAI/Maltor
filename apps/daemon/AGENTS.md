@@ -1,25 +1,13 @@
-# `apps/daemon` (`@maltor/daemon`, `maltord`)
+# `apps/daemon` (`maltord`)
 
-## Role
+Stateful host runtime and composition root (`AGPL-3.0`): HTTP/OpenAPI, multiplexed WS, SQLite WAL, Streamable HTTP MCP (`/mcp`), Git worktrees, PTY pool, and wiring for `process` + `agents`. _(Legacy Node 24 `@maltor/daemon` remains active until Wave 4 cutover to Rust `crates/daemon-core` + `apps/daemon` — [RUST-TAURI-MIGRATION.md](../../specs/RUST-TAURI-MIGRATION.md).)_
 
-Stateful Node 24 (`>= 24.15 LTS`) host runtime and composition root: Hono HTTP + oRPC, multiplexed `ws`, `node:sqlite` + Drizzle (`1.0.0-rc.6`), Streamable HTTP MCP v2 (`/mcp`), Git worktrees, `node-pty@1.1.0`, and wiring for `@maltor/process` and `@maltor/agents`. Pure API/WS runtime (does not bundle `apps/web`; optional `--web [path]` static serving at runtime).
+## Hard Rules
 
-## Internal Boundaries
-
-- `compose/` — per-domain wiring modules (no monolithic composition root). Injects `@maltor/process` into `@maltor/agents` and translates substrate events/IDs to `@maltor/contract` at the daemon boundary.
-- `features/` — domain logic depending only on ports/interfaces (never concrete `infrastructure/` adapters or peer feature internals); keep pure state/domain logic separate from runtime/persistence bindings.
-- `infrastructure/` — concrete daemon-owned adapters (SQLite, PTY, Git, auth, telemetry).
-- `transport/` & `runtime/` — HTTP/WS transport, lifecycle, crash reconciliation, power management.
-
-## Hard Restrictions
-
-- Enforce global package boundaries ([ADR 001](../../docs/adrs/001-monorepo-package-boundaries.md)): zero imports from `@maltor/web`, `@maltor/desktop`, or raw `@agentclientprotocol/sdk` (enforced by `oxlint.config.ts`).
-- `node-pty` is allowed **only** inside the PTY adapter boundary under `infrastructure/` (path allowlist in `oxlint.config.ts`).
-- Direct process spawning (`node:child_process`, `execa`) is restricted to allowlisted infrastructure adapters; agent subprocess spawning MUST go through `@maltor/process` (`ProcessRegistry` / `createProcessSpawner`) wired in `compose/`.
+1. **Boundaries**: Zero imports from `apps/web`, `apps/desktop`, `apps/mobile`, or raw ACP SDK types ([ADR 001](../../docs/adrs/001-monorepo-package-boundaries.md)).
+2. **Layering**: `compose/` wires adapters; `features/` depend on trait/interface ports only (no cross-feature internals or direct SQLite/HTTP/PTY imports); `infrastructure/` isolates SQLite, PTY, Git CLI (`shell: false`), keyring, and auth.
+3. **Subprocesses**: Route all agent spawns through the `process` substrate (`shell: false`, safe `NO_PROXY` literal merge, numeric `127.0.0.1` `/mcp`).
 
 ## References
 
-- [Architecture Overview](../../docs/architecture/overview.md) & [ADR 001](../../docs/adrs/001-monorepo-package-boundaries.md)
-- [Agent Substrate Docs (`@maltor/agents`)](../../packages/agents/docs/README.md)
-- [Process Supervision Rules (`@maltor/process`)](../../packages/process/AGENTS.md)
-- [Maintenance Watchlist & Upgrade Triggers](../../docs/notes/README.md)
+- [Architecture Overview](../../docs/architecture/overview.md) · [Agent Substrate Docs](../../packages/agents/docs/README.md)
