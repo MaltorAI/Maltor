@@ -661,14 +661,16 @@ async fn windows_incarnation_sweep_env_and_untracked_no_op_guards() {
     // 1. Non-interactive env injection + bounded output drain on Windows.
     let env_child = registry
         .spawn(ManagedSpawnSpec::new(
-            "cmd.exe",
+            "powershell.exe",
             [
-                "/D",
-                "/C",
-                "echo %GIT_TERMINAL_PROMPT%|%GCM_INTERACTIVE%|%PAGER%|%EDITOR%",
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::Out.Write(\"$env:GIT_TERMINAL_PROMPT|$env:GCM_INTERACTIVE|$env:PAGER|$env:EDITOR\")",
             ],
         ))
-        .expect("spawn cmd env probe");
+        .expect("spawn powershell env probe");
     let out = env_child
         .wait_with_bounded_output(Duration::from_millis(300))
         .await
