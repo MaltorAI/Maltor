@@ -6,12 +6,9 @@
 
 待立项冻结（`Spec Ready`）的迁移波次与子切片索引（在用户确认前不得跳过契约直接开写代码）：
 
-- **WAVE-1A** — `crates/process` 跨平台进程树生命周期（POSIX `setpgid`/`killpg` + Windows Job Object `KILL_ON_JOB_CLOSE` + PID incarnation 防误杀）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-0，与 1B/1C 并行）
-- **WAVE-1B** — `crates/agents` 无状态多协议底座（官方 `agent-client-protocol` `5.10+`、纯 UTF-8 `\n` `JsonLineFramer`、环境变量净化与 `NO_PROXY` 字面量合并、多 Profile 隔离、Fake-ACP 契约测试）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-0，与 1A/1C 并行）
-- **WAVE-1C** — `crates/daemon-core` 存储与基础适配器（`rusqlite` `bundled` WAL + `rusqlite_migration`、`portable-pty`、`git` Worktree 适配器、Keyring + `0600` 加密文件回退 + `MALTOR_FORCE_FILE_SECRETS=1`、代理注入）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-0，与 1A/1B 并行）
 - **WAVE-2** — `crates/daemon-core` 四大领域（`projects / threads / runs / approvals`）编排与 `apps/daemon` (`maltord`) 单二进制交付（`axum` HTTP/WS + `lastSeq` 回放、`rmcp` `3.17+` 数字 IP HTTP MCP、`rust-embed` `--web`）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-1A/1B/1C）
 - **WAVE-3** — `apps/desktop` Tauri v2 薄壳（同进程 `tokio::spawn` 内嵌 `daemon-core`、托盘驻留、复用系统级 `maltord`、`window.__MALTOR_DESKTOP__`）、三大 WebView 引擎兼容（`WKWebView` / `WebKitGTK` / `WebView2`）、`HostConnectionPool` 下沉至 `packages/contract` 与 `apps/web` 平板触控热区适配 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-2）
-- **WAVE-4** — 原子切换与遗产瘦身（退役旧 `apps/daemon`、Electron `apps/desktop`、`packages/{process,agents}`、`@orpc/*`、`node-pty`、`drizzle`、`electron-builder`，`oxlint.config.ts` 瘦身 ~70% 及清理旧 `docs/notes/*`）+ GitHub Actions 三端编译与 Cloudflare Pages/R2 双源发布流水线 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-3 全量 E2E 对账全绿）
+- **WAVE-4** — 原子切换与遗产瘦身（退役旧 `apps/daemon`、Electron `apps/desktop`、`packages/{process,agents}`、`@orpc/*`、`node-pty`、`drizzle`、`electron-builder`，`oxlint.config.ts` 瘦身 ~70% 及清理旧 `docs/notes/*`）+ GitHub Actions Tauri 安装包签名与 Cloudflare Pages/R2 双源发布流水线（注：三端 Rust CI 验证矩阵已于 Wave 1 前置接入）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-3 全量 E2E 对账全绿）
 - **WAVE-5** — 满血原生 Agent 驱动（`native-codex`、`native-claude`、`native-pi`）与 `pnpm agents:check-upstream` 自动化协议漂移巡检 PR 流水线 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 - **WAVE-6** — `apps/mobile` (Expo) 手机原生伴侣（Phase 6A：`X25519` 扫码直连、`exp.host` 脱敏锁屏审批与灵动岛、国行保活与微信/企微/飞书通知；Phase 6B：Cloudflare Workers + Durable Objects 零知识 E2EE 中继）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 
@@ -24,5 +21,9 @@
 
 | ID | Type | Title | Verified | Notes |
 | --- | --- | --- | --- | --- |
+| CI-1 | Infra | 前置 GitHub Actions 三端（`ubuntu-24.04` / `macos-15` / `windows-2025`）Rust Clippy & 测试矩阵与契约漂移门禁 | `2026-12-26` | 更新 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 并补充 Windows Job Object / PID Incarnation 真机集成测试 |
+| WAVE-1C | Arch | `crates/daemon-core` 存储与基础适配器（SQLite WAL、PTY、Git Worktree、Keyring 与代理） | `2026-12-26` | 规格与审计证据见 [WAVE-1C-daemon-core-storage-and-adapters.md](./WAVE-1C-daemon-core-storage-and-adapters.md)（`rusqlite` `0.43` `bundled` WAL + 迁移前备份、`portable-pty` 终端池、`maltor-process` 受控 `git` Worktree/`merge-tree`、Keyring + `0600` `ChaCha20Poly1305` 文件回退、零 CIDR `NO_PROXY` 代理） |
+| WAVE-1B | Arch | `crates/agents` 无状态多协议底座、防腐分帧、脱敏与 Fake-ACP 契约对账 | `2026-12-26` | 规格与审计证据见 [WAVE-1B-agents-substrate-and-acp-driver.md](./WAVE-1B-agents-substrate-and-acp-driver.md)（官方 `agent-client-protocol` `5.10.0` 驱动隔离、纯 `0x0A` `JsonLineFramer`、环境/`NO_PROXY`/`CLAUDE_CONFIG_DIR`/`agy` 防腐、统一脱敏 + 4KB stderr + 256KB 截断、`fake-acp-agent.mjs` 对账） |
+| WAVE-1A | Arch | `crates/process` 跨平台进程树生命周期与防误杀 | `2026-12-26` | 规格与审计证据见 [WAVE-1A-process-tree-lifecycle.md](./WAVE-1A-process-tree-lifecycle.md)（POSIX `setpgid`/`killpg`/`ESRCH` 判亡、Win32 Job Object + `.cmd` `raw_arg` 白名单、`spawn_token` + `KERN_BOOTTIME` PID Incarnation 防复用误杀、非交互环境与有界排空） |
 | WAVE-0 | Arch | Rust 工作区基建、分层协议矩阵与 `crates/contract` 代码生成闭环 | `2026-12-26` | 规格与审计证据见 [WAVE-0-rust-workspace-and-contract-codegen.md](./WAVE-0-rust-workspace-and-contract-codegen.md)（Rust `1.101.0`、`utoipa` OpenAPI 3.1 → `openapi-ts` TS/Zod v4、`run-p` 并行 `pnpm check`） |
 | BASE-0 | Docs | 初始化 Rust + Tauri v2 分阶段迁移蓝图与台账入口 | `2026-12-26` | 对应 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)；现有 Agent 底座阶段进度见 [roadmap.md](../packages/agents/docs/roadmap.md) |

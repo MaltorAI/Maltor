@@ -256,7 +256,7 @@ flowchart TB
     - **给 `oxlint.config.ts` 大幅瘦身 ~70%**：删除原先一千多行中用于模拟后端分层隔离（禁 `node-pty`/`drizzle`/`child_process`）的冗余 JS 规则，将后端模块物理隔离交还给 Cargo `Cargo.toml` 依赖图，仅保留前端 `packages/{contract,ui}` 与 `apps/{web,mobile,design-system}` 边界规则；
     - 更新 `pnpm check` 统一串联 `cargo fmt --check`、`cargo clippy`、`cargo test`、`pnpm contract:gen && git diff --exit-code`、`pnpm fmt:check`、`pnpm lint`、`pnpm knip`、`pnpm test:unit` 与 `pnpm spec:check`；
     - **代码-文档同步**：删除 `AGENTS.md` / `docs/*` 中的过渡期 Strangler 注释，并清理 `docs/notes/` 下已退役的 `node-pty` / `drizzle` / `@orpc` / `electron` 历史备忘。
-  - **Slice 4B — CI 三端编译与 Cloudflare 双源发布**（Owned：`.github/workflows/**`、`apps/desktop/tauri.conf.json`、`scripts/release/**`）：
+  - **Slice 4B — CI 三端安装包打包签名与 Cloudflare 双源发布**（Owned：`.github/workflows/**`、`apps/desktop/tauri.conf.json`、`scripts/release/**`；注：`crates/*` 三平台 `ubuntu-24.04`/`macos-15`/`windows-2025` Rust Clippy & 测试验证矩阵已前置至 Wave 1 `.github/workflows/ci.yml`）：
     - GitHub Actions 矩阵编译 macOS (`aarch64`/`x86_64`)、Windows (`x86_64`/`aarch64`)、Linux (`AppImage`/`deb`)，接入 Tauri Updater 签名；
     - 静态 Web 工作台发布至 **Cloudflare Pages（`$0`）**；
     - 安装包与更新 manifest 上传至 **Cloudflare R2（`$0` 出口流量费）**，并配置国内镜像源/双源回退下载清单（降低中国大陆用户更新超时概率）。
@@ -339,7 +339,7 @@ flowchart TB
 | 风险 / 未知项 | 影响波次 | 缓解策略 | 当前状态 |
 | --- | --- | --- | --- |
 | `utoipa` OpenAPI 3.1 → `@hey-api/openapi-ts` 对 Zod v4 判别联合类型与 64 位序号（`BigInt` vs `number`）映射 | Wave 0 | 统一在 `utoipa` 将 64 位无符号序号收敛至 IEEE-754 安全整数（`number`），并通过 `openapi-ts.config.ts` `$resolvers.object` 映射 `z.strictObject` | 已在 Wave 0 解决 |
-| Windows Job Object / `.cmd` 转义 / ConPTY 实机差异 | Wave 1A / 1C / 3 | 在 GitHub Actions Windows Runner 跑真机进程树清理与终端测试，拒绝仅凭 macOS 推断 | 待 Windows CI 实测 |
+| Windows Job Object / `.cmd` 转义 / ConPTY 实机差异 | Wave 1A / 1C / 3 | 在 GitHub Actions Windows Runner (`windows-2025`) 跑真机进程树清理与终端测试，拒绝仅凭 macOS 推断 | 已在 Wave 1 前置接入三平台 CI 矩阵实测 |
 | Linux `WebKitGTK` 模糊掉帧与 DMABUF 白屏/崩溃 | Wave 3 | `data-platform="linux"` 默认关模糊 + 内置 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 降级开关 | 待 Linux 真机实测 |
 | `agy` 非空 `session/list`、非零 `turnUsage` 与实时 `elicitation/create` | Wave 1B / Wave 5 | 当前实测档案仅覆盖零 Token 探针；接入真实计费/elicitation 前补 1 次受控实发 prompt 验证 | 待实发轮次验证 |
 | 严格沙箱下非 Codex CLI（Claude/`agy`/OpenCode）连接 `127.0.0.1:<port>/mcp` | Wave 2 / Wave 5 | 已验证 Codex `workspace-write` 放行宿主 HTTP MCP；其余引擎在 Wave 2–5 补真机验证，并保留 `maltord mcp-bridge` 兜底 | 待实机验证 |

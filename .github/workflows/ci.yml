@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,14 +37,14 @@ jobs:
         run: |
           set -euo pipefail
           runtime_native="false"
-          if [ "${EVENT_NAME}" = "push" ]; then
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
             runtime_native="true"
           else
             changed_files="$(git diff --name-only "${BASE_SHA}...HEAD")"
             printf 'Changed files:\n%s\n' "${changed_files}"
             while IFS= read -r file; do
               case "${file}" in
-                apps/daemon/*|apps/desktop/*|packages/process/*|packages/agents/*|packages/contract/*|package.json|pnpm-lock.yaml|.github/workflows/*)
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/process/*|packages/agents/*|packages/contract/*|package.json|pnpm-lock.yaml|.github/workflows/*)
                   runtime_native="true"
                   break
                   ;;
@@ -58,11 +59,19 @@ jobs:
           fi
 
   static:
-    name: Static Checks (Format, Build, Design, Lint, DB, Spec, Knip)
+    name: Static Checks (Rust/TS Format, Contract Drift, Build, Design, Lint, DB, Spec, Knip)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -75,6 +84,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check OpenAPI 3.1 contract codegen drift
+        run: pnpm contract:check
 
       - name: Format check
         run: pnpm fmt:check
@@ -97,8 +112,8 @@ jobs:
       - name: Check dead code and unused dependencies
         run: pnpm knip
 
-  unit-integration:
-    name: Unit & Integration (${{ matrix.os }})
+  rust:
+    name: Rust Clippy & Tests (${{ matrix.os }})
     needs: [changes]
     strategy:
       fail-fast: false
@@ -108,6 +123,43 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js (for Fake-ACP conformance subprocesses)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+
+      - name: Lint Rust workspace with Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace unit & OS integration tests
+        run: cargo test --workspace -- --nocapture
+
+  unit-integration:
+    name: TS Unit & Integration (${{ matrix.os }})
+    needs: [changes]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJson(needs.changes.outputs.unit_os_matrix) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust stable toolchain (for contract parity fixture export)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -169,7 +221,7 @@ jobs:
   e2e-electron:
     name: E2E Electron & Staging (${{ matrix.os }})
     needs: [changes]
-    if: github.event_name == 'push' || needs.changes.outputs.runtime_native == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.runtime_native == 'true'
     strategy:
       fail-fast: false
       matrix:

@@ -1,0 +1,51 @@
+[package]
+name = "maltor-process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cross-platform process-group/Job-Object lifecycle, PID incarnation verification, and non-interactive child helpers for Maltor."
+
+# Selectively allow localized `#[allow(unsafe_code)]` with `// SAFETY:` comments ONLY in OS syscall bindings while keeping crate-wide `deny`.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "process",
+  "rt",
+  "sync",
+  "time",
+] }
+uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = [
+  "fs",
+  "io-util",
+  "macros",
+  "process",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
