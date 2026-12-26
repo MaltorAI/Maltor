@@ -1,43 +1,49 @@
 # Tech Stack Baseline
 
-> **Living Reference Baseline**: This document records the current recommended tech stack for Maltor. It is **not** a frozen contract. As requirements change, any dependency or tool may be added, removed, or replaced after user confirmation. Agents should propose changes when concrete constraints warrant them rather than treating this list as immutable.
+> **Living Reference Baseline**: This document records the approved target tech stack for Maltor. It is **not** a frozen contract. As requirements change, any dependency or tool may be added, removed, or replaced after user confirmation. Agents should propose changes when concrete constraints warrant them rather than treating this list as immutable.
+
+> [!NOTE]
+> **Active Strangler Migration**: Legacy TypeScript daemon/Electron gates and dependencies (`packages/{process,agents}`, `apps/{daemon,desktop}` with Node `node:sqlite` + Drizzle + `node-pty` + Electron 45) remain active in the workspace so `pnpm check` passes green until the Wave 4 atomic cutover. See [RUST-TAURI-MIGRATION.md](../../specs/RUST-TAURI-MIGRATION.md).
 
 ---
 
-## 1. Runtime, Monorepo, and Quality Gates
+## 1. Runtime, Hybrid Monorepo, and Quality Gates
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
-| **Runtime** | Node.js `>= 24.15 LTS` | Aligned with Electron 41–45 bundled Node (`24.18–24.23`) and `ultracite` minimum `>= 24.15.0`; enables built-in `node:sqlite` | Required for both dev daemon and prod `utilityProcess` parity |
-| **Package Manager** | `pnpm` `v12+` | Strict workspace linking, `pnpm-workspace.yaml` `catalog:` pinning, and explicit `allowBuilds` approvals | No Turborepo/Nx; no Makefile; unified `pnpm check` script in root `package.json` |
-| **Language** | TypeScript `^7.0.2` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | `skipLibCheck: true` required while on Drizzle RC |
-| **Lint & Format** | `oxlint` + `oxlint-tsgolint` (`typeAware: true, typeCheck: true`) + `oxfmt` | Fast single-pass type-aware linting and formatting | Extend modular `ultracite/oxlint/*` (`core`, `react`, `vitest`, `playwright`) and `ultracite/oxfmt` presets, `oxlint-tailwindcss` for Tailwind class checks, plus `outtrue` (`recommended` plus the architectural rules `semantic-tokens-only`, `no-theme-overrides`, `no-cross-surface-imports`, `dev-only-imports`, and `one-way-imports`), layered with Maltor `overrides` (including custom `no-restricted-imports` boundary rules such as banning `electron`/`drizzle-orm` in shared packages and web/design-system shells). Do **not** run `ultracite init` over repo `AGENTS.md`/`CLAUDE.md` |
-| **Dead Code & Dep Hygiene** | `knip` (`6.56.0`) | Detects unused files, exports, and dependencies across the 4-package workspace | Configured inline in root `package.json`; runs in `pnpm check` and CI |
+| **Rust Toolchain** | Rust stable (`2024` edition) + `sccache` / `cargo-sweep` | Native single-binary `maltord` and embedded Tauri v2 `daemon-core` without multi-worktree disk bloat | Workspace lints: `clippy::unwrap_used = "deny"`, `clippy::expect_used = "deny"`, `unsafe_code = "forbid"` (except `crates/process` OS bindings); `[profile.dev]` `debug = "line-tables-only"` + dep `debug = false, opt-level = 1` (~3 GB `target/`); use `RUSTC_WRAPPER=sccache` across git worktrees (never share one `CARGO_TARGET_DIR`) |
+| **Node Runtime** | Node.js `>= 24.15 LTS` | Web/mobile/codegen tooling and legacy TS daemon parity until cutover | Pinned in `.nvmrc` |
+| **Package Manager** | `pnpm` `v12+` + Cargo workspace | Strict JS workspace linking (`catalog:`) paired with a single root Cargo workspace | No Turborepo/Nx; no Makefile; unified `pnpm check` script in root `package.json` |
+| **TypeScript** | TypeScript `^7.0.2` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | `skipLibCheck: true` while legacy Drizzle RC remains during transition |
+| **Lint & Format** | `oxlint` + `oxlint-tsgolint` (`typeAware: true, typeCheck: true`) + `oxfmt` | Fast single-pass type-aware linting and formatting for TS/TSX | Extend modular `ultracite/oxlint/*` (`core`, `react`, `vitest`, `playwright`) and `ultracite/oxfmt` presets, `oxlint-tailwindcss`, plus `outtrue` architectural rules, layered with Maltor `overrides` (`no-restricted-imports` boundaries). Do **not** run `ultracite init` over repo `AGENTS.md`/`CLAUDE.md` |
+| **Contract Drift Gate** | `pnpm contract:gen && git diff --exit-code` | Guarantees `packages/contract` stays synchronized with `crates/contract` OpenAPI/Specta output | Runs inside unified `pnpm check` as Rust crates land |
+| **Dead Code & Dep Hygiene** | `knip` (`6.56.0`) | Detects unused files, exports, and dependencies across the pnpm workspace | Runs in `pnpm check` and CI |
 | **Git Hooks** | `lefthook` + `@commitlint/cli` (`@commitlint/config-conventional`) | Runs `oxfmt`/`oxlint` on `pre-commit`, Conventional Commits validation on `commit-msg`, and tests on `pre-push` | Enforces local hygiene before CI |
-| **Bundling** | `tsx`, `tsdown`, `electron-vite` `6.x` + `vite` `8.x`, `electron-builder` `26.x` | Fast watch/dev and clean workspace bundling | `tsdown` bundles workspace code only; keep `node-pty`, `pino`/`pino-roll`, and runtime deps `external`. Stage desktop prod via `pnpm --filter @maltor/desktop --prod deploy` |
-| **Testing** | Static gate + `vitest` `5.x` + `@playwright/test` | 3-layer Testing Trophy | Static (`oxfmt` + `oxlint --type-aware --type-check`) -> Node (`contract` + `daemon` real SQLite/HTTP/WS/git/`fake-acp-agent` + `web` pure logic) -> E2E (Web desktop + narrow/compact fallback viewports + real Electron `_electron.launch()`). Vitest Browser Mode is an optional candidate |
+| **Bundling** | `vite` `8.x` (web), Tauri CLI (`apps/desktop`), `cargo` (`maltord`), Expo EAS/Metro (`apps/mobile`) | Fast dev builds and reproducible single-binary / app-bundle packaging | Legacy `tsx`, `tsdown`, `electron-vite` `6.x`, and `electron-builder` `26.x` remain until cutover |
+| **Testing** | Static gate + `cargo nextest`/`cargo test` + `vitest` `5.x` + `@playwright/test` | Multi-layer Testing Trophy across Rust, TS/UI, and real shells | Static (`cargo fmt`/`clippy`, `oxfmt`/`oxlint`, `contract:gen` drift) -> Unit/Integration (Rust `daemon-core` + `fake-acp-agent`, Vitest for `web`/`contract`) -> E2E (Playwright desktop/tablet + Tauri 3-engine verification) |
 
 ---
 
-## 2. Shared Contract & Daemon (`packages/contract`, `apps/daemon`)
+## 2. Rust Backend & Contract Codegen (`crates/*`, `apps/daemon`)
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
-| **Validation** | `zod` `4.x` (`4.6+`) | Standard Schema v1; single source for RPC, DB JSON, MCP, and WS schemas | Zero runtime deps in `packages/contract` |
-| **RPC** | `@orpc/contract`, `@orpc/server`, `@orpc/client` (`1.17.x`) | Contract-first typed RPC decoupling `apps/web` from `apps/daemon` | Pin to stable `1.17.x`; do **not** install `@orpc/msw` (requires `2.0.0-beta.*`) |
-| **HTTP & WS** | `hono` `5.x`, `ws` | Lightweight HTTP/OpenAPI/MCP router and per-host multiplexed WS | Monotonic `seq` scoped to `(daemonInstanceId, stream)`, ring buffer, 32ms coalescing |
-| **Database** | `node:sqlite` (`DatabaseSync`) + `drizzle-orm@1.0.0-rc.6` + `drizzle-kit@1.0.0-rc.6` | Built-in SQLite without a second C++ native module | Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`. Run `backup()` before migrations. Exact `1.0.0-rc.6` pin (`0.45.4` lacks `node-sqlite`) |
-| **ACP & MCP** | `@agentclientprotocol/sdk@2.15.x`, `@modelcontextprotocol/server` (`2.4+`) | Standard ACP v1 stdio NDJSON + in-process MCP v2 Streamable HTTP (`/mcp`) | Import root `.` of ACP SDK (v1 stable); isolate raw SDK types behind the ACP driver boundary in `@maltor/agents` |
-| **Terminal** | `node-pty@1.1.0` | Sole permitted C++ native addon (N-API) | Prebuilds on macOS/Windows only; Linux requires compiler until `1.2.0` GA (see [node-pty-and-packaging.md](../notes/node-pty-and-packaging.md)) |
-| **Git & Process** | `shell-env` + Node 24 built-ins | Worktrees, process groups, GUI `PATH` hydration | `shell: false` for ACP spawns; detached process groups + tree reaping |
-| **Logging** | `pino` `10.x` + `pino-roll` | Structured `daemon.log` + bounded `acp-trace/*.ndjson` | Keep `external` in `tsdown` |
-| **Workflow definitions** | `yaml` | Workflow DAG definitions | On-demand |
-| **Background notifications** | `web-push` | Background notifications | On-demand; deferred/superseded for mobile by planned native `apps/mobile` ([ADR 004](../adrs/004-client-surface-separation.md)). See [multi-host VAPID caveat](../notes/dependencies-and-caveats.md#4-multi-host-web-push-vapid) for the retained browser Web Push constraint |
-| **MCP Apps bridge** | `@modelcontextprotocol/ext-apps` (`2.x`) | Sandboxed HTML artifact bridge | On-demand |
+| **Async Runtime** | `tokio` | Standard async I/O runtime for HTTP, WS, subprocesses, and timers | Shared across `crates/daemon-core`, `apps/daemon`, and `apps/desktop` |
+| **HTTP & WS** | `axum` + `tokio-tungstenite` | Ergonomic router, middleware, and multiplexed WebSocket transport | Monotonic `seq` scoped to `(daemonInstanceId, stream)`, ring buffer, coalescing, `Origin`/`Host` validation |
+| **Contract & Codegen** | `serde` + `utoipa` (OpenAPI 3.1) + `specta` (WS events) → `@hey-api/openapi-ts` | Single Rust contract source generating TS SDK + Zod v4 validators in `packages/contract` | Drift-checked via `pnpm contract:gen && git diff --exit-code` |
+| **Database** | `rusqlite` (`bundled`, WAL) + `rusqlite_migration` | Zero external SQLite install; deterministic bundled WAL persistence | Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`. Backup before migrations |
+| **ACP & Native Drivers** | `agent-client-protocol` (`5.10+`) + selective native drivers | Standard ACP v1 stdio NDJSON plus native protocol fidelity where needed | Quarantine raw ACP types inside `crates/agents`; `native-codex` generates schemas via `codex app-server generate-json-schema`; `native-claude` uses `stream-json` + automated `.d.ts` drift probes |
+| **MCP Server** | `rmcp` (`3.17+`) | In-process Streamable HTTP `/mcp` server | Bind and advertise numeric `http://127.0.0.1:<port>/mcp` (immune to TUN Fake-IP proxies) |
+| **Terminal** | `portable-pty` | Cross-platform PTY pool in Rust | Replaces legacy `node-pty@1.1.0` after cutover |
+| **Git & Process** | System `git` CLI subprocesses (`shell: false`) + `crates/process` | Worktrees, snapshots, detached process groups, and cross-platform tree reaping | No `libgit2` C FFI sprawl; safe `NO_PROXY`/`no_proxy` merge appending literal `127.0.0.1,localhost,::1,.ts.net` |
+| **Embedded Web** | `rust-embed` (`embed-web` feature) | Optional single-binary offline `maltord start --web` serving | Compressed `apps/web` bundle; `--web <path>` overrides with any local directory |
+| **Secrets & Keyring** | `keyring` + `chacha20poly1305` `0600` file fallback | OS-native credential storage on desktop with safe headless Linux fallback | `MALTOR_FORCE_FILE_SECRETS=1` forces encrypted file fallback deterministically |
+| **Observability** | `tracing` | Structured async-aware logging, spans, and bounded ACP trace capture | Replaces legacy `pino` after cutover |
+| **Push & E2EE Relay** | `exp.host` wake alerts + outbound IM plugins + `X25519` WS relay | Dual-region wake notifications and accountless NAT traversal | Redacted push payloads only; China Mainland Android uses foreground service + outbound WeChat iLink/WeCom/Feishu plugins |
 
 ---
 
-## 3. Web Shell (`apps/web`)
+## 3. Web and Wide-Screen Tablet Shell (`apps/web`, `packages/ui`)
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
@@ -46,11 +52,12 @@
 | **i18n** | `i18next` (`27.x`) + `react-i18next` (`18.x`) | Typed EN + `zh-CN` UI resources | Keep keys typed in source |
 | **Terminal** | `@xterm/xterm` (`6.x`) + `@xterm/addon-fit` + `@xterm/addon-web-links` + `@xterm/addon-unicode11` | High-throughput terminal rendering | Canvas renderer in narrow-window (`< 768px`) compact fallback; direct ref piping only (never store PTY chunks in React state); themed via `@maltor/ui/theme` `resolveTerminalTheme()` from the active Shiki built-in theme JSON (`minimumContrastRatio: 4.5`, alpha-preserving selection) and live-synced to `fontStore.codeFontSize` |
 | **Primitives & Feedback** | Configured `iconLibrary` (in `packages/ui/components.json`), Base UI `toast` (`@maltor/ui/components/ui/toast`), `react-error-boundary`, Base UI Command/Combobox/Dialog & Sheet | Consistent icons, toasts, boundaries, command palette, and narrow-window compact drawers | Use native Base UI `toast`/Command/Dialog/Sheet; avoid `sonner` and `cmdk` focus/portal conflicts |
-| **Layout, Lists & Drag-and-Drop** | `react-resizable-panels`, `@tanstack/react-virtual`, shadcn `message-scroller` (`@shadcn/react` `0.3.1`), `@xyflow/react` + `@dagrejs/dagre`, `@dnd-kit` | Desktop multi-pane layout (`>= 768px` only), completed-message virtualization, chat scroll anchoring / auto-scroll / jump-to-latest, workflow DAG editor/viewer, and Kanban | `message-scroller` (+ `message`, `bubble`, `marker`, `trace`, `attachment`, `collapsible`) installed in `@maltor/ui`; remaining libs on-demand (verify `@dnd-kit/react` API when adopted) |
+| **Layout, Lists & Drag-and-Drop** | `react-resizable-panels`, `@tanstack/react-virtual`, shadcn `message-scroller` (`@shadcn/react` `0.3.1`), `@xyflow/react` + `@dagrejs/dagre`, `@dnd-kit` | Desktop & wide-screen tablet multi-pane layout (`>= 768px` only), completed-message virtualization, chat scroll anchoring / auto-scroll / jump-to-latest, workflow DAG editor/viewer, and Kanban | `message-scroller` (+ `message`, `bubble`, `marker`, `trace`, `attachment`, `collapsible`) installed in `@maltor/ui`; remaining libs on-demand (verify `@dnd-kit/react` API when adopted) |
 | **Streaming Markdown, Diagrams, Diffs & Light Editing** | `streamdown` (`2.8.3`), `@streamdown/code`, `@streamdown/mermaid`, `@streamdown/math` (`katex`), `@streamdown/cjk`, `@pierre/diffs` + `shiki` (`4.x`, installed in `@maltor/ui`), `@codemirror/*` (CM6), `@pierre/trees` | Streaming & static markdown with Shiki 4 syntax highlighting, lazy Mermaid rendering (after fence close), KaTeX math, CJK support, streaming `animated`/`caret` pure props, controlled `file://` file+line badges, split/unified diffs, light code edits, and file tree | `@maltor/ui/blocks/markdown/*` (lazy-loaded Streamdown + `streamdown/styles.css` + all 4 plugins + streaming `animated`/`caret` props + controlled local `file://` `<button>` badges via `onFileOpen` + Base UI link-safety dialog + strict `rehype-harden` defaults) and `@maltor/ui/blocks/code/*` (`@pierre/diffs` + Shiki) keep `streamdown`, `sd-fadeIn`, `mermaid`, `katex`, and Shiki themes/grammars out of first-paint chunks; CM6 and `@pierre/trees` on-demand |
 | **Forms, GenUI & Data Visualization** | `@tanstack/react-form`, `@json-render/react` + `@json-render/shadcn` + `partial-json`, Recharts (`shadcn Charts`), `@number-flow/react` | Config center forms + raw JSON/YAML toggle, schema-bound inline GenUI, analytics charts, and animated numeric readouts | `@number-flow/react` (`0.6.x`) is installed and active via `@maltor/ui/components/ui/number-flow` (ADE Composer metrics); remaining libs on-demand |
+| **MCP Apps Bridge** | `@modelcontextprotocol/ext-apps` (`2.x`) | Sandboxed HTML artifact bridge (`AppBridge` iframe host) | Lives in `apps/web` UI Host rather than the `maltord` backend; on-demand |
 | **Visual Polish & Icons** | `motion` (`15.x`, installed in `@maltor/ui`), `@lobehub/icons` | Zero-bounce springs, layout-shared indicators, and provider icons | `motion/react` mounted once via `@maltor/ui/motion/provider` (`LazyMotion features={domMax} strict` + `MotionConfig reducedMotion="user"`); `@lobehub/icons` on-demand |
-| **PWA** | `vite-plugin-pwa` | Installable PWA shell (optional; never cache authenticated API responses) | On-demand; deferred/superseded for mobile by planned native `apps/mobile` ([ADR 004](../adrs/004-client-surface-separation.md)) |
+| **PWA** | `vite-plugin-pwa` | Installable PWA shell (optional; never cache authenticated API responses) | On-demand; deferred/superseded for mobile by native `apps/mobile` ([ADR 004](../adrs/004-client-surface-separation.md)) |
 | **Dev Mocking** | `msw` (`3.x`) | Parallel frontend development (`dev:mock`) | Plain HTTP + `ws.link` typed with `@maltor/contract` Zod schemas; gated on `import.meta.env.DEV && import.meta.env.VITE_MSW === "true"` (`outtrue/dev-only-imports`); disabled in Playwright E2E |
 
 ### Core UI Engineering Foundations
@@ -58,7 +65,7 @@
 1. **Multi-host connection pool & status banner**: `HostConnectionPool` with explicit per-host banner states (`connecting | connected | degraded | reconnecting | offline | auth-expired | host-unavailable | replay-too-old`).
 2. **Semantic `oklch` UI tokens & unified Shiki code/diff/terminal channel**: Official `shadcn` Base UI (`neutral`, matching `packages/ui/components.json`) light/dark `oklch(...)` UI tokens in `packages/ui/src/styles/globals.css`, paired with an orthogonal curated Shiki built-in theme channel (`github`, `vitesse`, `catppuccin`, `rose-pine`) driving `@maltor/ui/blocks/code/*` (`@pierre/diffs` + Shiki) and `@xterm/xterm` (`resolveTerminalTheme()` with `minimumContrastRatio: 4.5` — see [packages/ui/docs/theme.md](../../packages/ui/docs/theme.md)), guarded by `outtrue/semantic-tokens-only` and `outtrue/no-theme-overrides`.
 3. **Layered keyboard focus scoping**: Explicit focus layers (`global`, `route`, `dialog-drawer`, `editor`, `terminal`) so shortcuts never leak into active terminals or editors.
-4. **Narrow-window compact fallback (`< 768px`)**: Use `dvh`, `window.visualViewport`, and `env(safe-area-inset-*)` only for narrow windows and on-screen keyboards so controls are not clipped; `apps/web` targets desktop & wide-screen browsers, not phones (see [ADR 004](../adrs/004-client-surface-separation.md)).
+4. **Wide-screen tablet touch & narrow-window compact fallback**: Adapt hit targets and hover-only affordances for tablets via `@media (pointer: coarse)` while keeping desktop density on fine-pointer screens. Use `dvh`, `window.visualViewport`, and `env(safe-area-inset-*)` only for narrow windows (`< 768px`) and on-screen keyboards so controls are not clipped; `apps/web` targets desktop & wide-screen tablets (`>= 768px`), not phones (see [ADR 004](../adrs/004-client-surface-separation.md)).
 5. **Streaming markdown boundary**: Virtualize completed messages only; keep the active streaming turn outside the virtualizer.
 
 ---
@@ -67,14 +74,23 @@
 
 | Area | Choice & Target Version | Role |
 | --- | --- | --- |
-| **Shell** | `electron` (`45.x`, bundles Node `24.23`) | Window, tray, native dialogs, `powerSaveBlocker`, `safeStorage`, `utilityProcess.fork()` |
-| **Window Chrome** | Per-OS titlebar options (no custom frame) | macOS `hiddenInset` with calibrated traffic lights, Windows `titleBarOverlay` preserving Win11 Snap Layouts, Linux native WM decorations with `autoHideMenuBar` |
-| **Shell Integration** | Main-process modules (`menu`, `tray`, `window-state`, `shell-prefs`, `open-targets`, `ipc`) | Native app menu + tray; `window-state.json` bounds persistence and `shell-prefs.json` theme/background persistence in `userData`; single-instance lock; validated `maltor://` deep links and file-open targets; background-only native notifications; badge count + taskbar progress; OS confirm dialogs with per-OS button order; opt-in login item |
-| **Security Boundaries** | Privileged `app://maltor` scheme + IPC sender/URL validation | Serves the bundled renderer with root-containment/traversal checks; blocks in-app navigation and routes sanitized external links through `shell.openExternal`; validates IPC senders and payloads |
-| **Build & Package** | `electron-vite` (`6.x`), `electron-builder` (`26.x`), `electron-log` | Main/Preload/Renderer build + `.dmg`/`.exe`/`.AppImage` staged via `pnpm --filter @maltor/desktop --prod deploy` |
+| **Shell** | Tauri `2.x` | Thin OS shell embedding `crates/daemon-core` in-process on `127.0.0.1` |
+| **Daemon Attachment** | In-process `daemon-core` + system `maltord` attach | Starts embedded `daemon-core` by default; auto-attaches if a system `maltord` service is already running |
+| **Shell Integration** | Tray, window state, deep links, notifications, login item | Close-to-tray lifecycle; single-instance lock; validated `maltor://` deep links and file-open targets; background-only native notifications; opt-in login item; thin shell commands only (zero business logic/IPC) |
+| **Window Chrome** | Per-OS titlebar options (no custom frame) | macOS overlay/inset titlebar with calibrated traffic lights, Windows native caption controls preserving Snap Layouts, Linux native WM decorations |
+| **WebView Verification** | 3-engine matrix | Verify macOS `WKWebView`, Windows `WebView2`, and Linux `WebKitGTK` rendering/CSS/drag quirks (per `webview-quirks`) |
+| **Distribution & Updater** | Tauri bundler + Cloudflare R2 dual-mirror updater | Signed platform installers (`.dmg`/`.exe`/`.AppImage`/`.deb`) with resilient dual-mirror auto-update channels |
 
 ---
 
-## 5. Planned Mobile Companion (`apps/mobile` — Roadmap)
+## 5. Mobile Companion (`apps/mobile`)
 
-A dedicated native iOS/Android companion (`apps/mobile`, roadmap) serves phone workflows: native APNs/FCM push and Live Activities, lock-screen and one-tap approvals, camera QR pairing with `maltord pair`, OS Keychain/Keystore + biometric auth, and quick text/voice follow-up prompts. It consumes `@maltor/contract` directly against `maltord` (HTTP/oRPC + multiplexed WS, `daemonInstanceId` + `lastSeq` replay, `idempotencyKey`, SHA-256-hashed pairing tokens) and shares no UI surface with `apps/web`. Stack selection is deferred to its own spec — see [ADR 004](../adrs/004-client-surface-separation.md).
+| Area | Choice & Target Version | Role |
+| --- | --- | --- |
+| **Framework** | Expo (React Native) | Native iOS/Android phone companion (`Apache-2.0`); shares no UI surface with `apps/web` |
+| **Platform APIs** | `expo-notifications`, `expo-secure-store`, `expo-camera`, Live Activities | Redacted push alerts, OS Keychain/Keystore + biometrics, `maltord pair` QR camera pairing, live run status |
+| **Contract & Sync** | `@maltor/contract` (`HostConnectionPool`) | Direct HTTP(S)/WS(S) against `maltord` with `(daemonInstanceId, stream)` `lastSeq` replay and `idempotencyKey` |
+| **Connectivity** | LAN/Tailscale direct + opt-in zero-knowledge E2EE WS relay | `X25519` QR pairing, zero user accounts; stateless relay never sees plaintext |
+| **Dual-Region Push** | `exp.host` wake alerts + China Mainland Android outbound IM plugins | iOS (global/CN) and global Android use redacted `exp.host` wake alerts; China Mainland Android pairs foreground service fallback with outbound WeChat iLink, WeCom, and Feishu plugins |
+
+See [ADR 004](../adrs/004-client-surface-separation.md) for client surface separation and [ADR 005](../adrs/005-licensing-and-cloud-delivery.md) for licensing and cloud delivery boundaries.

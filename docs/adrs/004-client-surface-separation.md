@@ -1,40 +1,41 @@
-# ADR 004: Client Surface Separation (Desktop/Web Workbench vs. Native Mobile Companion)
+# ADR 004: Client Surface Separation (Desktop/Tablet Workbench vs. Expo Mobile)
 
-- **Status**: Accepted (amends mobile PWA / Web Push assumptions in ADR 003)
+- **Status**: Accepted (amends [ADR 003](./003-multi-host-shell-and-auth.md))
 
 ## Context
 
-Desktop orchestration and phone usage have incompatible interaction models:
+Desktop/tablet orchestration and phone usage have conflicting interaction models:
 
 | Surface | Interaction model |
 | --- | --- |
-| Desktop & wide-screen Web | `28-32px` compact controls, pointer hover actions, keyboard shortcuts, spatial multi-pane diffs and PTY |
-| Phone | `44x44px` touch targets, `16px` iOS zoom-free inputs, virtual keyboard occlusion, single-hand stack/sheet navigation, on-the-go monitoring and one-tap approvals |
+| Desktop & wide-screen web / tablet | compact pointer controls, hover actions, keyboard shortcuts, multi-pane diffs and PTY |
+| Phone | touch targets, virtual keyboard handling, single-hand navigation, camera QR pairing, lock-screen approvals, quick follow-ups |
 
-Serving both from one responsive codebase forces `apps/web` to compromise its desktop density, hover affordances, and keyboard workflows for phone constraints. In addition, macOS Electron notarization already requires an Apple Developer Program account, so native iOS distribution, TestFlight, APNs push, and Live Activities add zero marginal account cost while avoiding iOS Home-Screen PWA friction and the single-VAPID-key multi-host Web Push limit (see [dependencies-and-caveats.md](../notes/dependencies-and-caveats.md#4-multi-host-web-push-vapid)).
+Serving both from one responsive codebase forces compromises in desktop density and keyboard workflows, while iOS/Android push requirements differ structurally between global and China Mainland regions.
 
 ## Decision
 
-1. **`apps/web` converges on a Desktop & Wide-Screen Web Workbench (`>= 768px`)**: bundled inside `apps/desktop`, served via `maltord start --web [path]`, or hosted as static assets for desktop/wide-screen browser access (for example over Tailscale HTTPS). It does not compromise desktop density, hover affordances, or keyboard workflows for phone-sized viewports. `CompactShell` (`packages/ui/src/layouts/compact-shell.tsx`, covered by `e2e/mobile-shell.spec.ts`) remains only a narrow-window (`< 768px`) fallback for now; it is transitional, and no new phone-compromise UI or mobile PWA work belongs in `apps/web`.
-2. **A dedicated native Mobile Companion serves phone workflows (`apps/mobile`, roadmap)**: native APNs/FCM push and Live Activities, lock-screen and one-tap approvals, camera QR pairing with `maltord pair`, OS Keychain/Keystore + biometric auth, and quick text/voice follow-up prompts. Its framework selection is deferred to its own spec.
-3. **Share protocol and headless connection semantics, never UI surfaces**: `apps/desktop`, `apps/web`, and planned `apps/mobile` all connect directly to `maltord` over `@maltor/contract` (HTTP/oRPC + multiplexed WS, `daemonInstanceId` + `lastSeq` replay, `idempotencyKey`, SHA-256-hashed pairing tokens). No shared UI layer spans desktop and mobile.
+1. **`apps/web` targets Desktop and Wide-Screen Tablets (`>= 768px`)**: bundled inside `apps/desktop`, served via `maltord start --web`, or hosted as static assets. Tablet browsers receive touch adaptations via `@media (pointer: coarse)` hit targets and virtual-keyboard viewport handling. `CompactShell` remains a `< 768px` narrow-window fallback only and is not a phone product surface.
+2. **`apps/mobile` uses Expo (React Native)**: dedicated phone workflows including camera QR pairing, biometric/SecureStore auth, one-tap approvals, Live Activities, and voice/quick follow-ups. It shares generated protocol schemas and `HostConnectionPool` semantics via `packages/contract` and shares zero UI code with `apps/web`.
+3. **Dual-region lock-screen push**:
+   - Redacted, zero-plaintext wake alerts dispatch directly from `maltord` to Expo Push (`exp.host`) for iOS (global and China Mainland via APNs) and global Android (FCM). Direct dispatch preserves push on pure LAN/Tailscale hosts without central account login.
+   - China Mainland Android (no GMS/FCM) uses an optional foreground notification keep-alive service plus built-in outbound-only IM notification plugins (WeChat iLink long-polling, WeCom WS robot, Feishu). These IM channels carry explicit non-E2EE trust disclosure.
 
-### Rejected Alternatives
+## Rejected Alternatives
 
 | Alternative | Why rejected |
 | --- | --- |
-| Single responsive `apps/web` + mobile PWA | Interaction models conflict: desktop density vs. touch and virtual-keyboard constraints force compromises on both. iOS Home-Screen PWA lacks native APNs push and Live Activities, and one `ServiceWorkerRegistration` binds a single `applicationServerKey`, breaking multi-host Web Push. |
-| Separate mobile-only backend | Duplicates `maltord` state, auth, and orchestration, violating the thin-client host model ([ADR 002](./002-desktop-and-runtime.md), [ADR 003](./003-multi-host-shell-and-auth.md)). |
+| Single responsive `apps/web` plus phone PWA | Conflicts between desktop density and touch/virtual-keyboard constraints; iOS Home-Screen PWA lacks native APNs push, Live Activities, and binds one VAPID key per registration. |
+| Mobile-only backend | Duplicates daemon state, pairing, and orchestration, violating the thin-client host model. |
+| Central authenticated push/notification account | Adds account/PII compliance burden and breaks push on LAN/Tailscale-only hosts. |
 
 ## Consequences
 
-- `apps/web` stays focused on desktop & wide-screen density, pointer hover, and keyboard workflows.
-- Phone background notifications and phone UX move to planned `apps/mobile`; `web-push` and `vite-plugin-pwa` are deferred/superseded for mobile.
-- Native iOS distribution reuses the Apple Developer Program account already required for macOS notarization.
-- Existing `CompactShell` and its E2E coverage remain narrow-window fallback only, not a supported phone product surface.
+- Desktop/tablet workbench keeps pointer-dense spatial UI without phone compromises.
+- Mobile push works without a central account; China Mainland Android push relies on explicit, disclosed notification channels rather than FCM.
+- Two client codebases share protocol and connection semantics but not UI components.
 
 ## Revisit Triggers
 
-- Revisit only if phone usage proves to be read-only monitoring where a narrow browser window suffices, or if a shared cross-platform UI layer becomes viable without compromising desktop density.
-- Revisit the native iOS path if TestFlight/App Store constraints or Apple Developer Program costs change.
-- Revisit browser Web Push only if browser-only background notifications are required; the single-VAPID-key multi-host constraint remains.
+- Revisit if phone usage proves read-only and narrow browser windows suffice, or a shared UI layer becomes viable without degrading desktop density.
+- Revisit China Mainland Android delivery if GMS/FCM availability or official push APIs change.

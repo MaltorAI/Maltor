@@ -1,65 +1,36 @@
 # Dependencies and Caveats
 
-Factual engineering caveats and upgrade triggers for Maltor's pinned baseline dependencies.
+Engineering caveats for active dependencies. Items marked **(Legacy Strangler — Removed in Wave 4)** apply only to the transitional TypeScript daemon/Electron baseline until Rust + Tauri v2 cutover ([RUST-TAURI-MIGRATION.md](../../specs/RUST-TAURI-MIGRATION.md)).
 
 ---
 
-## 1. Drizzle ORM `1.0.0-rc.6`
+## 1. `shadcn/ui` (Base UI in `packages/ui`)
 
-- **Exact pin required**: Pin both `drizzle-orm` and `drizzle-kit` to `1.0.0-rc.6` without `^`.
-- **Why not `0.45.4`**: `drizzle-orm@0.45.4` lacks the `drizzle-orm/node-sqlite` export.
-- **TypeScript settings**: Keep `skipLibCheck: true` in `tsconfig.json` while on the RC release, and avoid tsconfig `paths` aliases inside Drizzle schema files.
-- **Upgrade watch**: Re-evaluate and upgrade once Drizzle `1.0.0` reaches GA.
-
----
-
-## 2. oRPC `1.17.x` vs `@orpc/msw`
-
-- `@orpc/msw` only exists on `2.0.0-beta.*` and pulls in `@orpc/*@2.0.0-beta.*`.
-- Keep `@orpc/contract`, `@orpc/server`, and `@orpc/client` pinned to stable `1.17.x`.
-- In `apps/web` dev mocking (`import.meta.env.DEV && import.meta.env.VITE_MSW === "true"`), use plain MSW HTTP and `ws.link` handlers validated with `@maltor/contract` Zod schemas.
-- **Upgrade watch**: Re-evaluate `@orpc/msw` after oRPC `2.0` reaches GA.
+- All primitives live in `packages/ui` (`packages/ui/components.json`, added via `pnpm --filter @maltor/ui exec shadcn add <component>`). The leftover `apps/web/components.json` stub is slated for removal in Wave 0.
+- `packages/ui/src/components/ui/*.tsx` is owned by `@maltor/ui`: edit primitives directly whenever fixing a root cause is cleaner than downstream CSS overrides.
+- Base UI uses the `render` prop instead of Radix `asChild`, Base UI `toast` (`@maltor/ui/components/ui/toast`) instead of `sonner`, and `cn` instead of `clsx` + `tailwind-merge`. Never mix `cmdk` or Radix portals with Base UI dialogs/menus.
 
 ---
 
-## 3. `shadcn/ui` (Base UI, Active Preset in `apps/web/components.json`)
+## 2. Drizzle ORM `1.0.0-rc.6` _(Legacy Strangler — Removed in Wave 4)_
 
-- Add or update primitives via `pnpm --filter @maltor/web exec shadcn add <component>` (`shadcn@4.24.1`); never hand-write `apps/web/src/components/ui/*`.
-- Base UI uses the `render` prop instead of Radix's `asChild`, and uses Base UI `toast` (`@/components/ui/toast`) instead of `sonner`.
-- Class merging uses the `cn` package (re-exported via `@/lib/utils`) instead of `clsx` + `tailwind-merge`.
-- Set `"rsc": false` in `components.json` for Vite SPA builds, and keep `apps/web/src/index.css` pure `oklch(...)`.
-- Audit any third-party `shadcn` registry snippets before copying them into `apps/web`.
-- Do not mix `cmdk` or Radix portals with Base UI dialogs/menus; use native Base UI Command/Combobox/Dialog primitives.
+- Keep `drizzle-orm` and `drizzle-kit` pinned to exact `1.0.0-rc.6` (with `skipLibCheck: true`) while legacy `apps/daemon` remains in the workspace; replaced by Rust `rusqlite` (`bundled`) + `rusqlite_migration`.
+
+---
+
+## 3. oRPC `1.17.x` vs `@orpc/msw` _(Legacy Strangler — Removed in Wave 4)_
+
+- Keep `@orpc/*` pinned to `1.17.x` (do not install `@orpc/msw` `2.0.0-beta.*`) until Wave 4 replaces `@orpc/*` with `crates/contract` (`utoipa` + `specta`) → `@hey-api/openapi-ts` + Zod v4.
 
 ---
 
 ## 4. Multi-Host Web Push (VAPID)
 
-- Mobile background push and notifications move to the planned native `apps/mobile` Companion (APNs/FCM), which avoids this browser constraint entirely — see [ADR 004](../adrs/004-client-surface-separation.md). The following VAPID limitation is retained as one reason mobile PWA push was rejected, and as a caveat if browser Web Push is ever added.
-- A single PWA origin's `ServiceWorkerRegistration` binds only **one** `applicationServerKey`.
-- Because Maltor supports multiple concurrent `maltord` hosts, multi-host Web Push requires one of:
-  1. Shared user VAPID keys across daemons.
-  2. An external webhook relay (Bark, ntfy, Telegram).
-  3. A single designated push host.
+- Mobile background push belongs to native `apps/mobile` (Expo → redacted `exp.host` APNs/FCM + China Mainland Android outbound IM plugins — see [ADR 004](../adrs/004-client-surface-separation.md)). Browser Web Push remains unused because a single `ServiceWorkerRegistration` binds only one VAPID `applicationServerKey`, breaking concurrent multi-host push without a central relay.
 
 ---
 
-## 5. Media Storage and URLs
+## 5. Media Storage and Local `runtime.json`
 
-- Store compressed images under `blobs/<sha256>.webp`.
-- Serve and reference images through a host-scoped HTTP endpoint (`/api/blobs/<sha256>`).
-- Never use `blob://` as a persisted URI scheme.
-
----
-
-## 6. Local Dev Daemon Auth (`runtime.json`)
-
-- In development, `maltord` writes its bound port and random session token to `~/.maltor-dev/runtime.json` with `0600` permissions.
-- `apps/desktop` reads `~/.maltor-dev/runtime.json` in dev mode so it authenticates identically to production without hardcoded secrets.
-
----
-
-## 7. Electron `utilityProcess` CI Gate
-
-- Electron `45.x` bundles Node `24.23` (supporting `node:sqlite`), and `node-pty@1.1.0` uses N-API.
-- Even with ABI stability, CI must execute Playwright `_electron.launch()` against real Electron binaries on macOS, Windows, and Linux to verify runtime parity.
+- Store compressed images under `blobs/<sha256>.webp` served over host-scoped `/api/blobs/<sha256>` (never persist `blob://` URIs).
+- Local standalone `maltord` writes port + ephemeral session token to `runtime.json` (`0600`) so `apps/desktop` can detect and attach cleanly.
