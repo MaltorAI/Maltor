@@ -86,10 +86,9 @@ enum OrphanSweepDecision {
         observed_executable: PathBuf,
         observed_started_at_unix_ms: u64,
     },
+    #[cfg(unix)]
     KillProcessGroup {
-        #[cfg(unix)]
         pgid: u32,
-        #[cfg(unix)]
         leader_pid: Option<u32>,
     },
     KillSingleProcess {
@@ -233,8 +232,6 @@ pub async fn sweep_orphan(
             sys::kill_process_group(pgid, leader_pid, grace, None).await?;
             Ok(OrphanSweepOutcome::Reaped)
         }
-        #[cfg(not(unix))]
-        OrphanSweepDecision::KillProcessGroup { .. } => Ok(OrphanSweepOutcome::AlreadyDead),
         OrphanSweepDecision::KillSingleProcess { pid } => {
             sys::kill_single_process(pid, grace).await?;
             Ok(OrphanSweepOutcome::Reaped)

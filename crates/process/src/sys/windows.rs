@@ -62,12 +62,9 @@ impl JobObject {
         }
 
         let job = Self { handle };
-        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION =
-            // SAFETY: `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` is a plain C POD struct where all-zero is valid.
-            #[allow(unsafe_code)]
-            unsafe {
-                std::mem::zeroed()
-            };
+        // SAFETY: `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` is a plain C POD struct where all-zero is valid.
+        #[allow(unsafe_code)]
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
         info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
 
         // SAFETY: `job.handle` is a valid non-null Job Object handle and `info` is a properly
@@ -114,12 +111,9 @@ impl JobObject {
 
     /// Returns true if at least one process currently belongs to this Job Object.
     pub(crate) fn has_active_processes(&self) -> bool {
-        let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION =
-            // SAFETY: `JOBOBJECT_BASIC_ACCOUNTING_INFORMATION` is a plain C POD struct where all-zero is valid.
-            #[allow(unsafe_code)]
-            unsafe {
-                std::mem::zeroed()
-            };
+        // SAFETY: `JOBOBJECT_BASIC_ACCOUNTING_INFORMATION` is a plain C POD struct where all-zero is valid.
+        #[allow(unsafe_code)]
+        let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { std::mem::zeroed() };
         let mut return_len: u32 = 0;
         // SAFETY: `self.handle` is a valid Job Object handle and `info` is a properly sized
         // `JOBOBJECT_BASIC_ACCOUNTING_INFORMATION` struct matching `JobObjectBasicAccountingInformation`.

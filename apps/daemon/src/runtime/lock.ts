@@ -97,6 +97,10 @@ const writeFsyncedExclusiveFile = (filePath: string, content: string): void => {
   }
 };
 
+const isWin32ContentionCode = (code: string | undefined): boolean =>
+  process.platform === "win32" &&
+  (code === "EPERM" || code === "EACCES" || code === "EBUSY");
+
 const inspectAndReclaimLock = (lockPath: string): void => {
   let stat: fs.Stats;
   let raw: string;
@@ -104,7 +108,8 @@ const inspectAndReclaimLock = (lockPath: string): void => {
     stat = fs.statSync(lockPath);
     raw = fs.readFileSync(lockPath, "utf-8");
   } catch (error) {
-    if (getErrnoCode(error) === "ENOENT") {
+    const code = getErrnoCode(error);
+    if (code === "ENOENT" || isWin32ContentionCode(code)) {
       return;
     }
     throw error;
@@ -154,14 +159,17 @@ const tryReclaimStaleLock = (lockPath: string): void => {
         fs.closeSync(fd);
       }
     } catch (error) {
-      if (getErrnoCode(error) !== "EEXIST") {
+      const code = getErrnoCode(error);
+      if (code !== "EEXIST" && !isWin32ContentionCode(code)) {
         throw error;
       }
       let reclaimStat: fs.Stats;
       try {
         reclaimStat = fs.statSync(reclaimLockPath);
       } catch (statError) {
-        if (getErrnoCode(statError) === "ENOENT") {
+        const statCode = getErrnoCode(statError);
+        if (statCode === "ENOENT" || isWin32ContentionCode(statCode)) {
+          sleepSync(RECLAIM_WAIT_INTERVAL_MS);
           continue;
         }
         throw statError;
@@ -237,7 +245,8 @@ export const acquireDaemonLock = (
           },
         };
       } catch (error) {
-        if (getErrnoCode(error) !== "EEXIST") {
+        const code = getErrnoCode(error);
+        if (code !== "EEXIST" && !isWin32ContentionCode(code)) {
           throw error;
         }
         tryReclaimStaleLock(lockPath);

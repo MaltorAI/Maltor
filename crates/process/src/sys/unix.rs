@@ -420,7 +420,7 @@ pub(crate) fn probe_process_identity(pid: u32) -> Result<Option<ProcessIdentity>
     if clk_tck_raw <= 0 {
         return Err(ProcessError::IdentityProbeFailed {
             pid,
-            source: io::Error::new(io::ErrorKind::Other, "invalid _SC_CLK_TCK"),
+            source: io::Error::other("invalid _SC_CLK_TCK"),
         });
     }
     let clk_tck = clk_tck_raw as u64;

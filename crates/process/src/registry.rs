@@ -1040,7 +1040,7 @@ fn capture_incarnation(pid: u32, pgid: Option<u32>, command: &str) -> ProcessInc
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use std::time::Duration;
@@ -1051,7 +1051,6 @@ mod tests {
     use super::{ManagedChild, ManagedSpawnSpec, ProcessRegistry, StdioConfig};
     use crate::incarnation::is_process_alive;
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn stale_child_handle_with_mismatched_spawn_token_does_not_kill_current_occupant() {
         let registry = ProcessRegistry::new();

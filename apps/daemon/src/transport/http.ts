@@ -171,7 +171,8 @@ const forbiddenPathResponse = (c: Context): Response =>
   );
 
 const mountStaticWebRoutes = (app: Hono, webRoot: string): void => {
-  const resolvedWebRoot = fs.realpathSync(webRoot);
+  // Use `realpathSync.native` so Windows drive-letter casing and 8.3 short-path expansion match `fs.promises.realpath`.
+  const resolvedWebRoot = fs.realpathSync.native(webRoot);
 
   app.on(["GET", "HEAD"], "*", async (c) => {
     const rawUrl = c.req.raw.url;
