@@ -1,6 +1,6 @@
 # `@maltor/agents` Documentation
 
-`@maltor/agents` is Maltor's stateless multi-driver agent compute substrate. It unifies ACP v1 CLIs and selective native protocol drivers (`native-pi`, `native-claude`, `native-codex`) behind a single canonical `AgentDriver` interface with zero `node-pty`, SQLite, or `@maltor/contract` coupling.
+`@maltor/agents` (`crates/agents`) is Maltor's stateless multi-driver agent compute substrate. It unifies ACP v1 CLIs and selective native protocol drivers (`native-pi`, `native-claude`, `native-codex`) behind a single canonical `AgentDriver` interface with zero PTY, SQLite, or public contract coupling.
 
 ## Documentation Map
 

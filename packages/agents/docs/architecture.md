@@ -14,7 +14,7 @@ flowchart TD
     Contract["@maltor/contract (Single public Web/Desktop/RPC wire contract)"]
     Daemon["apps/daemon (Stateful host: SQLite, locks, PTY pool, ACL mapping, features)"]
     Web["apps/web (Responsive Web Shell)"]
-    Desktop["apps/desktop (Thin Electron Shell)"]
+    Desktop["apps/desktop (Thin Tauri v2 Shell)"]
 
     Daemon --> Process
     Daemon --> Agents
@@ -68,7 +68,7 @@ flowchart LR
 
 - **Workspace & sandbox isolation**: File boundaries come from isolated Git worktrees (`cwd`) and OS process sandboxes, never client-intercepted file RPCs.
 - **Single execution plane**: Avoids split-brain execution between agent-native tools and daemon callbacks; host capabilities are delivered uniformly via Maltor's built-in Streamable HTTP MCP server (`/mcp`).
-- **Strict PTY & filesystem separation**: Interactive shells (`node-pty`) remain strictly inside `apps/daemon`, keeping `@maltor/agents` free of host filesystem mutations.
+- **Strict PTY & filesystem separation**: Interactive shells (`portable-pty`) remain strictly inside the daemon host, keeping the agent substrate free of host filesystem mutations.
 
 ## 3. Stateful Daemon Orchestration vs. Stateless Substrate
 

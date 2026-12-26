@@ -6,7 +6,6 @@ Local-first multi-agent product/engineering orchestrator (`MaltorAI/Maltor`). Re
 
 - **Rust (`Cargo.toml`, `AGPL-3.0`)**: parallel `crates/{contract,process,agents}` → `crates/daemon-core` → `apps/daemon` (`maltord` binary, optional `embed-web`) and `apps/desktop` (Tauri v2 shell, in-process `daemon-core` on `127.0.0.1`).
 - **Clients (`pnpm-workspace.yaml`)**: `packages/contract` (`Apache-2.0`, generated SDK + Zod v4 + `HostConnectionPool`); `packages/ui` (`Apache-2.0`, zero-dep UI); `apps/web` (`AGPL-3.0`, React 19 desktop/tablet workbench `>= 768px`); `apps/mobile` (`Apache-2.0`, Expo phone app); `apps/design-system` (`Apache-2.0`, UI workbench).
-- **Transition**: Legacy TS `packages/{process,agents}` and `apps/{daemon,desktop}` stay in `pnpm check` until Wave 4 cutover ([specs/RUST-TAURI-MIGRATION.md](./specs/RUST-TAURI-MIGRATION.md)).
 
 ## Global Invariants
 
@@ -26,6 +25,6 @@ Local-first multi-agent product/engineering orchestrator (`MaltorAI/Maltor`). Re
 | --- | --- |
 | UI, themes & components | [Tech stack §3](./docs/tech-stack/README.md#3-web-and-wide-screen-tablet-shell-appsweb-packagesui) → [packages/ui/AGENTS.md](./packages/ui/AGENTS.md) → [apps/web/AGENTS.md](./apps/web/AGENTS.md) → [theme.md](./packages/ui/docs/theme.md) |
 | Architecture, ADRs & licensing | [overview.md](./docs/architecture/overview.md) → [docs/adrs/README.md](./docs/adrs/README.md) |
-| Rust + Tauri migration | [specs/RUST-TAURI-MIGRATION.md](./specs/RUST-TAURI-MIGRATION.md) → [rust-async](./.agents/skills/rust-async/SKILL.md) → [tauri-shell](./.agents/skills/tauri-shell/SKILL.md) |
+| Rust & Tauri shell | [rust-async](./.agents/skills/rust-async/SKILL.md) → [tauri-shell](./.agents/skills/tauri-shell/SKILL.md) |
 | Agent substrate & CLI probes | [packages/agents/docs/README.md](./packages/agents/docs/README.md) → [docs/research/README.md](./docs/research/README.md) |
 | Docs, caveats & ledger | [docs/AGENTS.md](./docs/AGENTS.md) → [docs/notes/README.md](./docs/notes/README.md) → [specs/LEDGER.md](./specs/LEDGER.md) |

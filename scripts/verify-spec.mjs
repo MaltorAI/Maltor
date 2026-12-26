@@ -13,16 +13,39 @@ const read = (file) =>
   fs.existsSync(file) ? fs.readFileSync(file, "utf-8") : null;
 /** @param {string} file @returns {unknown} */
 const parseJson = (file) => JSON.parse(fs.readFileSync(file, "utf-8"));
+/** @param {string} check @returns {Set<string>} */
+const collectCheckGates = (check) => {
+  /** @type {Set<string>} */
+  const gates = new Set();
+  for (const segment of check.split("&&")) {
+    const tokens = segment.trim().split(/\s+/u).filter(Boolean);
+    const [cmd, ...rest] = tokens;
+    if (cmd === "pnpm" && rest.length === 1 && rest[0] !== undefined) {
+      gates.add(rest[0]);
+      continue;
+    }
+    const isParallel =
+      cmd === "run-p" || (cmd === "npm-run-all" && rest.includes("--parallel"));
+    if (isParallel) {
+      for (const token of rest) {
+        if (!token.startsWith("-")) {
+          gates.add(token);
+        }
+      }
+    }
+  }
+  return gates;
+};
 /** @param {unknown} json @returns {string[]} */
 export const checkGateScripts = (json) => {
   const scripts = isRecord(json) && isRecord(json.scripts) ? json.scripts : {};
   const check = typeof scripts.check === "string" ? scripts.check : "";
-  const commands = new Set(check.split("&&").map((command) => command.trim()));
+  const gates = collectCheckGates(check);
   return GATES.flatMap((name) => [
     ...(typeof scripts[name] === "string" && scripts[name].trim() !== ""
       ? []
       : [`Missing gate script "${name}".`]),
-    ...(commands.has(`pnpm ${name}`) ? [] : [`skips "pnpm ${name}".`]),
+    ...(gates.has(name) ? [] : [`skips "pnpm ${name}".`]),
   ]);
 };
 /** @param {string} source @returns {string[]} */

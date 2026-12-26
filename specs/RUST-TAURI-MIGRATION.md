@@ -36,7 +36,7 @@
    - **切片与显式 Push 技能注入**：一次只派发一个「拥有明确文件边界 + 自带验证命令」的切片；主会话派单必须在 `Read first:` 栏**显式填入必读技能路径**（新建模块必带 `semantic-paths` + `codebase-design`；状态机/协议/契约必带 `tdd` + `rust-async`；桌面壳必带 `tauri-shell` + `webview-quirks`；修 Bug 必带 `diagnosing-bugs`），绝不指望子代理自觉翻列表。
    - **契约代码先行 + 5 类失败边界必填**：所有跨 crate / 跨端类型必须先在 **Wave 0**（`crates/contract`）写成代码锁死再并行派单；每个派单 Brief 的 `Contract` 栏必须显式列出适用的 **5 类异常边界**（① 畸形/超长输入；② 超时/崩溃 Fail-closed；③ 并发重入；④ 重启/断线恢复；⑤ 进程/句柄零泄漏），逼子代理从第一轮测试开始覆盖非 Happy Path。
    - **真实证据回执验收**：验收只看**真实退出码、测试日志与 3 行 `[TDD Receipt]`（含改代码前观察到的 Red 报错名）**，高危状态机可采用「先只授权改测试看红灯、再授权改源码」的两步拆单。
-   - **异构只读对抗审计（卡点 1 — 吹哨人）**：核心切片完成后必须另开全新空白上下文运行 [verifier-checklist.md](../.agents/skills/feat-ledger/references/verifier-checklist.md) 只读审查，专门抓测试假绿、漏掉的失败分支，以及**同一接缝下复制粘贴的雷同测试（打回要求归并为表驱动用例）**。
+   - **异构只读对抗审计（卡点 1 — 吹哨人）**：核心切片完成后必须另开全新空白上下文运行 [verifier-checklist.md](../.agents/skills/feat-ledger/references/verifier-checklist.md) 只读审查，专门抓测试假绿、漏掉的失败分支、**同一接缝下复制粘贴的雷同测试（打回要求归并为表驱动用例）**，以及**性能、门禁耗时与体积膨胀回归（拦截热路径 `O(N^2)` / 无界缓冲、单测内重复拉起完整编译拖慢 `pnpm check`、冗余重型依赖与包/二进制体积膨胀）**。
    - **波次收官专项重构与测试修剪（卡点 2 — Simplify & Prune Pass）**：把“写功能”和“重构修剪”彻底解耦——在 **Wave 1、Wave 2、Wave 3 每个波次全部切片合入绿灯后**，固定追加一次 20–30 分钟的**纯减法收口切片**（严禁改外部行为：① 按 [`codebase-design/DEEPENING.md`](../.agents/skills/codebase-design/DEEPENING.md) 删除测试法合并浅模块、抽公共 `TestHarness`；② 按 Kill-Switch 原则修剪已被同层表驱动或上层契约覆盖的冗余测试，每删一处跑绿测试）。
    - **止损熔断**：任意切片卡住超过 2 轮自修立即停下汇报，优先拆分或回滚，绝不硬打补丁破坏主干。
 
@@ -74,7 +74,7 @@ flowchart TB
     A_DESKTOP --> C_CORE
     A_DESKTOP --> A_WEB
 
-    C_CONTRACT -. "utoipa + specta\n→ @hey-api/openapi-ts" .-> P_CONTRACT
+    C_CONTRACT -. "utoipa (OpenAPI 3.1)\n→ @hey-api/openapi-ts" .-> P_CONTRACT
     A_WEB --> P_CONTRACT
     A_WEB --> P_UI
     A_DS --> P_UI
@@ -87,7 +87,7 @@ flowchart TB
 
 | 包 / Crate | 职责边界 | 允许依赖 | 禁止依赖（门禁强制） |
 | --- | --- | --- | --- |
-| `crates/contract` | 纯数据结构、领域错误、OpenAPI 3.1 (`utoipa`)、WS 帧 (`specta`) | `serde`, `utoipa`, `specta` 等纯 schema 库 | 禁止依赖 `tokio` 运行时、`rusqlite`、`axum`、`process`、`agents` |
+| `crates/contract` | 纯数据结构、领域错误、OpenAPI 3.1 (`utoipa`，含 HTTP、WS 帧与桌面 DTO) | `serde`, `utoipa` 等纯 schema 库 | 禁止依赖 `tokio` 运行时、`rusqlite`、`axum`、`process`、`agents` |
 | `crates/process` | 跨平台进程组/Job Object 管理、PID incarnation 防误杀 | `tokio` / OS 原生系统调用 | 禁止依赖 `contract`、`agents`、`rusqlite`、`axum` |
 | `crates/agents` | 无状态多协议 Agent 计算底座（ACP + 原生驱动 + `JsonLineFramer` + 脱敏） | 抽象 `ProcessSpawner` trait、`agent-client-protocol` | 禁止直依赖 `crates/process`、`rusqlite`、`portable-pty`、`axum` |
 | `crates/daemon-core` | SQLite WAL 存储、PTY 池、Git Worktree、Keyring、代理、4 大业务领域编排 | `crates/{contract,process,agents}` | 禁止包含 Tauri API、GUI 逻辑 |
@@ -105,8 +105,8 @@ flowchart TB
 | 位置 | 协议 | 说明与布局文件 |
 | --- | --- | --- |
 | 仓库根目录 | **分层双协议声明** | 根目录放置 `LICENSE`（路径级协议矩阵索引）、`LICENSE-APACHE`、`LICENSE-AGPL-3.0`、`CONTRIBUTING.md`（PR 贡献条款） |
-| `packages/contract`、`packages/ui`、`apps/mobile`、`apps/design-system` | **`Apache-2.0`** | 各自保留 `LICENSE` 与 `SPDX-License-Identifier: Apache-2.0` 声明，保障 iOS App Store 100% 合规上架并允许自由复用 UI 原语与契约 SDK |
-| `crates/*`、`apps/daemon`、`apps/desktop`、`apps/web` | **`AGPL-3.0`** | 各自保留 `LICENSE` 与 `SPDX-License-Identifier: AGPL-3.0-only` 声明；配套 **PR CLA Bot**（如 CLA Assistant / DCO+CLA），保留创始人对核心运行时与工作台进行商业双授权的权利，防止闭源 SaaS 套壳白嫖 |
+| `packages/contract`、`packages/ui`、`apps/mobile`、`apps/design-system` | **`Apache-2.0`** | 在根 `LICENSE` 路径矩阵索引并在各自 `package.json` 声明 `"license": "Apache-2.0"`（内部私有工作区包免除重复子目录 `LICENSE` 指针文件），保障 iOS App Store 100% 合规上架并允许自由复用 UI 原语与契约 SDK |
+| `crates/*`、`apps/daemon`、`apps/desktop`、`apps/web` | **`AGPL-3.0`** | 在根 `LICENSE` 路径矩阵索引并在 `Cargo.toml` / `package.json` 声明 `"AGPL-3.0-only"`；配套 **PR CLA Bot**（如 CLA Assistant / DCO+CLA），保留创始人对核心运行时与工作台进行商业双授权的权利，防止闭源 SaaS 套壳白嫖 |
 | 独立私有仓 `maltor-cloud` | **专有闭源（Proprietary）** | 托管零知识 E2EE 中继集群、跨团队工作区同步、企业 SSO/审计与计费控制台；**绝不反向耦合进开源主仓**，主仓仅定义开放中继与推送协议 |
 
 ---
@@ -133,10 +133,10 @@ flowchart TB
       同时在本机与开发文档配置 **`sccache`（`RUSTC_WRAPPER=sccache`，跨 Worktree 共享编译缓存且默认 `10 GB` 硬封顶；严禁多 Worktree 共享同一 `CARGO_TARGET_DIR` 以防并发锁死）** + `cargo-sweep`（定期 `cargo sweep --time 7` 清理过期哈希产物）。
     - **编译器级机器防呆门禁（`[workspace.lints]`）**：统一开启 `clippy::unwrap_used = "deny"` 与 `clippy::expect_used = "deny"`（生产代码严禁裸 `.unwrap()`/`.expect()` 防线上 panic，仅 `#[cfg(test)]` 放行），以及 `unsafe_code = "forbid"`（仅 `crates/process` 调用底层 OS 进程组 / Win32 Job Object 时局部显式豁免并强制写 `// SAFETY:` 注释）。
     - **分层协议头、遗留空壳与 Prompt Token 预算治理**：落地根目录双协议声明与 `Apache-2.0` / `AGPL-3.0` 分层 LICENSE 文件；顺手删除遗留的空壳 `apps/web/components.json`（组件唯一真相早已在 `packages/ui/components.json`）；核查 T3 Code 环境级 `context7` MCP 就绪（确保非 `AGY` 子代理也能实时检索最新 Rust/Tauri 文档）；精简 `.agents/skills/` 中重叠的泛 UI 技能与过长的 frontmatter `description`（减少每轮系统提示词注入体积），并为新建 `crates/*/AGENTS.md` 严守 **Token 预算（根 `AGENTS.md <= 4.5 KB`、子包/Crate `AGENTS.md <= 1.5 KB`）**。
-  - **Slice 0B — `crates/contract` 纯净协议与代码生成管道**（Owned：`crates/contract/**`、`scripts/generate-contract.*`、`packages/contract/src/generated/**`）：
-    - **趁未公开发版砍掉历史过渡双字段（零包袱起步）**：在 `crates/contract` 用 `utoipa` 定义 OpenAPI 3.1 契约、用 `specta` 定义 WS 控制帧与事件信封时，只保留唯一标准命名（例如只保留 `lastSeq` 彻底砍掉旧兼容别名 `afterSeq`；桌面桥接去除 Node 专属 `darwin/win32` 平台命名与 Electron 硬编码底色）；
-    - 使用 `@hey-api/openapi-ts` 生成 TS SDK + Zod v4 校验器输出到 `packages/contract/src/generated/`（**暂不破坏**旧 TS `daemon` 并跑期引用的现有 `packages/contract/src/*.ts` 导出）；
-    - 将生成一致性校验（漂移检测：`pnpm contract:gen && git diff --exit-code packages/contract/src/generated`）接入门禁。
+  - **Slice 0B — `crates/contract` 纯净协议与零胶水代码生成管道**（Owned：`crates/contract/**`、`openapi-ts.config.ts`、`packages/contract/src/generated/**`）：
+    - **趁未公开发版砍掉历史过渡双字段与冗余生成器（零包袱起步）**：在 `crates/contract` 统一用 `utoipa` 定义 OpenAPI 3.1 契约（同时覆盖 HTTP RPC、WS 控制/事件帧与桌面桥接 DTO，移除重复的 `specta` 生成器，并将 64 位无符号序号规范化为 JS 安全整数 `number` 以消除 `BigInt` 断裂）；只保留唯一标准命名（只保留 `lastSeq` 砍掉 `afterSeq`；桌面桥接采用 `"macos" | "windows" | "linux"` 并去除 Electron 硬编码底色）；
+    - 使用声明式 `openapi-ts.config.ts` + `@hey-api/openapi-ts` 生成 TS 类型、Fetch SDK + Zod v4 校验器输出到 `packages/contract/src/generated/`（**暂不破坏**旧 TS `daemon` 并跑期引用的现有 `packages/contract/src/*.ts` 导出）；
+    - 将生成一致性校验（`pnpm contract:check`）与基于 `npm-run-all2` (`run-p`) 的并行化 `pnpm check` 接入根门禁。
 - **交付物**：带磁盘瘦身与 `clippy` 硬门禁的 Cargo workspace、分层 License 文件、纯净 `crates/contract`、`packages/contract/src/generated/` 生成产物与漂移检测脚本。
 - **自动化验收命令**：
   ```bash
@@ -338,10 +338,10 @@ flowchart TB
 
 | 风险 / 未知项 | 影响波次 | 缓解策略 | 当前状态 |
 | --- | --- | --- | --- |
-| `utoipa` + `specta` → `@hey-api/openapi-ts` 对 Zod v4 某些复杂判别联合类型生成不完美 | Wave 0 | 先锁定最小核心 DTO 闭环跑通端到端校验，必要时手写极薄 wrapper 适配层而非魔改生成产物 | 待 Wave 0 实证 |
+| `utoipa` OpenAPI 3.1 → `@hey-api/openapi-ts` 对 Zod v4 判别联合类型与 64 位序号（`BigInt` vs `number`）映射 | Wave 0 | 统一在 `utoipa` 将 64 位无符号序号收敛至 IEEE-754 安全整数（`number`），并通过 `openapi-ts.config.ts` `$resolvers.object` 映射 `z.strictObject` | 已在 Wave 0 解决 |
 | Windows Job Object / `.cmd` 转义 / ConPTY 实机差异 | Wave 1A / 1C / 3 | 在 GitHub Actions Windows Runner 跑真机进程树清理与终端测试，拒绝仅凭 macOS 推断 | 待 Windows CI 实测 |
 | Linux `WebKitGTK` 模糊掉帧与 DMABUF 白屏/崩溃 | Wave 3 | `data-platform="linux"` 默认关模糊 + 内置 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 降级开关 | 待 Linux 真机实测 |
 | `agy` 非空 `session/list`、非零 `turnUsage` 与实时 `elicitation/create` | Wave 1B / Wave 5 | 当前实测档案仅覆盖零 Token 探针；接入真实计费/elicitation 前补 1 次受控实发 prompt 验证 | 待实发轮次验证 |
 | 严格沙箱下非 Codex CLI（Claude/`agy`/OpenCode）连接 `127.0.0.1:<port>/mcp` | Wave 2 / Wave 5 | 已验证 Codex `workspace-write` 放行宿主 HTTP MCP；其余引擎在 Wave 2–5 补真机验证，并保留 `maltord mcp-bridge` 兜底 | 待实机验证 |
 | 多 Profile macOS Keychain 与 OAuth Token 轮换竞态 | Wave 1B / Wave 5 | 探针强加 `--offline`、`agy` 隔离用文件存储、`claude` 保字面路径、`codex` 强制 `file` 存储 | 待长期升级回归 |
-| 开源双协议边界被 PR 无意污染 | Wave 0 起全周期 | 启用目录级 `LICENSE` + CI SPDX/依赖许可证检查 + PR CLA Bot | 待 Wave 0 接入 |
+| 开源双协议边界被 PR 无意污染 | Wave 0 起全周期 | 根 `LICENSE` 路径矩阵 + `Cargo.toml`/`package.json` `"license"` 字段 + CI SPDX/依赖许可证检查 + PR CLA Bot | Wave 0 协议矩阵已落地，待 Wave 4 CI 接入 |

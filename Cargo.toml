@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/contract"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[profile.dev]
+# Keep file:line backtraces while stripping full DWARF symbols to avoid multi-worktree target bloat.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+utoipa = { version = "6", features = ["preserve_order", "preserve_path_order"] }

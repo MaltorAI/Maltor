@@ -71,7 +71,7 @@ sequenceDiagram
 
 > **Doc-Code Sync**: Every ACP and native driver MUST enforce all five invariants before merge.
 
-1. **Electron & Proxy Environment Hygiene**: Delete `ELECTRON_RUN_AS_NODE`, strip inherited parent CLI/orchestrator session variables, and inject `NO_PROXY=127.0.0.1,localhost,::1` (plus lowercase `no_proxy`) before spawning any child process.
+1. **Parent IDE & Proxy Environment Hygiene**: Delete inherited parent-IDE variables (`ELECTRON_RUN_AS_NODE`, `CLAUDE_*`, etc.) and merge `NO_PROXY`/`no_proxy` appending literal `127.0.0.1,localhost,::1,.ts.net` before spawning any child process.
 2. **Pure UTF-8 `JsonLineFramer` (Never `readline`)**: Always spawn with `shell: false`, route `stderr` strictly to bounded redacted diagnostics (4 KB ring buffer), and split `stdout` on raw `\n` bytes (trimming optional `\r`) with a hard line-byte cap. Never use Node.js `readline`, which splits legal JSON strings on `U+2028`/`U+2029`.
 3. **Home `~` Expansion vs. Literal Keychain Paths**: Expand leading `~` via `expandHomePath` + `path.resolve` before spawn (since `shell: false` does not expand `~`). Preserve the expanded **literal symlink path** in spawn env vars where macOS Keychain keying is path-sensitive; use `realpathSync.native` only for internal policy/grouping checks.
 4. **Loopback HTTP MCP Over Sandboxed Shell `curl`**: Always expose Maltor daemon tools via loopback Streamable HTTP MCP (`127.0.0.1:<port>/mcp`) rather than asking agents to `curl` daemon endpoints from shell tools, avoiding shell sandbox blocks without weakening OS network sandboxes.

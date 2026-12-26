@@ -1,6 +1,6 @@
-# `packages/agents` (Target: `crates/agents`)
+# `packages/agents`
 
-Stateless multi-driver agent substrate (`AgentDriver`, `AgentConnection`, `AgentSession`, `CanonicalAgentEvent`) unifying ACP v1 and selective native CLI drivers (`native-pi`, `native-claude`, `native-codex`). _(Legacy TS `@maltor/agents` migrates to Rust `crates/agents` in Waves 1–4.)_
+Stateless multi-driver agent substrate (`AgentDriver`, `AgentConnection`, `AgentSession`, `CanonicalAgentEvent`) unifying ACP v1 and selective native CLI drivers (`native-pi`, `native-claude`, `native-codex`).
 
 ## Hard Rules
 

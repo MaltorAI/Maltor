@@ -2,9 +2,6 @@
 
 > **Living Reference Baseline**: This document records the approved target tech stack for Maltor. It is **not** a frozen contract. As requirements change, any dependency or tool may be added, removed, or replaced after user confirmation. Agents should propose changes when concrete constraints warrant them rather than treating this list as immutable.
 
-> [!NOTE]
-> **Active Strangler Migration**: Legacy TypeScript daemon/Electron gates and dependencies (`packages/{process,agents}`, `apps/{daemon,desktop}` with Node `node:sqlite` + Drizzle + `node-pty` + Electron 45) remain active in the workspace so `pnpm check` passes green until the Wave 4 atomic cutover. See [RUST-TAURI-MIGRATION.md](../../specs/RUST-TAURI-MIGRATION.md).
-
 ---
 
 ## 1. Runtime, Hybrid Monorepo, and Quality Gates
@@ -12,14 +9,14 @@
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
 | **Rust Toolchain** | Rust stable (`2024` edition) + `sccache` / `cargo-sweep` | Native single-binary `maltord` and embedded Tauri v2 `daemon-core` without multi-worktree disk bloat | Workspace lints: `clippy::unwrap_used = "deny"`, `clippy::expect_used = "deny"`, `unsafe_code = "forbid"` (except `crates/process` OS bindings); `[profile.dev]` `debug = "line-tables-only"` + dep `debug = false, opt-level = 1` (~3 GB `target/`); use `RUSTC_WRAPPER=sccache` across git worktrees (never share one `CARGO_TARGET_DIR`) |
-| **Node Runtime** | Node.js `>= 24.15 LTS` | Web/mobile/codegen tooling and legacy TS daemon parity until cutover | Pinned in `.nvmrc` |
+| **Node Runtime** | Node.js `>= 24.15 LTS` | Web, mobile, and contract codegen tooling | Pinned in `.nvmrc` |
 | **Package Manager** | `pnpm` `v12+` + Cargo workspace | Strict JS workspace linking (`catalog:`) paired with a single root Cargo workspace | No Turborepo/Nx; no Makefile; unified `pnpm check` script in root `package.json` |
-| **TypeScript** | TypeScript `^7.0.2` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | `skipLibCheck: true` while legacy Drizzle RC remains during transition |
+| **TypeScript** | TypeScript `^7.0.2` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | Shared across client and UI packages |
 | **Lint & Format** | `oxlint` + `oxlint-tsgolint` (`typeAware: true, typeCheck: true`) + `oxfmt` | Fast single-pass type-aware linting and formatting for TS/TSX | Extend modular `ultracite/oxlint/*` (`core`, `react`, `vitest`, `playwright`) and `ultracite/oxfmt` presets, `oxlint-tailwindcss`, plus `outtrue` architectural rules, layered with Maltor `overrides` (`no-restricted-imports` boundaries). Do **not** run `ultracite init` over repo `AGENTS.md`/`CLAUDE.md` |
-| **Contract Drift Gate** | `pnpm contract:gen && git diff --exit-code` | Guarantees `packages/contract` stays synchronized with `crates/contract` OpenAPI/Specta output | Runs inside unified `pnpm check` as Rust crates land |
+| **Contract Drift Gate** | `pnpm contract:check` | Guarantees `packages/contract` stays synchronized with `crates/contract` OpenAPI 3.1 output | Runs inside unified `pnpm check` |
 | **Dead Code & Dep Hygiene** | `knip` (`6.56.0`) | Detects unused files, exports, and dependencies across the pnpm workspace | Runs in `pnpm check` and CI |
 | **Git Hooks** | `lefthook` + `@commitlint/cli` (`@commitlint/config-conventional`) | Runs `oxfmt`/`oxlint` on `pre-commit`, Conventional Commits validation on `commit-msg`, and tests on `pre-push` | Enforces local hygiene before CI |
-| **Bundling** | `vite` `8.x` (web), Tauri CLI (`apps/desktop`), `cargo` (`maltord`), Expo EAS/Metro (`apps/mobile`) | Fast dev builds and reproducible single-binary / app-bundle packaging | Legacy `tsx`, `tsdown`, `electron-vite` `6.x`, and `electron-builder` `26.x` remain until cutover |
+| **Bundling** | `vite` `8.x` (web), Tauri CLI (`apps/desktop`), `cargo` (`maltord`), Expo EAS/Metro (`apps/mobile`) | Fast dev builds and reproducible single-binary / app-bundle packaging | Unified build scripts via `pnpm` and `cargo` |
 | **Testing** | Static gate + `cargo nextest`/`cargo test` + `vitest` `5.x` + `@playwright/test` | Multi-layer Testing Trophy across Rust, TS/UI, and real shells | Static (`cargo fmt`/`clippy`, `oxfmt`/`oxlint`, `contract:gen` drift) -> Unit/Integration (Rust `daemon-core` + `fake-acp-agent`, Vitest for `web`/`contract`) -> E2E (Playwright desktop/tablet + Tauri 3-engine verification) |
 
 ---
@@ -30,15 +27,15 @@
 | --- | --- | --- | --- |
 | **Async Runtime** | `tokio` | Standard async I/O runtime for HTTP, WS, subprocesses, and timers | Shared across `crates/daemon-core`, `apps/daemon`, and `apps/desktop` |
 | **HTTP & WS** | `axum` + `tokio-tungstenite` | Ergonomic router, middleware, and multiplexed WebSocket transport | Monotonic `seq` scoped to `(daemonInstanceId, stream)`, ring buffer, coalescing, `Origin`/`Host` validation |
-| **Contract & Codegen** | `serde` + `utoipa` (OpenAPI 3.1) + `specta` (WS events) → `@hey-api/openapi-ts` | Single Rust contract source generating TS SDK + Zod v4 validators in `packages/contract` | Drift-checked via `pnpm contract:gen && git diff --exit-code` |
+| **Contract & Codegen** | `serde` + `utoipa` (OpenAPI 3.1) → `@hey-api/openapi-ts` | Single Rust contract source generating TS types, Fetch SDK, and Zod v4 validators in `packages/contract` | Drift-checked via `pnpm contract:check` (`openapi-ts.config.ts`) |
 | **Database** | `rusqlite` (`bundled`, WAL) + `rusqlite_migration` | Zero external SQLite install; deterministic bundled WAL persistence | Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`. Backup before migrations |
 | **ACP & Native Drivers** | `agent-client-protocol` (`5.10+`) + selective native drivers | Standard ACP v1 stdio NDJSON plus native protocol fidelity where needed | Quarantine raw ACP types inside `crates/agents`; `native-codex` generates schemas via `codex app-server generate-json-schema`; `native-claude` uses `stream-json` + automated `.d.ts` drift probes |
 | **MCP Server** | `rmcp` (`3.17+`) | In-process Streamable HTTP `/mcp` server | Bind and advertise numeric `http://127.0.0.1:<port>/mcp` (immune to TUN Fake-IP proxies) |
-| **Terminal** | `portable-pty` | Cross-platform PTY pool in Rust | Replaces legacy `node-pty@1.1.0` after cutover |
+| **Terminal** | `portable-pty` | Cross-platform PTY pool in Rust | macOS/Linux PTY and Windows ConPTY without external C++ compiler prerequisites |
 | **Git & Process** | System `git` CLI subprocesses (`shell: false`) + `crates/process` | Worktrees, snapshots, detached process groups, and cross-platform tree reaping | No `libgit2` C FFI sprawl; safe `NO_PROXY`/`no_proxy` merge appending literal `127.0.0.1,localhost,::1,.ts.net` |
 | **Embedded Web** | `rust-embed` (`embed-web` feature) | Optional single-binary offline `maltord start --web` serving | Compressed `apps/web` bundle; `--web <path>` overrides with any local directory |
 | **Secrets & Keyring** | `keyring` + `chacha20poly1305` `0600` file fallback | OS-native credential storage on desktop with safe headless Linux fallback | `MALTOR_FORCE_FILE_SECRETS=1` forces encrypted file fallback deterministically |
-| **Observability** | `tracing` | Structured async-aware logging, spans, and bounded ACP trace capture | Replaces legacy `pino` after cutover |
+| **Observability** | `tracing` | Structured async-aware logging, spans, and bounded ACP trace capture | File rotation + bounded `acp-trace/*.ndjson` |
 | **Push & E2EE Relay** | `exp.host` wake alerts + outbound IM plugins + `X25519` WS relay | Dual-region wake notifications and accountless NAT traversal | Redacted push payloads only; China Mainland Android uses foreground service + outbound WeChat iLink/WeCom/Feishu plugins |
 
 ---

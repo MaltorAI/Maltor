@@ -16,8 +16,7 @@ Maltor needs a Rust/Tauri runtime (daemon core, agent drivers, process/PTY super
    - **Zero cross-app imports**: `apps/*` never import from each other. Client apps depend only on client-safe shared packages (`@maltor/contract`, `@maltor/ui`), never on runtime crates.
    - **Parallel-decoupled capabilities**: `crates/{contract,process,agents}` have zero dependency edges between each other and are wired only by `crates/daemon-core`. Likewise `packages/{contract,ui}` have zero edges between each other; `@maltor/ui` stays pure presentational with zero workspace dependencies.
    - Stateless/runtime isolation: `crates/process` uses only Rust std + minimal OS bindings; `crates/agents` stays stateless (no SQLite, no hardcoded `~/.maltor` paths).
-3. **Single quality gate**: One root `pnpm check` orchestrates `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, contract codegen drift checking (`git diff --exit-code`), `oxfmt`, `oxlint --type-aware --type-check`, `knip`, and `vitest`. Reject Turborepo, Nx, and Makefile.
-4. **Strangler transition**: Legacy TypeScript `packages/{process,agents}` and `apps/{daemon,desktop}` coexist temporarily until Rust parity cutover (`specs/RUST-TAURI-MIGRATION.md`).
+3. **Single quality gate**: One root `pnpm check` orchestrates `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, contract codegen drift checking, `oxfmt`, `oxlint --type-aware --type-check`, `knip`, and `vitest`. Reject Turborepo, Nx, and Makefile.
 
 ## Consequences
 

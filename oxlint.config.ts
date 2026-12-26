@@ -685,6 +685,18 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/contract/test/conformance/generated-parity.test.ts"],
+      rules: {
+        "no-restricted-imports": createImportRestrictions({
+          banElectronAndDrizzle: true,
+          banAgentsPackage: true,
+          banProcessPackage: true,
+          allowNodeChildProcessMessage:
+            "Use node:child_process in contract codegen parity tests.",
+        }),
+      },
+    },
+    {
       files: ["packages/process/**"],
       rules: {
         "no-restricted-imports": createImportRestrictions(

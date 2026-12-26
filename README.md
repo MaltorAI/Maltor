@@ -4,27 +4,25 @@
 
 Maltor is a local-first, multi-agent product and engineering orchestrator. It connects a requirements discussion phase to an explicit task graph, then executes tasks in isolated Git worktrees through the Agent Client Protocol (ACP) and a built-in Streamable HTTP MCP server.
 
-Target architecture pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optional `embed-web` offline UI bundling) with a thin **Tauri v2** desktop shell (`apps/desktop` embedding `crates/daemon-core` in-process, auto-attaching to system `maltord`, close-to-tray), a **React 19** desktop & wide-screen tablet Web Workbench (`apps/web`), and an **Expo (React Native)** mobile companion (`apps/mobile`). Clients connect over LAN/Tailscale direct links or an opt-in stateless zero-knowledge E2EE WebSocket relay (`X25519` QR pairing, zero user accounts).
-
-> **Active Strangler Migration**: While Waves 1–4 migrate the runtime to Rust and Tauri v2, the working legacy TypeScript walking skeleton (`packages/{process,agents}`, `apps/{daemon,desktop}` on Node 24 + Electron 45) remains active so `pnpm dev`, `pnpm dev:desktop`, and `pnpm check` stay green until cutover. See [`specs/RUST-TAURI-MIGRATION.md`](./specs/RUST-TAURI-MIGRATION.md).
+Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optional `embed-web` offline UI bundling) with a thin **Tauri v2** desktop shell (`apps/desktop` embedding `crates/daemon-core` in-process, auto-attaching to system `maltord`, close-to-tray), a **React 19** desktop & wide-screen tablet Web Workbench (`apps/web`), and an **Expo (React Native)** mobile companion (`apps/mobile`). Clients connect over LAN/Tailscale direct links or an opt-in stateless zero-knowledge E2EE WebSocket relay (`X25519` QR pairing, zero user accounts).
 
 ## Prerequisites
 
+- **Rust stable** (`2024` edition)
 - **Node.js** `>= 24.15.0` (exact pinned version in `.nvmrc`)
 - **pnpm** `>= 12.0.0` (Corepack / `packageManager` pinned in `package.json`)
-- **Rust stable** (`2024` edition, required for `crates/*`, `maltord`, and Tauri v2 builds as migration waves land)
 
-## Quick Start (Current Strangler Transition)
+## Quick Start
 
 1. Install dependencies:
    ```bash
    pnpm install
    ```
-2. Start the local Web + Daemon dev stack (`@maltor/contract` watch, `maltord` on `127.0.0.1:14310`, Vite Web Shell on `127.0.0.1:5173`):
+2. Start the local Web + Daemon dev stack (`maltord` on `127.0.0.1:14310`, Vite Web Shell on `127.0.0.1:5173`):
    ```bash
    pnpm dev
    ```
-3. Or start the full Desktop dev stack (waits for Web + Daemon readiness, then launches the current Electron shell):
+3. Or start the full Desktop dev stack:
    ```bash
    pnpm dev:desktop
    ```
@@ -43,33 +41,32 @@ Preconfigured workspace settings are included for both **Zed** (`.zed/settings.j
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Build contract, watch contract + `maltord` + Web shell |
-| `pnpm dev:desktop` | Start Web + Daemon stack and launch current Desktop dev shell |
+| `pnpm dev` | Watch contract, `maltord`, and Web shell |
+| `pnpm dev:desktop` | Start Web + Daemon stack and launch Desktop dev shell |
 | `pnpm dev:web:mock` | Run Web shell standalone with MSW mocks (`VITE_MSW=true`) |
-| `pnpm check` | Full quality gate (`fmt:check`, `build`, `lint`, `db:check`, `knip`, `test:unit`; extends to `contract:gen` drift + Rust `cargo` checks as crates land) |
+| `pnpm contract:gen` | Regenerate `@maltor/contract` TS SDK and Zod v4 schemas from `crates/contract` OpenAPI 3.1 |
+| `pnpm check` | Full quality gate (`contract:check`, `rust:check`, `fmt:check`, `build`, `lint`, `knip`, `test:unit`) |
 | `pnpm fmt` | Format repository with `oxfmt` |
 | `pnpm lint` | Type-aware lint and typecheck (`oxlint --type-aware --type-check`) |
 | `pnpm knip` | Detect unused files, exports, and dependencies |
-| `pnpm test` / `pnpm test:watch` | Run Vitest unit/integration suite |
+| `pnpm test` / `pnpm test:watch` | Run unit and integration test suites |
 | `pnpm test:e2e` | Run Playwright Web, compact viewport, and Desktop E2E tests |
-| `pnpm db:generate` / `pnpm db:check` / `pnpm db:studio` | Legacy Drizzle migration tooling (active until Rust `rusqlite_migration` cutover) |
 
 ## Repository Layout
 
 | Path | Role |
 | --- | --- |
-| `crates/contract` | Rust contract source of truth (`serde`, `utoipa` OpenAPI 3.1, `specta` WS events) generating `@maltor/contract` |
+| `crates/contract` | Rust contract source of truth (`serde`, `utoipa` OpenAPI 3.1) generating `@maltor/contract` |
 | `crates/process` | Rust process-group spawning and cross-platform process-tree reaping |
 | `crates/agents` | Stateless Rust multi-protocol agent substrate (`agent-client-protocol` + selective native drivers) |
 | `crates/daemon-core` | Stateful Rust host runtime (`tokio`, `axum`, `rusqlite` WAL, `rmcp`, `portable-pty`, system `git` CLI, `keyring`) |
-| `packages/contract` | Shared TS SDK + Zod v4 validators (generated from `crates/contract` after cutover) |
+| `packages/contract` | Shared TS SDK, Zod v4 validators, and `HostConnectionPool` generated/shared across clients |
 | `packages/ui` | Presentational design system: OKLCH semantic tokens, theme packs, Base UI (`shadcn`) primitives, blocks, and layouts |
-| `apps/daemon` | `maltord` standalone single binary wrapping `crates/daemon-core` (legacy Node 24 runtime during transition) |
-| `apps/desktop` | Thin Tauri v2 shell embedding `crates/daemon-core` (legacy Electron 45 shell during transition) |
+| `apps/daemon` | `maltord` standalone single binary wrapping `crates/daemon-core` |
+| `apps/desktop` | Thin Tauri v2 shell embedding `crates/daemon-core` |
 | `apps/web` | React 19 desktop & wide-screen tablet Web Workbench (`>= 768px`) with concurrent multi-host connections |
 | `apps/mobile` | Expo (React Native) phone companion connecting to `maltord` over LAN/Tailscale or E2EE WS relay |
 | `apps/design-system` | Standalone internal UI showcase and component workbench consuming `@maltor/ui` |
-| `packages/process`, `packages/agents` | Legacy TypeScript walking-skeleton packages retained until Wave 4 cutover |
 
 ## Licensing
 
@@ -80,6 +77,5 @@ Maltor uses a layered licensing model ([ADR 005](./docs/adrs/005-licensing-and-c
 
 ## Documentation
 
-- [Documentation Index](./docs/README.md) — architecture overview, tech stack baseline, ACP guide, engineering notes, ADRs, and code patterns.
+- [Documentation Index](./docs/README.md) — architecture overview, tech stack baseline, ACP guide, engineering notes, and ADRs.
 - [Agent Instructions](./AGENTS.md) — progressive-disclosure guide for coding agents working in this repository.
-- [Rust + Tauri v2 Migration Plan](./specs/RUST-TAURI-MIGRATION.md) — active strangler migration waves and cutover gates.

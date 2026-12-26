@@ -115,7 +115,7 @@ Low-level cross-driver transport, `JsonLineFramer`, `~`/Keychain literal path, l
 
 ## 7. Cross-Agent Subagent Orchestration Policy Baseline
 
-`@maltor/daemon` owns the shared stateful orchestration core (calling stateless `@maltor/agents` for MCP, prompt, and native subagent event hooks), exposed via three thin shells: the **UI (`oRPC`/WS)**, an **in-process workflow/board scheduler (zero MCP)**, and the agent-facing **Orchestrator MCP Server** (keeping MCP minimal for external running agents).
+`maltord` (`crates/daemon-core`) owns the shared stateful orchestration core (calling stateless `agents` substrate for MCP, prompt, and native subagent event hooks), exposed via three thin shells: the **UI (HTTP/WS)**, an **in-process workflow/board scheduler (zero MCP)**, and the agent-facing **Orchestrator MCP Server** (keeping MCP minimal for external running agents).
 
 ### Core 5-Tool MCP Surface, Deferred Discovery (`<= 8 KB`) & 3-Tier Transport
 

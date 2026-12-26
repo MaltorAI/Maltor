@@ -51,7 +51,7 @@ Manage daily product features and complex bugs in a flat, Git-tracked local ledg
    - `specs/<ID>-<slug>.md`
    - `git diff`
    - `pnpm spec:check` output
-2. Reviewer re-runs targeted evidence test suites (`cargo test -p <crate> <test>` / `pnpm vitest run <files>`) and outputs strictly `[VERIFIED]` or `[REJECTED]` with exact `file:line` citations (flagging missing failure-mode tests or copy-pasted duplicate incident tests as P1).
+2. Reviewer re-runs targeted evidence test suites (`cargo test -p <crate> <test>` / `pnpm vitest run <files>`), audits runtime/gate performance and dependency/bundle/binary footprint, and outputs strictly `[VERIFIED]` or `[REJECTED]` with exact `file:line` citations (flagging missing failure-mode tests, copy-pasted duplicate incident tests, slow subprocess-spawning unit tests, or dependency/size bloat as P1).
 3. After `[VERIFIED]` plus the user's ~30s black-box smoke check:
    - Check off `- [x]` on all ACs in `specs/<ID>-<slug>.md` and set `Status: Verified`.
    - Move the entry from `## 2. Active` to `## 3. Verified` in `specs/LEDGER.md`.

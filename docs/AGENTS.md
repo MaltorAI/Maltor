@@ -8,6 +8,7 @@
    - **English-only**: `docs/`, `packages/*/docs/`, and all `AGENTS.md` files.
    - **Bilingual pair**: Root `README.md` and `README.zh-CN.md`.
    - **Chinese-friendly**: `specs/` (`LEDGER.md`, `RUST-TAURI-MIGRATION.md`, `{FEAT,BUG}-*.md`) and `docs/research/` (dated first-party CLI probes; competitor notes stay strictly in gitignored `docs/research/local/`).
-3. **Code-Doc Parity & Style**:
+3. **Code-Doc Parity & Evergreen Purity**:
    - Any PR altering boundaries, runtime/driver invariants, or ADRs MUST update canonical docs in the same PR.
+   - **Zero progress/plan noise in evergreen files**: Never write migration waves, `"transitional"`, `"until cutover"`, or schedule status inside `LICENSE*`, `CONTRIBUTING.md`, `AGENTS.md`, `README*`, or `docs/`. Execution plans and status belong exclusively in `specs/`.
    - Use concise, plain engineering prose and tables; no hype, filler, or unverified versions.

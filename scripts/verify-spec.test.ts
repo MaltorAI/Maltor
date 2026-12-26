@@ -24,17 +24,19 @@ const makeRepo = (files: Record<string, string>): string => {
   return root;
 };
 
+const validScripts = {
+  "fmt:check": "oxfmt --check",
+  build: "pnpm -r build",
+  lint: "oxlint",
+  "db:check": "pnpm db:check",
+  knip: "knip",
+  "test:unit": "vitest run",
+  check:
+    "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit",
+};
+
 const validPackageJson = JSON.stringify({
-  scripts: {
-    "fmt:check": "oxfmt --check",
-    build: "pnpm -r build",
-    lint: "oxlint",
-    "db:check": "pnpm db:check",
-    knip: "knip",
-    "test:unit": "vitest run",
-    check:
-      "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit",
-  },
+  scripts: validScripts,
 });
 
 const validOxlint = [
@@ -62,6 +64,36 @@ describe("verify-spec governance guard", () => {
     });
     expect(errors).toContain('Missing gate script "fmt:check".');
     expect(errors).toContain('skips "pnpm build".');
+  });
+
+  it("recognizes gate scripts invoked in parallel via run-p or npm-run-all --parallel", () => {
+    expect(
+      checkGateScripts({
+        scripts: {
+          ...validScripts,
+          check:
+            "pnpm rust:check && pnpm contract:check && pnpm build && run-p fmt:check lint db:check knip test:unit",
+        },
+      })
+    ).toStrictEqual([]);
+    expect(
+      checkGateScripts({
+        scripts: {
+          ...validScripts,
+          check:
+            "pnpm build && npm-run-all --parallel --continue-on-error fmt:check lint db:check knip test:unit",
+        },
+      })
+    ).toStrictEqual([]);
+    expect(
+      checkGateScripts({
+        scripts: {
+          ...validScripts,
+          check:
+            "run-p --print-label build:design fmt:check lint db:check knip test:unit",
+        },
+      })
+    ).toContain('skips "pnpm build".');
   });
 
   it("requires no-restricted-imports package boundaries in oxlint.config.ts", () => {

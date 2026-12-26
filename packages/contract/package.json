@@ -2,6 +2,7 @@
   "name": "@maltor/contract",
   "version": "0.0.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "exports": {
     ".": {
@@ -35,6 +36,18 @@
     "./desktop-bridge": {
       "types": "./dist/desktop-bridge.d.mts",
       "import": "./dist/desktop-bridge.mjs"
+    },
+    "./generated": {
+      "types": "./dist/generated/index.d.mts",
+      "import": "./dist/generated/index.mjs"
+    },
+    "./generated/client": {
+      "types": "./dist/generated/client.gen.d.mts",
+      "import": "./dist/generated/client.gen.mjs"
+    },
+    "./generated/zod": {
+      "types": "./dist/generated/zod.gen.d.mts",
+      "import": "./dist/generated/zod.gen.mjs"
     }
   },
   "scripts": {

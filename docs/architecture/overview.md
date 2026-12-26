@@ -1,8 +1,5 @@
 # Architecture Overview
 
-> [!NOTE]
-> **Active Strangler Migration**: This document describes Maltor's approved target architecture (Rust `crates/*` + `maltord`, Tauri v2 desktop, React 19 web/tablet, and Expo mobile). While Waves 1–4 land, the repository retains the working legacy TypeScript walking skeleton (`packages/{process,agents}`, `apps/{daemon,desktop}`) so `pnpm check` stays green until atomic cutover. See [RUST-TAURI-MIGRATION.md](../../specs/RUST-TAURI-MIGRATION.md).
-
 ## 1. Physical Topology (Three-Tier Decoupled Model)
 
 Maltor separates thin UI clients from `maltord` host runtimes. One client can connect to a local host and one or more remote hosts at the same time.
@@ -82,7 +79,7 @@ Switching the active UI viewport from Host A to Host B does **not** stop Host A'
 ```mermaid
 flowchart TD
     subgraph Cargo["Cargo Workspace (AGPL-3.0)"]
-        CrateContract["crates/contract<br/>serde + utoipa (OpenAPI 3.1) + specta (WS)"]
+        CrateContract["crates/contract<br/>serde + utoipa (OpenAPI 3.1)"]
         CrateProcess["crates/process<br/>Process Groups & Tree Reaping"]
         CrateAgents["crates/agents<br/>ACP + Selective Native Drivers"]
         CrateDaemonCore["crates/daemon-core<br/>Stateful Host + Composition Root"]
@@ -114,11 +111,9 @@ Topological invariants (documented canonically in [ADR 001: Monorepo Package Bou
 
 - `crates/{contract,process,agents}` are parallel-decoupled Rust capability crates with **zero dependency edges between each other**, wired only by `crates/daemon-core`.
 - `apps/daemon` and `apps/desktop` both embed `crates/daemon-core` directly without duplicating runtime logic or cross-app imports.
-- `crates/contract` is the single contract source of truth: OpenAPI 3.1 (`utoipa`) and WS events (`specta`) generate `@maltor/contract` (`packages/contract`) via `@hey-api/openapi-ts`.
+- `crates/contract` is the single contract source of truth: OpenAPI 3.1 (`utoipa`, covering HTTP RPCs, WS control/event frames, and desktop bridge DTOs) generates `@maltor/contract` (`packages/contract`) via `@hey-api/openapi-ts`.
 - `packages/{contract,ui}` are parallel-decoupled client-safe packages (`Apache-2.0`) with **zero dependency edges between them** and zero Node/native runtime dependencies.
 - `apps/*` are runnable/deployable shells with **zero cross-app imports**. Business domains stay as vertical slices inside `crates/daemon-core` and each client app, never extracted into shared capability packages.
-
-> **Transition note**: During active strangler migration ([RUST-TAURI-MIGRATION.md](../../specs/RUST-TAURI-MIGRATION.md)), legacy TypeScript `packages/{process,agents}` and `apps/{daemon,desktop}` remain in the pnpm workspace with their existing `oxlint.config.ts` boundary allowlists until Wave 4 cutover.
 
 For capability deep dives, see:
 

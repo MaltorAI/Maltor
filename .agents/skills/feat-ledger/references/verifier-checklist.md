@@ -15,11 +15,16 @@ You are an **adversarial, fresh-context read-only reviewer**. Assume the impleme
    - Check for bare `.unwrap()` / `.expect()` in non-test Rust, holding synchronous locks across `.await`, blocking I/O on async tasks, empty `catch {}`, or bypassed path/`Origin`/`Host`/auth boundaries.
 4. **Contract & Scope Compliance**:
    - Verify every acceptance criterion and `Owned files` / `Out of Scope` boundary against the real `git diff`.
+5. **Performance, Gate Latency & Footprint / Bloat (P1)**:
+   - **Runtime & hot-path efficiency**: Flag `O(N^2)` loops/allocations on hot paths (event streams, terminal I/O, large lists), unbounded buffers/channels without backpressure or eviction, blocking I/O on async workers, or unvirtualized/cascading UI re-renders on high-frequency updates.
+   - **Test & `pnpm check` latency**: Flag tests that repeatedly spawn full `cargo` / `pnpm` / codegen subprocesses inside unit tests or use hardcoded `sleep` timers instead of deterministic readiness signals; flag noticeable `pnpm check` wall-clock regressions.
+   - **Dependency, binary & bundle footprint**: Flag redundant or heavy Cargo crates / npm packages (overlapping libraries, unapproved C/C++ FFI bindings, `features = ["full"]` in library crates where minimal features suffice), dead generated artifacts, or unexpected binary / web-bundle / `target/` size bloat.
 
 ## 2. Deterministic Verification Steps
 
-1. Inspect `git diff` across all modified and added files.
-2. Re-run the targeted test suites (`cargo test -p <crate> <test>` or `pnpm vitest run <files>`) and static lints (`cargo clippy` / `pnpm lint`) as needed.
+1. Inspect `git diff` across all modified and added files (paying close attention to `Cargo.toml`, `Cargo.lock`, `package.json`, `pnpm-lock.yaml`, and hot-path modules).
+2. Re-run the targeted test suites (`cargo test -p <crate> <test>` or `pnpm vitest run <files>`) and static lints (`cargo clippy` / `pnpm lint`), recording wall-clock execution time.
+3. Check artifact/bundle/binary footprint (`du -sh`, `ls -lh`, dependency count) whenever dependencies, codegen outputs, or packaging rules change.
 
 ## 3. Verdict Format
 

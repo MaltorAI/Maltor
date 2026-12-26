@@ -6,7 +6,6 @@
 
 待立项冻结（`Spec Ready`）的迁移波次与子切片索引（在用户确认前不得跳过契约直接开写代码）：
 
-- **WAVE-0** — Rust 工作区基建、磁盘瘦身（`line-tables-only` + 依赖 `debug=false` + `sccache`）、`clippy` 禁裸 `unwrap`/`unsafe` 硬门禁、分层协议头（`Apache-2.0` / `AGPL-3.0` + PR CLA Bot）、清理遗留 `apps/web/components.json` 与纯净 `crates/contract` 代码生成闭环（砍掉旧兼容别名 `afterSeq` 等，生成 TS SDK + Zod v4 至 `packages/contract/src/generated/`）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：无）
 - **WAVE-1A** — `crates/process` 跨平台进程树生命周期（POSIX `setpgid`/`killpg` + Windows Job Object `KILL_ON_JOB_CLOSE` + PID incarnation 防误杀）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-0，与 1B/1C 并行）
 - **WAVE-1B** — `crates/agents` 无状态多协议底座（官方 `agent-client-protocol` `5.10+`、纯 UTF-8 `\n` `JsonLineFramer`、环境变量净化与 `NO_PROXY` 字面量合并、多 Profile 隔离、Fake-ACP 契约测试）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-0，与 1A/1C 并行）
 - **WAVE-1C** — `crates/daemon-core` 存储与基础适配器（`rusqlite` `bundled` WAL + `rusqlite_migration`、`portable-pty`、`git` Worktree 适配器、Keyring + `0600` 加密文件回退 + `MALTOR_FORCE_FILE_SECRETS=1`、代理注入）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-0，与 1A/1B 并行）
@@ -25,4 +24,5 @@
 
 | ID | Type | Title | Verified | Notes |
 | --- | --- | --- | --- | --- |
+| WAVE-0 | Arch | Rust 工作区基建、分层协议矩阵与 `crates/contract` 代码生成闭环 | `2026-12-26` | 规格与审计证据见 [WAVE-0-rust-workspace-and-contract-codegen.md](./WAVE-0-rust-workspace-and-contract-codegen.md)（Rust `1.101.0`、`utoipa` OpenAPI 3.1 → `openapi-ts` TS/Zod v4、`run-p` 并行 `pnpm check`） |
 | BASE-0 | Docs | 初始化 Rust + Tauri v2 分阶段迁移蓝图与台账入口 | `2026-12-26` | 对应 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)；现有 Agent 底座阶段进度见 [roadmap.md](../packages/agents/docs/roadmap.md) |

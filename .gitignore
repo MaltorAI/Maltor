@@ -8,6 +8,7 @@ out/
 release/
 packaged/
 *.tsbuildinfo
+/target/
 
 # Environment overrides
 .env

@@ -12,7 +12,8 @@ You are implementing a spec-locked or brief-locked slice. Follow these hard boun
    - No leftover orphan `TODO`s, bare `.unwrap()` / `.expect()` in production Rust, or silent error-swallowing blocks.
 5. **TDD & Failure Coverage (`.agents/skills/tdd/SKILL.md`)**:
    - Work in vertical Red → Green slices at public seams, covering both the happy path and the brief's applicable failure modes.
-   - Name tests by contractual invariant (never ticket IDs), and add new edge cases on an existing seam as rows in a table-driven/parameterized test rather than copy-pasting duplicate setup blocks.
+   - Name tests by contractual invariant (never ticket IDs), add new edge cases on an existing seam as rows in a table-driven/parameterized test rather than copy-pasting duplicate setup blocks, and never spawn full `cargo` / `pnpm` builds repeatedly inside unit tests.
+   - Keep dependencies and footprint minimal: avoid redundant crates/packages, overly broad Cargo features, unbounded hot-path buffers, or `O(N^2)` stream processing.
 6. **Mandatory Gates & Evidence Receipt**:
    - Run the slice's verification commands (`pnpm check` / `cargo test` / `cargo clippy`) and fix all failures before returning.
    - Always include the 3-line `[TDD Receipt]` (`Seam & failures covered`, `Red` observed before implementation, `Green` passing command) in your completion summary and spec evidence.
