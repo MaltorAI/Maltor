@@ -60,7 +60,7 @@ test.describe("Mobile Responsive Web Shell Real E2E", () => {
     }
   });
 
-  test("renders mobile CompactShell skeleton drawer & inspect sheet, connects host in responsive Settings, toggles EN/zh-CN, verifies echo, and keeps inputs >= 16px without overflow", async ({
+  test("renders mobile WorkspaceShell compact skeleton drawer & inspect sheet, connects host in responsive Settings, toggles EN/zh-CN, verifies echo, and keeps inputs >= 16px without overflow", async ({
     page,
   }) => {
     const daemon = await spawnDaemon({
@@ -69,7 +69,10 @@ test.describe("Mobile Responsive Web Shell Real E2E", () => {
     spawnedDaemons.push(daemon);
 
     await page.goto(daemon.baseUrl);
-    await expect(page.locator('[data-slot="compact-shell"]')).toBeVisible();
+    const shell = page.locator('[data-slot="workspace-shell"]');
+    await expect(shell).toBeVisible();
+    await expect(shell).toHaveAttribute("data-layout-mode", "compact");
+    await expect(shell).toHaveAttribute("data-compact", "true");
     await assertNoHorizontalOverflow(page);
 
     // Open responsive Settings modal on mobile and verify filter input is >= 16px.
@@ -127,9 +130,9 @@ test.describe("Mobile Responsive Web Shell Real E2E", () => {
     await expect(page.getByTestId("settings-dialog")).toHaveCount(0);
 
     // Open mobile navigation drawer and verify connected status in footer.
-    await page.locator('[data-slot="compact-shell-nav-trigger"]').click();
+    await page.locator('[data-slot="workspace-shell-sidebar-trigger"]').click();
     await expect(
-      page.locator('[data-slot="compact-shell-nav-sheet"]')
+      page.locator('[data-slot="workspace-shell-drawer"]')
     ).toBeVisible();
     await expect(page.getByTestId("connection-status-badge")).toHaveAttribute(
       "data-state",
@@ -138,15 +141,15 @@ test.describe("Mobile Responsive Web Shell Real E2E", () => {
     await page.keyboard.press("Escape");
 
     // Open & close mobile Inspect sheet cleanly.
-    await page.locator('[data-slot="compact-shell-inspect-trigger"]').click();
+    await page.locator('[data-slot="workspace-panes-inspect-trigger"]').click();
     await expect(
-      page.locator('[data-slot="compact-shell-inspect-sheet"]')
+      page.locator('[data-slot="workspace-panes-inspect-sheet"]')
     ).toBeVisible();
     await expect(page.getByTestId("workspace-inspect-pane")).toBeVisible();
     await assertNoHorizontalOverflow(page);
-    await page.locator('[data-slot="compact-shell-inspect-close"]').click();
+    await page.locator('[data-slot="workspace-panes-inspect-close"]').click();
     await expect(
-      page.locator('[data-slot="compact-shell-inspect-sheet"]')
+      page.locator('[data-slot="workspace-panes-inspect-sheet"]')
     ).toHaveCount(0);
     await assertNoHorizontalOverflow(page);
   });

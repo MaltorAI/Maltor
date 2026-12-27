@@ -718,7 +718,7 @@ const runStructuralAxeAudit = async (
     "page-has-heading-one",
     ...(hasNestedShell
       ? [
-          // Full-shell fixtures (`WorkspaceShell`/`CompactShell`) intentionally render
+          // Full-shell fixtures (`WorkspaceShell`) intentionally render
           // their own `<main>` inside the harness's `<main>`, which is expected in a
           // component workbench rather than a landmark bug in the shell itself.
           "landmark-main-is-top-level",
@@ -867,7 +867,7 @@ test.describe("Design System Mechanical Compliance Audit E2E", () => {
       const hasNestedShell =
         (await page
           .locator(
-            '[data-slot="workspace-shell-canvas"] [data-slot="workspace-shell"], [data-slot="workspace-shell-canvas"] [data-slot="compact-shell"]'
+            '[data-slot="workspace-shell-canvas"] [data-slot="workspace-shell"]'
           )
           .count()) > 0;
       const axeResults = await runStructuralAxeAudit(page, hasNestedShell);

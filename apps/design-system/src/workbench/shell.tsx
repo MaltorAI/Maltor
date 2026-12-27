@@ -19,12 +19,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
-import { CompactShell } from "@maltor/ui/layouts/compact-shell";
 import {
   SidebarGroup,
   SidebarItem,
   SidebarRail,
 } from "@maltor/ui/layouts/sidebar-rail";
+import type { ShellLayoutMode } from "@maltor/ui/layouts/workspace-shell";
 import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
 import { themeStore } from "@maltor/ui/theme";
 import { cn } from "cn";
@@ -40,35 +40,24 @@ import type {
 } from "./routing";
 import { buildPreviewHref, buildWorkbenchHref, navigateTo } from "./routing";
 
-const COMPACT_MEDIA_QUERY = "(max-width: 767px)";
+const COMPACT_VIEWPORT_QUERY = "(max-width: 767px)";
+const DRAWER_VIEWPORT_QUERY = "(max-width: 1023px)";
 
-const subscribeCompactViewport = (onStoreChange: () => void): (() => void) => {
-  if (
-    globalThis.window === undefined ||
-    typeof globalThis.window.matchMedia !== "function"
-  ) {
-    return () => {
-      // No-op outside browser environments.
-    };
+const matchesViewportQuery = (query: string): boolean =>
+  globalThis.window !== undefined &&
+  typeof globalThis.window.matchMedia === "function" &&
+  globalThis.window.matchMedia(query).matches;
+
+/** Mirrors `WorkspaceShell` breakpoints so controlled drawer state starts closed on overlay viewports. */
+const resolveInitialLayoutMode = (): ShellLayoutMode => {
+  if (matchesViewportQuery(COMPACT_VIEWPORT_QUERY)) {
+    return "compact";
   }
-  const media = globalThis.window.matchMedia(COMPACT_MEDIA_QUERY);
-  media.addEventListener("change", onStoreChange);
-  return () => {
-    media.removeEventListener("change", onStoreChange);
-  };
-};
-
-const getCompactViewportSnapshot = (): boolean => {
-  if (
-    globalThis.window === undefined ||
-    typeof globalThis.window.matchMedia !== "function"
-  ) {
-    return false;
+  if (matchesViewportQuery(DRAWER_VIEWPORT_QUERY)) {
+    return "drawer";
   }
-  return globalThis.window.matchMedia(COMPACT_MEDIA_QUERY).matches;
+  return "docked";
 };
-
-const getCompactViewportServerSnapshot = (): boolean => false;
 
 interface GridStageProps {
   readonly fixture: DiscoveredFixture;
@@ -178,19 +167,17 @@ interface WorkbenchShellProps {
 }
 
 /**
- * Lightweight Maltor Fixture Workbench built on Flush `WorkspaceShell` (`>= 768px`) and `CompactShell` (`< 768px`).
- * Left sidebar auto-discovers `src/fixtures/<group>/<name>.fixture.tsx`;
- * right workspace defaults to decluttered open Grid view and switches to isolated Focus iframe on demand.
+ * Lightweight Maltor Fixture Workbench built on the unified `WorkspaceShell`
+ * (`docked` / `drawer` / `compact`). Left sidebar auto-discovers
+ * `src/fixtures/<group>/<name>.fixture.tsx`; right workspace defaults to
+ * decluttered open Grid view and switches to isolated Focus iframe on demand.
  */
 export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
   const [filter, setFilter] = useState("");
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-
-  const isCompact = useSyncExternalStore(
-    subscribeCompactViewport,
-    getCompactViewportSnapshot,
-    getCompactViewportServerSnapshot
+  const [layoutMode, setLayoutMode] = useState<ShellLayoutMode>(
+    resolveInitialLayoutMode
   );
+  const [sidebarOpen, setSidebarOpen] = useState(() => layoutMode === "docked");
 
   const themeSnapshot = useSyncExternalStore(
     themeStore.subscribe,
@@ -222,9 +209,16 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
     ),
   })).filter((group) => group.fixtures.length > 0);
 
+  const handleLayoutModeChange = (nextMode: ShellLayoutMode) => {
+    setLayoutMode(nextMode);
+    setSidebarOpen(nextMode === "docked");
+  };
+
   const handleSelectFixture = (fixtureId: string) => {
     navigateTo(buildWorkbenchHref(fixtureId));
-    setMobileDrawerOpen(false);
+    if (layoutMode !== "docked") {
+      setSidebarOpen(false);
+    }
   };
 
   const handleViewModeChange = (nextMode: WorkbenchViewMode) => {
@@ -493,27 +487,14 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
     </div>
   );
 
-  if (isCompact) {
-    return (
-      <CompactShell
-        headerActions={headerActions}
-        headerTitle={headerTitle}
-        onSidebarOpenChange={setMobileDrawerOpen}
-        sidebar={sidebarContent}
-        sidebarOpen={mobileDrawerOpen}
-        sidebarTitle="Fixtures"
-      >
-        {stageContent}
-      </CompactShell>
-    );
-  }
-
   return (
     <WorkspaceShell
-      chrome="web"
+      allowCompact
       defaultSidebarWidth={228}
       headerActions={headerActions}
       headerTitle={headerTitle}
+      onLayoutModeChange={handleLayoutModeChange}
+      onSidebarOpenChange={setSidebarOpen}
       sidebar={sidebarContent}
       sidebarHeader={
         <div className="flex min-w-0 items-center gap-2">
@@ -529,6 +510,7 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
         </div>
       }
       sidebarLabel="Fixtures"
+      sidebarOpen={sidebarOpen}
       toggleSidebarLabel="Toggle sidebar"
       toggleSidebarShortcut="⌘B"
     >

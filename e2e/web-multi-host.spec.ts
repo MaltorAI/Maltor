@@ -48,10 +48,9 @@ test.describe("Web Multi-Host & 4-Pane Workspace Skeleton Real E2E", () => {
     expect(hostA.daemonInstanceId).not.toBe(hostB.daemonInstanceId);
 
     await page.goto(hostA.baseUrl);
-    await expect(page.locator('[data-slot="workspace-shell"]')).toHaveAttribute(
-      "data-chrome",
-      "web"
-    );
+    const shell = page.locator('[data-slot="workspace-shell"]');
+    await expect(shell).toHaveAttribute("data-titlebar-inset", "none");
+    await expect(shell).toHaveAttribute("data-layout-mode", "docked");
 
     // Open left-right split Settings directly on Hosts from sidebar footer status trigger.
     await page.getByTestId("connection-status-badge").click();
@@ -220,10 +219,9 @@ test.describe("Web Multi-Host & 4-Pane Workspace Skeleton Real E2E", () => {
     spawnedDaemons.push(daemon);
 
     await page.goto(daemon.baseUrl);
-    await expect(page.locator('[data-slot="workspace-shell"]')).toHaveAttribute(
-      "data-chrome",
-      "web"
-    );
+    const shell = page.locator('[data-slot="workspace-shell"]');
+    await expect(shell).toHaveAttribute("data-titlebar-inset", "none");
+    await expect(shell).toHaveAttribute("data-layout-mode", "docked");
     await expect(page.getByTestId("workspace-page")).toBeVisible();
     await expect(page.getByTestId("workspace-sidebar-pane")).toBeVisible();
     await expect(page.getByTestId("workspace-main-pane")).toBeVisible();
@@ -269,7 +267,7 @@ test.describe("Web Multi-Host & 4-Pane Workspace Skeleton Real E2E", () => {
     await page.getByTestId("workspace-toggle-inspect").click();
     await expect(page.getByTestId("workspace-inspect-pane")).toBeVisible();
     await page.getByTestId("workspace-swap-panes").click();
-    await expect(page.locator('[data-slot="desktop-panes"]')).toHaveAttribute(
+    await expect(page.locator('[data-slot="workspace-panes"]')).toHaveAttribute(
       "data-swapped",
       "true"
     );
