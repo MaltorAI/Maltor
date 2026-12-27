@@ -5,7 +5,6 @@ export default defineConfig({
     "src/index.ts",
     "src/ids.ts",
     "src/errors.ts",
-    "src/rpc/system.ts",
     "src/events/ws.ts",
     "src/desktop-bridge.ts",
     "src/hosts/index.ts",

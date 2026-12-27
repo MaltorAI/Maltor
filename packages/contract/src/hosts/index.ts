@@ -38,6 +38,7 @@ export type {
   PoolSnapshotListener,
   PtyOutputListener,
   ResyncReason,
+  SystemEchoOutput,
   ThreadEventListener,
   WebSocketCloseEventLike,
   WebSocketEventMapLike,

@@ -1,5 +1,5 @@
 import type { ChildProcess } from "node:child_process";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -8,22 +8,13 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
-export const DAEMON_CLI_PATH = path.join(
+export const MALTORD_BIN_PATH = path.join(
   REPO_ROOT,
-  "apps",
-  "daemon",
-  "dist",
-  "cli.mjs"
+  "target",
+  "debug",
+  process.platform === "win32" ? "maltord.exe" : "maltord"
 );
 export const WEB_DIST_DIR = path.join(REPO_ROOT, "apps", "web", "dist");
-export const DESKTOP_MAIN_PATH = path.join(
-  REPO_ROOT,
-  "apps",
-  "desktop",
-  "out",
-  "main",
-  "index.mjs"
-);
 
 const DEFAULT_STARTUP_TIMEOUT_MS = 20_000;
 const DEFAULT_STOP_TIMEOUT_MS = 5000;
@@ -61,12 +52,6 @@ interface ParsedRuntimeMetadata {
   token: string;
   daemonInstanceId: string;
   pid: number;
-}
-
-interface ParsedStartupLog {
-  host: string;
-  port: number;
-  daemonInstanceId: string;
 }
 
 const getErrnoCode = (error: unknown): string | undefined => {
@@ -181,31 +166,31 @@ const parseRuntimeFile = (
   }
 };
 
-const parseStartupLogLine = (line: string): ParsedStartupLog | null => {
-  const trimmed = line.trim();
-  if (!trimmed.startsWith("{")) {
-    return null;
+const ensureMaltordBinary = (): void => {
+  if (fs.existsSync(MALTORD_BIN_PATH)) {
+    return;
   }
   try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (
-      isRecord(parsed) &&
-      parsed.msg === "maltord started" &&
-      typeof parsed.host === "string" &&
-      typeof parsed.port === "number" &&
-      parsed.port > 0 &&
-      typeof parsed.daemonInstanceId === "string"
-    ) {
-      return {
-        host: parsed.host,
-        port: parsed.port,
-        daemonInstanceId: parsed.daemonInstanceId,
-      };
-    }
-  } catch {
-    // Ignore non-JSON lines.
+    execFileSync(
+      "cargo",
+      ["build", "--quiet", "-p", "maltord", "--bin", "maltord"],
+      {
+        cwd: REPO_ROOT,
+        stdio: "pipe",
+      }
+    );
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Failed to build Rust maltord binary at ${MALTORD_BIN_PATH}: ${detail}`,
+      { cause: error }
+    );
   }
-  return null;
+  if (!fs.existsSync(MALTORD_BIN_PATH)) {
+    throw new Error(
+      `Rust maltord binary not found at ${MALTORD_BIN_PATH} after cargo build.`
+    );
+  }
 };
 
 const waitForChildExit = async (
@@ -312,11 +297,7 @@ const terminateChildProcess = async (
 export const spawnDaemon = async (
   options: SpawnDaemonOptions = {}
 ): Promise<DaemonProcessHandle> => {
-  if (!fs.existsSync(DAEMON_CLI_PATH)) {
-    throw new Error(
-      `Built daemon CLI not found at ${DAEMON_CLI_PATH}. Run "pnpm build" first.`
-    );
-  }
+  ensureMaltordBinary();
 
   const mode = options.mode ?? "development";
   const requestedPort = options.port ?? 0;
@@ -331,7 +312,7 @@ export const spawnDaemon = async (
   fs.mkdirSync(dataDir, { recursive: true });
 
   const args: string[] = [
-    DAEMON_CLI_PATH,
+    "start",
     "--env",
     mode,
     "--host",
@@ -344,11 +325,20 @@ export const spawnDaemon = async (
   if (options.webDir !== undefined) {
     args.push("--web", options.webDir);
   }
+  if (options.allowedOrigins !== undefined) {
+    for (const origin of options.allowedOrigins) {
+      args.push("--allowed-origin", origin);
+    }
+  }
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    MALTOR_SESSION_TOKEN: token,
+    MALTOR_AUTH_TOKEN: token,
+    MALTOR_FORCE_FILE_SECRETS: "1",
   };
+  delete env.MALTOR_HOST;
+  delete env.MALTOR_PORT;
+  delete env.MALTOR_DATA_DIR;
   if (
     options.allowedOrigins !== undefined &&
     options.allowedOrigins.length > 0
@@ -358,7 +348,7 @@ export const spawnDaemon = async (
     delete env.MALTOR_ALLOWED_ORIGINS;
   }
 
-  const child = spawn(process.execPath, args, {
+  const child = spawn(MALTORD_BIN_PATH, args, {
     cwd: REPO_ROOT,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -374,23 +364,12 @@ export const spawnDaemon = async (
 
   let stdoutTail = "";
   let stderrTail = "";
-  let stdoutRemainder = "";
-  let startupFromLog: ParsedStartupLog | null = null;
   let exited = false;
   let exitSummary = "";
 
   child.stdout.on("data", (chunk: Buffer | string) => {
     const text = typeof chunk === "string" ? chunk : chunk.toString("utf-8");
     stdoutTail = appendBoundedTail(stdoutTail, text);
-    const combined = `${stdoutRemainder}${text}`;
-    const lines = combined.split(/\r?\n/u);
-    stdoutRemainder = lines.pop() ?? "";
-    for (const line of lines) {
-      const parsed = parseStartupLogLine(line);
-      if (parsed !== null) {
-        startupFromLog = parsed;
-      }
-    }
   });
 
   child.stderr.on("data", (chunk: Buffer | string) => {
@@ -428,19 +407,10 @@ export const spawnDaemon = async (
       };
     }
 
-    if (startupFromLog !== null) {
-      return {
-        host: startupFromLog.host,
-        port: startupFromLog.port,
-        baseUrl: `http://${startupFromLog.host}:${startupFromLog.port}`,
-        daemonInstanceId: startupFromLog.daemonInstanceId,
-      };
-    }
-
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
       throw new Error(
-        `Timed out after ${startupTimeoutMs}ms waiting for maltord startup metadata. stderr: ${stderrTail.trim()} stdout: ${stdoutTail.trim()}`
+        `Timed out after ${startupTimeoutMs}ms waiting for maltord runtime.json. stderr: ${stderrTail.trim()} stdout: ${stdoutTail.trim()}`
       );
     }
 

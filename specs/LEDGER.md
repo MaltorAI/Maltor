@@ -6,7 +6,6 @@
 
 待立项冻结（`Spec Ready`）的迁移波次与子切片索引（在用户确认前不得跳过契约直接开写代码）：
 
-- **WAVE-4** — 原子切换与遗产瘦身（退役旧 `apps/daemon`、Electron `apps/desktop`、`packages/{process,agents}`、`@orpc/*`、`node-pty`、`drizzle`、`electron-builder`，`oxlint.config.ts` 瘦身 ~70% 及清理旧 `docs/notes/*`）+ GitHub Actions Tauri 安装包签名与 Cloudflare Pages/R2 双源发布流水线（注：三端 Rust CI 验证矩阵已于 Wave 1 前置接入）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-3 全量 E2E 对账全绿）
 - **WAVE-5** — 满血原生 Agent 驱动（`native-codex`、`native-claude`、`native-pi`）与 `pnpm agents:check-upstream` 自动化协议漂移巡检 PR 流水线 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 - **WAVE-6** — `apps/mobile` (Expo) 手机原生伴侣（Phase 6A：`X25519` 扫码直连、`exp.host` 脱敏锁屏审批与灵动岛、国行保活与微信/企微/飞书通知；Phase 6B：Cloudflare Workers + Durable Objects 零知识 E2EE 中继）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 
@@ -19,6 +18,8 @@
 
 | ID | Type | Title | Verified | Notes |
 | --- | --- | --- | --- | --- |
+| WAVE-4B | Infra | Tauri/maltord 三端打包签名、`$0` 发布流水线与开源协议门禁 | `2026-12-27` | 规格与审计证据见 [WAVE-4B-release-pipeline-and-license-governance.md](./WAVE-4B-release-pipeline-and-license-governance.md)（`tauri-plugin-updater` `2.14` + HTTPS-only `MALTOR_UPDATER_ENDPOINTS` + release 防空壳守卫、`scripts/release/{verify-web-dist,manifest,sync-mirrors}.mjs` + `scripts/verify-licenses.mjs` 64/64 单测、`.github/workflows/{ci,release}.yml` 全 40 位 SHA 锁定与 GitHub Releases/Cloudflare Pages/R2/可选镜像钩子） |
+| WAVE-4A | Arch | 原子切换与旧 TS/Electron 遗产退役瘦身 | `2026-12-27` | 规格与审计证据见 [WAVE-4A-atomic-cutover-and-legacy-retirement.md](./WAVE-4A-atomic-cutover-and-legacy-retirement.md)（退役旧 TS `apps/daemon`/Electron `apps/desktop`/`packages/{process,agents}`/`@orpc/*`/`node-pty`/`drizzle`/`electron*`（`-359` 依赖）、`apps/desktop-tauri`→`apps/desktop`、`oxlint.config.ts` `1,068`→`368` 行、Rust `maltord` `MALTOR_ALLOWED_ORIGINS` + 周期 `host.status` 心跳 + Playwright E2E 全量切换） |
 | WAVE-3C | Arch | `HostConnectionPool` 净室下沉至 `packages/contract`、`apps/web` 切换新 SDK 与平板触控热区适配 | `2026-12-26` | 规格与审计证据见 [WAVE-3C-contract-host-pool-and-tablet-touch.md](./WAVE-3C-contract-host-pool-and-tablet-touch.md)（净室 `Apache-2.0` `@maltor/contract/hosts` + Zod v4 校验 + 自动幂等键、`apps/web` 清零 `@orpc/*` 切换 OpenAPI v1 + 真实 Rust `maltord` 对账、`packages/ui` `@media (pointer: coarse)` `44×44px` 触控热区） |
 | WAVE-3B | Arch | 三大 WebView 引擎（`WKWebView` / `WebKitGTK` / `WebView2`）兼容打磨 | `2026-12-26` | 规格与审计证据见 [WAVE-3B-webview-engine-compatibility.md](./WAVE-3B-webview-engine-compatibility.md)（`WKWebView` 后台心跳挂起与 `notifyForegroundWake` 即时重同步、Linux `WebKitGTK` `backdrop-filter: none` + `FlowText` 去模糊 + `CommandExt::exec` DMABUF 预启动开关、Windows `WebView2` `dragDropEnabled: false` + `DN-23` 拖放守卫） |
 | WAVE-3A | Arch | Tauri v2 桌面薄壳与同进程 `daemon-core` 回环嵌入 | `2026-12-26` | 规格与审计证据见 [WAVE-3A-tauri-thin-shell-and-embedded-daemon.md](./WAVE-3A-tauri-thin-shell-and-embedded-daemon.md)（`crates/daemon-core/src/transport/**` + `attach_or_start_local_daemon`、`apps/desktop-tauri` 最小 `capabilities` ACL + 显式 CSP、零业务 IPC `window.__MALTOR_DESKTOP__` Node `vm` 实跑校验、单通道 `maltor://` 深链与托盘驻留） |
@@ -29,4 +30,4 @@
 | WAVE-1B | Arch | `crates/agents` 无状态多协议底座、防腐分帧、脱敏与 Fake-ACP 契约对账 | `2026-12-26` | 规格与审计证据见 [WAVE-1B-agents-substrate-and-acp-driver.md](./WAVE-1B-agents-substrate-and-acp-driver.md)（官方 `agent-client-protocol` `5.10.0` 驱动隔离、纯 `0x0A` `JsonLineFramer`、环境/`NO_PROXY`/`CLAUDE_CONFIG_DIR`/`agy` 防腐、统一脱敏 + 4KB stderr + 256KB 截断、`fake-acp-agent.mjs` 对账） |
 | WAVE-1A | Arch | `crates/process` 跨平台进程树生命周期与防误杀 | `2026-12-26` | 规格与审计证据见 [WAVE-1A-process-tree-lifecycle.md](./WAVE-1A-process-tree-lifecycle.md)（POSIX `setpgid`/`killpg`/`ESRCH` 判亡、Win32 Job Object + `.cmd` `raw_arg` 白名单、`spawn_token` + `KERN_BOOTTIME` PID Incarnation 防复用误杀、非交互环境与有界排空） |
 | WAVE-0 | Arch | Rust 工作区基建、分层协议矩阵与 `crates/contract` 代码生成闭环 | `2026-12-26` | 规格与审计证据见 [WAVE-0-rust-workspace-and-contract-codegen.md](./WAVE-0-rust-workspace-and-contract-codegen.md)（Rust `1.101.0`、`utoipa` OpenAPI 3.1 → `openapi-ts` TS/Zod v4、`run-p` 并行 `pnpm check`） |
-| BASE-0 | Docs | 初始化 Rust + Tauri v2 分阶段迁移蓝图与台账入口 | `2026-12-26` | 对应 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)；现有 Agent 底座阶段进度见 [roadmap.md](../packages/agents/docs/roadmap.md) |
+| BASE-0 | Docs | 初始化 Rust + Tauri v2 分阶段迁移蓝图与台账入口 | `2026-12-26` | 对应 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)；现有 Agent 底座阶段进度见 [roadmap.md](../crates/agents/docs/roadmap.md) |

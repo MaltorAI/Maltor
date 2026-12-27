@@ -17,14 +17,6 @@
       "types": "./dist/errors.d.mts",
       "import": "./dist/errors.mjs"
     },
-    "./rpc": {
-      "types": "./dist/rpc/system.d.mts",
-      "import": "./dist/rpc/system.mjs"
-    },
-    "./rpc/system": {
-      "types": "./dist/rpc/system.d.mts",
-      "import": "./dist/rpc/system.mjs"
-    },
     "./events": {
       "types": "./dist/events/ws.d.mts",
       "import": "./dist/events/ws.mjs"
@@ -60,7 +52,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@orpc/contract": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

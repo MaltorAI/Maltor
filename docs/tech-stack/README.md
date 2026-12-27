@@ -76,7 +76,7 @@
 | **Shell Integration** | Tray, window state, deep links, notifications, login item | Close-to-tray lifecycle; single-instance lock; validated `maltor://` deep links and file-open targets; background-only native notifications; opt-in login item; thin shell commands only (zero business logic/IPC) |
 | **Window Chrome** | Per-OS titlebar options (no custom frame) | macOS overlay/inset titlebar with calibrated traffic lights, Windows native caption controls preserving Snap Layouts, Linux native WM decorations |
 | **WebView Verification** | 3-engine matrix | Verify macOS `WKWebView`, Windows `WebView2`, and Linux `WebKitGTK` rendering/CSS/drag quirks (per `webview-quirks`) |
-| **Distribution & Updater** | Tauri bundler + Cloudflare R2 dual-mirror updater | Signed platform installers (`.dmg`/`.exe`/`.AppImage`/`.deb`) with resilient dual-mirror auto-update channels |
+| **Distribution & Updater** | Tauri bundler + GitHub Releases + Cloudflare R2 updater | Signed platform installers (`.dmg`/`.exe`/`.AppImage`/`.deb`), `maltord` binary, `SHA256SUMS`, and configurable mirror/updater endpoints (extensible later for regional CDN) |
 
 ---
 

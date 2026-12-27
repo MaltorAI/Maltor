@@ -117,8 +117,8 @@ Topological invariants (documented canonically in [ADR 001: Monorepo Package Bou
 
 For capability deep dives, see:
 
-- [Agent Substrate (`packages/agents/docs/README.md`)](../../packages/agents/docs/README.md) — protocol superset, driver matrix, runtime policies, and roadmap (canonical policy docs carried forward into `crates/agents`).
-- [`@maltor/process` Rules (`packages/process/AGENTS.md`)](../../packages/process/AGENTS.md) — detached process-group spawning and cross-platform tree reaping invariants.
+- [Agent Substrate (`crates/agents/docs/README.md`)](../../crates/agents/docs/README.md) — protocol superset, driver matrix, runtime policies, and roadmap.
+- [`maltor-process` Rules (`crates/process/AGENTS.md`)](../../crates/process/AGENTS.md) — detached process-group spawning and cross-platform tree reaping invariants.
 - [`@maltor/ui` Rules (`packages/ui/AGENTS.md`)](../../packages/ui/AGENTS.md) — pure presentational Foundations, Primitives, Components, Blocks, and Layouts.
 
 ### Rust Daemon Logical Layers (`crates/daemon-core` & `apps/daemon`)

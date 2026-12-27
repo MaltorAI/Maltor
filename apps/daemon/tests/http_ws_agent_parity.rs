@@ -46,7 +46,7 @@ const TEST_TOKEN: &str = "maltord-test-bearer-token-0123456789abcdef";
 
 fn fake_acp_agent_path() -> PathBuf {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/agents/test/conformance/fake-acp-agent.mjs");
+        .join("../../crates/agents/tests/conformance/fake-acp-agent.mjs");
     assert!(
         path.exists(),
         "fake-acp-agent.mjs fixture missing at {}",

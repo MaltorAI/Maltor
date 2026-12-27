@@ -1,6 +1,6 @@
 # `crates/agents` (`maltor-agents`)
 
-Stateless multi-protocol agent substrate, pure UTF-8 `\n` JSONL framer, environment/profile hygiene, secret redaction, and ACP v1 Client driver.
+Stateless multi-protocol agent substrate: UTF-8 JSONL framer, env/profile hygiene, redaction, and ACP v1 driver.
 
 ## Package Invariants
 

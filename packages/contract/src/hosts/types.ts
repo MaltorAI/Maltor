@@ -9,8 +9,14 @@ import type {
   WsServerEventEnvelope,
 } from "../events/ws";
 import type { Config as GeneratedClientConfig } from "../generated/client";
-import type { DaemonInstanceId, HostId } from "../ids";
-import type { SystemEchoOutput } from "../rpc/system";
+import type { DaemonInstanceId, HostId, IdempotencyKey } from "../ids";
+
+export interface SystemEchoOutput {
+  readonly idempotencyKey: IdempotencyKey;
+  readonly message: string;
+  readonly echoedAt: string;
+  readonly daemonInstanceId: DaemonInstanceId;
+}
 
 /** Portable fetch signature compatible with browsers, Expo React Native, and Node 24+. */
 export type FetchFn = NonNullable<GeneratedClientConfig["fetch"]>;

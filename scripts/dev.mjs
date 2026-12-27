@@ -13,11 +13,12 @@ const DEFAULT_DAEMON_HOST = "127.0.0.1";
 const DEFAULT_DAEMON_PORT = 14_310;
 const DEFAULT_WEB_PORT = 5173;
 const MAX_WORKTREE_OFFSET = 2000;
-const READINESS_TIMEOUT_MS = 60_000;
+const READINESS_TIMEOUT_MS = 120_000;
 const READINESS_POLL_MS = 150;
 const SHUTDOWN_GRACE_MS = 4000;
 const FORCE_KILL_WAIT_MS = 1500;
 const PNPM_CMD = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const CARGO_CMD = process.platform === "win32" ? "cargo.exe" : "cargo";
 
 // WHATWG Fetch standard bad ports (subset covering dynamic/dev ranges plus standard restricted ports).
 const FETCH_BAD_PORTS = new Set([
@@ -28,28 +29,6 @@ const FETCH_BAD_PORTS = new Set([
   2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669,
   6697, 10_080,
 ]);
-
-/** @type {Record<number, string>} */
-const PINO_LEVEL_LABELS = {
-  10: "TRACE",
-  20: "DEBUG",
-  30: "INFO",
-  40: "WARN",
-  50: "ERROR",
-  60: "FATAL",
-};
-
-const OMITTED_LOG_KEYS = new Set([
-  "level",
-  "time",
-  "pid",
-  "hostname",
-  "service",
-  "daemonInstanceId",
-  "msg",
-]);
-
-const SENSITIVE_KEY_PATTERN = /token|auth|secret|password|cookie/iu;
 
 /**
  * @param {string} rawPath Path that may begin with `~`.
@@ -166,7 +145,6 @@ const deriveWorktreePortOffset = (hashHex) => {
  * @property {number} daemonPort Daemon HTTP/WS port.
  * @property {number} webPort Web Vite dev server port.
  * @property {string} dataDir Daemon data directory.
- * @property {string | undefined} desktopUserData Optional desktop userData override.
  * @property {boolean} isWorktreeIsolated Whether automatic worktree isolation is active.
  * @property {string | undefined} worktreeHash Deterministic 8-char worktree hash.
  * @property {number} portOffset Effective port offset.
@@ -198,34 +176,22 @@ const mergeAllowedOrigins = (webPort, env) => {
 };
 
 /**
- * Resolves daemon data dir and optional desktop userData dir.
+ * Resolves daemon data directory.
  *
  * @param {NodeJS.ProcessEnv} env Merged environment.
  * @param {boolean} isWorktreeIsolated Whether worktree auto-isolation applies.
  * @param {string} hash8 Short worktree hash.
- * @returns {{ dataDir: string; desktopUserData: string | undefined }} Resolved paths.
+ * @returns {string} Resolved data directory path.
  */
-const resolveDevDirectories = (env, isWorktreeIsolated, hash8) => {
+const resolveDevDataDir = (env, isWorktreeIsolated, hash8) => {
   const explicitDataDir = readEnvValue(env, "MALTOR_DATA_DIR");
-  const explicitDesktopUserData = readEnvValue(env, "MALTOR_DESKTOP_USER_DATA");
-
-  let dataDir;
   if (explicitDataDir !== undefined) {
-    dataDir = path.resolve(expandHomePath(explicitDataDir));
-  } else if (isWorktreeIsolated) {
-    dataDir = path.join(os.homedir(), ".maltor-dev", "worktrees", hash8);
-  } else {
-    dataDir = path.join(os.homedir(), ".maltor-dev");
+    return path.resolve(expandHomePath(explicitDataDir));
   }
-
-  let desktopUserData;
-  if (explicitDesktopUserData !== undefined) {
-    desktopUserData = path.resolve(expandHomePath(explicitDesktopUserData));
-  } else if (isWorktreeIsolated) {
-    desktopUserData = path.join(dataDir, "desktop-user-data");
+  if (isWorktreeIsolated) {
+    return path.join(os.homedir(), ".maltor-dev", "worktrees", hash8);
   }
-
-  return { dataDir, desktopUserData };
+  return path.join(os.homedir(), ".maltor-dev");
 };
 
 /**
@@ -279,11 +245,7 @@ const resolveDevConfig = (mode, env) => {
     );
   }
 
-  const { dataDir, desktopUserData } = resolveDevDirectories(
-    env,
-    isWorktreeIsolated,
-    hash8
-  );
+  const dataDir = resolveDevDataDir(env, isWorktreeIsolated, hash8);
 
   return {
     mode,
@@ -291,7 +253,6 @@ const resolveDevConfig = (mode, env) => {
     daemonPort,
     webPort,
     dataDir,
-    desktopUserData,
     isWorktreeIsolated,
     worktreeHash: isWorktreeIsolated ? hash8 : undefined,
     portOffset,
@@ -360,70 +321,13 @@ const isPidAlive = (pid) => {
 };
 
 /**
- * Formats a single daemon stdout line, pretty-printing Pino JSON safely without
- * leaking tokens or sensitive fields.
- *
- * @param {string} line Raw line from daemon stdout.
- * @returns {string} Formatted output text.
- */
-const formatDaemonLine = (line) => {
-  const trimmed = line.trim();
-  if (!trimmed.startsWith("{")) {
-    return line;
-  }
-
-  /** @type {unknown} */
-  let parsed;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    return line;
-  }
-
-  if (typeof parsed !== "object" || parsed === null) {
-    return line;
-  }
-
-  const rawLevel = "level" in parsed ? parsed.level : undefined;
-  const rawTime = "time" in parsed ? parsed.time : undefined;
-  const rawMsg = "msg" in parsed ? parsed.msg : undefined;
-  const levelNum = typeof rawLevel === "number" ? rawLevel : 30;
-  const levelLabel = PINO_LEVEL_LABELS[levelNum] ?? String(levelNum);
-  const timestamp =
-    typeof rawTime === "number"
-      ? new Date(rawTime).toISOString().slice(11, 23)
-      : new Date().toISOString().slice(11, 23);
-  const message =
-    typeof rawMsg === "string" && rawMsg.length > 0 ? rawMsg : "event";
-
-  /** @type {string[]} */
-  const details = [];
-  for (const [key, value] of Object.entries(parsed)) {
-    if (OMITTED_LOG_KEYS.has(key) || SENSITIVE_KEY_PATTERN.test(key)) {
-      continue;
-    }
-    if (
-      typeof value === "string" ||
-      typeof value === "number" ||
-      typeof value === "boolean"
-    ) {
-      details.push(`${key}=${String(value)}`);
-    }
-  }
-
-  const suffix = details.length > 0 ? ` (${details.join(" ")})` : "";
-  return `${timestamp} ${levelLabel} ${message}${suffix}`;
-};
-
-/**
  * Streams line-buffered prefixed output from a child stream.
  *
  * @param {NodeJS.ReadableStream | null} stream Child readable stream.
  * @param {string} tag Prefix label (e.g., "daemon").
  * @param {NodeJS.WriteStream} target Destination stdout/stderr.
- * @param {(line: string) => string} [formatter] Optional per-line formatter.
  */
-const pipePrefixed = (stream, tag, target, formatter) => {
+const pipePrefixed = (stream, tag, target) => {
   if (stream === null) {
     return;
   }
@@ -437,15 +341,12 @@ const pipePrefixed = (stream, tag, target, formatter) => {
       if (line.length === 0) {
         continue;
       }
-      const formatted = formatter === undefined ? line : formatter(line);
-      target.write(`[${tag}] ${formatted}\n`);
+      target.write(`[${tag}] ${line}\n`);
     }
   });
   stream.on("end", () => {
     if (remainder.length > 0) {
-      const formatted =
-        formatter === undefined ? remainder : formatter(remainder);
-      target.write(`[${tag}] ${formatted}\n`);
+      target.write(`[${tag}] ${remainder}\n`);
       remainder = "";
     }
   });
@@ -512,14 +413,14 @@ const readLiveDaemonRuntime = (runtimeFilePath, expectedPort) => {
 };
 
 /**
- * Probes whether the Web dev server is serving HTTP 200.
+ * Probes whether an HTTP endpoint is serving HTTP 200.
  *
- * @param {string} webUrl Web server base URL.
+ * @param {string} url Target URL.
  * @returns {Promise<boolean>} True if HTTP 200 returned.
  */
-const isWebReady = async (webUrl) => {
+const isHttpReady = async (url) => {
   try {
-    const response = await fetch(webUrl, {
+    const response = await fetch(url, {
       method: "GET",
       signal: AbortSignal.timeout(1000),
     });
@@ -729,19 +630,20 @@ const main = async () => {
   };
 
   /**
-   * Spawns a workspace pnpm script as a managed child process tree.
+   * Spawns a command as a managed child process tree.
    *
    * @param {string} name Display prefix.
-   * @param {string[]} args Arguments for `pnpm`.
+   * @param {string[]} args Arguments for the executable.
    * @param {NodeJS.ProcessEnv} env Child environment.
-   * @param {{ formatJsonLogs?: boolean; allowCleanExit?: boolean }} [options] Spawn options.
+   * @param {{ command?: string; allowCleanExit?: boolean }} [options] Spawn options.
    * @returns {ManagedChild} Managed child descriptor.
    */
   const spawnManaged = (name, args, env, options = {}) => {
-    const child = spawn(PNPM_CMD, args, {
+    const command = options.command ?? PNPM_CMD;
+    const child = spawn(command, args, {
       cwd: REPO_ROOT,
       env,
-      shell: process.platform === "win32",
+      shell: command === PNPM_CMD && process.platform === "win32",
       detached: process.platform !== "win32",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -750,12 +652,7 @@ const main = async () => {
     const entry = { name, child, exited: false };
     children.push(entry);
 
-    pipePrefixed(
-      child.stdout,
-      name,
-      process.stdout,
-      options.formatJsonLogs === true ? formatDaemonLine : undefined
-    );
+    pipePrefixed(child.stdout, name, process.stdout);
     pipePrefixed(child.stderr, name, process.stderr);
 
     child.once("exit", (code, signal) => {
@@ -809,16 +706,28 @@ const main = async () => {
 
   const daemonEnv = {
     ...mergedEnv,
-    MALTOR_HOST: config.daemonHost,
-    MALTOR_PORT: String(config.daemonPort),
-    MALTOR_DATA_DIR: config.dataDir,
     MALTOR_ALLOWED_ORIGINS: config.allowedOrigins,
+    MALTOR_FORCE_FILE_SECRETS: "1",
   };
   const daemonEntry = spawnManaged(
     "daemon",
-    ["--filter", "@maltor/daemon", "dev"],
+    [
+      "run",
+      "-p",
+      "maltord",
+      "--",
+      "start",
+      "--env",
+      "development",
+      "--host",
+      config.daemonHost,
+      "--port",
+      String(config.daemonPort),
+      "--data-dir",
+      config.dataDir,
+    ],
     daemonEnv,
-    { formatJsonLogs: true }
+    { command: CARGO_CMD }
   );
 
   const webEnv = {
@@ -834,10 +743,10 @@ const main = async () => {
   const webUrl = `http://127.0.0.1:${String(config.webPort)}`;
   const daemonUrl = `http://${config.daemonHost}:${String(config.daemonPort)}`;
   const runtimeFilePath = path.join(config.dataDir, "runtime.json");
-  const daemonLogPath = path.join(config.dataDir, "logs", "daemon.log");
 
   const deadline = Date.now() + READINESS_TIMEOUT_MS;
   let webReady = false;
+  let daemonReady = false;
   /** @type {{ pid: number; baseUrl: string } | null} */
   let daemonRuntime = null;
 
@@ -854,7 +763,7 @@ const main = async () => {
     }
 
     if (!webReady) {
-      webReady = await isWebReady(webUrl);
+      webReady = await isHttpReady(webUrl);
     }
     if (daemonRuntime === null) {
       daemonRuntime = readLiveDaemonRuntime(runtimeFilePath, config.daemonPort);
@@ -862,8 +771,13 @@ const main = async () => {
         trackedDaemonPid = daemonRuntime.pid;
       }
     }
+    if (daemonRuntime !== null && !daemonReady) {
+      daemonReady = await isHttpReady(
+        new URL("/readyz", daemonRuntime.baseUrl).toString()
+      );
+    }
 
-    if (webReady && daemonRuntime !== null) {
+    if (webReady && daemonReady) {
       return "ready";
     }
 
@@ -871,9 +785,9 @@ const main = async () => {
     if (remaining <= 0) {
       const missing = [
         ...(webReady ? [] : [`Web UI (${webUrl})`]),
-        ...(daemonRuntime === null
-          ? [`Daemon runtime (${runtimeFilePath})`]
-          : []),
+        ...(daemonReady
+          ? []
+          : [`Daemon runtime (${runtimeFilePath} / ${daemonUrl}/readyz)`]),
       ].join(" and ");
       process.stderr.write(
         `[dev] Timed out waiting for ${missing} to become ready.\n`
@@ -899,7 +813,7 @@ const main = async () => {
     `  Web UI:       ${webUrl}`,
     `  Daemon API:   ${daemonUrl}`,
     `  Runtime file: ${runtimeFilePath}`,
-    `  Daemon logs:  ${daemonLogPath}`,
+    `  Data dir:     ${config.dataDir}`,
   ];
   if (config.isWorktreeIsolated && config.worktreeHash !== undefined) {
     bannerLines.push(
@@ -913,18 +827,13 @@ const main = async () => {
     /** @type {NodeJS.ProcessEnv} */
     const desktopEnv = {
       ...mergedEnv,
-      MALTOR_DEV_WEB_URL: webUrl,
       MALTOR_DEV_RUNTIME_FILE: runtimeFilePath,
+      MALTOR_DATA_DIR: config.dataDir,
     };
-    if (config.desktopUserData !== undefined) {
-      desktopEnv.MALTOR_DESKTOP_USER_DATA = config.desktopUserData;
-    }
-    spawnManaged(
-      "desktop",
-      ["--filter", "@maltor/desktop", "dev"],
-      desktopEnv,
-      { allowCleanExit: true }
-    );
+    spawnManaged("desktop", ["run", "-p", "maltor-desktop"], desktopEnv, {
+      command: CARGO_CMD,
+      allowCleanExit: true,
+    });
   }
 
   if (!shuttingDown) {

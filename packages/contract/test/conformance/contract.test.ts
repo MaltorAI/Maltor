@@ -1,39 +1,26 @@
 import { describe, expect, it } from "vitest";
 
+import { zProject, zThread, zTurn } from "../../src/generated/zod.gen";
 import {
   ApprovalIdSchema,
   ApprovalRequestSchema,
-  ApprovalResolveInputSchema,
-  contract,
-  daemonContract,
   DaemonInstanceIdSchema,
   DesktopThemeSourceSchema,
   DomainError,
   DomainErrorEnvelopeSchema,
-  domainContract,
   EventIdSchema,
   HostConnectionStateSchema,
   HostIdSchema,
   HostStatusPayloadSchema,
   IdempotencyKeySchema,
   LocalDaemonCredentialsSchema,
-  ProjectCreateInputSchema,
   ProjectIdSchema,
-  ProjectSchema,
   PtyOutputPayloadSchema,
   RunIdSchema,
   SessionIdSchema,
-  SystemEchoInputSchema,
-  SystemEchoOutputSchema,
-  SystemHealthOutputSchema,
-  SystemInfoOutputSchema,
-  ThreadCreateInputSchema,
   ThreadEventSchema,
   ThreadIdSchema,
-  ThreadSchema,
-  ThreadSendMessageInputSchema,
   TurnIdSchema,
-  TurnSchema,
   WsClientFrameSchema,
   WsServerControlFrameSchema,
   WsServerEventEnvelopeSchema,
@@ -99,67 +86,6 @@ describe("domain error envelope", () => {
         retryable: true,
       }).success
     ).toBeFalsy();
-  });
-});
-
-describe("system oRPC contract", () => {
-  it("exposes health, info, and echo procedures", () => {
-    expect(contract.system.health["~orpc"].outputSchema).toBeDefined();
-    expect(contract.system.info["~orpc"].outputSchema).toBeDefined();
-    expect(contract.system.echo["~orpc"].inputSchema).toBeDefined();
-    expect(contract.system.echo["~orpc"].outputSchema).toBeDefined();
-  });
-
-  it("validates system.health outputs", () => {
-    const valid = { ok: true, timestamp: "2026-12-15T00:00:00.000Z" };
-    expect(SystemHealthOutputSchema.parse(valid)).toStrictEqual(valid);
-    expect(
-      SystemHealthOutputSchema.safeParse({
-        ok: false,
-        timestamp: "2026-12-15T00:00:00.000Z",
-      }).success
-    ).toBeFalsy();
-  });
-
-  it("validates system.info outputs", () => {
-    const valid = {
-      daemonInstanceId: "daemon-abc",
-      protocolVersion: "1.0",
-      version: "0.1.0",
-      platform: "darwin",
-      arch: "arm64",
-      nodeVersion: "v24.14.0",
-      capabilities: {
-        acpV1: true,
-        mcpStreamableHttp: true,
-        pty: true,
-        webStatic: false,
-      },
-    };
-    expect(SystemInfoOutputSchema.parse(valid)).toStrictEqual(valid);
-    expect(
-      SystemInfoOutputSchema.safeParse({
-        ...valid,
-        capabilities: { acpV1: true },
-      }).success
-    ).toBeFalsy();
-  });
-
-  it("validates system.echo inputs and outputs", () => {
-    const input = { idempotencyKey: "key-123", message: "hello maltor" };
-    expect(SystemEchoInputSchema.parse(input)).toStrictEqual(input);
-    expect(
-      SystemEchoInputSchema.safeParse({ idempotencyKey: " ", message: "hi" })
-        .success
-    ).toBeFalsy();
-
-    const output = {
-      idempotencyKey: "key-123",
-      message: "hello maltor",
-      echoedAt: "2026-12-15T00:00:00.000Z",
-      daemonInstanceId: "daemon-abc",
-    };
-    expect(SystemEchoOutputSchema.parse(output)).toStrictEqual(output);
   });
 });
 
@@ -308,7 +234,7 @@ describe("domain entities, agent loop contracts, and WS extensions", () => {
     const turnId = TurnIdSchema.parse("turn-1");
     const approvalId = ApprovalIdSchema.parse("appr-1");
 
-    const project = ProjectSchema.parse({
+    const project = zProject.parse({
       id: projectId,
       name: "Maltor",
       directories: ["/workspace/maltor"],
@@ -317,7 +243,7 @@ describe("domain entities, agent loop contracts, and WS extensions", () => {
     });
     expect(project.directories).toStrictEqual(["/workspace/maltor"]);
 
-    const thread = ThreadSchema.parse({
+    const thread = zThread.parse({
       id: threadId,
       projectId,
       title: "Implement core loop",
@@ -329,7 +255,7 @@ describe("domain entities, agent loop contracts, and WS extensions", () => {
     });
     expect(thread.projectId).toBe(projectId);
 
-    const turn = TurnSchema.parse({
+    const turn = zTurn.parse({
       id: turnId,
       threadId,
       role: "assistant",
@@ -443,50 +369,6 @@ describe("domain entities, agent loop contracts, and WS extensions", () => {
       payload,
     });
     expect(parsed.type).toBe(type);
-  });
-
-  it("exposes projects, threads, and approvals oRPC procedures on daemonContract and domainContract", () => {
-    const procedures = [
-      daemonContract.system.info["~orpc"].outputSchema,
-      daemonContract.projects.list["~orpc"].outputSchema,
-      daemonContract.projects.create["~orpc"].inputSchema,
-      daemonContract.projects.get["~orpc"].inputSchema,
-      daemonContract.projects.update["~orpc"].inputSchema,
-      daemonContract.projects.delete["~orpc"].inputSchema,
-      daemonContract.threads.list["~orpc"].outputSchema,
-      daemonContract.threads.create["~orpc"].inputSchema,
-      daemonContract.threads.get["~orpc"].inputSchema,
-      daemonContract.threads.sendMessage["~orpc"].inputSchema,
-      daemonContract.threads.interrupt["~orpc"].inputSchema,
-      daemonContract.threads.listEvents["~orpc"].inputSchema,
-      daemonContract.approvals.listPending["~orpc"].outputSchema,
-      daemonContract.approvals.resolve["~orpc"].inputSchema,
-    ];
-    expect(procedures.every((schema) => schema !== undefined)).toBeTruthy();
-    expect(domainContract.projects).toBe(daemonContract.projects);
-
-    expect({
-      project: ProjectCreateInputSchema.parse({
-        name: "My Repo",
-        directories: ["/tmp"],
-      }),
-      thread: ThreadCreateInputSchema.parse({ title: "New chat" }),
-      send: ThreadSendMessageInputSchema.parse({
-        threadId: "thd-1",
-        idempotencyKey: "idem-1",
-        content: "hello",
-      }),
-      resolve: ApprovalResolveInputSchema.parse({
-        approvalId: "appr-1",
-        decision: "denied",
-        reason: "Not needed",
-      }),
-    }).toMatchObject({
-      project: { name: "My Repo", directories: ["/tmp"] },
-      thread: { title: "New chat" },
-      send: { threadId: "thd-1", idempotencyKey: "idem-1" },
-      resolve: { decision: "denied", reason: "Not needed" },
-    });
   });
 
   it("normalizes afterSeq into lastSeq on WS subscribe frames and rejects mismatched cursors", () => {

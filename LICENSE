@@ -19,8 +19,6 @@ texts live in this directory:
 | `apps/daemon` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |
 | `apps/desktop` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |
 | `apps/web` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |
-| `packages/process` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |
-| `packages/agents` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |
 
 ## Boundary rule
 

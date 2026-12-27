@@ -45,7 +45,7 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 | `pnpm dev:desktop` | 启动 Web + Daemon 开发栈并拉起桌面开发壳 |
 | `pnpm dev:web:mock` | 使用 MSW Mock 独立运行 Web 壳（`VITE_MSW=true`） |
 | `pnpm contract:gen` | 从 `crates/contract` OpenAPI 3.1 重新生成 `@maltor/contract` TS SDK 与 Zod v4 校验器 |
-| `pnpm check` | 完整质量门禁（`contract:check`、`rust:check`、`fmt:check`、`build`、`lint`、`knip`、`test:unit`） |
+| `pnpm check` | 完整质量门禁（`rust:check`、`contract:check`、`build`、`fmt:check`、`lint`、`knip`、`test:unit`、`spec:check`、`license:check`） |
 | `pnpm fmt` | 使用 `oxfmt` 格式化仓库代码 |
 | `pnpm lint` | 类型感知 lint 与类型检查（`oxlint --type-aware --type-check`） |
 | `pnpm knip` | 检测未使用的文件、导出与依赖 |

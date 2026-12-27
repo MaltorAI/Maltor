@@ -1,6 +1,6 @@
 //! Real-subprocess ACP v1 conformance & 5-class failure-mode test suite.
 //!
-//! Spawns `node packages/agents/test/conformance/fake-acp-agent.mjs` and adversarial
+//! Spawns `node crates/agents/tests/conformance/fake-acp-agent.mjs` and adversarial
 //! Node fixtures through an injected `ProcessSpawner` (`shell: false`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -25,8 +25,7 @@ use tokio::sync::{oneshot, watch};
 const TEST_INSTANCE_ID: &str = "00000000-0000-4000-8000-0000000000a1";
 
 fn fake_acp_agent_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/agents/test/conformance/fake-acp-agent.mjs")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/conformance/fake-acp-agent.mjs")
 }
 
 /// Real `tokio::process` spawner (`shell: false`, `env_clear()` + sanitized env) for tests.

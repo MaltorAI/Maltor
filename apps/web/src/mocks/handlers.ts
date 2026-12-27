@@ -1,39 +1,35 @@
 import type {
-  ApprovalRequest,
   DaemonInstanceId,
   ErrorCode,
-  Project,
-  ProjectId,
-  SystemEchoOutput,
-  Thread,
-  ThreadEvent,
-  ThreadId,
-  Turn,
   WsChannel,
   WsServerControlFrame,
 } from "@maltor/contract";
 import {
   ApprovalIdSchema,
-  ApprovalRequestSchema,
   DaemonInstanceIdSchema,
   EventIdSchema,
   HostStatusPayloadSchema,
   ProjectIdSchema,
-  ProjectSchema,
   PtyOutputPayloadSchema,
   RunIdSchema,
-  SystemEchoOutputSchema,
-  ThreadEventSchema,
   ThreadIdSchema,
-  ThreadSchema,
   TurnIdSchema,
   WsClientFrameSchema,
   WsServerControlFrameSchema,
 } from "@maltor/contract";
+import type {
+  Project,
+  ProjectId,
+  SystemEchoOutput,
+  ThreadId,
+  Turn,
+} from "@maltor/contract/generated";
 import {
   zApprovalListPendingOutput,
+  zApprovalRequest,
   zApprovalResolveInput,
   zDomainErrorEnvelope,
+  zProject,
   zProjectCreateInput,
   zProjectDeleteOutput,
   zProjectListOutput,
@@ -42,7 +38,9 @@ import {
   zSystemEchoOutput,
   zSystemHealthOutput,
   zSystemInfoOutput,
+  zThread,
   zThreadCreateInput,
+  zThreadEvent,
   zThreadGetOutput,
   zThreadInterruptOutput,
   zThreadListEventsOutput,
@@ -127,12 +125,23 @@ const makeRandomId = (prefix: string): string =>
     ? `${prefix}-${globalThis.crypto.randomUUID()}`
     : `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+type MockApprovalRequest = ReturnType<typeof zApprovalRequest.parse>;
+type MockThread = ReturnType<typeof zThread.parse>;
+type MockThreadEvent = ReturnType<typeof zThreadEvent.parse>;
+type MockThreadEventDraft = MockThreadEvent extends infer EventVariant
+  ? EventVariant extends MockThreadEvent
+    ? Omit<EventVariant, "id" | "seq" | "threadId" | "occurredAt"> & {
+        occurredAt?: string;
+      }
+    : never
+  : never;
+
 interface MockHostState {
   projects: Project[];
-  threads: Thread[];
+  threads: MockThread[];
   turnsByThread: Map<ThreadId, Turn[]>;
-  eventsByThread: Map<ThreadId, ThreadEvent[]>;
-  approvals: Map<string, ApprovalRequest>;
+  eventsByThread: Map<ThreadId, MockThreadEvent[]>;
+  approvals: Map<string, MockApprovalRequest>;
   sendCache: Map<
     string,
     {
@@ -151,7 +160,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
   const mobileProjectId = ProjectIdSchema.parse(`prj-${host.id}-mobile`);
 
   const projects: Project[] = [
-    ProjectSchema.parse({
+    zProject.parse({
       id: coreProjectId,
       name: host.id === "mock-local" ? "Maltor Core" : "Remote Build Runner",
       directories: [
@@ -160,7 +169,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       createdAt: now,
       updatedAt: now,
     }),
-    ProjectSchema.parse({
+    zProject.parse({
       id: mobileProjectId,
       name: "Mobile Shell Polish",
       directories: ["/Users/dev/Maltor/apps/web"],
@@ -170,7 +179,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
   ];
 
   const primaryThreadId = ThreadIdSchema.parse(`thd-${host.id}-slice1`);
-  const secondaryThreads: Thread[] = [
+  const secondaryThreads: MockThread[] = [
     {
       id: primaryThreadId,
       projectId: coreProjectId,
@@ -188,7 +197,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       "Review SQLite WAL busy_timeout settings",
       "Clean up stale worktree lockfiles",
     ].map((title, idx) =>
-      ThreadSchema.parse({
+      zThread.parse({
         id: ThreadIdSchema.parse(`thd-${host.id}-core-${idx + 2}`),
         projectId: coreProjectId,
         title,
@@ -199,7 +208,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
         updatedAt: now,
       })
     ),
-    ThreadSchema.parse({
+    zThread.parse({
       id: ThreadIdSchema.parse(`thd-${host.id}-mobile-1`),
       projectId: mobileProjectId,
       title: "CompactShell 390x844 drawer & sheet focus",
@@ -209,7 +218,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       createdAt: now,
       updatedAt: now,
     }),
-    ThreadSchema.parse({
+    zThread.parse({
       id: ThreadIdSchema.parse(`thd-${host.id}-general-1`),
       projectId: null,
       title: "Scratchpad architecture notes",
@@ -222,8 +231,8 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
   ];
 
   const turnsByThread = new Map<ThreadId, Turn[]>();
-  const eventsByThread = new Map<ThreadId, ThreadEvent[]>();
-  const approvals = new Map<string, ApprovalRequest>();
+  const eventsByThread = new Map<ThreadId, MockThreadEvent[]>();
+  const approvals = new Map<string, MockApprovalRequest>();
 
   const userTurnId = TurnIdSchema.parse(`turn-${host.id}-u1`);
   const assistantTurnId = TurnIdSchema.parse(`turn-${host.id}-a1`);
@@ -252,7 +261,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
     },
   ]);
 
-  const seededApproval = ApprovalRequestSchema.parse({
+  const seededApproval = zApprovalRequest.parse({
     id: ApprovalIdSchema.parse(`appr-${host.id}-1`),
     threadId: primaryThreadId,
     turnId: assistantTurnId,
@@ -266,8 +275,8 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
   });
   approvals.set(seededApproval.id, seededApproval);
 
-  const seededEvents: ThreadEvent[] = [
-    ThreadEventSchema.parse({
+  const seededEvents: MockThreadEvent[] = [
+    zThreadEvent.parse({
       id: EventIdSchema.parse(`evt-${host.id}-1`),
       seq: 1,
       threadId: primaryThreadId,
@@ -280,7 +289,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       },
       occurredAt: now,
     }),
-    ThreadEventSchema.parse({
+    zThreadEvent.parse({
       id: EventIdSchema.parse(`evt-${host.id}-2`),
       seq: 2,
       threadId: primaryThreadId,
@@ -310,7 +319,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       },
       occurredAt: now,
     }),
-    ThreadEventSchema.parse({
+    zThreadEvent.parse({
       id: EventIdSchema.parse(`evt-${host.id}-3`),
       seq: 3,
       threadId: primaryThreadId,
@@ -331,7 +340,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       },
       occurredAt: now,
     }),
-    ThreadEventSchema.parse({
+    zThreadEvent.parse({
       id: EventIdSchema.parse(`evt-${host.id}-4`),
       seq: 4,
       threadId: primaryThreadId,
@@ -346,7 +355,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       },
       occurredAt: now,
     }),
-    ThreadEventSchema.parse({
+    zThreadEvent.parse({
       id: EventIdSchema.parse(`evt-${host.id}-5`),
       seq: 5,
       threadId: primaryThreadId,
@@ -370,7 +379,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       },
       occurredAt: now,
     }),
-    ThreadEventSchema.parse({
+    zThreadEvent.parse({
       id: EventIdSchema.parse(`evt-${host.id}-6`),
       seq: 6,
       threadId: primaryThreadId,
@@ -423,13 +432,11 @@ const createHostHandlers = (host: MockHostConfig) => {
 
   const appendThreadEvent = (
     threadId: ThreadId,
-    draft: Omit<ThreadEvent, "id" | "seq" | "threadId" | "occurredAt"> & {
-      occurredAt?: string;
-    }
-  ): ThreadEvent => {
+    draft: MockThreadEventDraft
+  ): MockThreadEvent => {
     const existing = state.eventsByThread.get(threadId) ?? [];
     const nextSeq = (existing.at(-1)?.seq ?? 0) + 1;
-    const event = ThreadEventSchema.parse({
+    const event = zThreadEvent.parse({
       ...draft,
       id: nextEventId(),
       seq: nextSeq,
@@ -525,14 +532,12 @@ const createHostHandlers = (host: MockHostConfig) => {
         return HttpResponse.json(cached.output);
       }
 
-      const output = SystemEchoOutputSchema.parse(
-        zSystemEchoOutput.parse({
-          idempotencyKey,
-          message,
-          echoedAt: new Date().toISOString(),
-          daemonInstanceId: host.daemonInstanceId,
-        })
-      );
+      const output = zSystemEchoOutput.parse({
+        idempotencyKey,
+        message,
+        echoedAt: new Date().toISOString(),
+        daemonInstanceId: host.daemonInstanceId,
+      });
       echoCache.set(idempotencyKey, { message, output });
       return HttpResponse.json(output);
     }),
@@ -564,7 +569,7 @@ const createHostHandlers = (host: MockHostConfig) => {
         );
       }
       const timestamp = new Date().toISOString();
-      const project = ProjectSchema.parse({
+      const project = zProject.parse({
         id: ProjectIdSchema.parse(makeRandomId("prj")),
         name: parsed.data.name,
         directories: parsed.data.directories ?? [],
@@ -622,7 +627,7 @@ const createHostHandlers = (host: MockHostConfig) => {
             404
           );
         }
-        const updated = ProjectSchema.parse({
+        const updated = zProject.parse({
           ...current,
           name: parsed.data.name ?? current.name,
           directories: parsed.data.directories ?? current.directories,
@@ -691,7 +696,7 @@ const createHostHandlers = (host: MockHostConfig) => {
         );
       }
       const timestamp = new Date().toISOString();
-      const thread = ThreadSchema.parse({
+      const thread = zThread.parse({
         id: ThreadIdSchema.parse(makeRandomId("thd")),
         projectId: parsed.data.projectId ?? null,
         title: parsed.data.title,
@@ -1040,7 +1045,7 @@ const createHostHandlers = (host: MockHostConfig) => {
           );
         }
         const resolvedAt = new Date().toISOString();
-        const updated = ApprovalRequestSchema.parse({
+        const updated = zApprovalRequest.parse({
           ...existing,
           status: parsed.data.decision,
           decisionReason: parsed.data.reason ?? null,

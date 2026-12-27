@@ -10,7 +10,7 @@ Thin standalone CLI + optional `--web` (`embed-web`) host binary (`AGPL-3.0`) wr
 
 ## Hard Rules
 
-1. **Boundaries**: Zero imports from `apps/web`, `apps/desktop*`, `apps/mobile`, or raw ACP SDK types ([ADR 001](../../docs/adrs/001-monorepo-package-boundaries.md)). Keep `clap` and `embed-web` strictly inside `apps/daemon` (never push them down into `crates/daemon-core`).
+1. **Boundaries**: Zero imports from `apps/web`, `apps/desktop`, `apps/mobile`, or raw ACP SDK types ([ADR 001](../../docs/adrs/001-monorepo-package-boundaries.md)). Keep `clap` and `embed-web` strictly inside `apps/daemon` (never push them down into `crates/daemon-core`).
 2. **Reuse core transport**: All HTTP `/api/v1/*`, `/ws`, `/mcp`, and headless lifecycle logic lives in `crates/daemon-core/src/transport/**`; never duplicate transport routers or auth guards here.
 
 ## References

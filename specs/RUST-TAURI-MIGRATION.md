@@ -2,7 +2,7 @@
 
 > **文档定位**：本文件是 Maltor 从当前 Node.js/TypeScript 运行时底座迁往 **Rust (`crates/*`) + Tauri v2** 的总纲领、架构目标图与可并行执行切片清单。面向 0 基础人类创始人与多 Agent 并行编排协作设计——**每一步都有明确边界、零破坏性并跑原则与自动化验收命令**。
 >
-> **状态与关联**：总进度索引见 [LEDGER.md](./LEDGER.md)；现有 Agent 底座路线图见 [`packages/agents/docs/roadmap.md`](../packages/agents/docs/roadmap.md)；外部 CLI 与 46 款 ACP 实测依据见 [`docs/research/2026-12-cli-protocol-probes.md`](../docs/research/2026-12-cli-protocol-probes.md)。
+> **状态与关联**：总进度索引见 [LEDGER.md](./LEDGER.md)；现有 Agent 底座路线图见 [`crates/agents/docs/roadmap.md`](../crates/agents/docs/roadmap.md)；外部 CLI 与 46 款 ACP 实测依据见 [`docs/research/2026-12-cli-protocol-probes.md`](../docs/research/2026-12-cli-protocol-probes.md)。
 
 ---
 
@@ -186,7 +186,7 @@ flowchart TB
 
 - **Owned files**：`crates/daemon-core/src/{storage,pty,git,secrets,proxy}/**`（暂不含业务编排与 HTTP）
 - **关键实现**：
-  - **SQLite 存储层**：`rusqlite`（开启 `bundled` feature，零系统依赖）+ WAL 模式 + 外键约束 + `rusqlite_migration`；完整迁移现有 6 张 Drizzle 表及索引（`system_meta`、`projects`、`threads`、`turns`、`events`、`approvals`，对齐 [`apps/daemon/src/infrastructure/sqlite/schema.ts`](../apps/daemon/src/infrastructure/sqlite/schema.ts)）。
+  - **SQLite 存储层**：`rusqlite`（开启 `bundled` feature，零系统依赖）+ WAL 模式 + 外键约束 + `rusqlite_migration`；完整迁移现有 6 张 Drizzle 表及索引（`system_meta`、`projects`、`threads`、`turns`、`events`、`approvals`，对齐 [`crates/daemon-core/src/storage/migrations.rs`](../crates/daemon-core/src/storage/migrations.rs)）。
   - **PTY 终端池**：基于 `portable-pty` 封装多会话终端创建、尺寸调整、流式读写与退出回收，替代旧 `node-pty`。
   - **Git Worktree 适配器**：受控 `git` CLI 子进程（禁用交互提示，走注入的 `ProcessSpawner` 兜底进程组回收），覆盖 worktree 创建、状态查询、清理与延迟合流（`git merge-tree --write-tree`）。
   - **凭据安全存储**：系统 Keyring（macOS Keychain / Windows Credential Manager / Linux Secret Service）为主；无头 Linux 或设置 **`MALTOR_FORCE_FILE_SECRETS=1`** 时自动回退至 `0600` 权限加密文件存储。
@@ -245,7 +245,7 @@ flowchart TB
 
 ---
 
-### Wave 4：原子切换、旧 TS/Electron 遗产清理与 Cloudflare R2/Pages 双源发布流水线
+### Wave 4：原子切换、旧 TS/Electron 遗产清理与 `$0` 发布流水线（预留双源/镜像扩展口）
 
 - **前置依赖**：Wave 3 所有 E2E 对账与三端冒烟检查全绿，且经创始人确认切换窗口。
 - **执行策略**：单独开一个干净 PR 执行**原子切换**，严禁边迁边删半途合并。
@@ -256,11 +256,12 @@ flowchart TB
     - **给 `oxlint.config.ts` 大幅瘦身 ~70%**：删除原先一千多行中用于模拟后端分层隔离（禁 `node-pty`/`drizzle`/`child_process`）的冗余 JS 规则，将后端模块物理隔离交还给 Cargo `Cargo.toml` 依赖图，仅保留前端 `packages/{contract,ui}` 与 `apps/{web,mobile,design-system}` 边界规则；
     - 更新 `pnpm check` 统一串联 `cargo fmt --check`、`cargo clippy`、`cargo test`、`pnpm contract:gen && git diff --exit-code`、`pnpm fmt:check`、`pnpm lint`、`pnpm knip`、`pnpm test:unit` 与 `pnpm spec:check`；
     - **代码-文档同步**：删除 `AGENTS.md` / `docs/*` 中的过渡期 Strangler 注释，并清理 `docs/notes/` 下已退役的 `node-pty` / `drizzle` / `@orpc` / `electron` 历史备忘。
-  - **Slice 4B — CI 三端安装包打包签名与 Cloudflare 双源发布**（Owned：`.github/workflows/**`、`apps/desktop/tauri.conf.json`、`scripts/release/**`；注：`crates/*` 三平台 `ubuntu-24.04`/`macos-15`/`windows-2025` Rust Clippy & 测试验证矩阵已前置至 Wave 1 `.github/workflows/ci.yml`）：
-    - GitHub Actions 矩阵编译 macOS (`aarch64`/`x86_64`)、Windows (`x86_64`/`aarch64`)、Linux (`AppImage`/`deb`)，接入 Tauri Updater 签名；
-    - 静态 Web 工作台发布至 **Cloudflare Pages（`$0`）**；
-    - 安装包与更新 manifest 上传至 **Cloudflare R2（`$0` 出口流量费）**，并配置国内镜像源/双源回退下载清单（降低中国大陆用户更新超时概率）。
-- **交付物**：零 Electron/Node-PTY 残留的纯 Rust+Tauri 仓库、自动化三端发布与双源更新流水线。
+  - **Slice 4B — CI 三端安装包打包签名与 `$0` 发布流水线（预留双源/镜像扩展口）**（Owned：`.github/workflows/**`、`apps/desktop/tauri.conf.json`、`scripts/release/**`；注：`crates/*` 三平台 `ubuntu-24.04`/`macos-15`/`windows-2025` Rust Clippy & 测试验证矩阵已前置至 Wave 1 `.github/workflows/ci.yml`）：
+    - **GitHub Releases（官方权威发版页）**：GitHub Actions 矩阵编译并签名 macOS (`aarch64`/`x86_64`)、Windows (`x86_64`/`aarch64`)、Linux (`x86_64`/`aarch64` `AppImage`/`deb`) 3 平台 × 2 架构安装包，同步产出自包含 `maltord`（含 `embed-web`）独立单二进制、`SHA256SUMS` 与 Release Notes，接入 Tauri Updater 签名；
+    - **Cloudflare Pages（`$0`）**：发布静态 `apps/web` 工作台（仅托管静态前端；外部域名需用户显式加入 `extra_allowed_origins`，并注意浏览器 `https` → 非回环明文 `http` 的 Mixed Content 限制）；
+    - **Cloudflare R2（`$0` 出口流量费）**：同步上传安装包与 Tauri Updater 更新 manifest，作为免流量费默认更新源；
+    - **为后续镜像/亚太加速预留扩展口（本期不采购付费国内 CDN / 不办备案）**：将 Tauri Updater endpoints 与下载清单中的源地址改为**可配置列表**（支持环境变量/配置覆盖），并在 `scripts/release/` 预留可选的镜像同步钩子，后续有规模化国内需求时再按需接入亚太优化节点或已完成企业备案的国内对象存储 CDN（如 OSS/COS）。
+- **交付物**：零 Electron/Node-PTY 残留的纯 Rust+Tauri 仓库、自动化三端打包签名与 `$0` 发布流水线（含可配置更新/镜像源扩展口）。
 - **自动化验收命令**：
   ```bash
   pnpm check && pnpm spec:check
@@ -344,4 +345,4 @@ flowchart TB
 | `agy` 非空 `session/list`、非零 `turnUsage` 与实时 `elicitation/create` | Wave 1B / Wave 5 | 当前实测档案仅覆盖零 Token 探针；接入真实计费/elicitation 前补 1 次受控实发 prompt 验证 | 待实发轮次验证 |
 | 严格沙箱下非 Codex CLI（Claude/`agy`/OpenCode）连接 `127.0.0.1:<port>/mcp` | Wave 2 / Wave 5 | 已验证 Codex `workspace-write` 放行宿主 HTTP MCP；其余引擎在 Wave 2–5 补真机验证，并保留 `maltord mcp-bridge` 兜底 | 待实机验证 |
 | 多 Profile macOS Keychain 与 OAuth Token 轮换竞态 | Wave 1B / Wave 5 | 探针强加 `--offline`、`agy` 隔离用文件存储、`claude` 保字面路径、`codex` 强制 `file` 存储 | 待长期升级回归 |
-| 开源双协议边界被 PR 无意污染 | Wave 0 起全周期 | 根 `LICENSE` 路径矩阵 + `Cargo.toml`/`package.json` `"license"` 字段 + CI SPDX/依赖许可证检查 + PR CLA Bot | Wave 0 协议矩阵已落地，待 Wave 4 CI 接入 |
+| 开源双协议边界被 PR 无意污染 | Wave 0 起全周期 | 根 `LICENSE` 路径矩阵 + `Cargo.toml`/`package.json` `"license"` 字段 + CI SPDX/依赖许可证检查 + PR CLA Bot | 已在 Wave 4B 接入 `pnpm license:check` 与 CI 门禁（待按需启用 PR CLA Bot） |

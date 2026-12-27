@@ -45,7 +45,7 @@ Preconfigured workspace settings are included for both **Zed** (`.zed/settings.j
 | `pnpm dev:desktop` | Start Web + Daemon stack and launch Desktop dev shell |
 | `pnpm dev:web:mock` | Run Web shell standalone with MSW mocks (`VITE_MSW=true`) |
 | `pnpm contract:gen` | Regenerate `@maltor/contract` TS SDK and Zod v4 schemas from `crates/contract` OpenAPI 3.1 |
-| `pnpm check` | Full quality gate (`contract:check`, `rust:check`, `fmt:check`, `build`, `lint`, `knip`, `test:unit`) |
+| `pnpm check` | Full quality gate (`rust:check`, `contract:check`, `build`, `fmt:check`, `lint`, `knip`, `test:unit`, `spec:check`, `license:check`) |
 | `pnpm fmt` | Format repository with `oxfmt` |
 | `pnpm lint` | Type-aware lint and typecheck (`oxlint --type-aware --type-check`) |
 | `pnpm knip` | Detect unused files, exports, and dependencies |

@@ -25,7 +25,7 @@ use tokio::sync::broadcast;
 
 fn fake_acp_agent_path() -> PathBuf {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/agents/test/conformance/fake-acp-agent.mjs");
+        .join("../agents/tests/conformance/fake-acp-agent.mjs");
     assert!(
         path.exists(),
         "fake-acp-agent.mjs fixture missing at {}",

@@ -34,7 +34,7 @@ use crate::transport::build_transport_router_with_ws_hub;
 use crate::transport::error::TransportError;
 use crate::transport::mcp::numeric_loopback_mcp_url;
 use crate::transport::state::{MaltordState, WebServeOption};
-use crate::transport::ws::WsHub;
+use crate::transport::ws::{DEFAULT_HOST_STATUS_HEARTBEAT_INTERVAL, WsHub};
 
 const DEFAULT_KILL_GRACE: Duration = Duration::from_millis(2_000);
 const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
@@ -749,6 +749,7 @@ async fn finish_startup_with_lock_and_storage(
 
     let (router, ws_hub) =
         build_transport_router_with_ws_hub(state.clone(), options.fallback_router)?;
+    ws_hub.spawn_host_status_heartbeat(DEFAULT_HOST_STATUS_HEARTBEAT_INTERVAL);
 
     let started_at = now_utc_iso8601();
     let mut metadata = config.build_runtime_metadata(
@@ -902,60 +903,140 @@ fn build_shutdown_coordinator(
 fn resolve_runtime_config(
     options: &MaltordLaunchOptions,
 ) -> Result<DaemonRuntimeConfig, MaltordError> {
+    resolve_runtime_config_with_env(options, |key| std::env::var(key).ok())
+}
+
+fn resolve_runtime_config_with_env<F>(
+    options: &MaltordLaunchOptions,
+    get_env: F,
+) -> Result<DaemonRuntimeConfig, MaltordError>
+where
+    F: Fn(&str) -> Option<String>,
+{
     let mode = match options.mode {
         Some(mode) => mode,
-        None => resolve_env_mode_from_process_env()?,
+        None => resolve_env_mode_from_lookup(&get_env)?,
     };
     let data_dir = match &options.data_dir {
         Some(dir) => dir.clone(),
-        None => resolve_default_data_dir(),
+        None => resolve_default_data_dir_with_env(&get_env),
     };
 
     let mut cfg = DaemonRuntimeConfig::from_data_dir(mode, data_dir);
     let host = options
         .host
         .clone()
+        .or_else(|| non_empty_env_with(&get_env, "MALTOR_HOST"))
         .unwrap_or_else(|| mode.default_host().to_owned());
-    let port = options.port.unwrap_or_else(|| mode.default_port());
+    let port = match options.port {
+        Some(port) => port,
+        None => match non_empty_env_with(&get_env, "MALTOR_PORT") {
+            Some(raw) => parse_port_env(&raw)?,
+            None => mode.default_port(),
+        },
+    };
     cfg = cfg.with_bind(host, port);
 
     if let Some(token) = &options.auth_token {
         cfg = cfg.with_auth_token(token.clone());
-    } else if let Ok(env_token) = std::env::var("MALTOR_AUTH_TOKEN")
-        && !env_token.trim().is_empty()
-    {
+    } else if let Some(env_token) = get_env("MALTOR_AUTH_TOKEN").filter(|t| !t.trim().is_empty()) {
         cfg = cfg.with_auth_token(env_token);
     }
 
-    if !options.extra_allowed_origins.is_empty() {
-        cfg = cfg.with_extra_allowed_origins(options.extra_allowed_origins.clone());
+    let env_origins = get_env("MALTOR_ALLOWED_ORIGINS");
+    let merged_origins =
+        merge_allowed_origins(&options.extra_allowed_origins, env_origins.as_deref());
+    if !merged_origins.is_empty() {
+        cfg = cfg.with_extra_allowed_origins(merged_origins);
     }
+
+    // Validate bind host and extra allowed origins up front so malformed inputs fail closed
+    // before acquiring maltord.lock, opening SQLite, or binding a listening socket.
+    let _ = OriginHostPolicy::for_bind(
+        &cfg.host,
+        cfg.port,
+        cfg.mode,
+        cfg.extra_allowed_origins.clone(),
+    )?;
 
     Ok(cfg)
 }
 
-fn resolve_env_mode_from_process_env() -> Result<DaemonEnvMode, MaltordError> {
-    if let Some(raw) = non_empty_env("MALTOR_ENV") {
+fn parse_port_env(raw: &str) -> Result<u16, MaltordError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(MaltordError::InvalidConfig(format!(
+            "invalid MALTOR_PORT '{trimmed}' (expected integer in 0..=65535)"
+        )));
+    }
+    trimmed.parse::<u16>().map_err(|_| {
+        MaltordError::InvalidConfig(format!(
+            "invalid MALTOR_PORT '{trimmed}' (expected integer in 0..=65535)"
+        ))
+    })
+}
+
+fn merge_allowed_origins(explicit: &[String], env_raw: Option<&str>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut merged = Vec::new();
+    let mut push_unique = |raw: &str| {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
+            merged.push(trimmed.to_owned());
+        }
+    };
+    for origin in explicit {
+        push_unique(origin);
+    }
+    if let Some(raw_list) = env_raw {
+        for segment in raw_list.split(',') {
+            push_unique(segment);
+        }
+    }
+    merged
+}
+
+fn non_empty_env_with<F>(get_env: &F, key: &str) -> Option<String>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    get_env(key)
+        .map(|val| val.trim().to_owned())
+        .filter(|val| !val.is_empty())
+}
+
+fn resolve_env_mode_from_lookup<F>(get_env: &F) -> Result<DaemonEnvMode, MaltordError>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if let Some(raw) = non_empty_env_with(get_env, "MALTOR_ENV") {
         return DaemonEnvMode::from_env_str(&raw).map_err(MaltordError::Runtime);
     }
     Ok(DaemonEnvMode::Development)
 }
 
-/// Resolves the default daemon state directory (`MALTOR_DATA_DIR`, platform home, or local fallback).
-#[must_use]
-pub fn resolve_default_data_dir() -> PathBuf {
-    if let Some(raw) = non_empty_env("MALTOR_DATA_DIR") {
+fn resolve_default_data_dir_with_env<F>(get_env: &F) -> PathBuf
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if let Some(raw) = non_empty_env_with(get_env, "MALTOR_DATA_DIR") {
         return PathBuf::from(raw);
     }
     #[cfg(windows)]
-    if let Some(local_app_data) = non_empty_env("LOCALAPPDATA") {
+    if let Some(local_app_data) = non_empty_env_with(get_env, "LOCALAPPDATA") {
         return PathBuf::from(local_app_data).join("maltor");
     }
     #[cfg(not(windows))]
-    if let Some(home) = non_empty_env("HOME") {
+    if let Some(home) = non_empty_env_with(get_env, "HOME") {
         return PathBuf::from(home).join(".maltor");
     }
     PathBuf::from(".maltor-data")
+}
+
+/// Resolves the default daemon state directory (`MALTOR_DATA_DIR`, platform home, or local fallback).
+#[must_use]
+pub fn resolve_default_data_dir() -> PathBuf {
+    resolve_default_data_dir_with_env(&|key| std::env::var(key).ok())
 }
 
 fn is_loopback_host(host: &str) -> bool {
@@ -963,4 +1044,289 @@ fn is_loopback_host(host: &str) -> bool {
         host.trim().to_ascii_lowercase().as_str(),
         "127.0.0.1" | "localhost" | "::1" | "[::1]"
     )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    fn env_lookup(
+        pairs: &[(&str, &str)],
+    ) -> impl Fn(&str) -> Option<String> + Send + Sync + 'static {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |key| map.get(key).cloned()
+    }
+
+    #[test]
+    fn resolve_runtime_config_applies_env_fallbacks_overrides_and_origin_dedup() {
+        // Env fallbacks when options omit host, port, origins, env, data_dir, token.
+        let opts = MaltordLaunchOptions::default();
+        let env = env_lookup(&[
+            ("MALTOR_ENV", "production"),
+            ("MALTOR_HOST", "  localhost  "),
+            ("MALTOR_PORT", " 4399 "),
+            ("MALTOR_DATA_DIR", "/tmp/maltor-env-data"),
+            ("MALTOR_AUTH_TOKEN", "env-token-secret"),
+            (
+                "MALTOR_ALLOWED_ORIGINS",
+                " https://maltor.pages.dev , , https://preview.pages.dev , https://maltor.pages.dev ",
+            ),
+        ]);
+        let cfg = resolve_runtime_config_with_env(&opts, env).expect("valid env config");
+        assert_eq!(cfg.mode, DaemonEnvMode::Production);
+        assert_eq!(cfg.host, "localhost");
+        assert_eq!(cfg.port, 4399);
+        assert_eq!(cfg.data_dir, PathBuf::from("/tmp/maltor-env-data"));
+        assert_eq!(cfg.auth_token.as_deref(), Some("env-token-secret"));
+        assert_eq!(
+            cfg.extra_allowed_origins,
+            vec![
+                "https://maltor.pages.dev".to_owned(),
+                "https://preview.pages.dev".to_owned(),
+            ]
+        );
+
+        // Explicit options override host/port/token and merge+dedup origins preserving order.
+        let override_opts = MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("127.0.0.1".to_owned()),
+            port: Some(0),
+            data_dir: Some(PathBuf::from("/tmp/maltor-cli-data")),
+            auth_token: Some("cli-token".to_owned()),
+            extra_allowed_origins: vec![
+                " https://cli.example ".to_owned(),
+                "".to_owned(),
+                "https://maltor.pages.dev".to_owned(),
+                "https://cli.example".to_owned(),
+            ],
+            ..Default::default()
+        };
+        let env_merge = env_lookup(&[
+            ("MALTOR_HOST", "0.0.0.0"),
+            ("MALTOR_PORT", "not-parsed-when-overridden"),
+            ("MALTOR_AUTH_TOKEN", "env-token"),
+            (
+                "MALTOR_ALLOWED_ORIGINS",
+                "https://maltor.pages.dev, https://env-only.example,   ",
+            ),
+        ]);
+        let merged = resolve_runtime_config_with_env(&override_opts, env_merge)
+            .expect("CLI overrides should succeed");
+        assert_eq!(merged.mode, DaemonEnvMode::Test);
+        assert_eq!(merged.host, "127.0.0.1");
+        assert_eq!(merged.port, 0);
+        assert_eq!(merged.data_dir, PathBuf::from("/tmp/maltor-cli-data"));
+        assert_eq!(merged.auth_token.as_deref(), Some("cli-token"));
+        assert_eq!(
+            merged.extra_allowed_origins,
+            vec![
+                "https://cli.example".to_owned(),
+                "https://maltor.pages.dev".to_owned(),
+                "https://env-only.example".to_owned(),
+            ]
+        );
+
+        // Whitespace-only env vars fall back to defaults cleanly.
+        let blank_env = env_lookup(&[
+            ("MALTOR_HOST", "   "),
+            ("MALTOR_PORT", "  "),
+            ("MALTOR_ALLOWED_ORIGINS", " , ,   "),
+        ]);
+        let blank_cfg =
+            resolve_runtime_config_with_env(&MaltordLaunchOptions::default(), blank_env)
+                .expect("blank env vars should use defaults");
+        assert_eq!(blank_cfg.host, "127.0.0.1");
+        assert_eq!(blank_cfg.port, 14_310);
+        assert!(blank_cfg.extra_allowed_origins.is_empty());
+    }
+
+    #[test]
+    fn resolve_runtime_config_rejects_malformed_port_and_origins_fail_closed() {
+        let bad_ports = ["abc", "70000", "-1", "+80", "12.3", "8080a", "80 80"];
+        for bad in bad_ports {
+            let err = resolve_runtime_config_with_env(
+                &MaltordLaunchOptions::default(),
+                env_lookup(&[("MALTOR_PORT", bad)]),
+            )
+            .expect_err(&format!("expected InvalidConfig for MALTOR_PORT={bad:?}"));
+            assert!(
+                matches!(err, MaltordError::InvalidConfig(_)),
+                "MALTOR_PORT={bad:?} returned unexpected error: {err:?}"
+            );
+        }
+
+        let bad_origins = [
+            "not-a-url",
+            "javascript:alert(1)",
+            "*",
+            "https://*.pages.dev",
+            "null",
+            "https://ok.example,javascript:alert(1)",
+            "https://ok.example/path",
+        ];
+        for bad in bad_origins {
+            let err = resolve_runtime_config_with_env(
+                &MaltordLaunchOptions::default(),
+                env_lookup(&[("MALTOR_ALLOWED_ORIGINS", bad)]),
+            )
+            .expect_err(&format!(
+                "expected InvalidOriginPolicy for MALTOR_ALLOWED_ORIGINS={bad:?}"
+            ));
+            assert!(
+                matches!(
+                    err,
+                    MaltordError::Runtime(RuntimeError::InvalidOriginPolicy { .. })
+                ),
+                "MALTOR_ALLOWED_ORIGINS={bad:?} returned unexpected error: {err:?}"
+            );
+        }
+
+        let empty_host_err = resolve_runtime_config_with_env(
+            &MaltordLaunchOptions {
+                host: Some("   ".to_owned()),
+                ..Default::default()
+            },
+            env_lookup(&[]),
+        )
+        .expect_err("whitespace host must fail closed");
+        assert!(matches!(
+            empty_host_err,
+            MaltordError::Runtime(RuntimeError::InvalidOriginPolicy { .. })
+        ));
+    }
+
+    #[test]
+    fn resolve_runtime_config_with_env_is_parallel_safe() {
+        let handles: Vec<_> = (0..8u16)
+            .map(|idx| {
+                std::thread::spawn(move || {
+                    let port_str = (15_000 + idx).to_string();
+                    let origin = format!("https://tenant-{idx}.pages.dev");
+                    let env_map: HashMap<&'static str, String> = HashMap::from([
+                        ("MALTOR_HOST", "127.0.0.1".to_owned()),
+                        ("MALTOR_PORT", port_str),
+                        ("MALTOR_ALLOWED_ORIGINS", origin.clone()),
+                    ]);
+                    let cfg = resolve_runtime_config_with_env(
+                        &MaltordLaunchOptions::default(),
+                        move |key| env_map.get(key).cloned(),
+                    )
+                    .expect("parallel resolve succeeds");
+                    assert_eq!(cfg.port, 15_000 + idx);
+                    assert_eq!(cfg.extra_allowed_origins, vec![origin]);
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().expect("thread panicked");
+        }
+    }
+
+    #[tokio::test]
+    async fn start_maltord_rejects_invalid_origin_before_creating_lock_db_or_runtime_files() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let err = start_maltord(MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("127.0.0.1".to_owned()),
+            port: Some(0),
+            data_dir: Some(data_dir.path().to_path_buf()),
+            extra_allowed_origins: vec!["not-a-url".to_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect_err("invalid origin must fail closed at startup");
+
+        assert!(
+            matches!(
+                err,
+                MaltordError::Runtime(RuntimeError::InvalidOriginPolicy { .. })
+            ),
+            "unexpected error: {err:?}"
+        );
+        assert!(
+            !data_dir.path().join("maltord.lock").exists(),
+            "maltord.lock must not be created when origin policy is invalid"
+        );
+        assert!(
+            !data_dir.path().join("runtime.json").exists(),
+            "runtime.json must not be created when origin policy is invalid"
+        );
+        assert!(
+            !data_dir.path().join("maltor.sqlite").exists(),
+            "maltor.sqlite must not be created when origin policy is invalid"
+        );
+    }
+
+    #[tokio::test]
+    async fn start_maltord_allows_configured_external_origin_and_rejects_unlisted_origin() {
+        let data_dir = tempfile::tempdir().unwrap();
+        let allowed = "https://maltor.pages.dev";
+        let daemon = start_maltord(MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("127.0.0.1".to_owned()),
+            port: Some(0),
+            data_dir: Some(data_dir.path().to_path_buf()),
+            extra_allowed_origins: vec![allowed.to_owned()],
+            ..Default::default()
+        })
+        .await
+        .expect("start_maltord with valid external origin succeeds");
+
+        let host_header = format!("127.0.0.1:{}", daemon.port());
+        let addr = ("127.0.0.1", daemon.port());
+
+        let send_req = |method: &'static str, origin: &'static str| {
+            let host_header = host_header.clone();
+            async move {
+                let mut stream = TcpStream::connect(addr).await.unwrap();
+                let req = format!(
+                    "{method} /healthz HTTP/1.1\r\nHost: {host_header}\r\nOrigin: {origin}\r\nConnection: close\r\n\r\n"
+                );
+                stream.write_all(req.as_bytes()).await.unwrap();
+                stream.flush().await.unwrap();
+                let mut buf = Vec::new();
+                stream.read_to_end(&mut buf).await.unwrap();
+                String::from_utf8(buf).unwrap()
+            }
+        };
+
+        let ok_preflight = send_req("OPTIONS", allowed).await;
+        assert!(
+            ok_preflight.starts_with("HTTP/1.1 204"),
+            "expected 204 preflight, got: {ok_preflight}"
+        );
+        assert!(
+            ok_preflight
+                .to_ascii_lowercase()
+                .contains(&format!("access-control-allow-origin: {allowed}")),
+            "missing ACAO header: {ok_preflight}"
+        );
+
+        let ok_get = send_req("GET", allowed).await;
+        assert!(
+            ok_get.starts_with("HTTP/1.1 200"),
+            "expected 200 GET, got: {ok_get}"
+        );
+        assert!(
+            ok_get
+                .to_ascii_lowercase()
+                .contains(&format!("access-control-allow-origin: {allowed}")),
+            "missing ACAO header: {ok_get}"
+        );
+
+        let denied = send_req("GET", "https://evil.example").await;
+        assert!(
+            denied.starts_with("HTTP/1.1 403"),
+            "expected 403 for unlisted origin, got: {denied}"
+        );
+
+        let report = daemon.stop().await;
+        assert!(report.all_succeeded(), "shutdown errors: {report:?}");
+    }
 }

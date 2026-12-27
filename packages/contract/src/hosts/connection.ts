@@ -23,7 +23,6 @@ import {
 } from "../generated/zod.gen";
 import type { DaemonInstanceId, IdempotencyKey } from "../ids";
 import { DaemonInstanceIdSchema } from "../ids";
-import type { SystemEchoOutput } from "../rpc/system";
 import type { HostApiClient } from "./client";
 import {
   createHostApiClient,
@@ -41,6 +40,7 @@ import type {
   HostStateListener,
   PtyOutputListener,
   ResyncReason,
+  SystemEchoOutput,
   ThreadEventListener,
   WebSocketCloseEventLike,
   WebSocketFactory,

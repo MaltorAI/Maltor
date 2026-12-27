@@ -35,6 +35,10 @@ const MANUAL_PTY_CHANNEL_CAPACITY: usize = 1024;
 const MAX_WS_MESSAGE_BYTES: usize = 64 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 64 * 1024;
 const MAX_WS_WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
+const MIN_HOST_STATUS_HEARTBEAT_INTERVAL: Duration = Duration::from_millis(50);
+
+/// Default cadence for periodic `host.status` heartbeat snapshots published by a live `maltord`.
+pub const DEFAULT_HOST_STATUS_HEARTBEAT_INTERVAL: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 struct WsRouteState {
@@ -140,33 +144,30 @@ impl WsHub {
     /// Captures and publishes a `host.status` snapshot reflecting current runs, pending approvals,
     /// and daemon uptime.
     pub async fn publish_host_status_snapshot(&self) -> WsServerEventEnvelope {
-        let active_runs = self.inner.state.domains.runs.active_run_count();
-        let pending_approvals = self
-            .inner
-            .state
-            .domains
-            .approvals
-            .count_pending()
-            .await
-            .ok()
-            .and_then(|count| u32::try_from(count).ok())
-            .unwrap_or(0);
-        let uptime_ms = now_unix_ms().saturating_sub(self.inner.state.started_at_ms);
+        self.inner.publish_host_status_snapshot().await
+    }
 
-        let payload = serde_json::to_value(HostStatusPayload {
-            active_runs,
-            pending_approvals,
-            uptime_ms,
-        })
-        .unwrap_or_else(|_| {
-            json!({
-                "activeRuns": active_runs,
-                "pendingApprovals": pending_approvals,
-                "uptimeMs": uptime_ms,
-            })
+    /// Spawns a background task publishing periodic `host.status` heartbeats until [`Self::shutdown`]
+    /// or hub drop. Zero/tiny intervals are clamped to 50ms to prevent busy-spin loops.
+    pub fn spawn_host_status_heartbeat(&self, interval: Duration) {
+        let weak_inner = Arc::downgrade(&self.inner);
+        let mut shutdown_rx = self.subscribe_shutdown();
+        let cadence = interval.max(MIN_HOST_STATUS_HEARTBEAT_INTERVAL);
+
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(cadence);
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    _ = wait_for_shutdown(&mut shutdown_rx) => break,
+                    _ = ticker.tick() => {}
+                }
+                let Some(inner) = weak_inner.upgrade() else {
+                    break;
+                };
+                let _ = inner.publish_host_status_snapshot().await;
+            }
         });
-
-        self.publish(WsChannel::HostStatus, "host.status", payload)
     }
 
     /// Enqueues a PTY output chunk into the per-`ptyId` coalescer.
@@ -195,6 +196,35 @@ async fn wait_for_shutdown(rx: &mut watch::Receiver<bool>) {
 }
 
 impl WsHubInner {
+    async fn publish_host_status_snapshot(&self) -> WsServerEventEnvelope {
+        let active_runs = self.state.domains.runs.active_run_count();
+        let pending_approvals = self
+            .state
+            .domains
+            .approvals
+            .count_pending()
+            .await
+            .ok()
+            .and_then(|count| u32::try_from(count).ok())
+            .unwrap_or(0);
+        let uptime_ms = now_unix_ms().saturating_sub(self.state.started_at_ms);
+
+        let payload = serde_json::to_value(HostStatusPayload {
+            active_runs,
+            pending_approvals,
+            uptime_ms,
+        })
+        .unwrap_or_else(|_| {
+            json!({
+                "activeRuns": active_runs,
+                "pendingApprovals": pending_approvals,
+                "uptimeMs": uptime_ms,
+            })
+        });
+
+        self.publish(WsChannel::HostStatus, "host.status".to_owned(), payload)
+    }
+
     fn publish(
         &self,
         channel: WsChannel,
@@ -955,5 +985,87 @@ mod tests {
             ),
             "oversized frame (> 64 KiB) must be rejected before JSON deserialization"
         );
+    }
+
+    #[tokio::test]
+    async fn host_status_heartbeat_publishes_advancing_snapshots_and_stops_on_shutdown() {
+        let temp = tempfile::tempdir().unwrap();
+        let (storage, _report) = crate::storage::StorageClient::open(
+            crate::storage::StorageOpenOptions::file(temp.path().join("maltor.sqlite")),
+        )
+        .await
+        .unwrap();
+        let daemon_instance_id = DaemonInstanceId::new(Uuid::new_v4().to_string()).unwrap();
+        let registry = crate::ProcessRegistry::new();
+        let spawner = Arc::new(crate::spawner::RegistryAgentSpawner::new(registry.clone()));
+        let domains =
+            crate::domains::DomainServices::new(crate::domains::DomainServicesConfig::new(
+                daemon_instance_id.clone(),
+                storage.clone(),
+                spawner,
+                Arc::new(crate::transport::host::EnvAgentLaunchResolver),
+            ));
+        let pty_pool = crate::pty::PtyPool::new(crate::pty::PtyPoolOptions::default());
+        let token_store = Arc::new(
+            crate::runtime::TokenStore::new(Some("heartbeat-test-token".to_owned())).unwrap(),
+        );
+        let origin_host_policy = Arc::new(
+            crate::runtime::OriginHostPolicy::for_bind(
+                "127.0.0.1",
+                0,
+                crate::runtime::DaemonEnvMode::Test,
+                Vec::new(),
+            )
+            .unwrap(),
+        );
+        let state = MaltordState::new(
+            daemon_instance_id,
+            domains,
+            pty_pool,
+            registry,
+            token_store,
+            origin_host_policy,
+            maltor_contract::rpc::system::SystemCapabilities {
+                acp_v1: true,
+                mcp_streamable_http: true,
+                pty: true,
+                web_static: false,
+            },
+        );
+        let (_router, hub) = build_ws_router_with_hub(state);
+
+        // Zero duration must be clamped safely (no busy spin) and still advance heartbeats.
+        hub.spawn_host_status_heartbeat(Duration::ZERO);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut latest = 0;
+        while Instant::now() < deadline {
+            latest = hub.inner.hub_state.lock().unwrap().channels
+                [channel_index(WsChannel::HostStatus)]
+            .latest_seq;
+            if latest >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(
+            latest >= 2,
+            "expected periodic host.status heartbeats to advance latest_seq >= 2, got {latest}"
+        );
+
+        hub.shutdown();
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        let seq_after_shutdown = hub.inner.hub_state.lock().unwrap().channels
+            [channel_index(WsChannel::HostStatus)]
+        .latest_seq;
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let seq_later = hub.inner.hub_state.lock().unwrap().channels
+            [channel_index(WsChannel::HostStatus)]
+        .latest_seq;
+        assert_eq!(
+            seq_after_shutdown, seq_later,
+            "heartbeat task must stop publishing after WsHub::shutdown()"
+        );
+
+        storage.close().await.unwrap();
     }
 }

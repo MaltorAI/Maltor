@@ -25,14 +25,17 @@ const makeRepo = (files: Record<string, string>): string => {
 };
 
 const validScripts = {
-  "fmt:check": "oxfmt --check",
+  "rust:check": "cargo fmt --all -- --check && cargo clippy && cargo test",
+  "contract:check": "pnpm contract:check",
   build: "pnpm -r build",
+  "fmt:check": "oxfmt --check",
   lint: "oxlint",
-  "db:check": "pnpm db:check",
   knip: "knip",
   "test:unit": "vitest run",
+  "spec:check": "node scripts/verify-spec.mjs",
+  "license:check": "node scripts/verify-licenses.mjs",
   check:
-    "pnpm fmt:check && pnpm build && pnpm lint && pnpm db:check && pnpm knip && pnpm test:unit",
+    "pnpm rust:check && pnpm contract:check && pnpm build && pnpm fmt:check && pnpm lint && pnpm knip && pnpm test:unit && pnpm spec:check && pnpm license:check",
 };
 
 const validPackageJson = JSON.stringify({
@@ -42,8 +45,6 @@ const validPackageJson = JSON.stringify({
 const validOxlint = [
   'rules: { "no-restricted-imports": createImportRestrictions() }',
   'name: "@maltor/contract"',
-  'name: "@maltor/process"',
-  'name: "@maltor/agents"',
   'name: "@maltor/ui"',
 ].join("\n");
 
@@ -57,22 +58,41 @@ describe("verify-spec governance guard", () => {
     }
   });
 
-  it("requires every root gate script and verifies check runs each one", () => {
+  it("requires all 9 root gate scripts (without retired db:check) and verifies check runs each one", () => {
     expect(checkGateScripts(JSON.parse(validPackageJson))).toStrictEqual([]);
     const errors = checkGateScripts({
       scripts: { check: "pnpm build:design" },
     });
-    expect(errors).toContain('Missing gate script "fmt:check".');
-    expect(errors).toContain('skips "pnpm build".');
+    expect(errors).toStrictEqual([
+      'Missing gate script "rust:check".',
+      'skips "pnpm rust:check".',
+      'Missing gate script "contract:check".',
+      'skips "pnpm contract:check".',
+      'Missing gate script "build".',
+      'skips "pnpm build".',
+      'Missing gate script "fmt:check".',
+      'skips "pnpm fmt:check".',
+      'Missing gate script "lint".',
+      'skips "pnpm lint".',
+      'Missing gate script "knip".',
+      'skips "pnpm knip".',
+      'Missing gate script "test:unit".',
+      'skips "pnpm test:unit".',
+      'Missing gate script "spec:check".',
+      'skips "pnpm spec:check".',
+      'Missing gate script "license:check".',
+      'skips "pnpm license:check".',
+    ]);
+    expect(errors).not.toContain('Missing gate script "db:check".');
   });
 
-  it("recognizes gate scripts invoked in parallel via run-p or npm-run-all --parallel", () => {
+  it("recognizes all 9 gate scripts invoked via sequential pnpm and parallel run-p / npm-run-all", () => {
     expect(
       checkGateScripts({
         scripts: {
           ...validScripts,
           check:
-            "pnpm rust:check && pnpm contract:check && pnpm build && run-p fmt:check lint db:check knip test:unit",
+            "pnpm rust:check && pnpm contract:check && pnpm build && run-p fmt:check lint knip test:unit spec:check license:check",
         },
       })
     ).toStrictEqual([]);
@@ -81,26 +101,30 @@ describe("verify-spec governance guard", () => {
         scripts: {
           ...validScripts,
           check:
-            "pnpm build && npm-run-all --parallel --continue-on-error fmt:check lint db:check knip test:unit",
+            "pnpm rust:check && pnpm contract:check && pnpm build && npm-run-all --parallel --continue-on-error fmt:check lint knip test:unit spec:check license:check",
         },
       })
     ).toStrictEqual([]);
-    expect(
-      checkGateScripts({
-        scripts: {
-          ...validScripts,
-          check:
-            "run-p --print-label build:design fmt:check lint db:check knip test:unit",
-        },
-      })
-    ).toContain('skips "pnpm build".');
+    const skippedErrors = checkGateScripts({
+      scripts: {
+        ...validScripts,
+        check:
+          "pnpm rust:check && run-p --print-label build:design fmt:check lint knip test:unit spec:check",
+      },
+    });
+    expect(skippedErrors).toContain('skips "pnpm contract:check".');
+    expect(skippedErrors).toContain('skips "pnpm build".');
+    expect(skippedErrors).toContain('skips "pnpm license:check".');
   });
 
-  it("requires no-restricted-imports package boundaries in oxlint.config.ts", () => {
+  it("requires no-restricted-imports and active @maltor/contract + @maltor/ui boundaries in oxlint.config.ts", () => {
     expect(checkPackageBoundaries(validOxlint)).toStrictEqual([]);
     expect(
       checkPackageBoundaries('rules: { "no-restricted-imports": [] }')
-    ).toContain("Missing package boundary for @maltor/contract.");
+    ).toStrictEqual([
+      "Missing package boundary for @maltor/contract.",
+      "Missing package boundary for @maltor/ui.",
+    ]);
     expect(checkPackageBoundaries('name: "@maltor/contract"')).toContain(
       "oxlint.config.ts missing no-restricted-imports."
     );
@@ -123,7 +147,7 @@ describe("verify-spec governance guard", () => {
     ]);
   });
 
-  it("passes for a valid repository and reports a missing ledger", () => {
+  it("passes for a valid repository and reports missing ledger or oxlint config", () => {
     const root = makeRepo({
       "package.json": validPackageJson,
       "oxlint.config.ts": validOxlint,
@@ -136,6 +160,12 @@ describe("verify-spec governance guard", () => {
     expect(runVerifySpec(root)).toStrictEqual({
       ok: false,
       errors: ["Missing specs/LEDGER.md."],
+    });
+
+    fs.rmSync(path.join(root, "oxlint.config.ts"));
+    expect(runVerifySpec(root)).toStrictEqual({
+      ok: false,
+      errors: ["Missing oxlint.config.ts.", "Missing specs/LEDGER.md."],
     });
   });
 });

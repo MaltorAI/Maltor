@@ -55,8 +55,7 @@ import type {
   ThreadId,
 } from "../ids";
 import { DaemonInstanceIdSchema, IdempotencyKeySchema } from "../ids";
-import type { SystemEchoOutput } from "../rpc/system";
-import type { FetchFn } from "./types";
+import type { FetchFn, SystemEchoOutput } from "./types";
 
 const BEARER_SECURITY: readonly Auth[] = [{ type: "http", scheme: "bearer" }];
 

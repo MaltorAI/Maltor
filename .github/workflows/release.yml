@@ -1,0 +1,574 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/release/**"
+      - "apps/desktop/tauri.conf.json"
+      - "apps/desktop/build.rs"
+      - "apps/desktop/src/updater.rs"
+      - "apps/desktop/Cargo.toml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "SemVer release version without leading 'v' (defaults to Cargo.toml workspace version)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and generate manifests without publishing to external targets"
+        required: false
+        type: boolean
+        default: true
+      primary_base_url:
+        description: "Optional HTTPS base URL override for latest.json and download-manifest.json"
+        required: false
+        type: string
+        default: ""
+      mirror_base_urls:
+        description: "Optional comma-separated HTTPS mirror base URLs for download-manifest.json"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  preflight-web:
+    name: Preflight & Build Web Workbench
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve and verify release metadata
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          cargo_version="$(awk '/^\[workspace\.package\]/{in_sec=1; next} /^\[/{in_sec=0} in_sec && /^version[[:space:]]*=/{gsub(/["[:space:]]/, "", $2); print $2; exit}' FS='=' Cargo.toml)"
+          if [ -z "${cargo_version}" ]; then
+            echo "::error::Failed to read [workspace.package].version from Cargo.toml"
+            exit 1
+          fi
+
+          if [ "${EVENT_NAME}" = "push" ] && [ "${REF_TYPE}" = "tag" ]; then
+            version="${REF_NAME#v}"
+            dry_run="false"
+            if [ "${version}" != "${cargo_version}" ]; then
+              echo "::error::Tag version (${version}) does not match Cargo.toml workspace version (${cargo_version})"
+              exit 1
+            fi
+          elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            version="${INPUT_VERSION:-${cargo_version}}"
+            version="${version#v}"
+            if [ "${INPUT_DRY_RUN}" = "false" ]; then
+              dry_run="false"
+            else
+              dry_run="true"
+            fi
+          else
+            version="${cargo_version}"
+            dry_run="true"
+          fi
+
+          if [[ ! "${version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer release version: ${version}"
+            exit 1
+          fi
+
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
+          echo "dry_run=${dry_run}" >> "${GITHUB_OUTPUT}"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check layered open-source license and boundary invariants
+        run: pnpm license:check
+
+      - name: Build @maltor/contract and @maltor/web
+        run: |
+          pnpm --filter @maltor/contract build
+          pnpm --filter @maltor/web build
+
+      - name: Verify real apps/web/dist production assets
+        run: node scripts/release/verify-web-dist.mjs apps/web/dist
+
+      - name: Upload built web-dist artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+
+  build-maltord:
+    name: Build Standalone maltord (${{ matrix.target }})
+    needs: [preflight-web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            archive_ext: tar.gz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            archive_ext: tar.gz
+          - os: macos-15
+            target: aarch64-apple-darwin
+            archive_ext: tar.gz
+          - os: macos-15
+            target: x86_64-apple-darwin
+            archive_ext: tar.gz
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            archive_ext: zip
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            archive_ext: zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v1-release-maltord-${{ matrix.target }}"
+          cache-on-failure: "true"
+
+      - name: Download built web-dist
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: web-dist
+          path: apps/web/dist
+
+      - name: Re-verify apps/web/dist before embed-web build
+        run: node scripts/release/verify-web-dist.mjs apps/web/dist
+
+      - name: Build release maltord with embed-web
+        run: cargo build --release -p maltord --features embed-web --target ${{ matrix.target }}
+
+      - name: Archive standalone maltord (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-out
+          tar -C "target/${TARGET}/release" -czf "release-out/maltord-${VERSION}-${TARGET}.tar.gz" maltord
+
+      - name: Archive standalone maltord (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path release-out | Out-Null
+          Compress-Archive -Path "target/$env:TARGET/release/maltord.exe" -DestinationPath "release-out/maltord-$env:VERSION-$env:TARGET.zip" -Force
+
+      - name: Upload maltord release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifact-maltord-${{ matrix.target }}
+          path: release-out/*
+          if-no-files-found: error
+
+  build-desktop:
+    name: Build Tauri Desktop (${{ matrix.target }})
+    needs: [preflight-web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+            arch: aarch64
+            bundles: app,dmg
+          - os: macos-15
+            target: x86_64-apple-darwin
+            arch: x86_64
+            bundles: app,dmg
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            arch: x86_64
+            bundles: nsis
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            arch: aarch64
+            bundles: nsis
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            arch: x86_64
+            bundles: appimage,deb
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            arch: aarch64
+            bundles: appimage,deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux Tauri system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libfuse2t64
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v1-release-desktop-${{ matrix.target }}"
+          cache-on-failure: "true"
+
+      - name: Download built web-dist
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: web-dist
+          path: apps/web/dist
+
+      - name: Verify real apps/web/dist before Tauri release packaging
+        run: node scripts/release/verify-web-dist.mjs apps/web/dist
+
+      - name: Prepare updater signing configuration
+        id: updater-config
+        shell: bash
+        env:
+          DRY_RUN: ${{ needs.preflight-web.outputs.dry_run }}
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          temp_dir="${RUNNER_TEMP//\\//}"
+          overlay_path="${temp_dir}/tauri-updater-overlay.json"
+          if [ -n "${SIGNING_KEY}" ] && [ -n "${UPDATER_PUBKEY}" ]; then
+            node -e '
+              const fs = require("node:fs");
+              const cfg = { plugins: { updater: { pubkey: process.env.UPDATER_PUBKEY } } };
+              fs.writeFileSync(process.argv[1], JSON.stringify(cfg), "utf8");
+            ' "${overlay_path}"
+            echo "config_path=${overlay_path}" >> "${GITHUB_OUTPUT}"
+            echo "ephemeral_key_path=" >> "${GITHUB_OUTPUT}"
+          elif [ "${DRY_RUN}" = "true" ]; then
+            echo "TAURI_SIGNING_PRIVATE_KEY/TAURI_UPDATER_PUBKEY not configured; generating ephemeral minisign keypair for dry-run verification."
+            key_path="${temp_dir}/maltor-dryrun.key"
+            pnpm dlx @tauri-apps/cli@2 signer generate --ci -w "${key_path}" --force
+            pubkey="$(cat "${key_path}.pub")"
+            UPDATER_PUBKEY="${pubkey}" node -e '
+              const fs = require("node:fs");
+              const cfg = { plugins: { updater: { pubkey: process.env.UPDATER_PUBKEY } } };
+              fs.writeFileSync(process.argv[1], JSON.stringify(cfg), "utf8");
+            ' "${overlay_path}"
+            echo "config_path=${overlay_path}" >> "${GITHUB_OUTPUT}"
+            echo "ephemeral_key_path=${key_path}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY and TAURI_UPDATER_PUBKEY secrets are required for non-dry-run signed releases."
+            exit 1
+          fi
+
+      - name: Build Tauri desktop installers and updater artifacts
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          EPHEMERAL_KEY_PATH: ${{ steps.updater-config.outputs.ephemeral_key_path }}
+          UPDATER_CONFIG_PATH: ${{ steps.updater-config.outputs.config_path }}
+          TARGET: ${{ matrix.target }}
+          BUNDLES: ${{ matrix.bundles }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          NO_STRIP: "true"
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -n "${EPHEMERAL_KEY_PATH}" ]; then
+            TAURI_SIGNING_PRIVATE_KEY="$(cat "${EPHEMERAL_KEY_PATH}")"
+            export TAURI_SIGNING_PRIVATE_KEY
+          fi
+          cd apps/desktop
+          pnpm dlx @tauri-apps/cli@2 build \
+            --target "${TARGET}" \
+            --bundles "${BUNDLES}" \
+            --config "${UPDATER_CONFIG_PATH}"
+
+      - name: Collect desktop installers and updater signatures
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGET: ${{ matrix.target }}
+          ARCH: ${{ matrix.arch }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          bundle_root="target/${TARGET}/release/bundle"
+          mkdir -p release-out
+
+          if [ "${RUNNER_OS_NAME}" = "macOS" ]; then
+            for dmg in "${bundle_root}"/dmg/*.dmg; do
+              [ -f "${dmg}" ] || continue
+              cp "${dmg}" "release-out/Maltor_${VERSION}_${ARCH}.dmg"
+            done
+            for tarball in "${bundle_root}"/macos/*.app.tar.gz; do
+              [ -f "${tarball}" ] || continue
+              cp "${tarball}" "release-out/Maltor_${VERSION}_${ARCH}.app.tar.gz"
+              cp "${tarball}.sig" "release-out/Maltor_${VERSION}_${ARCH}.app.tar.gz.sig"
+            done
+          elif [ "${RUNNER_OS_NAME}" = "Windows" ]; then
+            for exe in "${bundle_root}"/nsis/*-setup.exe; do
+              [ -f "${exe}" ] || continue
+              cp "${exe}" "release-out/Maltor_${VERSION}_${ARCH}-setup.exe"
+              cp "${exe}.sig" "release-out/Maltor_${VERSION}_${ARCH}-setup.exe.sig"
+            done
+          else
+            for appimage in "${bundle_root}"/appimage/*.AppImage; do
+              [ -f "${appimage}" ] || continue
+              cp "${appimage}" "release-out/Maltor_${VERSION}_${ARCH}.AppImage"
+              cp "${appimage}.sig" "release-out/Maltor_${VERSION}_${ARCH}.AppImage.sig"
+            done
+            for deb in "${bundle_root}"/deb/*.deb; do
+              [ -f "${deb}" ] || continue
+              cp "${deb}" "release-out/Maltor_${VERSION}_${ARCH}.deb"
+            done
+          fi
+
+          if ! ls release-out/*.sig >/dev/null 2>&1; then
+            echo "::error::Expected at least one signed Tauri updater .sig artifact in release-out"
+            exit 1
+          fi
+
+          ls -la release-out
+
+      - name: Upload desktop release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifact-desktop-${{ matrix.target }}
+          path: release-out/*
+          if-no-files-found: error
+
+  publish:
+    name: Generate Manifests & Publish ($0 Delivery Pipeline)
+    needs: [preflight-web, build-maltord, build-desktop]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Download built web-dist
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: web-dist
+          path: apps/web/dist
+
+      - name: Download all maltord and desktop release artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-artifact-*
+          path: release-staging
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS, latest.json, and download-manifest.json
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TAG: ${{ needs.preflight-web.outputs.tag }}
+          REPO: ${{ github.repository }}
+          INPUT_PRIMARY_BASE_URL: ${{ inputs.primary_base_url }}
+          INPUT_MIRROR_BASE_URLS: ${{ inputs.mirror_base_urls }}
+          VAR_R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          VAR_DOWNLOAD_MIRROR_URLS: ${{ vars.MALTOR_DOWNLOAD_MIRROR_URLS }}
+        run: |
+          set -euo pipefail
+          gh_download_base="https://github.com/${REPO}/releases/download/${TAG}"
+          if [ -n "${INPUT_PRIMARY_BASE_URL}" ]; then
+            primary_base_url="${INPUT_PRIMARY_BASE_URL%/}"
+          elif [ -n "${VAR_R2_PUBLIC_BASE_URL}" ]; then
+            primary_base_url="${VAR_R2_PUBLIC_BASE_URL%/}/${TAG}"
+          else
+            primary_base_url="${gh_download_base}"
+          fi
+
+          mirror_urls="${INPUT_MIRROR_BASE_URLS:-${VAR_DOWNLOAD_MIRROR_URLS:-}}"
+          if [ "${primary_base_url}" != "${gh_download_base}" ]; then
+            if [ -n "${mirror_urls}" ]; then
+              mirror_urls="${gh_download_base},${mirror_urls}"
+            else
+              mirror_urls="${gh_download_base}"
+            fi
+          fi
+
+          MALTOR_DOWNLOAD_MIRROR_URLS="${mirror_urls}" node scripts/release/manifest.mjs \
+            --version "${VERSION}" \
+            --artifacts-dir release-staging \
+            --out-dir release-manifests \
+            --primary-base-url "${primary_base_url}" \
+            --notes "Maltor ${TAG}"
+
+          cp release-manifests/SHA256SUMS release-manifests/latest.json release-manifests/download-manifest.json release-staging/
+          ls -la release-staging
+
+      - name: Upload generated release manifests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifests
+          path: release-manifests/*
+          if-no-files-found: error
+
+      - name: Publish authoritative release assets to GitHub Releases
+        if: needs.preflight-web.outputs.dry_run != 'true' && github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.preflight-web.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-staging/* --clobber
+          else
+            gh release create "${TAG}" release-staging/* \
+              --title "Maltor ${TAG}" \
+              --generate-notes
+          fi
+
+      - name: Deploy static web workbench to Cloudflare Pages
+        if: needs.preflight-web.outputs.dry_run != 'true'
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || secrets.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ] || [ -z "${CLOUDFLARE_PAGES_PROJECT}" ]; then
+            msg="Skipping Cloudflare Pages deploy: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, or CLOUDFLARE_PAGES_PROJECT is not configured."
+            echo "${msg}"
+            echo "- ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          node scripts/release/verify-web-dist.mjs apps/web/dist
+          pnpm dlx wrangler@4 pages deploy apps/web/dist \
+            --project-name "${CLOUDFLARE_PAGES_PROJECT}" \
+            --branch main
+
+      - name: Upload release artifacts and manifests to Cloudflare R2
+        if: needs.preflight-web.outputs.dry_run != 'true'
+        shell: bash
+        env:
+          TAG: ${{ needs.preflight-web.outputs.tag }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          if [ -z "${R2_BUCKET}" ] || [ -z "${R2_ENDPOINT}" ] || [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${AWS_SECRET_ACCESS_KEY}" ]; then
+            msg="Skipping Cloudflare R2 upload: R2_BUCKET, R2_ENDPOINT, R2_ACCESS_KEY_ID, or R2_SECRET_ACCESS_KEY is not configured."
+            echo "${msg}"
+            echo "- ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          for artifact in release-staging/*; do
+            [ -f "${artifact}" ] || continue
+            name="$(basename "${artifact}")"
+            aws s3 cp "${artifact}" "s3://${R2_BUCKET}/${TAG}/${name}" --endpoint-url "${R2_ENDPOINT}"
+          done
+          for manifest in SHA256SUMS latest.json download-manifest.json; do
+            aws s3 cp "release-manifests/${manifest}" "s3://${R2_BUCKET}/${manifest}" --endpoint-url "${R2_ENDPOINT}"
+          done
+
+      - name: Run optional configurable mirror sync hook
+        shell: bash
+        env:
+          DRY_RUN: ${{ needs.preflight-web.outputs.dry_run }}
+          MALTOR_MIRROR_TARGETS: ${{ secrets.MALTOR_MIRROR_TARGETS || vars.MALTOR_MIRROR_TARGETS }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_AWS_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MIRROR_AWS_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.MIRROR_AWS_REGION || 'auto' }}
+        run: |
+          set -euo pipefail
+          if [ "${DRY_RUN}" = "true" ]; then
+            node scripts/release/sync-mirrors.mjs --artifacts-dir release-staging --dry-run
+          else
+            node scripts/release/sync-mirrors.mjs --artifacts-dir release-staging
+          fi

@@ -44,7 +44,7 @@ jobs:
             printf 'Changed files:\n%s\n' "${changed_files}"
             while IFS= read -r file; do
               case "${file}" in
-                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|apps/desktop-tauri/*|packages/process/*|packages/agents/*|packages/contract/*|package.json|pnpm-lock.yaml|.github/workflows/*)
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-licenses.mjs|scripts/release/*|LICENSE|package.json|pnpm-lock.yaml|.github/workflows/*)
                   runtime_native="true"
                   break
                   ;;
@@ -59,7 +59,7 @@ jobs:
           fi
 
   static:
-    name: Static Checks (Rust/TS Format, Contract Drift, Build, Design, Lint, DB, Spec, Knip)
+    name: Static Checks (Rust/TS Format, Contract Drift, Build, Design, Lint, License, Spec, Knip)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -106,8 +106,8 @@ jobs:
       - name: Type-aware lint and typecheck
         run: pnpm lint
 
-      - name: Check database migrations and schema drift
-        run: pnpm db:check
+      - name: Check layered open-source license and boundary invariants
+        run: pnpm license:check
 
       - name: Check spec and package governance invariants
         run: pnpm spec:check
@@ -207,9 +207,25 @@ jobs:
   e2e-web:
     name: E2E Web (Chromium)
     runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install mold fast linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold
+
+      - name: Setup Rust stable toolchain (for real Rust maltord binary)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v1-rust"
+          cache-on-failure: "true"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -222,6 +238,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Prebuild Rust maltord daemon binary
+        run: cargo build -p maltord --bin maltord
 
       - name: Build workspace
         run: pnpm build

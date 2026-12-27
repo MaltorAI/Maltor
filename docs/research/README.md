@@ -14,4 +14,4 @@
 
 | 文档 | 日期 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-12-cli-protocol-probes.md](./2026-12-cli-protocol-probes.md) | 2026-12-16 ~ 17 | 12-CLI 实测能力矩阵、`agy 1.5.32` 深测、Pi / Claude Code / Codex 三大原生协议摸底、本机坑位与待实测项 |
+| [2026-12-cli-protocol-probes.md](./2026-12-cli-protocol-probes.md) | 2026-12-16 ~ 26 | 总—分式 CLI 实测档案（口径定义、`14` 列 `CLI × 协议入口` 能力超集总表、剔除社区 `pi-acp`、逐 CLI 分档案含 `agy 1.6.4` `acp` vs `stream-json` 对照与 `opencode serve` 官方入口说明、共性陷阱与待实测项） |

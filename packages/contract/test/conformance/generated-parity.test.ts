@@ -37,10 +37,11 @@ import {
 import { HostConnectionPool } from "../../src/hosts";
 import { DaemonInstanceIdSchema } from "../../src/ids";
 import {
-  daemonContract,
+  DesktopThemeSourceSchema,
   HostIdSchema,
   WsClientFrameSchema,
 } from "../../src/index";
+import * as contractRoot from "../../src/index";
 
 const ParityFixtureCaseSchema = z.object({
   schema: z.string(),
@@ -256,12 +257,16 @@ describe("Rust to Zod v4 cross-language contract parity", () => {
     ).toBeFalsy();
   });
 
-  it("preserves existing handwritten @maltor/contract exports during Strangler coexistence", () => {
+  it("exports active @maltor/contract surface without retired oRPC contracts", () => {
+    expect(contractRoot.HostConnectionPool).toBe(HostConnectionPool);
     expect(HostIdSchema.parse("  host-1  ")).toBe("host-1");
     expect(WsClientFrameSchema.parse({ type: "ping" })).toStrictEqual({
       type: "ping",
     });
-    expect(daemonContract.system.health["~orpc"].outputSchema).toBeDefined();
+    expect(DesktopThemeSourceSchema.parse("dark")).toBe("dark");
+    expect(
+      ["daemonContract", "systemContract"].filter((key) => key in contractRoot)
+    ).toStrictEqual([]);
   });
 });
 

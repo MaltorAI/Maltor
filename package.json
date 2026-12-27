@@ -5,13 +5,10 @@
   "scripts": {
     "dev": "node scripts/dev.mjs web",
     "dev:desktop": "node scripts/dev.mjs desktop",
-    "dev:daemon": "pnpm --filter @maltor/daemon dev",
+    "dev:daemon": "cargo run -p maltord",
     "dev:web": "pnpm --filter @maltor/web dev",
     "dev:web:mock": "pnpm --filter @maltor/web dev:mock",
     "dev:design": "pnpm --filter @maltor/design-system dev",
-    "db:generate": "pnpm --filter @maltor/daemon db:generate",
-    "db:check": "pnpm --filter @maltor/daemon db:check",
-    "db:studio": "pnpm --filter @maltor/daemon db:studio",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
@@ -24,14 +21,12 @@
     "test:e2e": "playwright test",
     "test:e2e:web": "playwright test e2e/web-multi-host.spec.ts e2e/mobile-shell.spec.ts",
     "test:e2e:design": "playwright test e2e/design-system-audit.spec.ts",
-    "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
     "contract:gen": "cargo run --quiet -p maltor-contract --bin export_contract -- target/contract && openapi-ts",
     "contract:check": "cargo run --quiet -p maltor-contract --bin export_contract -- target/contract && openapi-ts -s -o target/contract/generated && git diff --no-index --exit-code target/contract/generated packages/contract/src/generated",
     "rust:check": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "spec:check": "node scripts/verify-spec.mjs",
-    "desktop:stage": "pnpm --filter @maltor/desktop stage:prod",
-    "desktop:pack-dir": "pnpm --filter @maltor/desktop package:dir",
-    "check": "pnpm rust:check && pnpm contract:check && pnpm build && run-p fmt:check lint db:check knip test:unit"
+    "license:check": "node scripts/verify-licenses.mjs",
+    "check": "pnpm rust:check && pnpm contract:check && pnpm build && run-p fmt:check lint knip test:unit spec:check license:check"
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:",
@@ -65,12 +60,12 @@
     "workspaces": {
       ".": {
         "entry": [
-          "scripts/*.mjs",
+          "scripts/**/*.mjs",
           "*.config.ts",
           "e2e/**/*.ts"
         ],
         "project": [
-          "scripts/*.mjs",
+          "scripts/**/*.mjs",
           "scripts/**/*.test.ts",
           "*.config.ts",
           "e2e/**/*.ts"
@@ -85,18 +80,6 @@
           "test/**/*.ts"
         ]
       },
-      "packages/process": {
-        "project": [
-          "src/**/*.ts",
-          "test/**/*.ts"
-        ]
-      },
-      "packages/agents": {
-        "project": [
-          "src/**/*.ts",
-          "test/**/*.ts"
-        ]
-      },
       "packages/ui": {
         "entry": [
           "src/components/ui/*.tsx",
@@ -106,17 +89,6 @@
         "project": [
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}"
-        ]
-      },
-      "apps/daemon": {
-        "entry": [
-          "scripts/*.mjs"
-        ],
-        "project": [
-          "src/**/*.ts",
-          "src/**/*.test.ts",
-          "test/**/*.ts",
-          "scripts/*.mjs"
         ]
       },
       "apps/web": {
@@ -137,19 +109,6 @@
         "project": [
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}"
-        ]
-      },
-      "apps/desktop": {
-        "entry": [
-          "scripts/*.mjs"
-        ],
-        "project": [
-          "src/**/*.ts",
-          "src/**/*.test.ts",
-          "scripts/*.mjs"
-        ],
-        "ignoreDependencies": [
-          "electron-builder"
         ]
       }
     }

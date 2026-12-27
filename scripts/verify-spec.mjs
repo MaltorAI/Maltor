@@ -2,8 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const GATES = ["fmt:check", "build", "lint", "db:check", "knip", "test:unit"];
-const PACKAGES = ["contract", "process", "agents", "ui"];
+const GATES = [
+  "rust:check",
+  "contract:check",
+  "build",
+  "fmt:check",
+  "lint",
+  "knip",
+  "test:unit",
+  "spec:check",
+  "license:check",
+];
+const PACKAGES = ["contract", "ui"];
 const LINK = /\[[^\]]*\]\((?<target>[^)\s]+)(?:\s+"[^"]*")?\)/gu;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/iu;
 /** @param {unknown} value @returns {value is Record<string, unknown>} */

@@ -26,5 +26,5 @@ Local-first multi-agent product/engineering orchestrator (`MaltorAI/Maltor`). Re
 | UI, themes & components | [Tech stack §3](./docs/tech-stack/README.md#3-web-and-wide-screen-tablet-shell-appsweb-packagesui) → [packages/ui/AGENTS.md](./packages/ui/AGENTS.md) → [apps/web/AGENTS.md](./apps/web/AGENTS.md) → [theme.md](./packages/ui/docs/theme.md) |
 | Architecture, ADRs & licensing | [overview.md](./docs/architecture/overview.md) → [docs/adrs/README.md](./docs/adrs/README.md) |
 | Rust & Tauri shell | [rust-async](./.agents/skills/rust-async/SKILL.md) → [tauri-shell](./.agents/skills/tauri-shell/SKILL.md) |
-| Agent substrate & CLI probes | [packages/agents/docs/README.md](./packages/agents/docs/README.md) → [docs/research/README.md](./docs/research/README.md) |
+| Agent substrate & CLI probes | [crates/agents/docs/README.md](./crates/agents/docs/README.md) → [docs/research/README.md](./docs/research/README.md) |
 | Docs, caveats & ledger | [docs/AGENTS.md](./docs/AGENTS.md) → [docs/notes/README.md](./docs/notes/README.md) → [specs/LEDGER.md](./specs/LEDGER.md) |

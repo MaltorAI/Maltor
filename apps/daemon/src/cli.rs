@@ -57,6 +57,9 @@ struct StartArgs {
     /// Runtime environment mode (development, production, or test)
     #[arg(long = "env", value_parser = parse_env_mode_arg)]
     env: Option<DaemonEnvMode>,
+    /// Additional allowed CORS/Origin values (repeatable; merged with MALTOR_ALLOWED_ORIGINS)
+    #[arg(long = "allowed-origin", value_name = "ORIGIN")]
+    allowed_origins: Vec<String>,
     /// Serve the web workbench from embedded assets/default dist or an explicit directory path
     #[arg(
         long = "web",
@@ -76,7 +79,7 @@ impl StartArgs {
             port: self.port,
             data_dir: self.data_dir,
             auth_token: None,
-            extra_allowed_origins: Vec::new(),
+            extra_allowed_origins: self.allowed_origins,
             web: map_web_arg(self.web),
             fallback_router: None,
             launch_resolver: None,
@@ -154,4 +157,56 @@ pub async fn start_maltord(
         })?;
     }
     maltor_daemon_core::transport::host::start_maltord(options).await
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_parses_repeatable_allowed_origin_flags_and_rejects_missing_value() {
+        let cases: &[(&[&str], &[&str])] = &[
+            (&["maltord", "--port", "0"], &[]),
+            (
+                &[
+                    "maltord",
+                    "--allowed-origin",
+                    "https://maltor.pages.dev",
+                    "--allowed-origin=https://preview.pages.dev",
+                ],
+                &["https://maltor.pages.dev", "https://preview.pages.dev"],
+            ),
+            (
+                &[
+                    "maltord",
+                    "start",
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    "14310",
+                    "--allowed-origin",
+                    "https://a.example",
+                    "--allowed-origin",
+                    "https://b.example",
+                ],
+                &["https://a.example", "https://b.example"],
+            ),
+        ];
+
+        for (argv, expected) in cases {
+            match parse_cli_args(argv.iter().copied()).expect("valid cli args") {
+                CliCommand::Start(opts) => {
+                    let expected_vec: Vec<String> =
+                        expected.iter().map(|s| (*s).to_owned()).collect();
+                    assert_eq!(opts.extra_allowed_origins, expected_vec, "argv={argv:?}");
+                }
+                other => panic!("expected Start for {argv:?}, got {other:?}"),
+            }
+        }
+
+        // Missing value for --allowed-origin must fail closed.
+        assert!(parse_cli_args(["maltord", "--allowed-origin"]).is_err());
+        assert!(parse_cli_args(["maltord", "start", "--allowed-origin"]).is_err());
+    }
 }

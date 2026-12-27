@@ -6,7 +6,7 @@ members = [
   "crates/agents",
   "crates/daemon-core",
   "apps/daemon",
-  "apps/desktop-tauri",
+  "apps/desktop",
 ]
 
 [workspace.package]
@@ -82,6 +82,7 @@ tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2.8"
 tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
+tauri-plugin-updater = "2.14"
 tauri-plugin-window-state = "2.5"
 tempfile = "3.27"
 thiserror = "2"
