@@ -16,7 +16,7 @@
 | ID | Type | Title | Status | Tier | Spec |
 | --- | --- | --- | --- | --- | --- |
 | WAVE-2A | Arch | `crates/daemon-core` 四大业务领域编排与宿主运行时生命周期 | In Audit | T3 | [WAVE-2A-daemon-core-domains-and-runtime.md](./WAVE-2A-daemon-core-domains-and-runtime.md) |
-| WAVE-2B | Arch | `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付 | In Progress | T3 | [WAVE-2B-maltord-http-ws-mcp-and-embed.md](./WAVE-2B-maltord-http-ws-mcp-and-embed.md) |
+| WAVE-2B | Arch | `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付 | In Audit | T3 | [WAVE-2B-maltord-http-ws-mcp-and-embed.md](./WAVE-2B-maltord-http-ws-mcp-and-embed.md) |
 
 ## 3. Verified
 

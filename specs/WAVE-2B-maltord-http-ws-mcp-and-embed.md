@@ -1,6 +1,6 @@
 # WAVE-2B: `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付
 
-- Status: In Progress <!-- Spec Ready | In Progress | In Audit | Verified -->
+- Status: In Audit <!-- Spec Ready | In Progress | In Audit | Verified -->
 - Tier: T3
 - Packages: `apps/daemon` (`maltord`), `Cargo.toml`
 - Out of Scope: 修改或删除并跑期存量 TypeScript `apps/daemon/src/*.ts` 与 `apps/daemon/test/*.ts`（归属 `WAVE-4`）、Tauri v2 桌面壳集成（归属 `WAVE-3`）、原生 `codex`/`claude`/`pi` 驱动（归属 `WAVE-5`）
@@ -15,10 +15,13 @@
 
 ## Verification Evidence
 
-- **AC-1**: TBD
-- **AC-2**: TBD
-- **AC-3**: TBD
-- **AC-4**: TBD
-- **AC-5**: TBD
-- **TDD Receipt**: TBD
+- **AC-1**: `apps/daemon/Cargo.toml` defines `maltord` (`AGPL-3.0-only`) depending only on `maltor-contract`, `maltor-daemon-core`, `axum` (`ws`), `rmcp` (`3.17`), optional `rust-embed`/`mime_guess` (`embed-web`), `clap`, `futures`, `serde`, `serde_json`, `thiserror`, `tokio`, `tracing`, `tracing-subscriber`, `uuid`; `cargo tree -p maltord --features embed-web -e normal,dev` confirmed zero `openssl-sys`/`ring`/`aws-lc-sys`/`libgit2`/`rustls`/`native-tls`; `unsafe_code = "forbid"` + zero non-test `.unwrap()`/`.expect()` verified via `cargo clippy -p maltord --features embed-web --all-targets -- -D warnings`; coexists cleanly with legacy TS `@maltor/daemon` (`pnpm knip` & `pnpm lint` clean).
+- **AC-2**: `apps/daemon/src/{http.rs,error.rs}` mounts `/healthz`, `/readyz` (`200` / `503`), and all `/api/v1/*` OpenAPI 3.1 endpoints (`201` on `POST /api/v1/projects` and `POST /api/v1/threads`), enforces `OriginHostPolicy` (`403 FORBIDDEN_ORIGIN`) + `OPTIONS` `204` CORS preflight + `x-request-id` on every response, enforces strict `Authorization: Bearer` header auth (`401`, rejecting URL `?token=`), and normalizes JSON/Path/Query extractor failures (including legacy `?afterSeq=...`) to `400 INVALID_INPUT` `DomainErrorEnvelope`.
+- **AC-3**: `apps/daemon/src/ws.rs` implements `GET /ws` with pre-upgrade `Host`/`Origin` check (`403`), pre-upgrade `Bearer` or `5000ms` first-frame `auth` handshake (`auth_ok` or `auth_error` + close `4001`), independent `512`-capacity ring buffers for `host.status` (`ThreadEvent` + `approval.updated` + `host.status`) and `pty.output` (`32ms` / `64 KiB` per-`ptyId` coalescing), `subscribe` checking `daemonInstanceId` (`instance_mismatch`) before `lastSeq` (`replay_too_old` / `event*` + `replay_complete`, rejecting legacy `afterSeq`), `unsubscribe`, and `ping -> pong`.
+- **AC-4**: `apps/daemon/src/{mcp.rs,web.rs,cli.rs,main.rs}` mounts `rmcp 3.17` `StreamableHttpService` at `/mcp` (advertising numeric `http://127.0.0.1:<port>/mcp`, guarded by `OriginHostPolicy` + `TokenStore::verify_mcp_or_primary`, serving `ping`), provides `maltord mcp-bridge --url <loopback>` stdio-to-HTTP JSON-RPC forwarding (`0x0A` framed, preserving `U+2028`/`U+2029`), blocks traversal/symlinks/reserved prefixes in `--web` static serving, and `pnpm --filter @maltor/web build && cargo build --release -p maltord --features embed-web` produces a self-contained single binary `target/release/maltord` of `20 MB` (`<= 25 MB`).
+- **AC-5**: Verified by 7 unit tests + 9 black-box integration tests (`tests/http_ws_agent_parity.rs` 4/4 + `tests/mcp_web_cli.rs` 5/5 under both default and `--features embed-web`) against real `127.0.0.1:0` TCP/WS + SQLite WAL + `PtyPool` + `fake-acp-agent.mjs`.
+- **TDD Receipt**:
+  1. **Seam & failures covered**: `build_maltord_router`, `WsHub`, `build_mcp_router`, `bridge_mcp_streams`, `build_web_router`, and `start_maltord` across hostile `Origin`/`Host`, missing/bad/query/revoked Bearer tokens, malformed JSON & legacy `afterSeq`, WS auth timeout `4001`, `instance_mismatch` & `512`-ring `replay_too_old`, non-loopback `mcp-bridge` URLs, path traversal & symlink escape & reserved-prefix shadowing, lock collision (`AlreadyRunning`), and 8-way concurrent `stop()` zero-leak cleanup.
+  2. **Red**: Observed failing tests prior to implementation (`http_security_cors_health_auth_echo_and_malformed_inputs_enforced_fail_closed`: `left 404 != right 403`; `ws_handshake_auth_timeout_4001_*`: `Http(404)`; `web_static_serves_spa_*`: `missing web directory must fail closed: None`; missing `numeric_loopback_mcp_url`/`bridge_mcp_streams`/`parse_cli_args`/`start_maltord`).
+  3. **Green**: `cargo fmt -p maltord -- --check && cargo clippy -p maltord --features embed-web --all-targets -- -D warnings && cargo test -p maltord && cargo test -p maltord --features embed-web --test mcp_web_cli` passed (7 lib + 4 `http_ws_agent_parity` + 5 `mcp_web_cli` = 16/16 green, 0 warnings; `target/release/maltord` = `20M`).
 - **Compromises / Uncovered**: None

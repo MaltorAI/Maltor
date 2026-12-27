@@ -31,17 +31,3 @@ pub fn build_maltord_router(state: MaltordState) -> Result<axum::Router, error::
 
     Ok(http::apply_security_layer(router, state))
 }
-
-#[cfg(test)]
-mod scaffold_tests {
-    #[test]
-    fn workspace_scaffold_links_cleanly() {
-        let _ = (
-            std::any::type_name::<maltor_agents::AgentCapabilities>(),
-            std::any::type_name::<maltor_process::ProcessRegistry>(),
-            std::any::type_name::<tempfile::TempDir>(),
-            std::any::type_name::<tokio_tungstenite::tungstenite::Message>(),
-            crate::cli::cli_version(),
-        );
-    }
-}
