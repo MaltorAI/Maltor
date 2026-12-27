@@ -71,8 +71,9 @@ jobs:
           components: rustfmt
 
       - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: "v1-rust"
           cache-on-failure: "true"
 
       - name: Setup pnpm
@@ -151,12 +152,13 @@ jobs:
             mold
 
       - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: "v1-rust"
           cache-on-failure: "true"
 
       - name: Lint Rust workspace with Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings && cargo clippy -p maltord --features embed-web --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings && cargo clippy --workspace --all-targets --features maltord/embed-web -- -D warnings
 
       - name: Run Rust workspace unit & OS integration tests
         run: cargo test --workspace -- --nocapture
@@ -179,8 +181,9 @@ jobs:
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: "v1-rust"
           cache-on-failure: "true"
 
       - name: Setup pnpm
