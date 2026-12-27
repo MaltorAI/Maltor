@@ -169,6 +169,41 @@ async fn make_test_state(port: u16) -> MaltordState {
     )
 }
 
+async fn spawn_router(router: axum::Router) -> (u16, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    (port, server)
+}
+
+fn mcp_ping_body(id: u64, message: &str) -> String {
+    serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "tools/call",
+        "params": {
+            "name": "ping",
+            "arguments": { "message": message }
+        }
+    })
+    .to_string()
+}
+
+async fn post_mcp(
+    port: u16,
+    path: &str,
+    extra_headers: &[(&str, &str)],
+    body: &str,
+) -> RawHttpResponse {
+    let mut headers = Vec::with_capacity(extra_headers.len() + 2);
+    headers.extend_from_slice(extra_headers);
+    headers.push(("Content-Type", "application/json"));
+    headers.push(("Accept", "application/json, text/event-stream"));
+    raw_http_request(port, "POST", path, &headers, Some(body)).await
+}
+
 #[tokio::test]
 async fn mcp_enforces_bearer_origin_host_and_serves_ping_for_primary_and_session_tokens() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -177,83 +212,94 @@ async fn mcp_enforces_bearer_origin_host_and_serves_ping_for_primary_and_session
         maltord::mcp::numeric_loopback_mcp_url(port),
         format!("http://127.0.0.1:{port}/mcp")
     );
-
     let state = make_test_state(port).await;
     let router = maltord::mcp::build_mcp_router(state.clone());
     let server = tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
 
-    let ping_req = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-            "name": "ping",
-            "arguments": { "message": "check" }
-        }
-    })
-    .to_string();
+    let ping_req = mcp_ping_body(1, "check");
+    let host_hdr = format!("127.0.0.1:{port}");
 
-    // 1) Missing bearer -> 401 UNAUTHORIZED DomainErrorEnvelope
-    let unauth = raw_http_request(
+    // Rejections table: missing bearer, query token, bad Origin, duplicate Host/Origin/Authorization.
+    struct RejectionCase<'a> {
+        label: &'a str,
+        path: &'a str,
+        headers: &'a [(&'a str, &'a str)],
+        status: u16,
+        code: ErrorCode,
+    }
+    let rejection_cases = [
+        RejectionCase {
+            label: "missing_bearer",
+            path: "/mcp",
+            headers: &[],
+            status: 401,
+            code: ErrorCode::Unauthorized,
+        },
+        RejectionCase {
+            label: "query_token",
+            path: "/mcp?token=primary-secret-token",
+            headers: &[],
+            status: 401,
+            code: ErrorCode::Unauthorized,
+        },
+        RejectionCase {
+            label: "bad_origin",
+            path: "/mcp",
+            headers: &[
+                ("Origin", "https://evil.example"),
+                ("Authorization", "Bearer primary-secret-token"),
+            ],
+            status: 403,
+            code: ErrorCode::ForbiddenOrigin,
+        },
+        RejectionCase {
+            label: "dup_host",
+            path: "/mcp",
+            headers: &[
+                ("Host", &host_hdr),
+                ("Host", "evil.example:9999"),
+                ("Authorization", "Bearer primary-secret-token"),
+            ],
+            status: 403,
+            code: ErrorCode::ForbiddenOrigin,
+        },
+        RejectionCase {
+            label: "dup_origin",
+            path: "/mcp",
+            headers: &[
+                ("Origin", "http://localhost:5173"),
+                ("Origin", "https://evil.example"),
+                ("Authorization", "Bearer primary-secret-token"),
+            ],
+            status: 403,
+            code: ErrorCode::ForbiddenOrigin,
+        },
+        RejectionCase {
+            label: "dup_authorization",
+            path: "/mcp",
+            headers: &[
+                ("Authorization", "Bearer primary-secret-token"),
+                ("Authorization", "Bearer wrong-token"),
+            ],
+            status: 401,
+            code: ErrorCode::Unauthorized,
+        },
+    ];
+    for case in rejection_cases {
+        let resp = post_mcp(port, case.path, case.headers, &ping_req).await;
+        assert_eq!(resp.status, case.status, "case={}", case.label);
+        let env: DomainErrorEnvelope = serde_json::from_str(&resp.body).unwrap();
+        assert_eq!(env.code, case.code, "case={}", case.label);
+    }
+
+    // Valid primary bearer token single-POST tools/call ping -> 200 with pong + daemonInstanceId
+    let ok_primary = post_mcp(
         port,
-        "POST",
         "/mcp",
-        &[
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        Some(&ping_req),
-    )
-    .await;
-    assert_eq!(unauth.status, 401);
-    let env: DomainErrorEnvelope = serde_json::from_str(&unauth.body).unwrap();
-    assert_eq!(env.code, ErrorCode::Unauthorized);
-
-    // 2) Query ?token= must be rejected with 401
-    let query_tok = raw_http_request(
-        port,
-        "POST",
-        "/mcp?token=primary-secret-token",
-        &[
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        Some(&ping_req),
-    )
-    .await;
-    assert_eq!(query_tok.status, 401);
-
-    // 3) Bad Origin -> 403 FORBIDDEN_ORIGIN DomainErrorEnvelope
-    let bad_origin = raw_http_request(
-        port,
-        "POST",
-        "/mcp",
-        &[
-            ("Origin", "https://evil.example"),
-            ("Authorization", "Bearer primary-secret-token"),
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        Some(&ping_req),
-    )
-    .await;
-    assert_eq!(bad_origin.status, 403);
-    let env: DomainErrorEnvelope = serde_json::from_str(&bad_origin.body).unwrap();
-    assert_eq!(env.code, ErrorCode::ForbiddenOrigin);
-
-    // 4) Valid primary bearer token single-POST tools/call ping -> 200 with pong + daemonInstanceId
-    let ok_primary = raw_http_request(
-        port,
-        "POST",
-        "/mcp",
-        &[
-            ("Authorization", "Bearer primary-secret-token"),
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        Some(&ping_req),
+        &[("Authorization", "Bearer primary-secret-token")],
+        &ping_req,
     )
     .await;
     assert_eq!(ok_primary.status, 200, "body={}", ok_primary.body);
@@ -265,35 +311,14 @@ async fn mcp_enforces_bearer_origin_host_and_serves_ping_for_primary_and_session
         "text={content_text}"
     );
 
-    // 5) Issued per-session MCP token succeeds, then fails with 401 after revocation
+    // Issued per-session MCP token succeeds, then fails with 401 after revocation
     let session_tok = state.token_store.issue_mcp_session_token("run-1");
-    let ok_session = raw_http_request(
-        port,
-        "POST",
-        "/mcp",
-        &[
-            ("Authorization", &format!("Bearer {session_tok}")),
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        Some(&ping_req),
-    )
-    .await;
+    let session_auth = format!("Bearer {session_tok}");
+    let ok_session = post_mcp(port, "/mcp", &[("Authorization", &session_auth)], &ping_req).await;
     assert_eq!(ok_session.status, 200, "body={}", ok_session.body);
 
     assert!(state.token_store.revoke_mcp_session_token("run-1"));
-    let revoked = raw_http_request(
-        port,
-        "POST",
-        "/mcp",
-        &[
-            ("Authorization", &format!("Bearer {session_tok}")),
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        Some(&ping_req),
-    )
-    .await;
+    let revoked = post_mcp(port, "/mcp", &[("Authorization", &session_auth)], &ping_req).await;
     assert_eq!(revoked.status, 401);
 
     server.abort();
@@ -411,11 +436,7 @@ async fn web_static_serves_spa_and_assets_while_blocking_traversal_symlinks_and_
             .unwrap()
             .expect("directory option must yield web router");
 
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let server = tokio::spawn(async move {
-        let _ = axum::serve(listener, web_router).await;
-    });
+    let (port, server) = spawn_router(web_router).await;
 
     // SPA routes serve index.html with no-cache
     for spa_path in ["/", "/threads/t-1", "/projects/proj-1/settings"] {
@@ -459,13 +480,16 @@ async fn web_static_serves_spa_and_assets_while_blocking_traversal_symlinks_and_
     let env: DomainErrorEnvelope = serde_json::from_str(&missing_js.body).unwrap();
     assert_eq!(env.code, ErrorCode::NotFound);
 
-    // Traversal & symlink escapes must be rejected and never leak outside files
+    // Traversal, symlink escapes, and NTFS alternate data streams must be rejected
     let mut hostile_paths = vec![
         "/../../etc/passwd",
         "/%2e%2e/secret.txt",
         "/%252e%252e/secret.txt",
         "/assets/%2e%2e/%2e%2e/secret.txt",
         "/%5c..%5csecret.txt",
+        "/index.html::$DATA",
+        "/assets/app.js:Zone.Identifier",
+        "/index.html%3a%3a$DATA",
     ];
     if cfg!(unix) {
         hostile_paths.push("/escape.txt");
@@ -481,16 +505,24 @@ async fn web_static_serves_spa_and_assets_while_blocking_traversal_symlinks_and_
         assert!(!resp.body.contains("Maltor Workbench"));
     }
 
-    // Reserved prefixes must NEVER return index.html
+    // Reserved prefixes (including empty/dot segments and mixed case) must NEVER return index.html
     for reserved in [
         "/api",
         "/api/unknown",
+        "//api/v1/projects",
+        "/./api/v1/projects",
+        "/API/v1/projects",
         "/ws",
         "/ws/extra",
+        "/WS",
         "/mcp",
         "/mcp/sub",
+        "/./mcp",
+        "/MCP/sub",
         "/healthz",
+        "/HealthZ",
         "/readyz",
+        "//./readyz",
     ] {
         let resp = raw_http_request(port, "GET", reserved, &[], None).await;
         assert_eq!(
@@ -637,6 +669,7 @@ async fn start_maltord_writes_0600_runtime_json_enforces_lock_and_cleans_up_on_c
             host: Some("127.0.0.1".to_owned()),
             port: Some(0),
             data_dir: Some(data_dir.path().to_path_buf()),
+            extra_allowed_origins: vec!["http://localhost:5173".to_owned()],
             web: WebServeOption::Directory(web_dir.path().to_path_buf()),
             ..Default::default()
         })
@@ -670,26 +703,38 @@ async fn start_maltord_writes_0600_runtime_json_enforces_lock_and_cleans_up_on_c
     assert_eq!(meta.daemon_instance_id, *daemon.daemon_instance_id());
     assert_eq!(meta.token, daemon.token());
 
-    // Live /mcp ping and --web GET / work on the composed RunningMaltord
-    let ping_req = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 7,
-        "method": "tools/call",
-        "params": { "name": "ping", "arguments": { "message": "live" } }
-    })
-    .to_string();
-    let mcp_resp = raw_http_request(
+    // OPTIONS /mcp preflight through composed router advertises accept & mcp-protocol-version
+    let mcp_preflight = raw_http_request(
         port,
-        "POST",
+        "OPTIONS",
         "/mcp",
         &[
-            ("Authorization", &format!("Bearer {}", daemon.token())),
-            ("Content-Type", "application/json"),
-            ("Accept", "application/json, text/event-stream"),
+            ("Origin", "http://localhost:5173"),
+            ("Access-Control-Request-Method", "POST"),
+            (
+                "Access-Control-Request-Headers",
+                "authorization, content-type, accept, mcp-protocol-version",
+            ),
         ],
-        Some(&ping_req),
+        None,
     )
     .await;
+    assert_eq!(mcp_preflight.status, 204);
+    let allow_headers = mcp_preflight
+        .headers
+        .get("access-control-allow-headers")
+        .map(String::as_str)
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    assert!(
+        allow_headers.contains("accept") && allow_headers.contains("mcp-protocol-version"),
+        "OPTIONS /mcp allow-headers missing required MCP headers: {allow_headers}"
+    );
+
+    // Live /mcp ping and --web GET / work on the composed RunningMaltord
+    let ping_req = mcp_ping_body(7, "live");
+    let auth = format!("Bearer {}", daemon.token());
+    let mcp_resp = post_mcp(port, "/mcp", &[("Authorization", &auth)], &ping_req).await;
     assert_eq!(mcp_resp.status, 200, "body={}", mcp_resp.body);
     let rpc = extract_jsonrpc_body(&mcp_resp.body);
     let text = rpc["result"]["content"][0]["text"].as_str().unwrap();
@@ -740,4 +785,84 @@ async fn start_maltord_writes_0600_runtime_json_enforces_lock_and_cleans_up_on_c
         !data_dir.path().join("maltord.lock").exists(),
         "maltord.lock must be removed"
     );
+}
+
+#[tokio::test]
+async fn start_maltord_stop_completes_promptly_while_ws_client_is_actively_subscribed() {
+    use futures::{SinkExt, StreamExt};
+    use maltor_contract::events::ws::{WsChannel, WsClientFrame, WsServerControlFrame};
+    use maltord::cli::{MaltordLaunchOptions, start_maltord};
+    use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
+
+    let data_dir = tempfile::tempdir().unwrap();
+    let daemon = start_maltord(MaltordLaunchOptions {
+        mode: Some(DaemonEnvMode::Development),
+        host: Some("127.0.0.1".to_owned()),
+        port: Some(0),
+        data_dir: Some(data_dir.path().to_path_buf()),
+        ..Default::default()
+    })
+    .await
+    .expect("start_maltord succeeds");
+
+    let mut req = daemon.ws_url().into_client_request().unwrap();
+    req.headers_mut().insert(
+        "Authorization",
+        HeaderValue::from_str(&format!("Bearer {}", daemon.token())).unwrap(),
+    );
+    let (mut ws, _) = tokio_tungstenite::connect_async(req)
+        .await
+        .expect("connect authenticated /ws");
+
+    // Confirm AuthOk and subscribe to host.status so client stays actively registered.
+    let auth_frame = ws.next().await.unwrap().unwrap();
+    match auth_frame {
+        TungsteniteMessage::Text(text) => {
+            assert!(matches!(
+                serde_json::from_str::<WsServerControlFrame>(&text).unwrap(),
+                WsServerControlFrame::AuthOk { .. }
+            ));
+        }
+        other => panic!("expected AuthOk text frame, got {other:?}"),
+    }
+    let sub_json = serde_json::to_string(&WsClientFrame::Subscribe {
+        channel: WsChannel::HostStatus,
+        last_seq: None,
+        daemon_instance_id: Some(daemon.daemon_instance_id().clone()),
+    })
+    .unwrap();
+    ws.send(TungsteniteMessage::Text(sub_json.into()))
+        .await
+        .unwrap();
+    let replay_frame = ws.next().await.unwrap().unwrap();
+    match replay_frame {
+        TungsteniteMessage::Text(text) => {
+            assert!(matches!(
+                serde_json::from_str::<WsServerControlFrame>(&text).unwrap(),
+                WsServerControlFrame::ReplayComplete { .. }
+            ));
+        }
+        other => panic!("expected ReplayComplete text frame, got {other:?}"),
+    }
+
+    // Must complete strictly faster than HTTP_SHUTDOWN_GRACE (5s) without hanging on WsHub::drop.
+    let report = tokio::time::timeout(Duration::from_secs(2), daemon.stop())
+        .await
+        .expect("daemon.stop() hung while an active WS client was connected");
+    assert!(report.all_succeeded(), "shutdown errors: {report:?}");
+
+    // Active WS client should observe a Close frame (or stream end) promptly.
+    let closed = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(msg) = ws.next().await {
+            if matches!(msg, Ok(TungsteniteMessage::Close(_)) | Err(_)) {
+                return true;
+            }
+        }
+        true
+    })
+    .await
+    .expect("WS client did not observe shutdown close promptly");
+    assert!(closed);
 }

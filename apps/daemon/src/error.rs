@@ -68,6 +68,16 @@ impl TransportError {
             details: None,
         })
     }
+
+    #[must_use]
+    pub fn internal_error(message: impl Into<String>) -> Self {
+        Self::from_envelope(DomainErrorEnvelope {
+            code: ErrorCode::InternalError,
+            message: message.into(),
+            retryable: false,
+            details: None,
+        })
+    }
 }
 
 #[must_use]

@@ -6,14 +6,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::header::{
-    ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
-    ACCESS_CONTROL_MAX_AGE, AUTHORIZATION, HOST, HeaderName, HeaderValue, ORIGIN, VARY,
-};
+use axum::http::header::{AUTHORIZATION, HOST, HeaderName, ORIGIN};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
-use maltor_contract::errors::{DomainError, DomainErrorEnvelope, ErrorCode};
 use maltor_contract::ids::DaemonInstanceId;
 use maltor_daemon_core::runtime::extract_bearer_header;
 use maltor_daemon_core::time::now_utc_iso8601;
@@ -30,6 +26,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWrite
 use tokio::net::TcpStream;
 
 use crate::error::TransportError;
+use crate::http::{apply_cors_headers, extract_single_header_str};
 use crate::state::MaltordState;
 
 /// Maximum incoming JSON-RPC line length accepted by `mcp-bridge` (4 MiB).
@@ -40,7 +37,6 @@ const BRIDGE_IO_TIMEOUT: Duration = Duration::from_secs(30);
 
 const MCP_CORS_ALLOW_METHODS: &str = "GET, POST, DELETE, OPTIONS";
 const MCP_CORS_ALLOW_HEADERS: &str = "Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID, X-Request-Id";
-const MCP_CORS_MAX_AGE: &str = "600";
 
 /// Returns the canonical numeric loopback MCP endpoint URL (`http://127.0.0.1:<port>/mcp`).
 ///
@@ -148,16 +144,18 @@ pub fn build_mcp_router(state: MaltordState) -> Router {
 }
 
 async fn handle_mcp_request(State(mcp): State<McpRouteState>, request: Request) -> Response {
-    let host_header = match header_to_opt_str(request.headers().get(HOST)) {
+    let host_header = match extract_single_header_str(request.headers(), &HOST) {
         Ok(val) => val,
         Err(()) => {
-            return forbidden_origin_response("Invalid Host header encoding");
+            return TransportError::forbidden_origin("Malformed or duplicate Host header")
+                .into_response();
         }
     };
-    let origin_header = match header_to_opt_str(request.headers().get(ORIGIN)) {
+    let origin_header = match extract_single_header_str(request.headers(), &ORIGIN) {
         Ok(val) => val,
         Err(()) => {
-            return forbidden_origin_response("Invalid Origin header encoding");
+            return TransportError::forbidden_origin("Malformed or duplicate Origin header")
+                .into_response();
         }
     };
 
@@ -172,94 +170,53 @@ async fn handle_mcp_request(State(mcp): State<McpRouteState>, request: Request) 
 
     if request.method() == Method::OPTIONS {
         let mut response = StatusCode::NO_CONTENT.into_response();
-        apply_mcp_cors_headers(&mut response, allowed_origin.as_deref());
+        apply_cors_headers(
+            response.headers_mut(),
+            allowed_origin.as_deref(),
+            MCP_CORS_ALLOW_METHODS,
+            MCP_CORS_ALLOW_HEADERS,
+        );
         return response;
     }
 
-    let auth_header = request
-        .headers()
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok());
+    let auth_header = match extract_single_header_str(request.headers(), &AUTHORIZATION) {
+        Ok(val) => val,
+        Err(()) => {
+            let mut response =
+                TransportError::unauthorized("Malformed or duplicate Authorization header")
+                    .into_response();
+            apply_cors_headers(
+                response.headers_mut(),
+                allowed_origin.as_deref(),
+                MCP_CORS_ALLOW_METHODS,
+                MCP_CORS_ALLOW_HEADERS,
+            );
+            return response;
+        }
+    };
     let authorized = extract_bearer_header(auth_header)
         .is_some_and(|token| mcp.daemon.token_store.verify_mcp_or_primary(token));
     if !authorized {
-        let mut response = unauthorized_response("Missing or invalid MCP bearer token");
-        apply_mcp_cors_headers(&mut response, allowed_origin.as_deref());
+        let mut response =
+            TransportError::unauthorized("Missing or invalid MCP bearer token").into_response();
+        apply_cors_headers(
+            response.headers_mut(),
+            allowed_origin.as_deref(),
+            MCP_CORS_ALLOW_METHODS,
+            MCP_CORS_ALLOW_HEADERS,
+        );
         return response;
     }
 
     let raw_response = mcp.service.handle(request).await;
     let mut response = raw_response.map(Body::new);
-    apply_mcp_cors_headers(&mut response, allowed_origin.as_deref());
+    apply_cors_headers(
+        response.headers_mut(),
+        allowed_origin.as_deref(),
+        MCP_CORS_ALLOW_METHODS,
+        MCP_CORS_ALLOW_HEADERS,
+    );
     response
-}
-
-fn header_to_opt_str(value: Option<&HeaderValue>) -> Result<Option<&str>, ()> {
-    match value {
-        Some(v) => v.to_str().map(Some).map_err(|_| ()),
-        None => Ok(None),
-    }
-}
-
-fn forbidden_origin_response(message: &str) -> Response {
-    TransportError::Domain(DomainError::new(DomainErrorEnvelope {
-        code: ErrorCode::ForbiddenOrigin,
-        message: message.to_owned(),
-        retryable: false,
-        details: None,
-    }))
-    .into_response()
-}
-
-fn unauthorized_response(message: &str) -> Response {
-    TransportError::Domain(DomainError::new(DomainErrorEnvelope {
-        code: ErrorCode::Unauthorized,
-        message: message.to_owned(),
-        retryable: false,
-        details: None,
-    }))
-    .into_response()
-}
-
-fn apply_mcp_cors_headers(response: &mut Response, allowed_origin: Option<&str>) {
-    let Some(origin) = allowed_origin else {
-        return;
-    };
-    let Ok(origin_value) = HeaderValue::from_str(origin) else {
-        return;
-    };
-    let headers = response.headers_mut();
-    headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin_value);
-    append_vary_origin(headers);
-    headers.insert(
-        ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static(MCP_CORS_ALLOW_METHODS),
-    );
-    headers.insert(
-        ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static(MCP_CORS_ALLOW_HEADERS),
-    );
-    headers.insert(
-        ACCESS_CONTROL_MAX_AGE,
-        HeaderValue::from_static(MCP_CORS_MAX_AGE),
-    );
-}
-
-fn append_vary_origin(headers: &mut axum::http::HeaderMap) {
-    if let Some(existing) = headers.get(VARY).and_then(|v| v.to_str().ok()) {
-        let already_has_origin = existing
-            .split(',')
-            .any(|part| part.trim().eq_ignore_ascii_case("origin"));
-        if already_has_origin {
-            return;
-        }
-        let combined = format!("{existing}, Origin");
-        if let Ok(val) = HeaderValue::from_str(&combined) {
-            headers.insert(VARY, val);
-        }
-    } else {
-        headers.insert(VARY, HeaderValue::from_static("Origin"));
-    }
 }
 
 /// Errors returned by the stdio-to-HTTP `mcp-bridge` transport.

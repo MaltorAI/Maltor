@@ -13,15 +13,15 @@
 
 ## 2. Active
 
-| ID | Type | Title | Status | Tier | Spec |
-| --- | --- | --- | --- | --- | --- |
-| WAVE-2A | Arch | `crates/daemon-core` 四大业务领域编排与宿主运行时生命周期 | In Audit | T3 | [WAVE-2A-daemon-core-domains-and-runtime.md](./WAVE-2A-daemon-core-domains-and-runtime.md) |
-| WAVE-2B | Arch | `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付 | In Audit | T3 | [WAVE-2B-maltord-http-ws-mcp-and-embed.md](./WAVE-2B-maltord-http-ws-mcp-and-embed.md) |
+| ID  | Type | Title | Status | Tier | Spec |
+| --- | ---- | ----- | ------ | ---- | ---- |
 
 ## 3. Verified
 
 | ID | Type | Title | Verified | Notes |
 | --- | --- | --- | --- | --- |
+| WAVE-2B | Arch | `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付 | `2026-12-26` | 规格与审计证据见 [WAVE-2B-maltord-http-ws-mcp-and-embed.md](./WAVE-2B-maltord-http-ws-mcp-and-embed.md)（`axum` OpenAPI v1 + `/ws` 512 环形 `lastSeq` 回放 + 32ms PTY 合并、`rmcp` `3.17` 数字回环 `/mcp` + `mcp-bridge`、`embed-web` `20.1 MB` 单二进制） |
+| WAVE-2A | Arch | `crates/daemon-core` 四大业务领域编排与宿主运行时生命周期 | `2026-12-26` | 规格与审计证据见 [WAVE-2A-daemon-core-domains-and-runtime.md](./WAVE-2A-daemon-core-domains-and-runtime.md)（`system/projects/threads/approvals/runs` 状态机、双阶段幂等、审批租约超时 Fail-Closed、`ESRCH` `maltord.lock`、常量时间 `TokenStore`、3 级 LRU `WarmConnectionPool`） |
 | CI-1 | Infra | 前置 GitHub Actions 三端（`ubuntu-24.04` / `macos-15` / `windows-2025`）Rust Clippy & 测试矩阵与契约漂移门禁 | `2026-12-26` | 更新 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 并补充 Windows Job Object / PID Incarnation 真机集成测试 |
 | WAVE-1C | Arch | `crates/daemon-core` 存储与基础适配器（SQLite WAL、PTY、Git Worktree、Keyring 与代理） | `2026-12-26` | 规格与审计证据见 [WAVE-1C-daemon-core-storage-and-adapters.md](./WAVE-1C-daemon-core-storage-and-adapters.md)（`rusqlite` `0.43` `bundled` WAL + 迁移前备份、`portable-pty` 终端池、`maltor-process` 受控 `git` Worktree/`merge-tree`、Keyring + `0600` `ChaCha20Poly1305` 文件回退、零 CIDR `NO_PROXY` 代理） |
 | WAVE-1B | Arch | `crates/agents` 无状态多协议底座、防腐分帧、脱敏与 Fake-ACP 契约对账 | `2026-12-26` | 规格与审计证据见 [WAVE-1B-agents-substrate-and-acp-driver.md](./WAVE-1B-agents-substrate-and-acp-driver.md)（官方 `agent-client-protocol` `5.10.0` 驱动隔离、纯 `0x0A` `JsonLineFramer`、环境/`NO_PROXY`/`CLAUDE_CONFIG_DIR`/`agy` 防腐、统一脱敏 + 4KB stderr + 256KB 截断、`fake-acp-agent.mjs` 对账） |

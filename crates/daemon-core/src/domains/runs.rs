@@ -1,4 +1,4 @@
-//! Agent run coordinator, canonical event mapper, and 3-tier warm connection pool policy.
+//! Agent run coordinator and canonical event mapper backed by [`crate::runtime::warm_pool`].
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -28,22 +28,11 @@ use crate::domains::approvals::{ApprovalsGate, derive_tool_name, select_permissi
 use crate::domains::{
     DomainBroadcastEvent, conflict, contract_err, internal_error, invalid_input, storage_err,
 };
+use crate::runtime::warm_pool::{WarmConnectionPool, WarmPoolPolicy, WarmTier};
 use crate::storage::{
     AppendThreadEventInput, AssistantTurnPatch, StorageClient, ThreadEventPayload,
 };
-use crate::time::now_utc_iso8601;
-
-/// Default global LRU cap for pooled warm agent connections.
-pub const DEFAULT_WARM_POOL_MAX_CONNECTIONS: usize = 8;
-
-/// Default Tier-1 hot idle window (kept warm unless global cap is exceeded).
-pub const DEFAULT_WARM_POOL_TIER1_HOT_IDLE: Duration = Duration::from_secs(60);
-
-/// Default Tier-2 warm idle window (reclaimed under pool pressure).
-pub const DEFAULT_WARM_POOL_TIER2_WARM_IDLE: Duration = Duration::from_secs(300);
-
-/// Default Tier-3 cold idle window (always reclaimed on sweep).
-pub const DEFAULT_WARM_POOL_TIER3_COLD_IDLE: Duration = Duration::from_secs(900);
+use crate::time::{now_unix_ms, now_utc_iso8601};
 
 const CONNECTION_CLOSE_GRACE: Duration = Duration::from_secs(2);
 const FORCE_CLOSE_GRACE: Duration = Duration::from_millis(200);
@@ -156,292 +145,6 @@ where
         project: Option<&Project>,
     ) -> Result<AgentLaunchSpec, DomainError> {
         (self.0)(thread, project)
-    }
-}
-
-/// 3-tier idle reclamation thresholds and global LRU cap for [`WarmConnectionPool`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WarmPoolConfig {
-    pub max_connections: usize,
-    pub tier1_hot_idle: Duration,
-    pub tier2_warm_idle: Duration,
-    pub tier3_cold_idle: Duration,
-}
-
-impl Default for WarmPoolConfig {
-    fn default() -> Self {
-        Self {
-            max_connections: DEFAULT_WARM_POOL_MAX_CONNECTIONS,
-            tier1_hot_idle: DEFAULT_WARM_POOL_TIER1_HOT_IDLE,
-            tier2_warm_idle: DEFAULT_WARM_POOL_TIER2_WARM_IDLE,
-            tier3_cold_idle: DEFAULT_WARM_POOL_TIER3_COLD_IDLE,
-        }
-    }
-}
-
-/// Classification of an idle connection in the 3-tier warm pool.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WarmPoolTier {
-    Hot,
-    Warm,
-    Cold,
-}
-
-/// Point-in-time occupancy snapshot of [`WarmConnectionPool`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WarmPoolSnapshot {
-    pub active: usize,
-    pub idle: usize,
-    pub total: usize,
-    pub max_connections: usize,
-}
-
-#[derive(Clone, Copy)]
-enum EntryState {
-    Active,
-    Idle { since: Instant },
-}
-
-struct WarmPoolEntry {
-    connection: Arc<dyn AgentConnection>,
-    state: EntryState,
-    last_used_seq: u64,
-}
-
-#[derive(Default)]
-struct WarmPoolState {
-    entries: HashMap<String, WarmPoolEntry>,
-    next_seq: u64,
-}
-
-impl WarmPoolState {
-    fn next_lru_seq(&mut self) -> u64 {
-        self.next_seq = self.next_seq.saturating_add(1);
-        self.next_seq
-    }
-
-    fn evict_lru_idle_to_cap(&mut self, cap: usize) -> Vec<Arc<dyn AgentConnection>> {
-        let mut evicted = Vec::new();
-        while self.entries.len() > cap {
-            let lru_idle_key = self
-                .entries
-                .iter()
-                .filter(|(_, entry)| matches!(entry.state, EntryState::Idle { .. }))
-                .min_by_key(|(_, entry)| entry.last_used_seq)
-                .map(|(k, _)| k.clone());
-            match lru_idle_key {
-                Some(key) => {
-                    if let Some(entry) = self.entries.remove(&key) {
-                        evicted.push(entry.connection);
-                    }
-                }
-                // Never evict active connections even when active count exceeds cap.
-                None => break,
-            }
-        }
-        evicted
-    }
-}
-
-/// Connection pool hook implementing 3-tier idle reclamation and a global LRU cap.
-/// Active (in-flight) connections are NEVER evicted regardless of pool pressure.
-#[derive(Clone)]
-pub struct WarmConnectionPool {
-    config: WarmPoolConfig,
-    state: Arc<Mutex<WarmPoolState>>,
-}
-
-impl WarmConnectionPool {
-    #[must_use]
-    pub fn new(config: WarmPoolConfig) -> Self {
-        Self {
-            config,
-            state: Arc::new(Mutex::new(WarmPoolState::default())),
-        }
-    }
-
-    #[must_use]
-    pub const fn config(&self) -> WarmPoolConfig {
-        self.config
-    }
-
-    #[must_use]
-    pub fn classify_idle(&self, idle_for: Duration) -> WarmPoolTier {
-        if idle_for >= self.config.tier3_cold_idle {
-            WarmPoolTier::Cold
-        } else if idle_for >= self.config.tier2_warm_idle {
-            WarmPoolTier::Warm
-        } else {
-            WarmPoolTier::Hot
-        }
-    }
-
-    /// Registers an active connection and returns any evicted **idle** connections to close.
-    #[must_use]
-    pub fn register_active(
-        &self,
-        key: String,
-        connection: Arc<dyn AgentConnection>,
-    ) -> Vec<Arc<dyn AgentConnection>> {
-        let Ok(mut guard) = self.state.lock() else {
-            return Vec::new();
-        };
-        let seq = guard.next_lru_seq();
-        let mut evicted = Vec::new();
-        if let Some(previous) = guard.entries.insert(
-            key,
-            WarmPoolEntry {
-                connection,
-                state: EntryState::Active,
-                last_used_seq: seq,
-            },
-        ) {
-            evicted.push(previous.connection);
-        }
-        evicted.extend(guard.evict_lru_idle_to_cap(self.config.max_connections));
-        evicted
-    }
-
-    /// Marks an active connection as idle and enforces the global LRU cap on idle entries.
-    #[must_use]
-    pub fn mark_idle(&self, key: &str, now: Instant) -> Vec<Arc<dyn AgentConnection>> {
-        let Ok(mut guard) = self.state.lock() else {
-            return Vec::new();
-        };
-        let seq = guard.next_lru_seq();
-        if let Some(entry) = guard.entries.get_mut(key) {
-            entry.state = EntryState::Idle { since: now };
-            entry.last_used_seq = seq;
-        }
-        guard.evict_lru_idle_to_cap(self.config.max_connections)
-    }
-
-    /// Promotes an idle connection back to active if present.
-    #[must_use]
-    pub fn take_idle(&self, key: &str) -> Option<Arc<dyn AgentConnection>> {
-        let Ok(mut guard) = self.state.lock() else {
-            return None;
-        };
-        let is_idle = matches!(
-            guard.entries.get(key).map(|e| e.state),
-            Some(EntryState::Idle { .. })
-        );
-        if !is_idle {
-            return None;
-        }
-        let seq = guard.next_lru_seq();
-        let entry = guard.entries.get_mut(key)?;
-        entry.state = EntryState::Active;
-        entry.last_used_seq = seq;
-        Some(Arc::clone(&entry.connection))
-    }
-
-    /// Removes a tracked connection without affecting other entries.
-    #[must_use]
-    pub fn remove(&self, key: &str) -> Option<Arc<dyn AgentConnection>> {
-        let Ok(mut guard) = self.state.lock() else {
-            return None;
-        };
-        guard.entries.remove(key).map(|entry| entry.connection)
-    }
-
-    /// Sweeps idle connections using the 3-tier reclamation policy, never evicting active runs.
-    #[must_use]
-    pub fn reclaim_idle(&self, now: Instant) -> Vec<Arc<dyn AgentConnection>> {
-        let Ok(mut guard) = self.state.lock() else {
-            return Vec::new();
-        };
-        let mut reclaimed = Vec::new();
-
-        // Tier 3 (Cold): always reclaim regardless of current pool utilization.
-        let cold_keys: Vec<String> = guard
-            .entries
-            .iter()
-            .filter_map(|(key, entry)| match entry.state {
-                EntryState::Idle { since }
-                    if self.classify_idle(now.saturating_duration_since(since))
-                        == WarmPoolTier::Cold =>
-                {
-                    Some(key.clone())
-                }
-                _ => None,
-            })
-            .collect();
-        for key in cold_keys {
-            if let Some(entry) = guard.entries.remove(&key) {
-                reclaimed.push(entry.connection);
-            }
-        }
-
-        // Tier 2 (Warm): reclaim oldest-LRU warm entries when utilization exceeds 50% of cap.
-        let pressure_target = self.config.max_connections / 2;
-        while guard.entries.len() > pressure_target {
-            let warm_lru_key = guard
-                .entries
-                .iter()
-                .filter_map(|(key, entry)| match entry.state {
-                    EntryState::Idle { since }
-                        if self.classify_idle(now.saturating_duration_since(since))
-                            == WarmPoolTier::Warm =>
-                    {
-                        Some((key.clone(), entry.last_used_seq))
-                    }
-                    _ => None,
-                })
-                .min_by_key(|(_, seq)| *seq)
-                .map(|(k, _)| k);
-            match warm_lru_key {
-                Some(key) => {
-                    if let Some(entry) = guard.entries.remove(&key) {
-                        reclaimed.push(entry.connection);
-                    }
-                }
-                None => break,
-            }
-        }
-
-        // Tier 1 (Hot): retain up to global LRU cap; evict oldest idle only if over cap.
-        reclaimed.extend(guard.evict_lru_idle_to_cap(self.config.max_connections));
-        reclaimed
-    }
-
-    /// Removes and returns all connections (active and idle) for graceful daemon shutdown.
-    #[must_use]
-    pub fn drain_all(&self) -> Vec<Arc<dyn AgentConnection>> {
-        let Ok(mut guard) = self.state.lock() else {
-            return Vec::new();
-        };
-        guard
-            .entries
-            .drain()
-            .map(|(_, entry)| entry.connection)
-            .collect()
-    }
-
-    #[must_use]
-    pub fn snapshot(&self) -> WarmPoolSnapshot {
-        let Ok(guard) = self.state.lock() else {
-            return WarmPoolSnapshot {
-                active: 0,
-                idle: 0,
-                total: 0,
-                max_connections: self.config.max_connections,
-            };
-        };
-        let mut active = 0usize;
-        let mut idle = 0usize;
-        for entry in guard.entries.values() {
-            match entry.state {
-                EntryState::Active => active += 1,
-                EntryState::Idle { .. } => idle += 1,
-            }
-        }
-        WarmPoolSnapshot {
-            active,
-            idle,
-            total: active + idle,
-            max_connections: self.config.max_connections,
-        }
     }
 }
 
@@ -570,7 +273,7 @@ pub struct RunsCoordinatorConfig {
     pub event_bus: broadcast::Sender<DomainBroadcastEvent>,
     pub launch_resolver: Arc<dyn AgentLaunchResolver>,
     pub drivers: HashMap<String, Arc<dyn AgentDriver>>,
-    pub warm_pool_config: WarmPoolConfig,
+    pub warm_pool_policy: WarmPoolPolicy,
 }
 
 /// Input parameters for starting a new agent run on a reserved thread slot.
@@ -585,15 +288,26 @@ pub struct StartRunInput {
 
 struct ActiveRunHandle {
     run_id: RunId,
+    pool_key: String,
     interrupted: AtomicBool,
+    cancel_tx: watch::Sender<bool>,
     connection: Mutex<Option<Arc<dyn AgentConnection>>>,
     session: Mutex<Option<Arc<dyn AgentSession>>>,
     done_rx: watch::Receiver<bool>,
 }
 
 impl ActiveRunHandle {
+    fn signal_cancel(&self) {
+        self.interrupted.store(true, Ordering::Release);
+        self.cancel_tx.send_replace(true);
+    }
+
+    fn subscribe_cancel(&self) -> watch::Receiver<bool> {
+        self.cancel_tx.subscribe()
+    }
+
     fn is_interrupted(&self) -> bool {
-        self.interrupted.load(Ordering::Acquire)
+        self.interrupted.load(Ordering::Acquire) || *self.cancel_tx.borrow()
     }
 
     fn set_connection(&self, conn: Option<Arc<dyn AgentConnection>>) {
@@ -684,7 +398,7 @@ impl RunsCoordinator {
             event_bus: config.event_bus,
             launch_resolver: config.launch_resolver,
             drivers: Arc::new(config.drivers),
-            warm_pool: WarmConnectionPool::new(config.warm_pool_config),
+            warm_pool: WarmConnectionPool::new(config.warm_pool_policy),
             active_runs: Arc::new(Mutex::new(HashMap::new())),
             next_reservation_token: Arc::new(AtomicU64::new(1)),
         }
@@ -786,9 +500,13 @@ impl RunsCoordinator {
             .send(DomainBroadcastEvent::ThreadEvent(started_event));
 
         let (done_tx, done_rx) = watch::channel(false);
+        let (cancel_tx, _cancel_rx) = watch::channel(false);
+        let pool_key = format!("{}:{}", thread_id.as_str(), input.run_id.as_str());
         let handle = Arc::new(ActiveRunHandle {
             run_id: input.run_id.clone(),
+            pool_key,
             interrupted: AtomicBool::new(false),
+            cancel_tx,
             connection: Mutex::new(None),
             session: Mutex::new(None),
             done_rx,
@@ -832,7 +550,7 @@ impl RunsCoordinator {
             return Ok(false);
         };
 
-        handle.interrupted.store(true, Ordering::Release);
+        handle.signal_cancel();
         let _ = self
             .approvals
             .cancel_pending_for_thread(thread_id, "Thread interrupted")
@@ -842,38 +560,33 @@ impl RunsCoordinator {
             let _ = session.cancel_turn().await;
         }
 
-        if !handle.wait_done(INTERRUPT_WAIT_GRACE).await {
+        let mut settled = handle.wait_done(INTERRUPT_WAIT_GRACE).await;
+        if !settled {
             if let Some(conn) = handle.take_connection() {
                 let _ = conn.close(Some(FORCE_CLOSE_GRACE)).await;
             }
-            let _ = handle.wait_done(Duration::from_secs(1)).await;
+            settled = handle.wait_done(Duration::from_secs(1)).await;
         }
 
-        let updated_at = now_utc_iso8601();
-        let _ = self
-            .storage
-            .update_thread_status(thread_id, ThreadStatus::Interrupted, &updated_at)
-            .await;
+        if !settled {
+            // Only apply a fallback Interrupted write when waiting timed out; otherwise the run
+            // task already persisted its authoritative terminal state.
+            let updated_at = now_utc_iso8601();
+            let _ = self
+                .storage
+                .update_thread_status(thread_id, ThreadStatus::Interrupted, &updated_at)
+                .await;
+        }
 
         Ok(true)
     }
 
-    /// Reclaims idle pooled connections according to the 3-tier warm pool policy and closes them.
+    /// Reclaims idle expired pooled connections according to the runtime warm pool policy.
     pub async fn reclaim_idle_connections(&self) -> usize {
-        let reclaimed = self.warm_pool.reclaim_idle(Instant::now());
-        let count = reclaimed.len();
-        for conn in reclaimed {
-            let _ = conn.close(Some(CONNECTION_CLOSE_GRACE)).await;
-        }
-        count
+        self.warm_pool.evict_expired(now_unix_ms()).await.len()
     }
 
     pub async fn shutdown(&self, grace: Duration) {
-        let _ = self
-            .approvals
-            .cancel_all_pending("Daemon shutting down")
-            .await;
-
         let handles: Vec<Arc<ActiveRunHandle>> = self
             .active_runs
             .lock()
@@ -888,8 +601,18 @@ impl RunsCoordinator {
             })
             .unwrap_or_default();
 
+        // Signal cancellation BEFORE sweeping pending approvals so in-flight permission handlers
+        // cannot insert a new approval row after `cancel_all_pending`.
         for handle in &handles {
-            handle.interrupted.store(true, Ordering::Release);
+            handle.signal_cancel();
+        }
+
+        let _ = self
+            .approvals
+            .cancel_all_pending("Daemon shutting down")
+            .await;
+
+        for handle in &handles {
             if let Some(session) = handle.clone_session() {
                 let _ = session.cancel_turn().await;
             }
@@ -898,16 +621,19 @@ impl RunsCoordinator {
         let deadline = Instant::now() + grace;
         for handle in &handles {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if !handle.wait_done(remaining).await
-                && let Some(conn) = handle.take_connection()
-            {
-                let _ = conn.close(Some(FORCE_CLOSE_GRACE)).await;
+            if !handle.wait_done(remaining).await {
+                let from_handle = handle.take_connection();
+                let removed = self
+                    .warm_pool
+                    .remove_and_close(&handle.pool_key, Some(FORCE_CLOSE_GRACE))
+                    .await;
+                if !removed && let Some(conn) = from_handle {
+                    let _ = conn.close(Some(FORCE_CLOSE_GRACE)).await;
+                }
             }
         }
 
-        for conn in self.warm_pool.drain_all() {
-            let _ = conn.close(Some(FORCE_CLOSE_GRACE)).await;
-        }
+        let _ = self.warm_pool.close_all(Some(FORCE_CLOSE_GRACE)).await;
 
         if let Ok(mut guard) = self.active_runs.lock() {
             guard.clear();
@@ -923,9 +649,12 @@ impl RunsCoordinator {
     }
 
     async fn close_run_connection(&self, handle: &ActiveRunHandle, pool_key: &str) {
-        let from_pool = self.warm_pool.remove(pool_key);
         let from_handle = handle.take_connection();
-        if let Some(conn) = from_handle.or(from_pool) {
+        let removed = self
+            .warm_pool
+            .remove_and_close(pool_key, Some(CONNECTION_CLOSE_GRACE))
+            .await;
+        if !removed && let Some(conn) = from_handle {
             let _ = conn.close(Some(CONNECTION_CLOSE_GRACE)).await;
         }
     }
@@ -934,7 +663,7 @@ impl RunsCoordinator {
         let thread_id = input.thread.id.clone();
         let assistant_turn_id = input.assistant_turn.id.clone();
         let run_id = input.run_id.clone();
-        let pool_key = format!("{}:{}", thread_id.as_str(), run_id.as_str());
+        let pool_key = handle.pool_key.clone();
 
         let launch_spec = match self
             .launch_resolver
@@ -987,7 +716,8 @@ impl RunsCoordinator {
                 let rid = rid.clone();
 
                 Box::pin(async move {
-                    if handle_perm.is_interrupted() {
+                    let cancel_rx = handle_perm.subscribe_cancel();
+                    if *cancel_rx.borrow() || handle_perm.is_interrupted() {
                         return Ok(PermissionDecision::Cancelled);
                     }
 
@@ -999,23 +729,27 @@ impl RunsCoordinator {
                         ));
                     }
 
-                    let waiting_at = now_utc_iso8601();
-                    let _ = storage
-                        .update_thread_status(&tid, ThreadStatus::WaitingApproval, &waiting_at)
-                        .await;
-                    let _ = storage
-                        .update_assistant_turn(
-                            &turn_id,
-                            AssistantTurnPatch {
-                                content: None,
-                                status: Some(TurnStatus::WaitingApproval),
-                                completed_at: None,
-                            },
-                        )
-                        .await;
+                    if !*cancel_rx.borrow() {
+                        let waiting_at = now_utc_iso8601();
+                        let _ = storage
+                            .update_thread_status(&tid, ThreadStatus::WaitingApproval, &waiting_at)
+                            .await;
+                    }
+                    if !*cancel_rx.borrow() {
+                        let _ = storage
+                            .update_assistant_turn(
+                                &turn_id,
+                                AssistantTurnPatch {
+                                    content: None,
+                                    status: Some(TurnStatus::WaitingApproval),
+                                    completed_at: None,
+                                },
+                            )
+                            .await;
+                    }
 
                     let decision = approvals
-                        .request_approval(&tid, &turn_id, Some(&rid), &req)
+                        .request_approval_with_cancel(&tid, &turn_id, Some(&rid), &req, cancel_rx)
                         .await
                         .unwrap_or(PermissionDecision::Cancelled);
 
@@ -1085,12 +819,14 @@ impl RunsCoordinator {
         };
 
         handle.set_connection(Some(Arc::clone(&conn)));
-        let evicted = self
-            .warm_pool
-            .register_active(pool_key.clone(), Arc::clone(&conn));
-        for stale in evicted {
-            let _ = stale.close(Some(CONNECTION_CLOSE_GRACE)).await;
-        }
+        self.warm_pool
+            .register_active(
+                pool_key.clone(),
+                Arc::clone(&conn),
+                WarmTier::Standard,
+                now_unix_ms(),
+            )
+            .await;
 
         if handle.is_interrupted() {
             self.settle_completed(
@@ -1393,122 +1129,9 @@ impl RunsCoordinator {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use maltor_agents::{AgentCapabilities, AgentInfo};
     use serde_json::json;
 
     use super::*;
-
-    struct DummyConnection {
-        pid: u32,
-        caps: AgentCapabilities,
-    }
-
-    impl DummyConnection {
-        fn arc(pid: u32) -> Arc<dyn AgentConnection> {
-            Arc::new(Self {
-                pid,
-                caps: AgentCapabilities::default(),
-            })
-        }
-    }
-
-    impl AgentConnection for DummyConnection {
-        fn protocol_version(&self) -> u16 {
-            1
-        }
-        fn pid(&self) -> Option<u32> {
-            Some(self.pid)
-        }
-        fn capabilities(&self) -> &AgentCapabilities {
-            &self.caps
-        }
-        fn agent_info(&self) -> Option<&AgentInfo> {
-            None
-        }
-        fn stderr_tail(&self) -> String {
-            String::new()
-        }
-        fn create_session(
-            &self,
-            _options: CreateAgentSessionOptions,
-        ) -> Pin<Box<dyn Future<Output = Result<Arc<dyn AgentSession>, AgentError>> + Send + '_>>
-        {
-            Box::pin(async { Err(AgentError::Closed) })
-        }
-        fn close(
-            &self,
-            _grace: Option<Duration>,
-        ) -> Pin<Box<dyn Future<Output = Result<(), AgentError>> + Send + '_>> {
-            Box::pin(async { Ok(()) })
-        }
-    }
-
-    #[test]
-    fn warm_pool_enforces_lru_cap_3_tier_reclaim_and_never_evicts_active_runs() {
-        let cfg = WarmPoolConfig {
-            max_connections: 3,
-            tier1_hot_idle: Duration::from_secs(10),
-            tier2_warm_idle: Duration::from_secs(30),
-            tier3_cold_idle: Duration::from_secs(60),
-        };
-        let pool = WarmConnectionPool::new(cfg);
-        let t0 = Instant::now();
-
-        assert_eq!(
-            pool.classify_idle(Duration::from_secs(5)),
-            WarmPoolTier::Hot
-        );
-        assert_eq!(
-            pool.classify_idle(Duration::from_secs(35)),
-            WarmPoolTier::Warm
-        );
-        assert_eq!(
-            pool.classify_idle(Duration::from_secs(65)),
-            WarmPoolTier::Cold
-        );
-
-        // Register 3 active connections, mark 2 idle, keep k-active active.
-        assert!(
-            pool.register_active("k-idle-1".to_owned(), DummyConnection::arc(1))
-                .is_empty()
-        );
-        assert!(
-            pool.register_active("k-idle-2".to_owned(), DummyConnection::arc(2))
-                .is_empty()
-        );
-        assert!(
-            pool.register_active("k-active".to_owned(), DummyConnection::arc(3))
-                .is_empty()
-        );
-        assert!(pool.mark_idle("k-idle-1", t0).is_empty());
-        assert!(
-            pool.mark_idle("k-idle-2", t0 + Duration::from_secs(1))
-                .is_empty()
-        );
-
-        // Adding a 4th active connection evicts LRU idle (pid=1), never k-active.
-        let evicted = pool.register_active("k-active-2".to_owned(), DummyConnection::arc(4));
-        assert_eq!(evicted.len(), 1);
-        assert_eq!(evicted[0].pid(), Some(1));
-
-        // Tier-3 cold sweep reclaims k-idle-2 (pid=2) after 61s, leaving 2 active connections untouched.
-        let reclaimed = pool.reclaim_idle(t0 + Duration::from_secs(62));
-        assert_eq!(reclaimed.len(), 1);
-        assert_eq!(reclaimed[0].pid(), Some(2));
-        assert_eq!(pool.snapshot().active, 2);
-        assert_eq!(pool.snapshot().idle, 0);
-
-        // Even when active runs exceed max_connections, active connections are NEVER evicted.
-        assert!(
-            pool.register_active("k-active-3".to_owned(), DummyConnection::arc(5))
-                .is_empty()
-        );
-        assert!(
-            pool.register_active("k-active-4".to_owned(), DummyConnection::arc(6))
-                .is_empty()
-        );
-        assert_eq!(pool.snapshot().active, 4);
-    }
 
     #[test]
     fn canonical_event_mapper_translates_deltas_and_tool_events_and_suppresses_internals() {

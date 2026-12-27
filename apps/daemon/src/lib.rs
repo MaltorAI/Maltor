@@ -15,12 +15,14 @@ pub use state::{
     WebServeOption,
 };
 
-/// Builds the complete `maltord` Axum router composing HTTP `/api/v1/*` + `/healthz` + `/readyz`,
-/// multiplexed `/ws`, Streamable HTTP `/mcp`, optional `--web` static serving, and outer
-/// `Origin` / `Host` / CORS / `x-request-id` security middleware.
-pub fn build_maltord_router(state: MaltordState) -> Result<axum::Router, error::TransportError> {
+/// Builds the complete `maltord` Axum router alongside its [`ws::WsHub`] handle so callers can
+/// explicitly trigger WebSocket shutdown before draining the HTTP listener.
+pub fn build_maltord_router_with_ws_hub(
+    state: MaltordState,
+) -> Result<(axum::Router, std::sync::Arc<ws::WsHub>), error::TransportError> {
+    let (ws_router, ws_hub) = ws::build_ws_router_with_hub(state.clone());
     let mut router = http::build_api_router(state.clone())
-        .merge(ws::build_ws_router(state.clone()))
+        .merge(ws_router)
         .merge(mcp::build_mcp_router(state.clone()));
 
     if let Some(web_router) = web::build_web_router(&state.web)
@@ -29,5 +31,12 @@ pub fn build_maltord_router(state: MaltordState) -> Result<axum::Router, error::
         router = router.fallback_service(web_router);
     }
 
-    Ok(http::apply_security_layer(router, state))
+    Ok((http::apply_security_layer(router, state), ws_hub))
+}
+
+/// Builds the complete `maltord` Axum router composing HTTP `/api/v1/*` + `/healthz` + `/readyz`,
+/// multiplexed `/ws`, Streamable HTTP `/mcp`, optional `--web` static serving, and outer
+/// `Origin` / `Host` / CORS / `x-request-id` security middleware.
+pub fn build_maltord_router(state: MaltordState) -> Result<axum::Router, error::TransportError> {
+    build_maltord_router_with_ws_hub(state).map(|(router, _hub)| router)
 }

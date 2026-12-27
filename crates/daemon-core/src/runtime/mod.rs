@@ -10,8 +10,8 @@ pub mod warm_pool;
 pub use auth::{OriginHostPolicy, TokenStore, extract_bearer_header};
 pub use config::{
     DEFAULT_DEV_PORT, DEFAULT_HOST, DEFAULT_PROD_PORT, DEFAULT_TEST_PORT, DaemonEnvMode,
-    DaemonRuntimeConfig, RuntimeMetadata, remove_runtime_metadata_if_owned,
-    write_runtime_metadata_0600,
+    DaemonRuntimeConfig, RuntimeMetadata, normalize_canonical_path,
+    remove_runtime_metadata_if_owned, strip_windows_verbatim_prefix, write_runtime_metadata_0600,
 };
 pub use errors::RuntimeError;
 pub use lifecycle::{

@@ -85,6 +85,40 @@ async fn create_fake_acp_harness(approval_lease_timeout: Duration) -> TestHarnes
     create_harness(node_command(), vec![fixture], approval_lease_timeout).await
 }
 
+async fn create_thread(
+    svc: &DomainServices,
+    project_id: Option<ProjectId>,
+    title: &str,
+) -> maltor_contract::rpc::threads::Thread {
+    svc.threads
+        .create(ThreadCreateInput {
+            project_id,
+            title: title.to_owned(),
+            agent_driver: None,
+            model: None,
+        })
+        .await
+        .unwrap()
+}
+
+async fn send_msg(
+    svc: &DomainServices,
+    thread_id: &ThreadId,
+    idem_key: &str,
+    content: &str,
+) -> maltor_contract::rpc::threads::ThreadSendMessageOutput {
+    svc.threads
+        .send_message(
+            thread_id,
+            ThreadSendMessageInput {
+                idempotency_key: IdempotencyKey::new(idem_key).unwrap(),
+                content: content.to_owned(),
+            },
+        )
+        .await
+        .unwrap()
+}
+
 async fn wait_for_thread_event<F>(
     rx: &mut broadcast::Receiver<DomainBroadcastEvent>,
     timeout: Duration,
@@ -107,6 +141,40 @@ where
     })
     .await
     .expect("timed out waiting for matching thread event")
+}
+
+async fn wait_for_turn_completed(
+    rx: &mut broadcast::Receiver<DomainBroadcastEvent>,
+    run_id: &maltor_contract::ids::RunId,
+) -> String {
+    match wait_for_thread_event(rx, Duration::from_secs(10), |ev| {
+        matches!(ev, ThreadEvent::TurnCompleted { run_id: rid, .. } if rid.as_ref() == Some(run_id))
+    })
+    .await
+    {
+        ThreadEvent::TurnCompleted { payload, .. } => {
+            assert_eq!(payload.stop_reason, "end_turn");
+            payload.content
+        }
+        other => panic!("expected TurnCompleted, got {other:?}"),
+    }
+}
+
+async fn wait_for_approval_requested(
+    rx: &mut broadcast::Receiver<DomainBroadcastEvent>,
+    run_id: &maltor_contract::ids::RunId,
+) -> ApprovalId {
+    match wait_for_thread_event(rx, Duration::from_secs(10), |ev| {
+        matches!(ev, ThreadEvent::ApprovalRequested { run_id: rid, .. } if rid.as_ref() == Some(run_id))
+    })
+    .await
+    {
+        ThreadEvent::ApprovalRequested { payload, .. } => {
+            assert_eq!(payload.approval.status, ApprovalStatus::Pending);
+            payload.approval.id
+        }
+        other => panic!("expected ApprovalRequested, got {other:?}"),
+    }
 }
 
 #[tokio::test]
@@ -136,16 +204,7 @@ async fn happy_path_streaming_approval_loop_session_grant_and_cursor_pagination(
         .unwrap();
     assert_eq!(updated.name, "Maltor Engine");
 
-    let thread = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: Some(project.id.clone()),
-            title: "Agent E2E Loop".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
+    let thread = create_thread(svc, Some(project.id.clone()), "Agent E2E Loop").await;
     assert_eq!(thread.agent_driver, "acp-v1");
     assert_eq!(thread.status, ThreadStatus::Idle);
     assert_eq!(
@@ -163,54 +222,15 @@ async fn happy_path_streaming_approval_loop_session_grant_and_cursor_pagination(
     let mut rx = svc.subscribe_events();
 
     // 2. Turn 1: normal streaming turn (thinking + tool call + text deltas + completion).
-    let turn1 = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-happy-1").unwrap(),
-                content: "ping".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-
-    let completed1 = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&turn1.run_id))
-    })
-    .await;
-    match completed1 {
-        ThreadEvent::TurnCompleted { payload, .. } => {
-            assert_eq!(payload.stop_reason, "end_turn");
-            assert_eq!(payload.content, "Hello echo:ping");
-        }
-        other => panic!("expected TurnCompleted, got {other:?}"),
-    }
+    let turn1 = send_msg(svc, &thread.id, "idem-happy-1", "ping").await;
+    assert_eq!(
+        wait_for_turn_completed(&mut rx, &turn1.run_id).await,
+        "Hello echo:ping"
+    );
 
     // 3. Turn 2: NEED_PERMISSION -> WaitingApproval -> resolve ApprovedOnce.
-    let turn2 = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-perm-once").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-
-    let req_ev = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::ApprovalRequested { run_id, .. } if run_id.as_ref() == Some(&turn2.run_id))
-    })
-    .await;
-    let approval_id = match req_ev {
-        ThreadEvent::ApprovalRequested { payload, .. } => {
-            assert_eq!(payload.approval.status, ApprovalStatus::Pending);
-            payload.approval.id
-        }
-        other => panic!("expected ApprovalRequested, got {other:?}"),
-    };
+    let turn2 = send_msg(svc, &thread.id, "idem-perm-once", "NEED_PERMISSION").await;
+    let approval_id = wait_for_approval_requested(&mut rx, &turn2.run_id).await;
 
     let detail_waiting = svc.threads.get(&thread.id).await.unwrap();
     assert_eq!(detail_waiting.thread.status, ThreadStatus::WaitingApproval);
@@ -229,37 +249,14 @@ async fn happy_path_streaming_approval_loop_session_grant_and_cursor_pagination(
         .unwrap();
     assert_eq!(resolved.status, ApprovalStatus::ApprovedOnce);
 
-    let completed2 = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&turn2.run_id))
-    })
-    .await;
-    match completed2 {
-        ThreadEvent::TurnCompleted { payload, .. } => {
-            assert_eq!(payload.content, "permission:selected:allow_once");
-        }
-        other => panic!("expected TurnCompleted, got {other:?}"),
-    }
+    assert_eq!(
+        wait_for_turn_completed(&mut rx, &turn2.run_id).await,
+        "permission:selected:allow_once"
+    );
 
     // 4. Turn 3: resolve with ApprovedSession, then Turn 4 skips prompting automatically.
-    let turn3 = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-perm-session-1").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-    let req_ev3 = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::ApprovalRequested { run_id, .. } if run_id.as_ref() == Some(&turn3.run_id))
-    })
-    .await;
-    let approval_id3 = match req_ev3 {
-        ThreadEvent::ApprovalRequested { payload, .. } => payload.approval.id,
-        other => panic!("expected ApprovalRequested, got {other:?}"),
-    };
+    let turn3 = send_msg(svc, &thread.id, "idem-perm-session-1", "NEED_PERMISSION").await;
+    let approval_id3 = wait_for_approval_requested(&mut rx, &turn3.run_id).await;
     svc.approvals
         .resolve(
             &approval_id3,
@@ -270,32 +267,13 @@ async fn happy_path_streaming_approval_loop_session_grant_and_cursor_pagination(
         )
         .await
         .unwrap();
-    wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&turn3.run_id))
-    })
-    .await;
+    let _ = wait_for_turn_completed(&mut rx, &turn3.run_id).await;
 
-    let turn4 = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-perm-session-2").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-    let completed4 = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&turn4.run_id))
-    })
-    .await;
-    match completed4 {
-        ThreadEvent::TurnCompleted { payload, .. } => {
-            assert_eq!(payload.content, "permission:selected:allow_once");
-        }
-        other => panic!("expected TurnCompleted, got {other:?}"),
-    }
+    let turn4 = send_msg(svc, &thread.id, "idem-perm-session-2", "NEED_PERMISSION").await;
+    assert_eq!(
+        wait_for_turn_completed(&mut rx, &turn4.run_id).await,
+        "permission:selected:allow_once"
+    );
 
     // Verify Turn 4 produced zero ApprovalRequested events in SQLite.
     let all_events = svc
@@ -452,28 +430,9 @@ async fn failure_class_1_not_found_and_idempotency_conflict_across_domains() {
     );
 
     // Thread send_message idempotency conflict.
-    let thread = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Idempotency test".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
+    let thread = create_thread(svc, None, "Idempotency test").await;
     let mut rx = svc.subscribe_events();
-    let sent = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("msg-idem-1").unwrap(),
-                content: "first payload".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let sent = send_msg(svc, &thread.id, "msg-idem-1", "first payload").await;
 
     let conflict_err = svc
         .threads
@@ -488,10 +447,7 @@ async fn failure_class_1_not_found_and_idempotency_conflict_across_domains() {
         .unwrap_err();
     assert_eq!(conflict_err.envelope.code, ErrorCode::IdempotencyConflict);
 
-    wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&sent.run_id))
-    })
-    .await;
+    let _ = wait_for_turn_completed(&mut rx, &sent.run_id).await;
 
     svc.shutdown(Duration::from_secs(3)).await;
     svc.storage.close().await.unwrap();
@@ -503,29 +459,9 @@ async fn failure_class_2_approval_lease_timeout_fail_closed_and_crashed_agent_bi
     let harness = create_fake_acp_harness(Duration::from_millis(120)).await;
     let svc = &harness.services;
 
-    let thread = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Lease timeout test".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
-
+    let thread = create_thread(svc, None, "Lease timeout test").await;
     let mut rx = svc.subscribe_events();
-    let sent = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-timeout-1").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let sent = send_msg(svc, &thread.id, "idem-timeout-1", "NEED_PERMISSION").await;
 
     let resolved_ev = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
         matches!(ev, ThreadEvent::ApprovalResolved { run_id, .. } if run_id.as_ref() == Some(&sent.run_id))
@@ -540,16 +476,10 @@ async fn failure_class_2_approval_lease_timeout_fail_closed_and_crashed_agent_bi
         other => panic!("expected ApprovalResolved, got {other:?}"),
     }
 
-    let completed = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&sent.run_id))
-    })
-    .await;
-    match completed {
-        ThreadEvent::TurnCompleted { payload, .. } => {
-            assert_eq!(payload.content, "permission:cancelled");
-        }
-        other => panic!("expected TurnCompleted, got {other:?}"),
-    }
+    assert_eq!(
+        wait_for_turn_completed(&mut rx, &sent.run_id).await,
+        "permission:cancelled"
+    );
     assert_eq!(svc.approvals.count_pending().await.unwrap(), 0);
     svc.shutdown(Duration::from_secs(3)).await;
     svc.storage.close().await.unwrap();
@@ -563,29 +493,9 @@ async fn failure_class_2_approval_lease_timeout_fail_closed_and_crashed_agent_bi
     .await;
     let broken_svc = &broken_harness.services;
 
-    let broken_thread = broken_svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Broken agent test".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
-
+    let broken_thread = create_thread(broken_svc, None, "Broken agent test").await;
     let mut broken_rx = broken_svc.subscribe_events();
-    let broken_sent = broken_svc
-        .threads
-        .send_message(
-            &broken_thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-broken-1").unwrap(),
-                content: "hello".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let broken_sent = send_msg(broken_svc, &broken_thread.id, "idem-broken-1", "hello").await;
 
     let failed_ev = wait_for_thread_event(&mut broken_rx, Duration::from_secs(10), |ev| {
         matches!(ev, ThreadEvent::TurnFailed { run_id, .. } if run_id.as_ref() == Some(&broken_sent.run_id))
@@ -618,29 +528,9 @@ async fn failure_class_3_concurrent_replay_active_conflict_and_double_resolve_co
     let harness = create_fake_acp_harness(Duration::from_secs(10)).await;
     let svc = &harness.services;
 
-    let thread = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Concurrency test".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
-
+    let thread = create_thread(svc, None, "Concurrency test").await;
     let mut rx = svc.subscribe_events();
-    let sent1 = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-active-1").unwrap(),
-                content: "CANCEL_ME".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let sent1 = send_msg(svc, &thread.id, "idem-active-1", "CANCEL_ME").await;
 
     // Wait until the subprocess is definitely live and streaming.
     wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
@@ -650,17 +540,7 @@ async fn failure_class_3_concurrent_replay_active_conflict_and_double_resolve_co
     assert_eq!(harness.registry.active_count(), 1);
 
     // Same idempotency key + same content while active replays identically without spawning a 2nd child.
-    let replay = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-active-1").unwrap(),
-                content: "CANCEL_ME".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let replay = send_msg(svc, &thread.id, "idem-active-1", "CANCEL_ME").await;
     assert_eq!(replay.run_id, sent1.run_id);
     assert_eq!(replay.user_turn.id, sent1.user_turn.id);
     assert_eq!(replay.assistant_turn.id, sent1.assistant_turn.id);
@@ -684,25 +564,8 @@ async fn failure_class_3_concurrent_replay_active_conflict_and_double_resolve_co
     let interrupted = svc.threads.interrupt(&thread.id).await.unwrap();
     assert!(interrupted.interrupted);
 
-    let sent2 = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-double-resolve").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-    let req_ev = wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::ApprovalRequested { run_id, .. } if run_id.as_ref() == Some(&sent2.run_id))
-    })
-    .await;
-    let approval_id = match req_ev {
-        ThreadEvent::ApprovalRequested { payload, .. } => payload.approval.id,
-        other => panic!("expected ApprovalRequested, got {other:?}"),
-    };
+    let sent2 = send_msg(svc, &thread.id, "idem-double-resolve", "NEED_PERMISSION").await;
+    let approval_id = wait_for_approval_requested(&mut rx, &sent2.run_id).await;
 
     svc.approvals
         .resolve(
@@ -727,10 +590,7 @@ async fn failure_class_3_concurrent_replay_active_conflict_and_double_resolve_co
         .unwrap_err();
     assert_eq!(dup_resolve.envelope.code, ErrorCode::Conflict);
 
-    wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::TurnCompleted { run_id, .. } if run_id.as_ref() == Some(&sent2.run_id))
-    })
-    .await;
+    let _ = wait_for_turn_completed(&mut rx, &sent2.run_id).await;
 
     svc.shutdown(Duration::from_secs(3)).await;
     svc.storage.close().await.unwrap();
@@ -741,30 +601,11 @@ async fn failure_class_4_interrupt_stops_streaming_turn_and_unblocks_pending_app
     let harness = create_fake_acp_harness(Duration::from_secs(10)).await;
     let svc = &harness.services;
 
-    let thread = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Interrupt test".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
+    let thread = create_thread(svc, None, "Interrupt test").await;
     let mut rx = svc.subscribe_events();
 
     // Case A: Interrupt active streaming turn (`CANCEL_ME`).
-    let turn_cancel = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-interrupt-stream").unwrap(),
-                content: "CANCEL_ME".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let turn_cancel = send_msg(svc, &thread.id, "idem-interrupt-stream", "CANCEL_ME").await;
 
     wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
         matches!(ev, ThreadEvent::TextDelta { run_id, .. } if run_id.as_ref() == Some(&turn_cancel.run_id))
@@ -785,22 +626,8 @@ async fn failure_class_4_interrupt_stops_streaming_turn_and_unblocks_pending_app
     assert_eq!(asst_a.status, TurnStatus::Interrupted);
 
     // Case B: Interrupt while suspended on `NEED_PERMISSION`.
-    let turn_perm = svc
-        .threads
-        .send_message(
-            &thread.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-interrupt-perm").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-
-    wait_for_thread_event(&mut rx, Duration::from_secs(10), |ev| {
-        matches!(ev, ThreadEvent::ApprovalRequested { run_id, .. } if run_id.as_ref() == Some(&turn_perm.run_id))
-    })
-    .await;
+    let turn_perm = send_msg(svc, &thread.id, "idem-interrupt-perm", "NEED_PERMISSION").await;
+    let _ = wait_for_approval_requested(&mut rx, &turn_perm.run_id).await;
 
     let int_perm = svc.threads.interrupt(&thread.id).await.unwrap();
     assert!(int_perm.interrupted);
@@ -833,50 +660,11 @@ async fn failure_class_5_shutdown_reaps_all_spawned_agent_subprocesses() {
     let harness = create_fake_acp_harness(Duration::from_secs(10)).await;
     let svc = &harness.services;
 
-    let thr1 = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Shutdown stream".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
-    let thr2 = svc
-        .threads
-        .create(ThreadCreateInput {
-            project_id: None,
-            title: "Shutdown approval".to_owned(),
-            agent_driver: None,
-            model: None,
-        })
-        .await
-        .unwrap();
-
+    let thr1 = create_thread(svc, None, "Shutdown stream").await;
+    let thr2 = create_thread(svc, None, "Shutdown approval").await;
     let mut rx = svc.subscribe_events();
-    let run1 = svc
-        .threads
-        .send_message(
-            &thr1.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-shutdown-1").unwrap(),
-                content: "CANCEL_ME".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-    let run2 = svc
-        .threads
-        .send_message(
-            &thr2.id,
-            ThreadSendMessageInput {
-                idempotency_key: IdempotencyKey::new("idem-shutdown-2").unwrap(),
-                content: "NEED_PERMISSION".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    let run1 = send_msg(svc, &thr1.id, "idem-shutdown-1", "CANCEL_ME").await;
+    let run2 = send_msg(svc, &thr2.id, "idem-shutdown-2", "NEED_PERMISSION").await;
 
     let mut saw_stream = false;
     let mut saw_approval = false;
@@ -912,5 +700,57 @@ async fn failure_class_5_shutdown_reaps_all_spawned_agent_subprocesses() {
     assert_eq!(harness.registry.active_count(), 0);
     assert_eq!(harness.registry.tracked_pgid_count(), 0);
 
+    svc.storage.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn interrupt_during_permission_request_leaves_no_ghost_approvals_or_stale_status() {
+    let harness = create_fake_acp_harness(Duration::from_secs(30)).await;
+    let svc = &harness.services;
+
+    let thread = create_thread(svc, None, "Interrupt permission race").await;
+
+    // Case A: Repeatedly interrupt immediately after starting NEED_PERMISSION so cancellation
+    // races directly against `on_permission_request` and approval persistence.
+    for idx in 0..3 {
+        let _sent = send_msg(
+            svc,
+            &thread.id,
+            &format!("idem-race-{idx}"),
+            "NEED_PERMISSION",
+        )
+        .await;
+
+        tokio::time::sleep(Duration::from_millis(idx * 15)).await;
+        let _ = svc.threads.interrupt(&thread.id).await.unwrap();
+
+        assert_eq!(svc.runs.active_run_count(), 0, "iteration={idx}");
+        assert_eq!(
+            svc.approvals.count_pending().await.unwrap(),
+            0,
+            "ghost pending approval left on iteration={idx}"
+        );
+        let detail = svc.threads.get(&thread.id).await.unwrap();
+        assert_ne!(
+            detail.thread.status,
+            ThreadStatus::WaitingApproval,
+            "thread stuck in WaitingApproval on iteration={idx}"
+        );
+        assert!(detail.pending_approvals.is_empty(), "iteration={idx}");
+    }
+
+    // Case B: Calling interrupt when the thread has already settled Idle must not overwrite status.
+    let mut rx = svc.subscribe_events();
+    let fast = send_msg(svc, &thread.id, "idem-race-settled", "quick").await;
+    let _ = wait_for_turn_completed(&mut rx, &fast.run_id).await;
+
+    let idle_interrupt = svc.threads.interrupt(&thread.id).await.unwrap();
+    assert!(!idle_interrupt.interrupted);
+    assert_eq!(
+        svc.threads.get(&thread.id).await.unwrap().thread.status,
+        ThreadStatus::Idle
+    );
+
+    svc.shutdown(Duration::from_secs(3)).await;
     svc.storage.close().await.unwrap();
 }

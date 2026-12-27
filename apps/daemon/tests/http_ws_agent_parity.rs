@@ -32,8 +32,8 @@ use maltor_daemon_core::runtime::{DaemonEnvMode, OriginHostPolicy, TokenStore};
 use maltor_daemon_core::spawner::RegistryAgentSpawner;
 use maltor_daemon_core::storage::{StorageClient, StorageOpenOptions};
 use maltor_process::ProcessRegistry;
-use maltord::ws::{WsHub, build_ws_router_with_hub};
-use maltord::{MaltordState, build_maltord_router, http};
+use maltord::ws::WsHub;
+use maltord::{MaltordState, build_maltord_router_with_ws_hub};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -89,6 +89,26 @@ impl TestServer {
         pty_coalesce_window: Duration,
         extra_allowed_origins: Vec<String>,
     ) -> Self {
+        Self::boot(
+            "daemon-parity-1",
+            mode,
+            ws_auth_timeout,
+            ws_ring_capacity,
+            pty_coalesce_window,
+            extra_allowed_origins,
+        )
+        .await
+        .0
+    }
+
+    async fn boot(
+        instance_name: &str,
+        mode: DaemonEnvMode,
+        ws_auth_timeout: Duration,
+        ws_ring_capacity: usize,
+        pty_coalesce_window: Duration,
+        extra_allowed_origins: Vec<String>,
+    ) -> (Self, Arc<WsHub>) {
         let temp_dir = tempfile::tempdir().expect("create temp dir");
         let db_path = temp_dir.path().join("data").join("maltor.sqlite");
         let workspace_dir = temp_dir.path().join("workspace");
@@ -104,7 +124,7 @@ impl TestServer {
         let addr = listener.local_addr().expect("local_addr");
         let host_header = format!("127.0.0.1:{}", addr.port());
 
-        let daemon_instance_id = DaemonInstanceId::new("daemon-parity-1").unwrap();
+        let daemon_instance_id = DaemonInstanceId::new(instance_name).unwrap();
         let registry = ProcessRegistry::new();
         let spawner = Arc::new(RegistryAgentSpawner::new(registry.clone()));
         let resolver = Arc::new(StaticCommandLaunchResolver::new(
@@ -144,7 +164,8 @@ impl TestServer {
         state.ws_ring_capacity = ws_ring_capacity;
         state.pty_coalesce_window = pty_coalesce_window;
 
-        let router = build_maltord_router(state.clone()).expect("build maltord router");
+        let (router, hub) =
+            build_maltord_router_with_ws_hub(state.clone()).expect("build maltord router");
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
         let server_task = tokio::spawn(async move {
             let _ = axum::serve(listener, router)
@@ -154,16 +175,19 @@ impl TestServer {
                 .await;
         });
 
-        Self {
-            addr,
-            host_header,
-            token: TEST_TOKEN.to_owned(),
-            state,
-            workspace_dir,
-            shutdown_tx: Some(shutdown_tx),
-            server_task: Some(server_task),
-            _temp_dir: temp_dir,
-        }
+        (
+            Self {
+                addr,
+                host_header,
+                token: TEST_TOKEN.to_owned(),
+                state,
+                workspace_dir,
+                shutdown_tx: Some(shutdown_tx),
+                server_task: Some(server_task),
+                _temp_dir: temp_dir,
+            },
+            hub,
+        )
     }
 
     async fn shutdown(mut self) {
@@ -358,7 +382,9 @@ async fn http_security_cors_health_auth_echo_and_malformed_inputs_enforced_fail_
     );
     assert_eq!(
         preflight.header("access-control-allow-headers"),
-        Some("authorization, content-type, x-request-id, mcp-session-id, last-event-id")
+        Some(
+            "authorization, content-type, accept, x-request-id, mcp-session-id, mcp-protocol-version, last-event-id"
+        )
     );
     assert_eq!(preflight.header("access-control-max-age"), Some("600"));
 
@@ -653,6 +679,32 @@ async fn ws_expect_close_code(ws: &mut WsStream, timeout: Duration) -> u16 {
     }
 }
 
+async fn ws_expect_auth_error_close(ws: &mut WsStream) {
+    match ws_next_frame(ws, Duration::from_secs(2)).await {
+        WsServerControlFrame::AuthError { error } => {
+            assert_eq!(error.code, ErrorCode::Unauthorized);
+        }
+        other => panic!("expected auth_error, got {other:?}"),
+    }
+    assert_eq!(ws_expect_close_code(ws, Duration::from_secs(2)).await, 4001);
+}
+
+async fn ws_ping_pong(ws: &mut WsStream, timestamp: &str) {
+    ws_send_json(
+        ws,
+        &WsClientFrame::Ping {
+            timestamp: Some(timestamp.to_owned()),
+        },
+    )
+    .await;
+    assert_eq!(
+        ws_next_frame(ws, Duration::from_secs(2)).await,
+        WsServerControlFrame::Pong {
+            timestamp: timestamp.to_owned(),
+        }
+    );
+}
+
 #[tokio::test]
 async fn ws_handshake_auth_timeout_4001_instance_mismatch_and_pty_coalescing() {
     let server = TestServer::start_with_options(
@@ -684,16 +736,7 @@ async fn ws_handshake_auth_timeout_4001_instance_mismatch_and_pty_coalescing() {
         },
     )
     .await;
-    match ws_next_frame(&mut bad_token_ws, Duration::from_secs(2)).await {
-        WsServerControlFrame::AuthError { error } => {
-            assert_eq!(error.code, ErrorCode::Unauthorized);
-        }
-        other => panic!("expected auth_error, got {other:?}"),
-    }
-    assert_eq!(
-        ws_expect_close_code(&mut bad_token_ws, Duration::from_secs(2)).await,
-        4001
-    );
+    ws_expect_auth_error_close(&mut bad_token_ws).await;
 
     let mut non_auth_ws = connect_ws(server.addr, &[]).await.expect("connect ws");
     ws_send_json(
@@ -705,24 +748,10 @@ async fn ws_handshake_auth_timeout_4001_instance_mismatch_and_pty_coalescing() {
         },
     )
     .await;
-    assert!(matches!(
-        ws_next_frame(&mut non_auth_ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::AuthError { .. }
-    ));
-    assert_eq!(
-        ws_expect_close_code(&mut non_auth_ws, Duration::from_secs(2)).await,
-        4001
-    );
+    ws_expect_auth_error_close(&mut non_auth_ws).await;
 
     let mut timeout_ws = connect_ws(server.addr, &[]).await.expect("connect ws");
-    assert!(matches!(
-        ws_next_frame(&mut timeout_ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::AuthError { .. }
-    ));
-    assert_eq!(
-        ws_expect_close_code(&mut timeout_ws, Duration::from_secs(2)).await,
-        4001
-    );
+    ws_expect_auth_error_close(&mut timeout_ws).await;
 
     // 3. Valid auth -> auth_ok, ping -> pong, instance_mismatch, and real PtyPool 32ms coalescing.
     let mut ws = connect_ws(server.addr, &[]).await.expect("connect ws");
@@ -740,19 +769,7 @@ async fn ws_handshake_auth_timeout_4001_instance_mismatch_and_pty_coalescing() {
         }
     );
 
-    ws_send_json(
-        &mut ws,
-        &WsClientFrame::Ping {
-            timestamp: Some("2026-12-26T00:00:00.000Z".to_owned()),
-        },
-    )
-    .await;
-    assert_eq!(
-        ws_next_frame(&mut ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::Pong {
-            timestamp: "2026-12-26T00:00:00.000Z".to_owned(),
-        }
-    );
+    ws_ping_pong(&mut ws, "2026-12-26T00:00:00.000Z").await;
 
     let wrong_id = DaemonInstanceId::new("daemon-other-99").unwrap();
     ws_send_json(
@@ -836,82 +853,15 @@ async fn ws_handshake_auth_timeout_4001_instance_mismatch_and_pty_coalescing() {
 }
 
 async fn start_ws_hub_server() -> (TestServer, Arc<WsHub>) {
-    let temp_dir = tempfile::tempdir().expect("create temp dir");
-    let db_path = temp_dir.path().join("data").join("maltor.sqlite");
-    let workspace_dir = temp_dir.path().join("workspace");
-    std::fs::create_dir_all(&workspace_dir).expect("create workspace dir");
-
-    let (storage, _) = StorageClient::open(StorageOpenOptions::file(&db_path))
-        .await
-        .expect("open real SQLite WAL storage");
-
-    let listener = TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind ephemeral loopback TCP listener");
-    let addr = listener.local_addr().expect("local_addr");
-    let host_header = format!("127.0.0.1:{}", addr.port());
-
-    let daemon_instance_id = DaemonInstanceId::new("daemon-ring-1").unwrap();
-    let registry = ProcessRegistry::new();
-    let spawner = Arc::new(RegistryAgentSpawner::new(registry.clone()));
-    let resolver = Arc::new(StaticCommandLaunchResolver::new(
-        node_command(),
-        vec![fake_acp_agent_path().to_string_lossy().into_owned()],
-    ));
-
-    let domains = DomainServices::new(DomainServicesConfig::new(
-        daemon_instance_id.clone(),
-        storage,
-        spawner,
-        resolver,
-    ));
-    let pty_pool = PtyPool::new(PtyPoolOptions::default());
-    let token_store = Arc::new(TokenStore::new(Some(TEST_TOKEN.to_owned())).unwrap());
-    let origin_host_policy = Arc::new(
-        OriginHostPolicy::for_bind("127.0.0.1", addr.port(), DaemonEnvMode::Development, vec![])
-            .unwrap(),
-    );
-    let capabilities = SystemCapabilities {
-        acp_v1: true,
-        mcp_streamable_http: true,
-        pty: true,
-        web_static: false,
-    };
-
-    let state = MaltordState::new(
-        daemon_instance_id,
-        domains,
-        pty_pool,
-        registry,
-        token_store,
-        origin_host_policy,
-        capabilities,
-    );
-
-    let (ws_router, hub) = build_ws_router_with_hub(state.clone());
-    let router = http::apply_security_layer(ws_router, state.clone());
-    let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
-    let server_task = tokio::spawn(async move {
-        let _ = axum::serve(listener, router)
-            .with_graceful_shutdown(async move {
-                let _ = shutdown_rx.await;
-            })
-            .await;
-    });
-
-    (
-        TestServer {
-            addr,
-            host_header,
-            token: TEST_TOKEN.to_owned(),
-            state,
-            workspace_dir,
-            shutdown_tx: Some(shutdown_tx),
-            server_task: Some(server_task),
-            _temp_dir: temp_dir,
-        },
-        hub,
+    TestServer::boot(
+        "daemon-ring-1",
+        DaemonEnvMode::Development,
+        Duration::from_secs(5),
+        512,
+        Duration::from_millis(32),
+        vec![],
     )
+    .await
 }
 
 #[tokio::test]
@@ -923,14 +873,7 @@ async fn ws_512_ring_overflow_replay_too_old_instance_mismatch_precedence_and_ex
     let mut bad_upgrade_ws = connect_ws(server.addr, &[("Authorization", "Bearer invalid")])
         .await
         .expect("upgrade completes then fails auth");
-    assert!(matches!(
-        ws_next_frame(&mut bad_upgrade_ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::AuthError { .. }
-    ));
-    assert_eq!(
-        ws_expect_close_code(&mut bad_upgrade_ws, Duration::from_secs(2)).await,
-        4001
-    );
+    ws_expect_auth_error_close(&mut bad_upgrade_ws).await;
 
     // 2. Malformed JSON & legacy afterSeq before auth -> auth_error + close 4001.
     for raw_bad in [
@@ -941,14 +884,7 @@ async fn ws_512_ring_overflow_replay_too_old_instance_mismatch_precedence_and_ex
         ws.send(TungsteniteMessage::Text(raw_bad.into()))
             .await
             .unwrap();
-        assert!(matches!(
-            ws_next_frame(&mut ws, Duration::from_secs(2)).await,
-            WsServerControlFrame::AuthError { .. }
-        ));
-        assert_eq!(
-            ws_expect_close_code(&mut ws, Duration::from_secs(2)).await,
-            4001
-        );
+        ws_expect_auth_error_close(&mut ws).await;
     }
 
     // 3. Publish 520 events (>512 ring capacity) so oldestAvailableSeq == 9, latestSeq == 520.
@@ -984,19 +920,7 @@ async fn ws_512_ring_overflow_replay_too_old_instance_mismatch_precedence_and_ex
     ))
     .await
     .unwrap();
-    ws_send_json(
-        &mut ws,
-        &WsClientFrame::Ping {
-            timestamp: Some("2026-12-26T00:00:01.000Z".to_owned()),
-        },
-    )
-    .await;
-    assert_eq!(
-        ws_next_frame(&mut ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::Pong {
-            timestamp: "2026-12-26T00:00:01.000Z".to_owned(),
-        }
-    );
+    ws_ping_pong(&mut ws, "2026-12-26T00:00:01.000Z").await;
 
     // 5. daemonInstanceId mismatch MUST be checked BEFORE lastSeq on overflowed ring.
     let wrong_id = DaemonInstanceId::new("daemon-stale-999").unwrap();
@@ -1071,38 +995,14 @@ async fn ws_512_ring_overflow_replay_too_old_instance_mismatch_precedence_and_ex
     )
     .await;
     // Synchronize via ping->pong so the server has processed unsubscribe.
-    ws_send_json(
-        &mut ws,
-        &WsClientFrame::Ping {
-            timestamp: Some("2026-12-26T00:00:02.000Z".to_owned()),
-        },
-    )
-    .await;
-    assert_eq!(
-        ws_next_frame(&mut ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::Pong {
-            timestamp: "2026-12-26T00:00:02.000Z".to_owned(),
-        }
-    );
+    ws_ping_pong(&mut ws, "2026-12-26T00:00:02.000Z").await;
     let _ = hub.publish(
         WsChannel::HostStatus,
         "host.status",
         json!({"activeRuns": 0, "pendingApprovals": 0, "uptimeMs": 9999}),
     );
-    ws_send_json(
-        &mut ws,
-        &WsClientFrame::Ping {
-            timestamp: Some("2026-12-26T00:00:03.000Z".to_owned()),
-        },
-    )
-    .await;
     // Next frame must be Pong directly (no event 521).
-    assert_eq!(
-        ws_next_frame(&mut ws, Duration::from_secs(2)).await,
-        WsServerControlFrame::Pong {
-            timestamp: "2026-12-26T00:00:03.000Z".to_owned(),
-        }
-    );
+    ws_ping_pong(&mut ws, "2026-12-26T00:00:03.000Z").await;
 
     // 9. Per-ptyId coalescing never merges across PTYs and flushes early at 64 KiB.
     ws_send_json(

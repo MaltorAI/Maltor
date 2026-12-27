@@ -383,10 +383,58 @@ pub async fn remove_runtime_metadata_if_owned(
     .map_err(|err| RuntimeError::TaskJoin(err.to_string()))?
 }
 
+/// Strips Win32 extended-length verbatim prefixes (`\\?\C:\...` / `\\?\UNC\...`) produced by
+/// `std::fs::canonicalize` on Windows so callers keep normal Win32 path semantics.
+#[must_use]
+pub fn normalize_canonical_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        strip_windows_verbatim_prefix(path)
+    }
+    #[cfg(not(windows))]
+    {
+        path
+    }
+}
+
+/// Converts `\\?\C:\...` to `C:\...` and `\\?\UNC\srv\share\...` to `\\srv\share\...`,
+/// leaving non-verbatim and POSIX paths unchanged.
+#[must_use]
+pub fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let Some(s) = path.to_str() else {
+        return path;
+    };
+    if let Some(unc_rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unc_rest}"));
+    }
+    if let Some(drive_rest) = s.strip_prefix(r"\\?\")
+        && drive_rest.as_bytes().get(1) == Some(&b':')
+    {
+        return PathBuf::from(drive_rest);
+    }
+    path
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strips_windows_verbatim_drive_and_unc_prefixes() {
+        assert_eq!(
+            strip_windows_verbatim_prefix(PathBuf::from(r"\\?\C:\Users\runner\worktrees\wt1")),
+            PathBuf::from(r"C:\Users\runner\worktrees\wt1")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(PathBuf::from(r"\\?\UNC\srv\share\wt1")),
+            PathBuf::from(r"\\srv\share\wt1")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(PathBuf::from("/tmp/worktrees/wt1")),
+            PathBuf::from("/tmp/worktrees/wt1")
+        );
+    }
 
     #[test]
     fn resolves_default_ports_paths_and_loopback_numeric_mcp_url() {

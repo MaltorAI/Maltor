@@ -20,6 +20,8 @@ pub const DEFAULT_MAX_LOCK_ATTEMPTS: usize = 6;
 
 const MAX_RECLAIM_WAIT_ATTEMPTS: usize = 40;
 const RECLAIM_WAIT_INTERVAL: Duration = Duration::from_millis(15);
+const EMPTY_LOCK_RETRY_ATTEMPTS: usize = 8;
+const EMPTY_LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -152,24 +154,24 @@ fn acquire_lock_blocking(
 
     let max_attempts = options.max_attempts.max(1);
 
-    #[cfg(unix)]
-    let _temp_guard = {
-        let suffix = Uuid::new_v4().simple().to_string();
-        let temp_path = parent.join(format!(
-            ".maltord.lock.{}.{}.tmp",
-            std::process::id(),
-            &suffix[..8]
-        ));
-        write_fsynced_exclusive_file(&temp_path, serialized.as_bytes())?;
-        TempFileGuard { path: temp_path }
-    };
+    let suffix = Uuid::new_v4().simple().to_string();
+    let temp_path = parent.join(format!(
+        ".maltord.lock.{}.{}.tmp",
+        std::process::id(),
+        &suffix[..8]
+    ));
+    write_fsynced_exclusive_file(&temp_path, serialized.as_bytes())?;
+    let _temp_guard = TempFileGuard { path: temp_path };
 
     for _attempt in 0..max_attempts {
-        #[cfg(unix)]
-        let publish_result = fs::hard_link(&_temp_guard.path, lock_path);
-
-        #[cfg(not(unix))]
-        let publish_result = write_fsynced_exclusive_file_raw(lock_path, serialized.as_bytes());
+        // Hard-link publishes the fully written, fsynced payload atomically on POSIX and Windows
+        // NTFS; fall back to direct `create_new` only on filesystems lacking hard-link support.
+        let publish_result = match fs::hard_link(&_temp_guard.path, lock_path) {
+            Err(err) if err.kind() == std::io::ErrorKind::Unsupported => {
+                write_fsynced_exclusive_file_raw(lock_path, serialized.as_bytes())
+            }
+            other => other,
+        };
 
         match publish_result {
             Ok(()) => return Ok(()),
@@ -260,44 +262,69 @@ fn inspect_and_reclaim_lock(
     lock_path: &Path,
     options: DaemonLockOptions,
 ) -> Result<(), RuntimeError> {
-    let metadata = match fs::metadata(lock_path) {
-        Ok(meta) => meta,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound || is_windows_contention(&err) => {
+    let mut metadata_opt = None;
+
+    for empty_attempt in 0..=EMPTY_LOCK_RETRY_ATTEMPTS {
+        let metadata = match fs::metadata(lock_path) {
+            Ok(meta) => meta,
+            Err(err)
+                if err.kind() == std::io::ErrorKind::NotFound || is_windows_contention(&err) =>
+            {
+                return Ok(());
+            }
+            Err(err) => {
+                return Err(RuntimeError::io(
+                    "stat daemon lock file",
+                    Some(lock_path.to_path_buf()),
+                    err,
+                ));
+            }
+        };
+
+        let raw = match fs::read_to_string(lock_path) {
+            Ok(raw) => raw,
+            Err(err)
+                if err.kind() == std::io::ErrorKind::NotFound || is_windows_contention(&err) =>
+            {
+                return Ok(());
+            }
+            Err(err) => {
+                return Err(RuntimeError::io(
+                    "read daemon lock file",
+                    Some(lock_path.to_path_buf()),
+                    err,
+                ));
+            }
+        };
+
+        if let Some((holder_pid, holder_instance_id)) = parse_lock_holder(&raw) {
+            if maltor_process::is_process_alive(holder_pid) {
+                return Err(RuntimeError::AlreadyRunning {
+                    pid: holder_pid,
+                    daemon_instance_id: holder_instance_id,
+                });
+            }
+            remove_file_ignoring_not_found(lock_path)?;
             return Ok(());
         }
-        Err(err) => {
-            return Err(RuntimeError::io(
-                "stat daemon lock file",
-                Some(lock_path.to_path_buf()),
-                err,
-            ));
-        }
-    };
 
-    let raw = match fs::read_to_string(lock_path) {
-        Ok(raw) => raw,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound || is_windows_contention(&err) => {
-            return Ok(());
+        // On filesystems without hard links, a fresh `create_new` lockfile is briefly 0 bytes
+        // between file creation and `write_all`; retry briefly so contenders observe the holder.
+        if raw.trim().is_empty()
+            && modified_age(&metadata) < options.corrupt_grace
+            && empty_attempt < EMPTY_LOCK_RETRY_ATTEMPTS
+        {
+            std::thread::sleep(EMPTY_LOCK_RETRY_INTERVAL);
+            continue;
         }
-        Err(err) => {
-            return Err(RuntimeError::io(
-                "read daemon lock file",
-                Some(lock_path.to_path_buf()),
-                err,
-            ));
-        }
-    };
 
-    if let Some((holder_pid, holder_instance_id)) = parse_lock_holder(&raw) {
-        if maltor_process::is_process_alive(holder_pid) {
-            return Err(RuntimeError::AlreadyRunning {
-                pid: holder_pid,
-                daemon_instance_id: holder_instance_id,
-            });
-        }
-        remove_file_ignoring_not_found(lock_path)?;
-        return Ok(());
+        metadata_opt = Some(metadata);
+        break;
     }
+
+    let Some(metadata) = metadata_opt else {
+        return Ok(());
+    };
 
     // Corrupt or unparseable lockfile: refuse to clobber within grace window so transient FS
     // anomalies or concurrent writers cannot be torn out from under a live startup.
@@ -362,11 +389,14 @@ fn release_lock_file_if_owned(lock_path: &Path, expected_id: &str) -> Result<boo
     }
 }
 
-#[cfg(unix)]
 fn write_fsynced_exclusive_file(path: &Path, content: &[u8]) -> Result<(), RuntimeError> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let mut opts = OpenOptions::new();
-    opts.write(true).create_new(true).mode(0o600);
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
     let mut file = opts.open(path).map_err(|err| {
         RuntimeError::io(
             "create temporary daemon lock file",
@@ -389,19 +419,29 @@ fn write_fsynced_exclusive_file(path: &Path, content: &[u8]) -> Result<(), Runti
         )
     })?;
     drop(file);
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|err| {
-        RuntimeError::io(
-            "chmod 0600 temporary daemon lock file",
-            Some(path.to_path_buf()),
-            err,
-        )
-    })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|err| {
+            RuntimeError::io(
+                "chmod 0600 temporary daemon lock file",
+                Some(path.to_path_buf()),
+                err,
+            )
+        })?;
+    }
     Ok(())
 }
 
-#[cfg(not(unix))]
 fn write_fsynced_exclusive_file_raw(path: &Path, content: &[u8]) -> Result<(), std::io::Error> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(path)?;
     file.write_all(content)?;
     file.sync_all()?;
     Ok(())
@@ -591,5 +631,50 @@ mod tests {
 
         assert!(winners[0].release().await.unwrap());
         assert!(!lock_path.exists());
+    }
+
+    #[tokio::test]
+    async fn fresh_empty_lockfile_being_populated_resolves_to_already_running() {
+        let temp = tempfile::tempdir().unwrap();
+        let lock_path = temp.path().join("maltord.lock");
+        let holder_id = DaemonInstanceId::new("holder-live").unwrap();
+        let contender_id = DaemonInstanceId::new("contender-2").unwrap();
+
+        // Simulate the brief 0-byte window of a `create_new` fallback before `write_all` finishes.
+        std::fs::write(&lock_path, "").unwrap();
+        let writer_path = lock_path.clone();
+        let writer_id = holder_id.clone();
+        let writer = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            let payload = serde_json::json!({
+                "pid": std::process::id(),
+                "startedAt": "2026-12-26T00:00:00.000Z",
+                "daemonInstanceId": writer_id.as_str(),
+            });
+            std::fs::write(&writer_path, payload.to_string()).unwrap();
+        });
+
+        let err = DaemonLock::acquire_with_options(
+            &lock_path,
+            contender_id,
+            DaemonLockOptions {
+                corrupt_grace: Duration::from_secs(60),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect_err("contender must fail closed against live holder");
+        writer.await.unwrap();
+
+        assert!(
+            matches!(
+                err,
+                RuntimeError::AlreadyRunning {
+                    pid,
+                    daemon_instance_id: Some(ref id),
+                } if pid == std::process::id() && id == &holder_id
+            ),
+            "expected AlreadyRunning after empty-file retry, got {err:?}"
+        );
     }
 }

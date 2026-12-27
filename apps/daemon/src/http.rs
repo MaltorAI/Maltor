@@ -35,8 +35,7 @@ use crate::state::MaltordState;
 
 const HEADER_X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const CORS_ALLOW_METHODS: &str = "GET, POST, PATCH, DELETE, OPTIONS";
-const CORS_ALLOW_HEADERS: &str =
-    "authorization, content-type, x-request-id, mcp-session-id, last-event-id";
+const CORS_ALLOW_HEADERS: &str = "authorization, content-type, accept, x-request-id, mcp-session-id, mcp-protocol-version, last-event-id";
 const CORS_MAX_AGE: &str = "600";
 const MAX_REQUEST_ID_LEN: usize = 128;
 
@@ -163,7 +162,7 @@ async fn require_bearer_auth(
     next.run(req).await
 }
 
-fn extract_single_header_str<'a>(
+pub(crate) fn extract_single_header_str<'a>(
     headers: &'a HeaderMap,
     name: &HeaderName,
 ) -> Result<Option<&'a str>, ()> {
@@ -198,7 +197,20 @@ fn apply_response_headers(
     allowed_origin: Option<&str>,
 ) {
     headers.insert(HEADER_X_REQUEST_ID, request_id.clone());
+    apply_cors_headers(
+        headers,
+        allowed_origin,
+        CORS_ALLOW_METHODS,
+        CORS_ALLOW_HEADERS,
+    );
+}
 
+pub(crate) fn apply_cors_headers(
+    headers: &mut HeaderMap,
+    allowed_origin: Option<&str>,
+    allow_methods: &'static str,
+    allow_headers: &'static str,
+) {
     if let Some(origin) = allowed_origin
         && let Ok(origin_val) = HeaderValue::from_str(origin)
     {
@@ -206,11 +218,11 @@ fn apply_response_headers(
         append_vary_origin(headers);
         headers.insert(
             header::ACCESS_CONTROL_ALLOW_METHODS,
-            HeaderValue::from_static(CORS_ALLOW_METHODS),
+            HeaderValue::from_static(allow_methods),
         );
         headers.insert(
             header::ACCESS_CONTROL_ALLOW_HEADERS,
-            HeaderValue::from_static(CORS_ALLOW_HEADERS),
+            HeaderValue::from_static(allow_headers),
         );
         headers.insert(
             header::ACCESS_CONTROL_MAX_AGE,
@@ -219,7 +231,7 @@ fn apply_response_headers(
     }
 }
 
-fn append_vary_origin(headers: &mut HeaderMap) {
+pub(crate) fn append_vary_origin(headers: &mut HeaderMap) {
     let existing = headers
         .get(header::VARY)
         .and_then(|v| v.to_str().ok())

@@ -34,6 +34,7 @@ use uuid::Uuid;
 use crate::error::TransportError;
 use crate::mcp::{numeric_loopback_mcp_url, validate_loopback_mcp_url};
 use crate::state::{MaltordState, WebServeOption};
+use crate::ws::WsHub;
 
 const DEFAULT_KILL_GRACE: Duration = Duration::from_millis(2_000);
 const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
@@ -478,7 +479,7 @@ async fn finish_startup_with_lock_and_storage(
     );
     state.web = options.web;
 
-    let router = crate::build_maltord_router(state.clone())?;
+    let (router, ws_hub) = crate::build_maltord_router_with_ws_hub(state.clone())?;
 
     let started_at = now_utc_iso8601();
     let mut metadata = config.build_runtime_metadata(
@@ -504,6 +505,7 @@ async fn finish_startup_with_lock_and_storage(
 
     let shutdown = build_shutdown_coordinator(
         state.clone(),
+        ws_hub,
         shutdown_tx,
         server_handle,
         domains,
@@ -534,6 +536,7 @@ async fn finish_startup_with_lock_and_storage(
 #[allow(clippy::too_many_arguments)]
 fn build_shutdown_coordinator(
     state: MaltordState,
+    ws_hub: Arc<WsHub>,
     shutdown_tx: oneshot::Sender<()>,
     server_handle: JoinHandle<Result<(), std::io::Error>>,
     domains: DomainServices,
@@ -549,6 +552,11 @@ fn build_shutdown_coordinator(
     let ready_state = state;
     coordinator.register_step("mark_not_ready", move || async move {
         ready_state.set_ready(false);
+        Ok(())
+    });
+
+    coordinator.register_step("shutdown_ws_hub", move || async move {
+        ws_hub.shutdown();
         Ok(())
     });
 

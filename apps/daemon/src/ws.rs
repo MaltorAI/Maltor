@@ -31,6 +31,9 @@ use crate::state::MaltordState;
 const AUTH_ERROR_CLOSE_CODE: u16 = 4001;
 const MAX_PTY_COALESCE_BYTES: usize = 64 * 1024;
 const MANUAL_PTY_CHANNEL_CAPACITY: usize = 1024;
+const MAX_WS_MESSAGE_BYTES: usize = 64 * 1024;
+const MAX_WS_FRAME_BYTES: usize = 64 * 1024;
+const MAX_WS_WRITE_BUFFER_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone)]
 struct WsRouteState {
@@ -46,7 +49,7 @@ pub struct WsHub {
 
 impl Drop for WsHub {
     fn drop(&mut self) {
-        let _ = self.shutdown_tx.send(true);
+        self.shutdown();
     }
 }
 
@@ -173,9 +176,21 @@ impl WsHub {
             .try_send((pty_id.into(), chunk.into()));
     }
 
+    /// Signals all active WebSocket connections and background bridge/coalescer tasks to shut down.
+    pub fn shutdown(&self) {
+        let _ = self.shutdown_tx.send(true);
+    }
+
     fn subscribe_shutdown(&self) -> watch::Receiver<bool> {
         self.shutdown_tx.subscribe()
     }
+}
+
+async fn wait_for_shutdown(rx: &mut watch::Receiver<bool>) {
+    if *rx.borrow() {
+        return;
+    }
+    let _ = rx.wait_for(|stopped| *stopped).await;
 }
 
 impl WsHubInner {
@@ -391,7 +406,7 @@ fn spawn_domain_event_bridge(
     tokio::spawn(async move {
         loop {
             let received = tokio::select! {
-                _ = shutdown_rx.changed() => break,
+                _ = wait_for_shutdown(&mut shutdown_rx) => break,
                 item = domain_rx.recv() => item,
             };
 
@@ -509,7 +524,7 @@ fn spawn_pty_coalescer(
         loop {
             if batches.is_empty() {
                 tokio::select! {
-                    _ = shutdown_rx.changed() => break,
+                    _ = wait_for_shutdown(&mut shutdown_rx) => break,
                     item = pty_rx.recv(), if !pty_closed => {
                         let Some(inner) = weak_inner.upgrade() else { break; };
                         match item {
@@ -538,7 +553,7 @@ fn spawn_pty_coalescer(
                     .unwrap_or_else(Instant::now);
 
                 tokio::select! {
-                    _ = shutdown_rx.changed() => break,
+                    _ = wait_for_shutdown(&mut shutdown_rx) => break,
                     _ = tokio::time::sleep_until(next_deadline) => {
                         let Some(inner) = weak_inner.upgrade() else { break; };
                         flush_expired_pty_batches(&inner, &mut batches, Instant::now());
@@ -574,10 +589,15 @@ async fn ws_upgrade_handler(
     State(route_state): State<WsRouteState>,
 ) -> Response {
     let upgrade_auth = evaluate_upgrade_auth(&headers, &route_state.hub.inner.state);
-    let hub = Arc::clone(&route_state.hub);
-    let shutdown_rx = hub.subscribe_shutdown();
+    // Pass `Arc<WsHubInner>` rather than `Arc<WsHub>` so active sockets never keep `WsHub` alive
+    // past shutdown.
+    let inner = Arc::clone(&route_state.hub.inner);
+    let shutdown_rx = route_state.hub.subscribe_shutdown();
 
-    ws.on_upgrade(move |socket| handle_socket(socket, hub, shutdown_rx, upgrade_auth))
+    ws.max_message_size(MAX_WS_MESSAGE_BYTES)
+        .max_frame_size(MAX_WS_FRAME_BYTES)
+        .max_write_buffer_size(MAX_WS_WRITE_BUFFER_BYTES)
+        .on_upgrade(move |socket| handle_socket(socket, inner, shutdown_rx, upgrade_auth))
 }
 
 fn evaluate_upgrade_auth(headers: &HeaderMap, state: &MaltordState) -> UpgradeAuth {
@@ -599,12 +619,11 @@ fn evaluate_upgrade_auth(headers: &HeaderMap, state: &MaltordState) -> UpgradeAu
 
 async fn handle_socket(
     socket: WebSocket,
-    hub: Arc<WsHub>,
+    inner: Arc<WsHubInner>,
     mut shutdown_rx: watch::Receiver<bool>,
     upgrade_auth: UpgradeAuth,
 ) {
     let (mut ws_tx, mut ws_rx) = socket.split();
-    let inner = Arc::clone(&hub.inner);
     let daemon_instance_id = inner.state.daemon_instance_id.clone();
 
     match upgrade_auth {
@@ -634,7 +653,7 @@ async fn handle_socket(
                 }
 
                 let next_msg = tokio::select! {
-                    _ = shutdown_rx.changed() => return,
+                    _ = wait_for_shutdown(&mut shutdown_rx) => return,
                     res = tokio::time::timeout(remaining, ws_rx.next()) => res,
                 };
 
@@ -671,37 +690,48 @@ async fn handle_socket(
                             return;
                         }
                     },
-                    Ok(Some(Ok(Message::Binary(bytes)))) => match std::str::from_utf8(&bytes) {
-                        Ok(text) => match parse_client_frame(text) {
-                            Ok(WsClientFrame::Auth { token }) => {
-                                if inner.state.token_store.verify_bearer(&token) {
-                                    break true;
-                                }
-                                send_auth_error_and_close(&mut ws_tx, "Invalid bearer token").await;
-                                return;
-                            }
-                            Ok(_) => {
-                                send_auth_error_and_close(
-                                    &mut ws_tx,
-                                    "Authentication required before sending frames",
-                                )
-                                .await;
-                                return;
-                            }
-                            Err(reason) => {
-                                send_auth_error_and_close(&mut ws_tx, reason).await;
-                                return;
-                            }
-                        },
-                        Err(_) => {
+                    Ok(Some(Ok(Message::Binary(bytes)))) => {
+                        if bytes.len() > MAX_WS_MESSAGE_BYTES {
                             send_auth_error_and_close(
                                 &mut ws_tx,
-                                "Malformed JSON frame before authentication",
+                                "Frame exceeds maximum allowed size",
                             )
                             .await;
                             return;
                         }
-                    },
+                        match std::str::from_utf8(&bytes) {
+                            Ok(text) => match parse_client_frame(text) {
+                                Ok(WsClientFrame::Auth { token }) => {
+                                    if inner.state.token_store.verify_bearer(&token) {
+                                        break true;
+                                    }
+                                    send_auth_error_and_close(&mut ws_tx, "Invalid bearer token")
+                                        .await;
+                                    return;
+                                }
+                                Ok(_) => {
+                                    send_auth_error_and_close(
+                                        &mut ws_tx,
+                                        "Authentication required before sending frames",
+                                    )
+                                    .await;
+                                    return;
+                                }
+                                Err(reason) => {
+                                    send_auth_error_and_close(&mut ws_tx, reason).await;
+                                    return;
+                                }
+                            },
+                            Err(_) => {
+                                send_auth_error_and_close(
+                                    &mut ws_tx,
+                                    "Malformed JSON frame before authentication",
+                                )
+                                .await;
+                                return;
+                            }
+                        }
+                    }
                 }
             };
 
@@ -727,7 +757,7 @@ async fn handle_socket(
 
     loop {
         tokio::select! {
-            _ = shutdown_rx.changed() => {
+            _ = wait_for_shutdown(&mut shutdown_rx) => {
                 let _ = ws_tx.send(Message::Close(None)).await;
                 let _ = ws_tx.flush().await;
                 break;
@@ -761,14 +791,16 @@ async fn handle_socket(
                         }
                     }
                     Some(Ok(Message::Binary(bytes))) => {
-                        if let Ok(text) = std::str::from_utf8(&bytes)
+                        if bytes.len() <= MAX_WS_MESSAGE_BYTES
+                            && let Ok(text) = std::str::from_utf8(&bytes)
                             && !handle_authenticated_text(
                                 &inner,
                                 client_id,
                                 &outbound_tx,
                                 &mut ws_tx,
                                 text,
-                            ).await
+                            )
+                            .await
                         {
                             break;
                         }
@@ -786,6 +818,9 @@ async fn handle_authenticated_text(
     ws_tx: &mut SplitSink<WebSocket, Message>,
     text: &str,
 ) -> bool {
+    if text.len() > MAX_WS_MESSAGE_BYTES {
+        return true;
+    }
     let Ok(frame) = serde_json::from_str::<WsClientFrame>(text) else {
         // Post-auth malformed or legacy (e.g. `afterSeq`) frames are ignored fail-safe without
         // panicking or crashing the hub.
@@ -826,10 +861,10 @@ async fn handle_authenticated_text(
 }
 
 fn parse_client_frame(raw: &str) -> Result<WsClientFrame, &'static str> {
-    let value = serde_json::from_str::<serde_json::Value>(raw)
-        .map_err(|_| "Malformed JSON frame before authentication")?;
-    serde_json::from_value::<WsClientFrame>(value)
-        .map_err(|_| "Invalid frame before authentication")
+    if raw.len() > MAX_WS_MESSAGE_BYTES {
+        return Err("Frame exceeds maximum allowed size");
+    }
+    serde_json::from_str::<WsClientFrame>(raw).map_err(|_| "Invalid frame before authentication")
 }
 
 async fn send_control_frame(
@@ -900,5 +935,24 @@ mod tests {
                 format!("\"{}\"", thread_event_type_str(variant))
             );
         }
+    }
+
+    #[test]
+    fn parse_client_frame_rejects_oversized_payloads_before_json_deserialization() {
+        let valid = r#"{"type":"auth","token":"secret"}"#;
+        assert!(matches!(
+            parse_client_frame(valid),
+            Ok(WsClientFrame::Auth { token }) if token == "secret"
+        ));
+
+        let padding = " ".repeat(65 * 1024);
+        let oversized = format!(r#"{padding}{{"type":"auth","token":"secret"}}"#);
+        assert!(
+            matches!(
+                parse_client_frame(&oversized),
+                Err("Frame exceeds maximum allowed size")
+            ),
+            "oversized frame (> 64 KiB) must be rejected before JSON deserialization"
+        );
     }
 }

@@ -9,7 +9,8 @@ use axum::extract::{Request, State};
 use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use maltor_contract::errors::{DomainError, DomainErrorEnvelope, ErrorCode};
+use maltor_contract::errors::{DomainErrorEnvelope, ErrorCode};
+use maltor_daemon_core::runtime::normalize_canonical_path;
 
 use crate::error::TransportError;
 use crate::state::WebServeOption;
@@ -17,7 +18,7 @@ use crate::state::WebServeOption;
 const IMMUTABLE_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 const NO_CACHE_CONTROL: &str = "no-cache";
 const DEFAULT_WEB_DIST_DIR: &str = "./apps/web/dist";
-const RESERVED_PREFIXES: [&str; 5] = ["/api", "/ws", "/mcp", "/healthz", "/readyz"];
+const RESERVED_FIRST_SEGMENTS: [&str; 5] = ["api", "ws", "mcp", "healthz", "readyz"];
 
 #[cfg(feature = "embed-web")]
 #[derive(rust_embed::Embed)]
@@ -57,7 +58,7 @@ pub fn build_web_router(option: &WebServeOption) -> Result<Option<Router>, WebSt
 }
 
 fn validate_directory_root(root: &Path) -> Result<PathBuf, WebStaticError> {
-    let canonical = std::fs::canonicalize(root).map_err(|err| {
+    let canonical = canonicalize_normalized(root).map_err(|err| {
         WebStaticError::InvalidRoot(format!(
             "web static root '{}' is invalid or inaccessible: {err}",
             root.display()
@@ -109,24 +110,24 @@ async fn handle_web_request(State(source): State<WebAssetSource>, request: Reque
     let raw_path = request.uri().path();
 
     if is_reserved_prefix(raw_path) {
-        return not_found_response("Not found");
+        return TransportError::not_found("Not found").into_response();
     }
 
     if has_raw_traversal_or_forbidden_bytes(raw_path) {
-        return forbidden_path_response("Path traversal is forbidden");
+        return TransportError::forbidden_origin("Path traversal is forbidden").into_response();
     }
 
     let decoded_path = match percent_decode_path(raw_path) {
         Ok(decoded) => decoded,
-        Err(reason) => return invalid_input_response(&reason),
+        Err(reason) => return TransportError::invalid_input(reason).into_response(),
     };
 
     if has_decoded_traversal_or_forbidden_bytes(&decoded_path) {
-        return forbidden_path_response("Path traversal is forbidden");
+        return TransportError::forbidden_origin("Path traversal is forbidden").into_response();
     }
 
     if is_reserved_prefix(&decoded_path) {
-        return not_found_response("Not found");
+        return TransportError::not_found("Not found").into_response();
     }
 
     let method = request.method();
@@ -138,30 +139,39 @@ async fn handle_web_request(State(source): State<WebAssetSource>, request: Reque
         return method_not_allowed_response();
     };
 
-    let (relative_path, is_spa_candidate) = normalize_request_path(&decoded_path);
+    let (segments, is_spa_candidate) = normalize_request_segments(&decoded_path);
 
     match source {
         WebAssetSource::Directory(canonical_root) => {
-            serve_from_directory(canonical_root, relative_path, is_spa_candidate, is_head).await
+            serve_from_directory(canonical_root, segments, is_spa_candidate, is_head).await
         }
         #[cfg(feature = "embed-web")]
-        WebAssetSource::Embedded => serve_from_embedded(&relative_path, is_spa_candidate, is_head),
+        WebAssetSource::Embedded => {
+            let relative_path = segments.join("/");
+            serve_from_embedded(&relative_path, is_spa_candidate, is_head)
+        }
     }
 }
 
 fn is_reserved_prefix(path: &str) -> bool {
-    RESERVED_PREFIXES
-        .iter()
-        .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
+    let first = path
+        .split('/')
+        .find(|segment| !segment.is_empty() && *segment != ".");
+    first.is_some_and(|seg| {
+        RESERVED_FIRST_SEGMENTS
+            .iter()
+            .any(|reserved| seg.eq_ignore_ascii_case(reserved))
+    })
 }
 
 fn has_raw_traversal_or_forbidden_bytes(raw_path: &str) -> bool {
-    if raw_path.contains('\0') || raw_path.contains('\\') {
+    if raw_path.contains('\0') || raw_path.contains('\\') || raw_path.contains(':') {
         return true;
     }
     let lower = raw_path.to_ascii_lowercase();
     if lower.contains("%00")
         || lower.contains("%5c")
+        || lower.contains("%3a")
         || lower.contains("%2e%2e")
         || lower.contains("%252e")
     {
@@ -178,7 +188,9 @@ fn has_decoded_traversal_or_forbidden_bytes(decoded_path: &str) -> bool {
     if lower.contains("%2e%2e") || lower.contains("%5c") || lower.contains("%00") {
         return true;
     }
-    decoded_path.split('/').any(|segment| segment == "..")
+    decoded_path
+        .split('/')
+        .any(|segment| segment == ".." || segment.contains(':'))
 }
 
 fn percent_decode_path(raw: &str) -> Result<String, String> {
@@ -213,16 +225,21 @@ const fn decode_hex_nibble(byte: u8) -> Option<u8> {
     }
 }
 
-fn normalize_request_path(decoded_path: &str) -> (String, bool) {
-    let segments: Vec<&str> = decoded_path
+fn normalize_request_segments(decoded_path: &str) -> (Vec<String>, bool) {
+    let segments: Vec<String> = decoded_path
         .split('/')
         .filter(|segment| !segment.is_empty() && *segment != ".")
+        .map(ToOwned::to_owned)
         .collect();
     if segments.is_empty() {
-        return ("index.html".to_owned(), true);
+        return (vec!["index.html".to_owned()], true);
     }
     let last_has_extension = segments.last().is_some_and(|seg| seg.contains('.'));
-    (segments.join("/"), !last_has_extension)
+    (segments, !last_has_extension)
+}
+
+fn canonicalize_normalized(path: &Path) -> std::io::Result<PathBuf> {
+    std::fs::canonicalize(path).map(normalize_canonical_path)
 }
 
 enum DirectoryLookup {
@@ -244,7 +261,7 @@ enum SafeFileCheck {
 }
 
 fn check_safe_file(canonical_root: &Path, candidate: &Path) -> SafeFileCheck {
-    match std::fs::canonicalize(candidate) {
+    match canonicalize_normalized(candidate) {
         Ok(resolved) => {
             if !resolved.starts_with(canonical_root) {
                 return SafeFileCheck::Forbidden;
@@ -272,12 +289,16 @@ fn check_safe_file(canonical_root: &Path, candidate: &Path) -> SafeFileCheck {
 
 async fn serve_from_directory(
     canonical_root: Arc<PathBuf>,
-    relative_path: String,
+    segments: Vec<String>,
     is_spa_candidate: bool,
     is_head: bool,
 ) -> Response {
     let lookup = tokio::task::spawn_blocking(move || -> DirectoryLookup {
-        let candidate = canonical_root.join(&relative_path);
+        let mut candidate = canonical_root.as_ref().clone();
+        for segment in &segments {
+            candidate.push(segment);
+        }
+        let relative_path = segments.join("/");
         let target = match check_safe_file(&canonical_root, &candidate) {
             SafeFileCheck::File(path) => (path, relative_path),
             SafeFileCheck::Forbidden => return DirectoryLookup::Forbidden,
@@ -332,11 +353,15 @@ async fn serve_from_directory(
             body,
         }) => build_asset_response(&relative_path, content_len, body),
         Ok(DirectoryLookup::Forbidden) => {
-            forbidden_path_response("Path traversal or symlink escape is forbidden")
+            TransportError::forbidden_origin("Path traversal or symlink escape is forbidden")
+                .into_response()
         }
-        Ok(DirectoryLookup::Missing) => not_found_response("Asset not found"),
-        Ok(DirectoryLookup::IoError(msg)) => internal_error_response(&msg),
-        Err(err) => internal_error_response(&format!("static file worker failed: {err}")),
+        Ok(DirectoryLookup::Missing) => {
+            TransportError::not_found("Asset not found").into_response()
+        }
+        Ok(DirectoryLookup::IoError(msg)) => TransportError::internal_error(msg).into_response(),
+        Err(err) => TransportError::internal_error(format!("static file worker failed: {err}"))
+            .into_response(),
     }
 }
 
@@ -347,10 +372,13 @@ fn serve_from_embedded(relative_path: &str, is_spa_candidate: bool, is_head: boo
     } else if is_spa_candidate {
         match EmbeddedWebAssets::get("index.html") {
             Some(index) => ("index.html", index),
-            None => return not_found_response("Embedded web index.html not found"),
+            None => {
+                return TransportError::not_found("Embedded web index.html not found")
+                    .into_response();
+            }
         }
     } else {
-        return not_found_response("Asset not found");
+        return TransportError::not_found("Asset not found").into_response();
     };
 
     let len = asset.data.len();
@@ -452,46 +480,6 @@ fn content_type_for_path(relative_path: &str) -> String {
     }
 }
 
-fn not_found_response(message: &str) -> Response {
-    TransportError::Domain(DomainError::new(DomainErrorEnvelope {
-        code: ErrorCode::NotFound,
-        message: message.to_owned(),
-        retryable: false,
-        details: None,
-    }))
-    .into_response()
-}
-
-fn forbidden_path_response(message: &str) -> Response {
-    TransportError::Domain(DomainError::new(DomainErrorEnvelope {
-        code: ErrorCode::ForbiddenOrigin,
-        message: message.to_owned(),
-        retryable: false,
-        details: None,
-    }))
-    .into_response()
-}
-
-fn invalid_input_response(message: &str) -> Response {
-    TransportError::Domain(DomainError::new(DomainErrorEnvelope {
-        code: ErrorCode::InvalidInput,
-        message: message.to_owned(),
-        retryable: false,
-        details: None,
-    }))
-    .into_response()
-}
-
-fn internal_error_response(message: &str) -> Response {
-    TransportError::Domain(DomainError::new(DomainErrorEnvelope {
-        code: ErrorCode::InternalError,
-        message: message.to_owned(),
-        retryable: false,
-        details: None,
-    }))
-    .into_response()
-}
-
 fn method_not_allowed_response() -> Response {
     let envelope = DomainErrorEnvelope {
         code: ErrorCode::InvalidInput,
@@ -513,14 +501,31 @@ mod tests {
 
     #[test]
     fn classifies_reserved_prefixes_and_cache_control() {
-        assert!(is_reserved_prefix("/api"));
-        assert!(is_reserved_prefix("/api/v1/projects"));
-        assert!(is_reserved_prefix("/ws"));
-        assert!(is_reserved_prefix("/mcp"));
-        assert!(is_reserved_prefix("/healthz"));
-        assert!(is_reserved_prefix("/readyz"));
+        for reserved in [
+            "/api",
+            "/api/v1/projects",
+            "//api/v1/projects",
+            "/./api/v1/projects",
+            "/API/v1/projects",
+            "/ws",
+            "/WS",
+            "/mcp",
+            "/./mcp",
+            "/MCP/sub",
+            "/healthz",
+            "/HealthZ",
+            "/readyz",
+            "//./readyz",
+        ] {
+            assert!(
+                is_reserved_prefix(reserved),
+                "expected reserved: {reserved}"
+            );
+        }
         assert!(!is_reserved_prefix("/api-docs"));
         assert!(!is_reserved_prefix("/assets/app.js"));
+        assert!(!is_reserved_prefix("/"));
+        assert!(!is_reserved_prefix("/."));
 
         assert_eq!(cache_control_for_relative_path("index.html"), "no-cache");
         assert_eq!(

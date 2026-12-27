@@ -15,7 +15,7 @@ use maltor_contract::rpc::approvals::{
     ApprovalListPendingOutput, ApprovalListPendingQuery, ApprovalResolveInput,
 };
 use serde_json::json;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{broadcast, oneshot, watch};
 use uuid::Uuid;
 
 use crate::domains::{
@@ -30,6 +30,7 @@ use crate::time::now_utc_iso8601;
 pub const DEFAULT_APPROVAL_LEASE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 const APPROVAL_TIMEOUT_REASON: &str = "Approval lease timed out";
+const APPROVAL_CANCELLED_REASON: &str = "Thread interrupted";
 
 const HIGH_RISK_TOKENS: &[&str] = &[
     "rm", "delete", "drop", "push", "deploy", "sudo", "chmod", "chown", "kill", "write", "exec",
@@ -158,6 +159,17 @@ fn truncate_chars(raw: &str, max_chars: usize) -> String {
     }
 }
 
+async fn wait_for_cancel(rx: &mut watch::Receiver<bool>) {
+    if *rx.borrow() {
+        return;
+    }
+    // A dropped sender without `true` means no cancellation signal will arrive; park instead of
+    // spuriously cancelling an approval whose owner does not hold a cancel sender.
+    if rx.wait_for(|cancelled| *cancelled).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
 /// Coordinates durable approval persistence, session grants, and fail-closed lease timeouts.
 #[derive(Clone)]
 pub struct ApprovalsGate {
@@ -227,6 +239,23 @@ impl ApprovalsGate {
         run_id: Option<&RunId>,
         req: &AgentPermissionRequest,
     ) -> Result<PermissionDecision, DomainError> {
+        let (_cancel_tx, cancel_rx) = watch::channel(false);
+        self.request_approval_with_cancel(thread_id, turn_id, run_id, req, cancel_rx)
+            .await
+    }
+
+    pub async fn request_approval_with_cancel(
+        &self,
+        thread_id: &ThreadId,
+        turn_id: &TurnId,
+        run_id: Option<&RunId>,
+        req: &AgentPermissionRequest,
+        mut cancel_rx: watch::Receiver<bool>,
+    ) -> Result<PermissionDecision, DomainError> {
+        if *cancel_rx.borrow() {
+            return Ok(PermissionDecision::Cancelled);
+        }
+
         let tool_name = derive_tool_name(req);
         if self.is_approved_for_session(thread_id, &tool_name) {
             return Ok(select_permission_decision(
@@ -269,6 +298,9 @@ impl ApprovalsGate {
 
         let (tx, mut rx) = oneshot::channel::<PermissionDecision>();
         {
+            if *cancel_rx.borrow() {
+                return Ok(PermissionDecision::Cancelled);
+            }
             let mut guard = self
                 .state
                 .lock()
@@ -284,6 +316,13 @@ impl ApprovalsGate {
             );
         }
 
+        if *cancel_rx.borrow() {
+            if let Ok(mut guard) = self.state.lock() {
+                guard.pending.remove(&approval_id);
+            }
+            return Ok(PermissionDecision::Cancelled);
+        }
+
         let persisted = match self.storage.create_approval(approval).await {
             Ok(record) => record,
             Err(err) => {
@@ -293,6 +332,27 @@ impl ApprovalsGate {
                 return Err(storage_err(err));
             }
         };
+
+        if *cancel_rx.borrow() {
+            // Cancelled while persisting: `cancel_pending_for_thread` may have already drained
+            // `state.pending` before `create_approval` committed to SQLite, so unconditionally run
+            // the idempotent `WHERE status = 'pending'` SQLite denial without emitting an orphaned
+            // ApprovalRequested/ApprovalResolved pair.
+            if let Ok(mut guard) = self.state.lock() {
+                guard.pending.remove(&approval_id);
+            }
+            let _ = self
+                .storage
+                .resolve_approval(ResolveApprovalInput {
+                    id: approval_id,
+                    decision: ApprovalDecision::Denied,
+                    resolved_at: now_utc_iso8601(),
+                    reason: Some(APPROVAL_CANCELLED_REASON.to_owned()),
+                })
+                .await
+                .map_err(storage_err)?;
+            return Ok(PermissionDecision::Cancelled);
+        }
 
         let event_id = EventId::new(format!("evt-{}", Uuid::new_v4())).map_err(contract_err)?;
         let requested_event = self
@@ -317,47 +377,71 @@ impl ApprovalsGate {
             .event_bus
             .send(DomainBroadcastEvent::ApprovalUpdated(persisted));
 
-        match tokio::time::timeout(self.approval_lease_timeout, &mut rx).await {
-            Ok(Ok(decision)) => Ok(decision),
-            Ok(Err(_closed)) => Ok(PermissionDecision::Cancelled),
-            Err(_elapsed) => {
-                // Fail-closed timeout: claim ownership of the pending entry before DB update
-                // so a concurrent `resolve()` cannot double-emit `approval.resolved`.
-                let owned_entry = {
-                    let mut guard = self
-                        .state
-                        .lock()
-                        .map_err(|_| internal_error("approval gate lock poisoned"))?;
-                    guard.pending.remove(&approval_id)
-                };
-
-                if owned_entry.is_none() {
-                    return Ok(rx.try_recv().unwrap_or(PermissionDecision::Cancelled));
-                }
-
-                let resolved_at = now_utc_iso8601();
-                if let Some(resolved) = self
-                    .storage
-                    .resolve_approval(ResolveApprovalInput {
-                        id: approval_id,
-                        decision: ApprovalDecision::Denied,
-                        resolved_at: resolved_at.clone(),
-                        reason: Some(APPROVAL_TIMEOUT_REASON.to_owned()),
-                    })
-                    .await
-                    .map_err(storage_err)?
-                {
-                    self.emit_resolved_event(
-                        &resolved,
-                        run_id.cloned(),
-                        ApprovalDecision::Denied,
-                        resolved_at,
-                    )
-                    .await?;
-                }
-                Ok(PermissionDecision::Cancelled)
+        tokio::select! {
+            res = &mut rx => Ok(res.unwrap_or(PermissionDecision::Cancelled)),
+            _ = tokio::time::sleep(self.approval_lease_timeout) => {
+                self.expire_or_cancel_pending(
+                    &approval_id,
+                    run_id,
+                    APPROVAL_TIMEOUT_REASON,
+                    &mut rx,
+                )
+                .await
+            }
+            _ = wait_for_cancel(&mut cancel_rx) => {
+                self.expire_or_cancel_pending(
+                    &approval_id,
+                    run_id,
+                    APPROVAL_CANCELLED_REASON,
+                    &mut rx,
+                )
+                .await
             }
         }
+    }
+
+    async fn expire_or_cancel_pending(
+        &self,
+        approval_id: &ApprovalId,
+        run_id: Option<&RunId>,
+        reason: &str,
+        rx: &mut oneshot::Receiver<PermissionDecision>,
+    ) -> Result<PermissionDecision, DomainError> {
+        // Claim ownership of the pending entry before DB update so concurrent `resolve()` or
+        // `cancel_pending_for_thread()` cannot double-emit `approval.resolved`.
+        let owned_entry = {
+            let mut guard = self
+                .state
+                .lock()
+                .map_err(|_| internal_error("approval gate lock poisoned"))?;
+            guard.pending.remove(approval_id)
+        };
+
+        if owned_entry.is_none() {
+            return Ok(rx.try_recv().unwrap_or(PermissionDecision::Cancelled));
+        }
+
+        let resolved_at = now_utc_iso8601();
+        if let Some(resolved) = self
+            .storage
+            .resolve_approval(ResolveApprovalInput {
+                id: approval_id.clone(),
+                decision: ApprovalDecision::Denied,
+                resolved_at: resolved_at.clone(),
+                reason: Some(reason.to_owned()),
+            })
+            .await
+            .map_err(storage_err)?
+        {
+            self.emit_resolved_event(
+                &resolved,
+                run_id.cloned(),
+                ApprovalDecision::Denied,
+                resolved_at,
+            )
+            .await?;
+        }
+        Ok(PermissionDecision::Cancelled)
     }
 
     pub async fn resolve(
@@ -823,5 +907,78 @@ mod tests {
         let cancelled = gate.cancel_all_pending("shutdown").await.unwrap();
         assert_eq!(cancelled, 0);
         assert!(!gate.is_approved_for_session(&thread_id, "Run shell command"));
+    }
+
+    #[tokio::test]
+    async fn request_approval_with_cancel_skips_pre_cancelled_and_auto_denies_in_flight() {
+        let storage = StorageClient::open_in_memory().await.unwrap();
+        let (thread_id, turn_id, run_id) = seed_thread_and_turn(&storage).await;
+        let (bus_tx, mut bus_rx) = broadcast::channel(64);
+        let gate =
+            ApprovalsGate::new(storage.clone(), bus_tx).with_lease_timeout(Duration::from_secs(30));
+
+        // 1. Pre-cancelled signal returns Cancelled immediately without persisting any row.
+        let (pre_tx, pre_rx) = watch::channel(true);
+        drop(pre_tx);
+        let pre_res = gate
+            .request_approval_with_cancel(
+                &thread_id,
+                &turn_id,
+                Some(&run_id),
+                &sample_perm_req("Pre-cancelled command"),
+                pre_rx,
+            )
+            .await
+            .unwrap();
+        assert_eq!(pre_res, PermissionDecision::Cancelled);
+        assert_eq!(gate.count_pending().await.unwrap(), 0);
+
+        // 2. Cancel signal fired mid-wait auto-denies in SQLite immediately without waiting 30s.
+        let (cancel_tx, cancel_rx) = watch::channel(false);
+        let gate_req = gate.clone();
+        let tid_req = thread_id.clone();
+        let turn_req = turn_id.clone();
+        let run_req = run_id.clone();
+        let req_task = tokio::spawn(async move {
+            gate_req
+                .request_approval_with_cancel(
+                    &tid_req,
+                    &turn_req,
+                    Some(&run_req),
+                    &sample_perm_req("In-flight cancelled command"),
+                    cancel_rx,
+                )
+                .await
+        });
+
+        let requested_id = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if let Ok(DomainBroadcastEvent::ThreadEvent(ThreadEvent::ApprovalRequested {
+                    payload,
+                    ..
+                })) = bus_rx.recv().await
+                {
+                    break payload.approval.id;
+                }
+            }
+        })
+        .await
+        .expect("expected ApprovalRequested broadcast");
+
+        cancel_tx.send_replace(true);
+        let decision = tokio::time::timeout(Duration::from_secs(2), req_task)
+            .await
+            .expect("cancel must unblock approval immediately")
+            .unwrap()
+            .unwrap();
+        assert_eq!(decision, PermissionDecision::Cancelled);
+        assert_eq!(gate.count_pending().await.unwrap(), 0);
+
+        let stored = storage.get_approval(&requested_id).await.unwrap().unwrap();
+        assert_eq!(stored.status, ApprovalStatus::Denied);
+        assert_eq!(
+            stored.decision_reason.as_deref(),
+            Some(APPROVAL_CANCELLED_REASON)
+        );
     }
 }

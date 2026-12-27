@@ -270,81 +270,75 @@ async fn class2_live_pid_lock_collision_fails_closed_and_enforces_unix_0700_0600
     assert!(lock.release().await.unwrap());
 }
 
+fn write_lock_payload(path: &std::path::Path, pid: u32, started_at: &str, instance_id: &str) {
+    std::fs::write(
+        path,
+        json!({
+            "pid": pid,
+            "startedAt": started_at,
+            "daemonInstanceId": instance_id,
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+async fn race_lock_acquire(lock_path: &std::path::Path, prefix: &str, count: usize) -> DaemonLock {
+    let barrier = Arc::new(Barrier::new(count));
+    let mut tasks = Vec::with_capacity(count);
+    for i in 0..count {
+        let path = lock_path.to_path_buf();
+        let barrier = Arc::clone(&barrier);
+        let id_str = format!("{prefix}-{i}");
+        tasks.push(tokio::spawn(async move {
+            let id = DaemonInstanceId::new(id_str).unwrap();
+            barrier.wait().await;
+            DaemonLock::acquire(&path, id).await
+        }));
+    }
+    let mut winners = Vec::new();
+    let mut losers = Vec::new();
+    for task in tasks {
+        match task.await.unwrap() {
+            Ok(lock) => winners.push(lock),
+            Err(err) => losers.push(err),
+        }
+    }
+    assert_eq!(winners.len(), 1);
+    assert_eq!(losers.len(), count - 1);
+    assert!(
+        losers
+            .iter()
+            .all(|e| matches!(e, RuntimeError::AlreadyRunning { .. }))
+    );
+    winners.pop().unwrap()
+}
+
 #[tokio::test]
 async fn class3_concurrent_fresh_and_stale_lock_races_and_concurrent_idempotent_shutdown() {
     // Part A: 8 racing tasks on a fresh data_dir -> exactly 1 winner
     let fresh_temp = tempfile::tempdir().unwrap();
     let fresh_lock_path = fresh_temp.path().join("maltord.lock");
-    let fresh_barrier = Arc::new(Barrier::new(8));
-    let mut fresh_tasks = Vec::new();
-    for i in 0..8 {
-        let path = fresh_lock_path.clone();
-        let barrier = Arc::clone(&fresh_barrier);
-        fresh_tasks.push(tokio::spawn(async move {
-            let id = DaemonInstanceId::new(format!("fresh-{i}")).unwrap();
-            barrier.wait().await;
-            DaemonLock::acquire(&path, id).await
-        }));
-    }
-    let mut fresh_winners = Vec::new();
-    let mut fresh_losers = Vec::new();
-    for task in fresh_tasks {
-        match task.await.unwrap() {
-            Ok(lock) => fresh_winners.push(lock),
-            Err(err) => fresh_losers.push(err),
-        }
-    }
-    assert_eq!(fresh_winners.len(), 1);
-    assert_eq!(fresh_losers.len(), 7);
-    assert!(
-        fresh_losers
-            .iter()
-            .all(|e| matches!(e, RuntimeError::AlreadyRunning { .. }))
-    );
-    assert!(fresh_winners[0].release().await.unwrap());
+    let fresh_winner = race_lock_acquire(&fresh_lock_path, "fresh", 8).await;
+    assert!(fresh_winner.release().await.unwrap());
 
     // Part B: 8 racing tasks reclaiming a dead-PID stale lock -> exactly 1 winner
     let stale_temp = tempfile::tempdir().unwrap();
     let stale_lock_path = stale_temp.path().join("maltord.lock");
-    std::fs::write(
+    write_lock_payload(
         &stale_lock_path,
-        json!({
-            "pid": 999_999_999u32,
-            "startedAt": "2020-01-01T00:00:00.000Z",
-            "daemonInstanceId": "dead-prev-instance",
-        })
-        .to_string(),
-    )
-    .unwrap();
-
-    let stale_barrier = Arc::new(Barrier::new(8));
-    let mut stale_tasks = Vec::new();
-    for i in 0..8 {
-        let path = stale_lock_path.clone();
-        let barrier = Arc::clone(&stale_barrier);
-        stale_tasks.push(tokio::spawn(async move {
-            let id = DaemonInstanceId::new(format!("reclaim-{i}")).unwrap();
-            barrier.wait().await;
-            DaemonLock::acquire(&path, id).await
-        }));
-    }
-    let mut stale_winners = Vec::new();
-    let mut stale_losers = Vec::new();
-    for task in stale_tasks {
-        match task.await.unwrap() {
-            Ok(lock) => stale_winners.push(lock),
-            Err(err) => stale_losers.push(err),
-        }
-    }
-    assert_eq!(stale_winners.len(), 1);
-    assert_eq!(stale_losers.len(), 7);
+        999_999_999,
+        "2020-01-01T00:00:00.000Z",
+        "dead-prev-instance",
+    );
+    let stale_winner = race_lock_acquire(&stale_lock_path, "reclaim", 8).await;
     let winner_payload: DaemonLockPayload =
         serde_json::from_str(&std::fs::read_to_string(&stale_lock_path).unwrap()).unwrap();
     assert_eq!(
         winner_payload.daemon_instance_id,
-        *stale_winners[0].daemon_instance_id()
+        *stale_winner.daemon_instance_id()
     );
-    assert!(stale_winners[0].release().await.unwrap());
+    assert!(stale_winner.release().await.unwrap());
 
     // Part C: 8 concurrent ShutdownCoordinator::shutdown() callers execute steps exactly once
     let coordinator = ShutdownCoordinator::new();
@@ -475,16 +469,7 @@ async fn class4_startup_recovery_reaps_real_orphan_process_reconciles_db_and_pre
     // 3. Reclaim a dead-PID stale lock and run startup recovery
     let old_owner = DaemonInstanceId::new("inst-old-crashed").unwrap();
     let new_owner = DaemonInstanceId::new("inst-new-recovered").unwrap();
-    std::fs::write(
-        &cfg.lock_path,
-        json!({
-            "pid": 999_999_999u32,
-            "startedAt": seeded_at,
-            "daemonInstanceId": old_owner.as_str(),
-        })
-        .to_string(),
-    )
-    .unwrap();
+    write_lock_payload(&cfg.lock_path, 999_999_999, seeded_at, old_owner.as_str());
 
     let new_lock = DaemonLock::acquire(&cfg.lock_path, new_owner.clone())
         .await
@@ -566,16 +551,12 @@ async fn class4_startup_recovery_reaps_real_orphan_process_reconciles_db_and_pre
 
     // Simulate a late release from an older owner handle after a newer owner took over lock_path
     let fake_newer_id = DaemonInstanceId::new("inst-even-newer").unwrap();
-    std::fs::write(
+    write_lock_payload(
         &cfg.lock_path,
-        json!({
-            "pid": std::process::id(),
-            "startedAt": now_utc_iso8601(),
-            "daemonInstanceId": fake_newer_id.as_str(),
-        })
-        .to_string(),
-    )
-    .unwrap();
+        std::process::id(),
+        &now_utc_iso8601(),
+        fake_newer_id.as_str(),
+    );
     assert!(
         !new_lock.release().await.unwrap(),
         "outdated lock handle must not unlink newer owner's lock"

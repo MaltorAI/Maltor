@@ -16,6 +16,9 @@ use maltor_contract::events::thread::{ApprovalRequest, ThreadEvent};
 use maltor_contract::ids::DaemonInstanceId;
 use tokio::sync::broadcast;
 
+pub use crate::runtime::warm_pool::{
+    DEFAULT_MAX_IDLE_CONNECTIONS, WarmConnectionPool, WarmPoolPolicy, WarmPoolStats, WarmTier,
+};
 use crate::storage::{StorageClient, StorageError};
 
 pub use approvals::{
@@ -24,10 +27,8 @@ pub use approvals::{
 };
 pub use projects::ProjectsService;
 pub use runs::{
-    AgentLaunchResolver, AgentLaunchSpec, DEFAULT_WARM_POOL_MAX_CONNECTIONS, FnLaunchResolver,
-    RunsCoordinator, RunsCoordinatorConfig, StartRunInput, StaticCommandLaunchResolver,
-    ThreadRunReservation, WarmConnectionPool, WarmPoolConfig, WarmPoolSnapshot, WarmPoolTier,
-    map_canonical_event,
+    AgentLaunchResolver, AgentLaunchSpec, FnLaunchResolver, RunsCoordinator, RunsCoordinatorConfig,
+    StartRunInput, StaticCommandLaunchResolver, ThreadRunReservation, map_canonical_event,
 };
 pub use system::{
     DAEMON_PROTOCOL_VERSION, DEFAULT_ECHO_CACHE_CAPACITY, SystemService, SystemServiceConfig,
@@ -55,7 +56,7 @@ pub struct DomainServicesConfig {
     pub runtime_version: String,
     pub echo_cache_capacity: usize,
     pub approval_lease_timeout: Duration,
-    pub warm_pool_config: WarmPoolConfig,
+    pub warm_pool_policy: WarmPoolPolicy,
     pub default_agent_driver: String,
     pub event_bus_capacity: usize,
     pub extra_drivers: HashMap<String, Arc<dyn AgentDriver>>,
@@ -78,7 +79,7 @@ impl DomainServicesConfig {
             runtime_version: format!("rust {}", env!("CARGO_PKG_VERSION")),
             echo_cache_capacity: DEFAULT_ECHO_CACHE_CAPACITY,
             approval_lease_timeout: DEFAULT_APPROVAL_LEASE_TIMEOUT,
-            warm_pool_config: WarmPoolConfig::default(),
+            warm_pool_policy: WarmPoolPolicy::default(),
             default_agent_driver: DEFAULT_AGENT_DRIVER.to_owned(),
             event_bus_capacity: DEFAULT_EVENT_BUS_CAPACITY,
             extra_drivers: HashMap::new(),
@@ -92,8 +93,8 @@ impl DomainServicesConfig {
     }
 
     #[must_use]
-    pub const fn with_warm_pool_config(mut self, config: WarmPoolConfig) -> Self {
-        self.warm_pool_config = config;
+    pub const fn with_warm_pool_policy(mut self, policy: WarmPoolPolicy) -> Self {
+        self.warm_pool_policy = policy;
         self
     }
 
@@ -147,7 +148,7 @@ impl DomainServices {
             event_bus: event_bus.clone(),
             launch_resolver: config.launch_resolver,
             drivers,
-            warm_pool_config: config.warm_pool_config,
+            warm_pool_policy: config.warm_pool_policy,
         });
 
         let threads = ThreadsService::new(
