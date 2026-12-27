@@ -13,6 +13,7 @@ import {
 
 import { focusScopeManager } from "@/lib/focus-scope";
 import {
+  getHostPlatform,
   isLinuxPlatform,
   isMacPlatform,
   isWindowsPlatform,
@@ -49,9 +50,9 @@ export interface UseAppShortcutOptions {
   readonly target?: UseHotkeyTarget;
 }
 
-/** Resolves the active `HotkeyPlatform`, prioritizing the Electron desktop bridge when present. */
+/** Resolves the active `HotkeyPlatform`, prioritizing the desktop shell bridge when present. */
 export const resolveHotkeyPlatform = (): HotkeyPlatform => {
-  const desktopPlatform = globalThis.window?.__MALTOR_DESKTOP__?.platform;
+  const desktopPlatform = getHostPlatform();
   if (isMacPlatform(desktopPlatform)) {
     return "mac";
   }

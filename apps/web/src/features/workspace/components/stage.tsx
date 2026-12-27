@@ -13,8 +13,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
-import { DesktopPanes } from "@maltor/ui/layouts/desktop-panes";
-import { WorkspaceTitlebar } from "@maltor/ui/layouts/workspace-shell";
+import { WorkspacePanes } from "@maltor/ui/layouts/workspace-panes";
+import {
+  useWorkspaceShellControls,
+  WorkspaceTitlebar,
+} from "@maltor/ui/layouts/workspace-shell";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -80,7 +83,6 @@ const DockedBottomSkeleton = ({ onClose }: DockedBottomSkeletonProps) => {
 };
 
 export interface WorkspaceStageProps {
-  readonly isCompact: boolean;
   readonly title: string;
   readonly activeHostId: HostId | null;
   readonly subscribePtyOutput:
@@ -88,14 +90,14 @@ export interface WorkspaceStageProps {
     | null;
 }
 
-/** Clean 4-pane desktop workspace stage (center main + right full-height inspect + bottom pane). */
+/** Unified responsive 4-pane workspace stage (center main + inspect pane/sheet + bottom terminal). */
 export const WorkspaceStage = ({
-  isCompact,
   title,
   activeHostId,
   subscribePtyOutput,
 }: WorkspaceStageProps) => {
   const { t } = useTranslation();
+  const { isCompact } = useWorkspaceShellControls();
   const inspectOpen = useWorkspaceLayoutStore((state) => state.inspectOpen);
   const terminalOpen = useWorkspaceLayoutStore((state) => state.terminalOpen);
   const swapped = useWorkspaceLayoutStore((state) => state.swapped);
@@ -111,50 +113,43 @@ export const WorkspaceStage = ({
   );
   const toggleSwapped = useWorkspaceLayoutStore((state) => state.toggleSwapped);
 
-  if (isCompact) {
-    return (
-      <div
-        className="bg-background flex min-h-0 flex-1"
-        data-testid="workspace-main-pane"
-      />
-    );
-  }
-
-  const mainLeadingEdge = !inspectOpen || !swapped;
-  const mainTrailingEdge = !inspectOpen || swapped;
+  const mainLeadingEdge = isCompact || !inspectOpen || !swapped;
+  const mainTrailingEdge = isCompact || !inspectOpen || swapped;
 
   const mainActions = (
     <>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label={t("workspace.swapPanes")}
-              aria-pressed={swapped}
-              className={
-                swapped
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }
-              data-testid="workspace-swap-panes"
-              onClick={toggleSwapped}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={ArrowLeftRightIcon}
-                strokeWidth={1.75}
-              />
-            </Button>
-          }
-        />
-        <TooltipContent side="bottom">
-          <span>{t("workspace.swapPanes")}</span>
-          <Kbd>{formatAppShortcut("swapPanes")}</Kbd>
-        </TooltipContent>
-      </Tooltip>
+      {isCompact ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={t("workspace.swapPanes")}
+                aria-pressed={swapped}
+                className={
+                  swapped
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }
+                data-testid="workspace-swap-panes"
+                onClick={toggleSwapped}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  icon={ArrowLeftRightIcon}
+                  strokeWidth={1.75}
+                />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">
+            <span>{t("workspace.swapPanes")}</span>
+            <Kbd>{formatAppShortcut("swapPanes")}</Kbd>
+          </TooltipContent>
+        </Tooltip>
+      )}
 
       <Tooltip>
         <TooltipTrigger
@@ -167,6 +162,7 @@ export const WorkspaceStage = ({
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }
+              data-slot="workspace-panes-inspect-trigger"
               data-testid="workspace-toggle-inspect"
               onClick={toggleInspect}
               size="icon-sm"
@@ -187,36 +183,38 @@ export const WorkspaceStage = ({
         </TooltipContent>
       </Tooltip>
 
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label={t("workspace.toggleTerminal")}
-              aria-pressed={terminalOpen}
-              className={
-                terminalOpen
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }
-              data-testid="workspace-toggle-terminal"
-              onClick={toggleTerminal}
-              size="icon-sm"
-              type="button"
-              variant="ghost"
-            >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={TerminalIcon}
-                strokeWidth={1.75}
-              />
-            </Button>
-          }
-        />
-        <TooltipContent side="bottom">
-          <span>{t("workspace.toggleTerminal")}</span>
-          <Kbd>{formatAppShortcut("toggleTerminal")}</Kbd>
-        </TooltipContent>
-      </Tooltip>
+      {isCompact ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={t("workspace.toggleTerminal")}
+                aria-pressed={terminalOpen}
+                className={
+                  terminalOpen
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
+                }
+                data-testid="workspace-toggle-terminal"
+                onClick={toggleTerminal}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <HugeiconsIcon
+                  aria-hidden="true"
+                  icon={TerminalIcon}
+                  strokeWidth={1.75}
+                />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">
+            <span>{t("workspace.toggleTerminal")}</span>
+            <Kbd>{formatAppShortcut("toggleTerminal")}</Kbd>
+          </TooltipContent>
+        </Tooltip>
+      )}
     </>
   );
 
@@ -248,7 +246,8 @@ export const WorkspaceStage = ({
     );
 
   return (
-    <DesktopPanes
+    <WorkspacePanes
+      closeInspectLabel={t("workspace.closeInspect")}
       inspect={
         <div
           className="bg-background flex min-h-0 flex-1"
@@ -297,6 +296,7 @@ export const WorkspaceStage = ({
       }
       inspectOpen={inspectOpen}
       inspectResizeLabel={t("workspace.resizeInspect")}
+      inspectTitle={t("workspace.inspectTitle")}
       main={
         <div
           className="bg-background flex min-h-0 flex-1"
@@ -306,6 +306,7 @@ export const WorkspaceStage = ({
       mainHeader={
         <WorkspaceTitlebar
           actions={mainActions}
+          as="header"
           leadingEdge={mainLeadingEdge}
           title={
             <h1
@@ -318,6 +319,7 @@ export const WorkspaceStage = ({
           trailingEdge={mainTrailingEdge}
         />
       }
+      onInspectOpenChange={setInspectOpen}
       swapped={swapped}
       terminal={bottomPane}
       terminalOpen={terminalOpen}

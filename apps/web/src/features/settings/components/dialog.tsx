@@ -58,7 +58,11 @@ import { useTranslation } from "react-i18next";
 import { useFocusScope } from "@/hooks/use-focus-scope";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
-import { isMacPlatform } from "@/lib/platform";
+import {
+  getHostLoginItemSettings,
+  getHostShellCapabilities,
+  setHostLoginItemSettings,
+} from "@/lib/platform";
 import type { AppShortcutId } from "@/lib/shortcuts";
 import { formatAppShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -289,16 +293,10 @@ const DesktopLoginItemRow = () => {
 
   useEffect(() => {
     mountedRef.current = true;
-    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
-    if (bridge === undefined) {
-      return () => {
-        mountedRef.current = false;
-      };
-    }
     let cancelled = false;
     const loadLoginItem = async () => {
       try {
-        const nextState = await bridge.getLoginItemSettings();
+        const nextState = await getHostLoginItemSettings();
         if (!cancelled) {
           setLoginItem(nextState);
         }
@@ -321,19 +319,20 @@ const DesktopLoginItemRow = () => {
   }
 
   const handleCheckedChange = (next: boolean) => {
-    const bridge = globalThis.window?.__MALTOR_DESKTOP__;
     // Synchronous guard blocks rapid double-toggles before batched isSaving disables the switch.
-    if (bridge === undefined || savingRef.current) {
+    if (savingRef.current) {
       return;
     }
     savingRef.current = true;
     setIsSaving(true);
     const saveLoginItem = async () => {
       try {
-        const updated = await bridge.setLoginItemSettings(next);
+        const updated = await setHostLoginItemSettings(next);
         savingRef.current = false;
         if (mountedRef.current) {
-          setLoginItem(updated);
+          if (updated !== null) {
+            setLoginItem(updated);
+          }
           setIsSaving(false);
         }
       } catch (error: unknown) {
@@ -664,9 +663,7 @@ const TypographySection = () => {
 
 const KeybindingsSection = () => {
   const { t } = useTranslation();
-  const isMacDesktop = isMacPlatform(
-    globalThis.window?.__MALTOR_DESKTOP__?.platform
-  );
+  const { menuOwnsWorkspaceShortcuts } = getHostShellCapabilities();
 
   return (
     <div className="divide-border/50 flex flex-col divide-y">
@@ -680,7 +677,7 @@ const KeybindingsSection = () => {
               {t(`settings.shortcuts.${id}`)}
             </span>
             <Badge variant="secondary">
-              {isMacDesktop
+              {menuOwnsWorkspaceShortcuts
                 ? t("settings.shortcuts.ownerNativeMenu")
                 : t("settings.shortcuts.ownerWorkspace")}
             </Badge>
@@ -856,7 +853,6 @@ export const SettingsDialog = ({
       <DialogContent
         className="flex max-h-[88dvh] w-[calc(100%-1.5rem)] max-w-[760px] flex-col gap-0 overflow-hidden p-0 sm:h-[540px] sm:max-h-[85dvh] sm:w-[calc(100%-2rem)] sm:max-w-[760px] sm:flex-row"
         data-testid="settings-dialog"
-        finalFocus={false}
         initialFocus={searchInputRef}
         showCloseButton={false}
       >

@@ -30,7 +30,7 @@ export default defineConfig({
     port: webPort,
     strictPort: true,
     watch: {
-      ignored: ["**/target/**", "**/apps/desktop/**", "**/src-tauri/target/**"],
+      ignored: ["**/target/**", "**/apps/desktop/**"],
     },
   },
   plugins: [react(), tailwindcss()],

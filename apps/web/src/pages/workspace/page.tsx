@@ -1,5 +1,5 @@
 import type { PtyOutputPayload } from "@maltor/contract";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -8,11 +8,6 @@ import {
   useHostPoolSnapshot,
 } from "@/features/hosts";
 import { WorkspaceStage } from "@/features/workspace";
-import {
-  getCompactViewportServerSnapshot,
-  getCompactViewportSnapshot,
-  subscribeCompactViewport,
-} from "@/pages/app-layout";
 
 /** Primary Maltor Workspace route (`/`). */
 export const WorkspacePage = () => {
@@ -20,11 +15,6 @@ export const WorkspacePage = () => {
   const pool = useHostPool();
   const { activeHostId } = useHostPoolSnapshot();
   const activeLive = useHostLiveState(activeHostId);
-  const isCompact = useSyncExternalStore(
-    subscribeCompactViewport,
-    getCompactViewportSnapshot,
-    getCompactViewportServerSnapshot
-  );
 
   const subscribePtyOutput = useCallback(
     (listener: (payload: PtyOutputPayload) => void) => {
@@ -45,7 +35,6 @@ export const WorkspacePage = () => {
     >
       <WorkspaceStage
         activeHostId={activeHostId}
-        isCompact={isCompact}
         subscribePtyOutput={activeHostId === null ? null : subscribePtyOutput}
         title={activeLive?.label ?? t("workspace.title")}
       />

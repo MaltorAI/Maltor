@@ -6,6 +6,7 @@ import {
 import { toast } from "@maltor/ui/components/ui/toast";
 
 import { i18n } from "@/i18n";
+import { getDesktopBridge } from "@/lib/platform";
 
 const DESKTOP_ZOOM_STORAGE_KEY = "maltor.desktop.zoomFactor";
 const DESKTOP_ZOOM_CSS_VAR = "--desktop-zoom";
@@ -95,9 +96,9 @@ const commitZoomState = (
   return clamped;
 };
 
-/** Idempotently binds `window.__MALTOR_DESKTOP__.onZoomChange` to the reactive zoom store and CSS var. */
+/** Idempotently binds the desktop bridge zoom listener to the reactive zoom store and CSS var. */
 export const initDesktopZoomSync = (): void => {
-  const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+  const bridge = getDesktopBridge();
   if (bridge === undefined) {
     if (unsubscribeBridgeZoom !== null) {
       unsubscribeBridgeZoom();
@@ -129,14 +130,14 @@ export const subscribeDesktopZoom = (listener: () => void): (() => void) => {
 /** Reads the reactive desktop zoom factor snapshot (`useSyncExternalStore` compatible). */
 export const getDesktopZoomSnapshot = (): number => currentZoomFactor;
 
-/** Returns `true` when running inside the Electron desktop shell with zoom control. */
+/** Returns `true` when running inside the native desktop shell with zoom control. */
 export const hasDesktopZoomBridge = (): boolean =>
-  globalThis.window?.__MALTOR_DESKTOP__ !== undefined;
+  getDesktopBridge() !== undefined;
 
-/** Applies, persists, and announces a clamped desktop zoom factor via `window.__MALTOR_DESKTOP__`. */
+/** Applies, persists, and announces a clamped desktop zoom factor via the desktop bridge. */
 export const applyDesktopZoomFactor = (factor: number): number => {
   const clamped = clampDesktopZoomFactor(factor);
-  const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+  const bridge = getDesktopBridge();
   if (bridge === undefined) {
     return commitZoomState(clamped, { persist: false, announce: false });
   }
@@ -146,12 +147,12 @@ export const applyDesktopZoomFactor = (factor: number): number => {
 };
 
 /**
- * Restores any persisted desktop zoom factor into `webFrame` and `--desktop-zoom` on startup
- * silently (without firing a toast), and binds the live main-process zoom listener.
+ * Restores any persisted desktop zoom factor into the native webview and `--desktop-zoom` on startup
+ * silently (without firing a toast), and binds the live desktop zoom listener.
  */
 export const restoreDesktopZoomFactor = (): void => {
   initDesktopZoomSync();
-  const bridge = globalThis.window?.__MALTOR_DESKTOP__;
+  const bridge = getDesktopBridge();
   if (bridge === undefined) {
     commitZoomState(DESKTOP_ZOOM_FACTOR_DEFAULT, {
       persist: false,
@@ -161,7 +162,7 @@ export const restoreDesktopZoomFactor = (): void => {
   }
   const stored = readStoredZoomFactor();
   if (stored !== null) {
-    // Commit before calling setZoomFactor so the async main-process echo matches currentZoomFactor (no startup toast).
+    // Commit before calling setZoomFactor so the async shell echo matches currentZoomFactor (no startup toast).
     commitZoomState(stored, { persist: false, announce: false });
     const applied = bridge.setZoomFactor(stored);
     commitZoomState(applied, { persist: false, announce: false });

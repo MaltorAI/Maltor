@@ -14,7 +14,11 @@ import "./i18n";
 
 import "./index.css";
 import { createDesktopThemeSync } from "./lib/desktop-theme-sync";
-import { installDesktopShellGuards } from "./lib/platform";
+import {
+  getDesktopBridge,
+  installDesktopShellGuards,
+  notifyDesktopWindowReady,
+} from "./lib/platform";
 
 const syncThemeColorMeta = (backgroundHex: string): void => {
   const themeColorMeta = document.querySelector<HTMLMetaElement>(
@@ -30,7 +34,7 @@ const syncThemeColorMeta = (backgroundHex: string): void => {
 installDesktopShellGuards();
 createDesktopThemeSync({
   store: themeStore,
-  bridge: globalThis.window?.__MALTOR_DESKTOP__,
+  bridge: getDesktopBridge(),
   onBackgroundHexChange: syncThemeColorMeta,
 });
 initDesktopZoomSync();
@@ -65,6 +69,7 @@ const boot = async (): Promise<void> => {
       <App pool={pool} queryClient={queryClient} />
     </StrictMode>
   );
+  notifyDesktopWindowReady();
 };
 
 // oxlint-disable-next-line typescript/no-floating-promises -- Application entrypoint boot.

@@ -47,7 +47,9 @@ const HostListItem = ({
     <div
       className={cn(
         "flex flex-col gap-2 rounded-md p-2.5 transition-colors",
-        isActive ? "bg-accent/70" : "bg-muted/35 hover:bg-muted/55"
+        isActive
+          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+          : "bg-muted/35 hover:bg-muted/55"
       )}
       data-host-active={isActive ? "true" : "false"}
       data-host-label={live.label}

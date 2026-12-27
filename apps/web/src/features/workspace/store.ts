@@ -5,7 +5,6 @@ export interface WorkspaceLayoutState {
   readonly inspectOpen: boolean;
   readonly terminalOpen: boolean;
   readonly swapped: boolean;
-  readonly mobileInspectOpen: boolean;
   readonly setSidebarOpen: (open: boolean) => void;
   readonly toggleSidebarOpen: () => void;
   readonly toggleInspect: () => void;
@@ -13,16 +12,24 @@ export interface WorkspaceLayoutState {
   readonly toggleTerminal: () => void;
   readonly setTerminalOpen: (open: boolean) => void;
   readonly toggleSwapped: () => void;
-  readonly setMobileInspectOpen: (open: boolean) => void;
 }
+
+const getInitialSidebarOpen = (): boolean => {
+  if (
+    globalThis.window === undefined ||
+    typeof globalThis.window.matchMedia !== "function"
+  ) {
+    return true;
+  }
+  return !globalThis.window.matchMedia("(max-width: 1023px)").matches;
+};
 
 /** Spatial pane visibility and primary/inspect swap state for the 4-pane workspace shell. */
 export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>((set) => ({
-  sidebarOpen: true,
+  sidebarOpen: getInitialSidebarOpen(),
   inspectOpen: false,
   terminalOpen: false,
   swapped: false,
-  mobileInspectOpen: false,
   setSidebarOpen: (open) => {
     set({ sidebarOpen: open });
   },
@@ -43,8 +50,5 @@ export const useWorkspaceLayoutStore = create<WorkspaceLayoutState>((set) => ({
   },
   toggleSwapped: () => {
     set((prev) => ({ swapped: !prev.swapped }));
-  },
-  setMobileInspectOpen: (open) => {
-    set({ mobileInspectOpen: open });
   },
 }));

@@ -13,6 +13,8 @@ import { HostConnectionPool as CoreHostConnectionPool } from "@maltor/contract/h
 import type { QueryClient } from "@tanstack/react-query";
 import type { StoreApi } from "zustand/vanilla";
 
+import { getDesktopBridge } from "@/lib/platform";
+
 import { hostQueryKeys } from "./query-keys";
 import { HostStoreRegistry } from "./store";
 import type {
@@ -168,7 +170,7 @@ export class HostConnectionPool {
         win.removeEventListener("pageshow", handlePageShow);
       });
 
-      const desktopBridge = win.__MALTOR_DESKTOP__;
+      const desktopBridge = getDesktopBridge();
       if (typeof desktopBridge?.onWindowFocusChange === "function") {
         // WKWebView can regain focus without emitting a timely visibilitychange event.
         cleanups.push(
@@ -343,7 +345,7 @@ export const bootstrapInitialHosts = async (
     return;
   }
 
-  const desktopBridge = globalThis.window.__MALTOR_DESKTOP__;
+  const desktopBridge = getDesktopBridge();
   if (desktopBridge !== undefined) {
     try {
       const rawCredentials = await desktopBridge.getLocalDaemonCredentials();

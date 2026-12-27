@@ -31,6 +31,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { focusScopeManager } from "@/lib/focus-scope";
+import { openExternalUrl } from "@/lib/platform";
 import { formatAppShortcut } from "@/lib/shortcuts";
 
 const SYSTEM_MONO_FALLBACK =
@@ -110,7 +111,10 @@ export const DockedWorkspaceTerminal = ({
 
     const fitAddon = new FitAddon();
     const unicodeAddon = new Unicode11Addon();
-    const webLinksAddon = new WebLinksAddon();
+    const webLinksAddon = new WebLinksAddon((event, uri) => {
+      event.preventDefault();
+      void openExternalUrl(uri);
+    });
 
     const fitSafely = () => {
       if (disposed) {

@@ -43,7 +43,7 @@ const resolveEffectiveDesktopThemeSource = (
 };
 
 /**
- * Coordinates renderer `ThemeStore` state with Electron `nativeTheme` and
+ * Coordinates renderer `ThemeStore` state with the native desktop theme bridge and
  * browser `<meta name="theme-color">` chrome without white boot flashes (WQ-13)
  * or forced-theme echo poisoning.
  */
@@ -118,8 +118,8 @@ export const createDesktopThemeSync = ({
 
     try {
       if (needsBareSystemSourceReset) {
-        // Reset main nativeTheme.themeSource to "system" without a stale backgroundColor first
-        // so Electron reports true OS polarity before shell-prefs.json writes the background hex.
+        // Reset native theme source to "system" without a stale backgroundColor first
+        // so the desktop shell reports true OS polarity before prefs persist the background hex.
         isAwaitingSystemSourceAck = true;
         const acked = await syncDesktopTheme("system");
         if (
@@ -165,7 +165,7 @@ export const createDesktopThemeSync = ({
     const backgroundHex = resolveActiveBackgroundHex(snapshot);
     onBackgroundHexChange?.(backgroundHex);
 
-    // Transient customizer previews must never mutate native Electron window chrome.
+    // Transient customizer previews must never mutate native window chrome.
     if (snapshot.hasTransientOverride) {
       return;
     }

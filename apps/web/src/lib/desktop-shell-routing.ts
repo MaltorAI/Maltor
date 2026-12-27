@@ -3,6 +3,8 @@ import type { DesktopOpenTarget } from "@maltor/contract";
 import type { AnyDesktopPlatform } from "@/lib/platform";
 import { isMacPlatform } from "@/lib/platform";
 
+export { formatAppWindowTitle } from "@/lib/platform";
+
 export type ShellSettingsTab =
   | "appearance"
   | "typography"
@@ -77,7 +79,7 @@ export const parseNotificationRoute = (
   return { kind: "workspace" };
 };
 
-/** Classifies a deep-link URL or file path delivered by Electron `onOpenTarget`. */
+/** Classifies a deep-link URL or file path delivered by the desktop shell `onOpenTarget`. */
 export const parseOpenTargetAction = (
   target: DesktopOpenTarget
 ): OpenTargetAction | null => {
@@ -122,29 +124,12 @@ export const parseOpenTargetAction = (
 
 /**
  * Returns whether web-layer workspace shortcuts should be enabled.
- * On macOS Electron, native menu bar accelerators own `Cmd+*` shortcuts (NM-05).
+ * On macOS Desktop, native menu bar accelerators own `Cmd+*` shortcuts (NM-05).
  */
 export const shouldEnableWebShortcut = (
-  desktopPlatform: AnyDesktopPlatform | undefined
-): boolean => !isMacPlatform(desktopPlatform);
-
-/**
- * Formats the shell document/window title matching `formatNonMacDocumentTitle` 1:1
- * so `document.title` updates never clobber a represented file's native OS window title (DI-08).
- */
-export const formatAppWindowTitle = (
-  hostLabel: string | null | undefined,
-  representedFilename = "",
-  documentEdited = false
-): string => {
-  const editedPrefix = documentEdited ? "*" : "";
-  const trimmedFilename = representedFilename.trim();
-  if (trimmedFilename.length > 0) {
-    return `${editedPrefix}${extractTargetBasename(trimmedFilename)} - Maltor`;
-  }
-  const trimmedHostLabel = hostLabel?.trim() ?? "";
-  if (trimmedHostLabel.length > 0) {
-    return `${editedPrefix}${trimmedHostLabel} - Maltor`;
-  }
-  return `${editedPrefix}Maltor`;
-};
+  desktopPlatform: AnyDesktopPlatform | undefined,
+  menuOwnsWorkspaceShortcuts?: boolean
+): boolean =>
+  menuOwnsWorkspaceShortcuts === undefined
+    ? !isMacPlatform(desktopPlatform)
+    : !menuOwnsWorkspaceShortcuts;
