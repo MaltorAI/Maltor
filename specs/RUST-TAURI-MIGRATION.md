@@ -312,7 +312,7 @@ flowchart TB
 
 - **Owned files**：`apps/mobile/**`、`crates/daemon-core/src/notify/**`
 - **关键实现**：
-  - 初始化 Expo（React Native）应用，直接复用 **`packages/contract`**（`Apache-2.0`）的生成式 SDK 与 `HostConnectionPool`；
+  - 初始化 Expo（React Native）应用（Bundle ID：`com.maltorai.mobile`，深链 Scheme：`maltor://`），直接复用 **`packages/contract`**（`Apache-2.0`）的生成式 SDK 与 `HostConnectionPool`；
   - 相机扫码配对：**`X25519`** 密钥交换二维码，默认直连 **LAN / Tailscale**；
   - **`maltord` 直推 `exp.host`**：向 Expo Push Service 发送**严格脱敏的锁屏审批通知**（不含源码/凭据/提示词正文），iOS 集成灵动岛（Live Activities）显示运行中任务进度与待审批数；
   - **中国大陆双区适配**：国行 Android 提供前台保活通知渠道选项；在 `maltord` 内置可选的 **微信(iLink) / 企业微信 / 飞书** Webhook/API 免公网外呼通知插件，用户无须暴露公网端口即可秒收审批提醒。
@@ -326,7 +326,7 @@ flowchart TB
 
 - **Owned files**：`apps/relay/**`（开源自建单二进制兼容参考实现）或对接独立私有仓 `maltor-cloud`（需保持协议开放）
 - **关键实现**：
-  - **Cloudflare Workers + Durable Objects（约 `$5/月` 休眠计费）** 无状态零知识 E2EE WebSocket 中继：中继仅转发经端侧 `X25519` 派生密钥加密的密文帧，零明文落盘、零会话可读权；
+  - **Cloudflare Workers + Durable Objects（约 `$5/月` 休眠计费，默认托管子域 `relay.maltorai.com`）** 无状态零知识 E2EE WebSocket 中继：中继仅转发经端侧 `X25519` 派生密钥加密的密文帧，零明文落盘、零会话可读权；
   - 协议保持完全开放，提供开源单二进制自建中继选项，确保零厂商锁定。
 - **验收命令**：
   ```bash

@@ -8,7 +8,7 @@ pub const MAX_UPDATER_URL_LENGTH: usize = 2048;
 pub const MAX_UPDATER_ENDPOINTS: usize = 8;
 
 pub const DEFAULT_UPDATER_ENDPOINTS: &[&str] = &[
-    "https://releases.maltor.ai/latest.json",
+    "https://releases.maltorai.com/latest.json",
     "https://github.com/MaltorAI/Maltor/releases/latest/download/latest.json",
 ];
 

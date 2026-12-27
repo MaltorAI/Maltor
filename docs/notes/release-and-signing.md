@@ -6,6 +6,22 @@ All credentials belong in GitHub **Settings → Secrets and variables → Action
 
 ---
 
+## 0. Domain, Subdomain & Bundle Identifier Conventions
+
+Primary domain: **`maltorai.com`**. Keep identifiers and URLs aligned across every surface:
+
+| Surface / Role | Canonical Value | Notes |
+| --- | --- | --- |
+| **Desktop Bundle ID** | `com.maltorai.desktop` | Configured in [`apps/desktop/tauri.conf.json`](../../apps/desktop/tauri.conf.json) |
+| **Mobile Bundle ID** | `com.maltorai.mobile` | Reserved for Expo iOS/Android companion (`apps/mobile`) |
+| **Deep-Link Scheme** | `maltor://` | Short scheme shared across desktop and mobile |
+| **Site & Docs** | `https://maltorai.com` (`https://maltorai.com/docs`) | Referenced by native Help menu in [`apps/desktop/src/menu.rs`](../../apps/desktop/src/menu.rs) |
+| **Static Web Workbench** | `https://app.maltorai.com` | Cloudflare Pages hosting `apps/web/dist` |
+| **Releases & Updater** | `https://releases.maltorai.com` | Cloudflare R2 custom domain (`https://releases.maltorai.com/latest.json`) |
+| **E2EE WebSocket Relay** | `https://relay.maltorai.com` | Managed Cloudflare Workers + Durable Objects relay (`relayUrl` remains user-configurable) |
+
+---
+
 ## 1. GitHub Secrets & Variables Matrix
 
 | Capability | GitHub Secrets / Variables | Type | Behavior When Unset |
@@ -37,15 +53,15 @@ All credentials belong in GitHub **Settings → Secrets and variables → Action
 1. Create an R2 bucket (e.g., `maltor-releases`) and an R2 API Token (**R2 Object Storage → Manage R2 API Tokens → Create API Token**) scoped to **Object Read & Write** on that bucket only.
 2. Set `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, and `R2_ENDPOINT` (`https://<ACCOUNT_ID>.r2.cloudflarestorage.com` — private S3 API endpoint for CI uploads only, not for public downloads).
 3. Expose the bucket publicly and set `R2_PUBLIC_BASE_URL`:
-   - **Custom Domain (recommended for production)**: attach a subdomain such as `https://releases.<your-domain>` under **Bucket → Settings → Custom Domains** (automatic HTTPS, zero egress fees, no `r2.dev` rate limits).
-   - **`*.r2.dev` Public Development URL (testing only)**: enable under bucket settings (`https://pub-<id>.r2.dev`) to test end-to-end without buying a domain; subject to Cloudflare rate limits.
-4. **Client config sync (easy to forget)**: update `plugins.updater.endpoints[0]` in [`apps/desktop/tauri.conf.json`](../../apps/desktop/tauri.conf.json) from the placeholder `https://releases.maltor.ai/latest.json` to your actual R2 public domain before shipping the first public release (keep the GitHub Releases `latest.json` URL as the fallback entry).
+   - **Custom Domain (production)**: attach `https://releases.maltorai.com` under **Bucket → Settings → Custom Domains** (automatic HTTPS, zero egress fees, no `r2.dev` rate limits) and set `R2_PUBLIC_BASE_URL=https://releases.maltorai.com`.
+   - **`*.r2.dev` Public Development URL (testing only)**: enable under bucket settings (`https://pub-<id>.r2.dev`) to test before DNS cutover; subject to Cloudflare rate limits.
+4. **Client updater config**: [`apps/desktop/tauri.conf.json`](../../apps/desktop/tauri.conf.json) already points `plugins.updater.endpoints[0]` to `https://releases.maltorai.com/latest.json` with GitHub Releases `latest.json` as the fallback entry; only edit it if testing against a temporary `*.r2.dev` URL or alternate domain.
 5. **Caching hygiene**: versioned release artifacts (`<tag>/*`) are content-immutable (`public, max-age=31536000, immutable`), while root manifests (`latest.json`, `SHA256SUMS`, `download-manifest.json`) must use short-TTL revalidation (`public, max-age=60, must-revalidate`) so edge caches serve new releases promptly.
 
 ### 2.3 Cloudflare Pages (Static Web Workbench)
 
-1. Create a Cloudflare Pages project and set `CLOUDFLARE_API_TOKEN` (Cloudflare Pages Edit scope), `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_PAGES_PROJECT`.
-2. Users connecting a hosted `https://` web workbench to a local `maltord` must explicitly add that web origin to `MALTOR_ALLOWED_ORIGINS` (or `--allowed-origin`) on `maltord`.
+1. Create a Cloudflare Pages project bound to `https://app.maltorai.com` and set `CLOUDFLARE_API_TOKEN` (Cloudflare Pages Edit scope), `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_PAGES_PROJECT`.
+2. Users connecting `https://app.maltorai.com` to a local `maltord` must explicitly add `https://app.maltorai.com` to `MALTOR_ALLOWED_ORIGINS` (or `--allowed-origin`) on `maltord`.
 
 ### 2.4 OS Code Signing (Before Public Beta / GA)
 
@@ -57,5 +73,5 @@ All credentials belong in GitHub **Settings → Secrets and variables → Action
 ## 3. Minimal Launch Order
 
 1. **Zero-domain / `$0` initial release**: configure only `TAURI_SIGNING_PRIVATE_KEY` + `TAURI_UPDATER_PUBKEY` and publish via GitHub Releases.
-2. **Zero-egress CDN upgrade**: bind a custom R2 domain, set `R2_*` Secrets/Variables, and sync `apps/desktop/tauri.conf.json` `plugins.updater.endpoints[0]`.
+2. **Zero-egress CDN upgrade**: bind `https://releases.maltorai.com` on R2 and `https://app.maltorai.com` on Pages, then set `R2_*` and `CLOUDFLARE_*` Secrets/Variables (`apps/desktop/tauri.conf.json` is already pre-wired to `https://releases.maltorai.com/latest.json`).
 3. **Public GA polish**: enable macOS notarization + Windows Authenticode signing, add package manager automation (`homebrew-tap` / `winget`), and separate `beta.json` vs `latest.json` update channels.

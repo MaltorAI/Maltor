@@ -21,7 +21,7 @@ pub const MENU_ID_ZOOM_RESET: &str = "menu.zoom-reset";
 pub const MENU_ID_DOCS: &str = "menu.docs";
 
 const DESKTOP_ZOOM_STEP: f64 = 0.1;
-const MALTOR_DOCS_URL: &str = "https://maltor.ai/docs";
+const MALTOR_DOCS_URL: &str = "https://maltorai.com/docs";
 
 fn build_mac_accel_item(
     app: &AppHandle,

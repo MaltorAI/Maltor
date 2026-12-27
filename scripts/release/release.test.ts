@@ -73,10 +73,10 @@ const BASE_RELEASE_FILES: Record<string, string> = {
 
 const BASE_MANIFEST_OPTIONS = {
   version: "1.0.0",
-  primaryBaseUrl: "https://r2.maltor.dev/releases/v1.0.0/",
+  primaryBaseUrl: "https://releases.maltorai.com/releases/v1.0.0/",
   mirrorBaseUrls: [
     "https://github.com/MaltorAI/Maltor/releases/download/v1.0.0",
-    "https://r2.maltor.dev/releases/v1.0.0",
+    "https://releases.maltorai.com/releases/v1.0.0",
   ],
   notes: "Initial release",
   pubDate: "2026-12-26T00:00:00.000Z",
@@ -290,15 +290,15 @@ describe("release manifests", () => {
       platforms: {
         "darwin-aarch64": {
           signature: "dGVzdC1zaWctbWFj",
-          url: "https://r2.maltor.dev/releases/v1.0.0/Maltor_1.0.0_aarch64.app.tar.gz",
+          url: "https://releases.maltorai.com/releases/v1.0.0/Maltor_1.0.0_aarch64.app.tar.gz",
         },
         "linux-x86_64": {
           signature: "dGVzdC1zaWctbGludXg=",
-          url: "https://r2.maltor.dev/releases/v1.0.0/Maltor_1.0.0_amd64.AppImage",
+          url: "https://releases.maltorai.com/releases/v1.0.0/Maltor_1.0.0_amd64.AppImage",
         },
         "windows-x86_64": {
           signature: "dGVzdC1zaWctd2lu",
-          url: "https://r2.maltor.dev/releases/v1.0.0/Maltor_1.0.0_x64-setup.exe",
+          url: "https://releases.maltorai.com/releases/v1.0.0/Maltor_1.0.0_x64-setup.exe",
         },
       },
     });
@@ -312,11 +312,11 @@ describe("release manifests", () => {
     });
 
     expect(res.downloadManifest.sources).toStrictEqual([
-      "https://r2.maltor.dev/releases/v1.0.0",
+      "https://releases.maltorai.com/releases/v1.0.0",
       "https://github.com/MaltorAI/Maltor/releases/download/v1.0.0",
     ]);
     expect(res.downloadManifest.sha256sumsUrl).toBe(
-      "https://r2.maltor.dev/releases/v1.0.0/SHA256SUMS"
+      "https://releases.maltorai.com/releases/v1.0.0/SHA256SUMS"
     );
     expect(
       res.downloadManifest.artifacts.find(
@@ -336,7 +336,7 @@ describe("release manifests", () => {
       platform: "darwin",
       arch: "aarch64",
       urls: [
-        "https://r2.maltor.dev/releases/v1.0.0/Maltor_1.0.0_aarch64.dmg",
+        "https://releases.maltorai.com/releases/v1.0.0/Maltor_1.0.0_aarch64.dmg",
         "https://github.com/MaltorAI/Maltor/releases/download/v1.0.0/Maltor_1.0.0_aarch64.dmg",
       ],
     });
@@ -408,7 +408,7 @@ describe("release manifests", () => {
         version: "1.0.0",
         artifactsDir,
         outDir,
-        primaryBaseUrl: "https://r2.maltor.dev/releases/v1.0.0",
+        primaryBaseUrl: "https://releases.maltorai.com/releases/v1.0.0",
         pubDate: "2026-12-26T00:00:00.000Z",
       })
     ).toThrow(expectedError);
@@ -429,7 +429,7 @@ describe("release manifests", () => {
         version: "1.0.0",
         artifactsDir: path.join(root, "artifacts"),
         outDir: makeFixture({}),
-        primaryBaseUrl: "https://r2.maltor.dev/releases/v1.0.0",
+        primaryBaseUrl: "https://releases.maltorai.com/releases/v1.0.0",
         pubDate: "2026-12-26T00:00:00.000Z",
       })
     ).toThrow(/symlink/iu);
@@ -469,7 +469,7 @@ describe("mirror sync helper", () => {
         bucket: "maltor-releases",
         endpoint: "https://acct.r2.cloudflarestorage.com/",
         prefix: "/v1.0.0/",
-        publicBaseUrl: "https://downloads.maltor.dev/",
+        publicBaseUrl: "https://downloads.maltorai.com/",
       },
       {
         name: "backup-s3",
@@ -491,7 +491,7 @@ describe("mirror sync helper", () => {
         bucket: "maltor-releases",
         endpoint: "https://acct.r2.cloudflarestorage.com",
         prefix: "v1.0.0",
-        publicBaseUrl: "https://downloads.maltor.dev",
+        publicBaseUrl: "https://downloads.maltorai.com",
       },
       {
         name: "backup-s3",
@@ -620,7 +620,7 @@ describe("mirror sync helper", () => {
           bucket: "maltor",
           endpoint: "https://acct.r2.cloudflarestorage.com",
           prefix: "releases/v1.0.0",
-          publicBaseUrl: "https://downloads.maltor.dev/releases/v1.0.0",
+          publicBaseUrl: "https://downloads.maltorai.com/releases/v1.0.0",
         },
       ])
     );
@@ -655,7 +655,7 @@ describe("mirror sync helper", () => {
           bucket: "maltor",
           endpoint: "https://acct.r2.cloudflarestorage.com",
           prefix: "v1.0.0",
-          publicBaseUrl: "https://downloads.maltor.dev/v1.0.0",
+          publicBaseUrl: "https://downloads.maltorai.com/v1.0.0",
         },
         {
           name: "hook",

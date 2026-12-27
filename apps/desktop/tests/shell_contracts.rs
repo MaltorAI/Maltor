@@ -36,10 +36,10 @@ use tokio::net::TcpListener;
 #[test]
 fn external_url_and_open_target_guards_reject_hostile_inputs_and_enforce_queue_cap() {
     for valid in [
-        "https://maltor.ai/docs?tab=getting-started",
+        "https://maltorai.com/docs?tab=getting-started",
         "http://127.0.0.1:5173/settings",
         "  https://example.com/path#frag  ",
-        "mailto:support@maltor.ai?subject=Help",
+        "mailto:support@maltorai.com?subject=Help",
     ] {
         assert!(
             validate_external_url(valid).is_ok(),
@@ -77,7 +77,7 @@ fn external_url_and_open_target_guards_reject_hostile_inputs_and_enforce_queue_c
     for invalid_deep_link in [
         "",
         "maltor://",
-        "https://maltor.ai/settings",
+        "https://maltorai.com/settings",
         "javascript:alert(1)",
         "maltor://settings\r\n",
         "maltor://settings\0",
@@ -684,7 +684,7 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
 
     // 1. Reject malformed, non-HTTPS, credentialed, oversized, and empty inputs (fail-closed).
     let oversized = format!(
-        "https://releases.maltor.ai/{}",
+        "https://releases.maltorai.com/{}",
         "a".repeat(MAX_UPDATER_URL_LENGTH)
     );
     let invalid_cases: Vec<(Option<&str>, Vec<String>, UpdaterConfigError)> = vec![
@@ -696,7 +696,7 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
             UpdaterConfigError::EmptyEndpoints,
         ),
         (
-            Some("http://releases.maltor.ai/latest.json"),
+            Some("http://releases.maltorai.com/latest.json"),
             default_configured.clone(),
             UpdaterConfigError::InsecureScheme,
         ),
@@ -711,17 +711,17 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
             UpdaterConfigError::InsecureScheme,
         ),
         (
-            Some("ftp://releases.maltor.ai/latest.json"),
+            Some("ftp://releases.maltorai.com/latest.json"),
             default_configured.clone(),
             UpdaterConfigError::InsecureScheme,
         ),
         (
-            Some("https://user:pass@releases.maltor.ai/latest.json"),
+            Some("https://user:pass@releases.maltorai.com/latest.json"),
             default_configured.clone(),
             UpdaterConfigError::CredentialsNotAllowed,
         ),
         (
-            Some("https://user@releases.maltor.ai/latest.json"),
+            Some("https://user@releases.maltorai.com/latest.json"),
             default_configured.clone(),
             UpdaterConfigError::CredentialsNotAllowed,
         ),
@@ -736,23 +736,23 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
             UpdaterConfigError::InvalidUrl,
         ),
         (
-            Some("https://releases.maltor.ai/latest.json\r\nInjected: 1"),
+            Some("https://releases.maltorai.com/latest.json\r\nInjected: 1"),
             default_configured.clone(),
             UpdaterConfigError::UnsafeCharacters,
         ),
         (
-            Some("https://releases.maltor.ai/latest.json\0"),
+            Some("https://releases.maltorai.com/latest.json\0"),
             default_configured.clone(),
             UpdaterConfigError::UnsafeCharacters,
         ),
         (
-            Some("https://releases.maltor.ai/latest\x1f.json"),
+            Some("https://releases.maltorai.com/latest\x1f.json"),
             default_configured.clone(),
             UpdaterConfigError::UnsafeCharacters,
         ),
         (
             None,
-            vec!["https://releases.maltor.ai/with space/latest.json".to_owned()],
+            vec!["https://releases.maltorai.com/with space/latest.json".to_owned()],
             UpdaterConfigError::UnsafeCharacters,
         ),
         (
@@ -773,7 +773,7 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
 
     // 2. Enforce MAX_UPDATER_ENDPOINTS cap (fail-closed on >8 distinct endpoints).
     let nine_endpoints: Vec<String> = (0..=MAX_UPDATER_ENDPOINTS)
-        .map(|i| format!("https://mirror-{i}.maltor.ai/latest.json"))
+        .map(|i| format!("https://mirror-{i}.maltorai.com/latest.json"))
         .collect();
     assert_eq!(
         resolve_updater_endpoints(None, &nine_endpoints),
@@ -789,7 +789,7 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
     // 4. Env override precedence, comma/space parsing, deduplication, and Tauri v2 template URLs.
     let overridden = resolve_updater_endpoints(
         Some(
-            "https://cn-mirror.maltor.ai/latest.json, https://releases.maltor.ai/{{target}}/{{arch}}/{{current_version}} https://cn-mirror.maltor.ai/latest.json",
+            "https://cn-mirror.maltorai.com/latest.json, https://releases.maltorai.com/{{target}}/{{arch}}/{{current_version}} https://cn-mirror.maltorai.com/latest.json",
         ),
         &default_configured,
     )
@@ -798,16 +798,26 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
     assert_eq!(
         rendered,
         vec![
-            "https://cn-mirror.maltor.ai/latest.json",
-            "https://releases.maltor.ai/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/%7B%7Bcurrent_version%7D%7D",
+            "https://cn-mirror.maltorai.com/latest.json",
+            "https://releases.maltorai.com/%7B%7Btarget%7D%7D/%7B%7Barch%7D%7D/%7B%7Bcurrent_version%7D%7D",
         ]
     );
 
-    // 5. tauri.conf.json enables updater artifact generation, deserializes cleanly as
-    // `tauri_plugin_updater::Config` (preventing missing-pubkey startup crashes), and has valid
-    // HTTPS endpoints.
+    // 5. tauri.conf.json locks bundle identifier, deep-link scheme, updater artifact generation,
+    // `tauri_plugin_updater::Config` deserialization (preventing missing-pubkey startup crashes),
+    // and valid HTTPS endpoints under `releases.maltorai.com`.
     let conf_json: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    assert_eq!(
+        conf_json["identifier"],
+        serde_json::Value::String("com.maltorai.desktop".to_owned()),
+        "tauri.conf.json must use canonical com.maltorai.desktop bundle identifier"
+    );
+    assert_eq!(
+        conf_json["plugins"]["deep-link"]["desktop"]["schemes"],
+        serde_json::json!(["maltor"]),
+        "tauri.conf.json must keep short maltor:// deep-link scheme"
+    );
     assert_eq!(
         conf_json["bundle"]["createUpdaterArtifacts"],
         serde_json::Value::Bool(true),
@@ -832,8 +842,9 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
         })
         .collect();
     let validated_conf_endpoints = resolve_updater_endpoints(None, &conf_endpoints).unwrap();
-    assert!(
-        validated_conf_endpoints.len() >= 2,
-        "tauri.conf.json should declare primary R2 and GitHub Releases fallback endpoints"
+    assert_eq!(
+        validated_conf_endpoints[0].as_str(),
+        "https://releases.maltorai.com/latest.json",
+        "primary updater endpoint must target releases.maltorai.com"
     );
 }
