@@ -352,6 +352,22 @@ jobs:
           NO_STRIP: "true"
         run: |
           set -euo pipefail
+          # GitHub Actions exports unset secrets as empty strings, which tricks tauri-bundler
+          # into treating empty APPLE_CERTIFICATE / signing env vars as present.
+          for var in \
+            TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+            APPLE_CERTIFICATE \
+            APPLE_CERTIFICATE_PASSWORD \
+            APPLE_SIGNING_IDENTITY \
+            APPLE_ID \
+            APPLE_PASSWORD \
+            APPLE_TEAM_ID \
+            WINDOWS_CERTIFICATE \
+            WINDOWS_CERTIFICATE_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              unset "${var}"
+            fi
+          done
           if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -n "${EPHEMERAL_KEY_PATH}" ]; then
             TAURI_SIGNING_PRIVATE_KEY="$(cat "${EPHEMERAL_KEY_PATH}")"
             export TAURI_SIGNING_PRIVATE_KEY
