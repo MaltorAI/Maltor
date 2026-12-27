@@ -69,6 +69,11 @@ const noop = (): void => {
   // No cleanup needed for inactive effect branches.
 };
 
+const isEditableTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
 const DEFAULT_EFFORT_CAPTIONS: readonly [string, string] = [
   "Faster",
   "Smarter",
@@ -2567,6 +2572,14 @@ export const ComposerDictation = ({
       return noop;
     }
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && sessionRef.current !== null) {
+        event.preventDefault();
+        void stop("cancel");
+        return;
+      }
+      if (isEditableTarget(event.target)) {
+        return;
+      }
       if (shortcut !== false && matchesHotkey(event, shortcut)) {
         event.preventDefault();
         if (sessionRef.current !== null) {
@@ -2574,11 +2587,6 @@ export const ComposerDictation = ({
         } else if (status === "idle") {
           void start();
         }
-        return;
-      }
-      if (event.key === "Escape" && sessionRef.current !== null) {
-        event.preventDefault();
-        void stop("cancel");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -2712,7 +2720,11 @@ const useSelectCycleShortcut = ({
       return noop;
     }
     const onKey = (event: KeyboardEvent) => {
-      if (disabled || !matchesHotkey(event, shortcut)) {
+      if (
+        disabled ||
+        isEditableTarget(event.target) ||
+        !matchesHotkey(event, shortcut)
+      ) {
         return;
       }
       event.preventDefault();

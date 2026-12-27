@@ -1884,4 +1884,124 @@ describe("Composer block", () => {
       }
     }
   });
+
+  it("ignores global dictation and select-cycle hotkeys inside editable targets while still cancelling active dictation on Escape", () => {
+    const modeChanges: string[] = [];
+    const onDictate = vi.fn<() => Promise<string>>(async () => {
+      // oxlint-disable-next-line promise/avoid-new -- Keep dictation pending until Escape cancels.
+      await new Promise<string>(() => {
+        // Stay pending until Escape cancels.
+      });
+      return "ignored";
+    });
+
+    act(() => {
+      root.render(
+        <Providers>
+          <input data-testid="external-input" type="text" />
+          <Composer
+            onSubmit={() => {
+              // Unused in editable-target hotkey guard test.
+            }}
+          >
+            <ComposerBody>
+              <ComposerTextarea />
+              <ComposerActions>
+                <ComposerSelect
+                  label="Mode"
+                  onValueChange={(next) => {
+                    modeChanges.push(next);
+                  }}
+                  options={[
+                    { value: "ask", label: "Ask" },
+                    { value: "agent", label: "Agent" },
+                  ]}
+                  shortcut="alt+m"
+                  value="ask"
+                />
+                <ComposerDictation onDictate={onDictate} shortcut="alt+d" />
+              </ComposerActions>
+            </ComposerBody>
+          </Composer>
+        </Providers>
+      );
+    });
+
+    const externalInput = requireEl(
+      container,
+      '[data-testid="external-input"]'
+    );
+    act(() => {
+      externalInput.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+          key: "m",
+        })
+      );
+      externalInput.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+          key: "d",
+        })
+      );
+    });
+
+    const changesFromInput = [...modeChanges];
+    const dictateCallsFromInput = onDictate.mock.calls.length;
+
+    // Non-editable target still triggers both shortcuts.
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+          key: "m",
+        })
+      );
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+          key: "d",
+        })
+      );
+    });
+
+    const recordingBeforeEsc =
+      container.querySelector('fieldset[aria-label="Dictation"]') !== null;
+
+    // Escape cancels active dictation even when dispatched from an editable target.
+    act(() => {
+      externalInput.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          key: "Escape",
+        })
+      );
+    });
+
+    expect({
+      changesFromBody: modeChanges,
+      changesFromInput,
+      dictateCallsFromBody: onDictate.mock.calls.length,
+      dictateCallsFromInput,
+      recordingAfterEsc:
+        container.querySelector('fieldset[aria-label="Dictation"]') !== null,
+      recordingBeforeEsc,
+    }).toStrictEqual({
+      changesFromBody: ["agent"],
+      changesFromInput: [],
+      dictateCallsFromBody: 1,
+      dictateCallsFromInput: 0,
+      recordingAfterEsc: false,
+      recordingBeforeEsc: true,
+    });
+  });
 });

@@ -415,6 +415,7 @@ export const SidebarRail = ({
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
           data-fade-bottom={toDataBool(fadeState.bottom)}
           data-fade-top={toDataBool(fadeState.top)}
+          data-focus-tier="ambient"
           data-slot="sidebar-rail-scroll"
         >
           <ScrollArea

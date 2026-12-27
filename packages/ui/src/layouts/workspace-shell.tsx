@@ -1,10 +1,6 @@
-import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type {
-  KeyboardEventHandler,
-  PointerEventHandler,
-  ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import {
   createContext,
   use,
@@ -24,47 +20,48 @@ import {
   TooltipTrigger,
 } from "../components/ui/tooltip";
 import { cn } from "../lib/utils";
+import { PaneResizer } from "./pane-resizer";
 
 const DEFAULT_SIDEBAR_WIDTH_PX = 248;
 const MIN_SIDEBAR_WIDTH_PX = 216;
 const MAX_SIDEBAR_WIDTH_PX = 400;
-const KEYBOARD_STEP_PX = 8;
+const COMPACT_BREAKPOINT_PX = 768;
 const TABLET_OVERLAY_BREAKPOINT_PX = 1024;
 
-/** Explicit host window-chrome mode injected by the consuming app shell. */
-export type ShellChrome =
-  | "mac-desktop"
-  | "windows-desktop"
-  | "linux-desktop"
-  | "web";
+/** Semantic titlebar window-control inset side (`"none" | "leading" | "trailing"`). Zero OS names in layout JSX. */
+export type TitlebarInset = "none" | "leading" | "trailing";
+
+/** Responsive shell layout mode driven by container width (or controlled override). */
+export type ShellLayoutMode = "docked" | "drawer" | "compact";
 
 /** Shell chrome & collapsed-sidebar state exposed to full-height stage headers via `useWorkspaceShellControls()`. */
 export interface WorkspaceShellControls {
-  readonly chrome: ShellChrome;
+  readonly titlebarInset: TitlebarInset | undefined;
+  readonly draggableTitlebar: boolean;
   readonly isFullscreen: boolean;
-  readonly hasSidebar: boolean;
-  readonly sidebarOpen: boolean;
-  readonly isSidebarDockedOpen: boolean;
+  readonly layoutMode: ShellLayoutMode;
+  readonly isCompact: boolean;
   readonly isSidebarOverlay: boolean;
-  readonly toggleSidebar: () => void;
-  /** Ready-to-render `[SidebarLeftIcon]` + `collapsedSidebarActions` group when sidebar is not docked open. */
+  readonly isSidebarDockedOpen: boolean;
+  readonly sidebarOpen: boolean;
+  readonly hasSidebar: boolean;
   readonly collapsedControls: ReactNode;
-  /** Left titlebar chrome inset for the leftmost stage column (`shell-titlebar-mac-left`, `shell-titlebar-wco-left`, or `pl-3`). */
-  readonly stageLeftClassName: string;
-  /** Right titlebar chrome inset for the rightmost stage column (`shell-titlebar-wco-right` or `pr-3`). */
-  readonly stageRightClassName: string;
+  readonly compactHeaderActions: ReactNode;
+  readonly toggleSidebar: () => void;
 }
 
 const DEFAULT_SHELL_CONTROLS: WorkspaceShellControls = {
-  chrome: "web",
   collapsedControls: null,
+  compactHeaderActions: null,
+  draggableTitlebar: false,
   hasSidebar: false,
+  isCompact: false,
   isFullscreen: false,
   isSidebarDockedOpen: true,
   isSidebarOverlay: false,
+  layoutMode: "docked",
   sidebarOpen: true,
-  stageLeftClassName: "pl-3",
-  stageRightClassName: "pr-3",
+  titlebarInset: undefined,
   toggleSidebar: () => {
     // No-op outside WorkspaceShell.
   },
@@ -74,51 +71,61 @@ const WorkspaceShellControlsContext = createContext<WorkspaceShellControls>(
   DEFAULT_SHELL_CONTROLS
 );
 
-/** Reads current `WorkspaceShell` chrome padding and collapsed-sidebar controls for headless full-height column headers. */
+/** Reads current `WorkspaceShell` inset, drag, layout-mode, and collapsed-sidebar controls. */
 export const useWorkspaceShellControls = (): WorkspaceShellControls =>
   use(WorkspaceShellControlsContext);
 
-/** Props for the reusable flush titlebar row usable inside `WorkspaceShell` or `DesktopPanes` column headers. */
+/** Props for the reusable flush titlebar row usable inside `WorkspaceShell` or `WorkspacePanes` column headers. */
 export interface WorkspaceTitlebarProps {
-  /** Root element tag (`"div"` default so nesting inside `DesktopPanes` `<header>` stays valid HTML). */
+  /** Root element tag (`"div"` default so nesting inside headers stays valid HTML). */
   readonly as?: "div" | "header";
-  /** True on whichever stage column is currently leftmost (injects collapsed sidebar controls + left OS chrome inset). */
+  /** True on whichever stage column is currently leftmost (injects collapsed sidebar controls + left titlebar inset). */
   readonly leadingEdge?: boolean;
-  /** True on whichever stage column is currently rightmost (injects right OS WCO inset on Windows). */
+  /** True on whichever stage column is currently rightmost (injects right titlebar inset + compact actions). */
   readonly trailingEdge?: boolean;
-  /** Interactive controls placed after collapsed sidebar controls (`no-drag`). */
+  /** Interactive controls placed after collapsed sidebar controls (`data-tauri-drag-region="false"`). */
   readonly leading?: ReactNode;
-  /** Display title content (stays inside the `drag` region; never wrapped in `no-drag`). */
+  /** Display title content (stays inside the draggable region). */
   readonly title?: ReactNode;
-  /** Right-aligned interactive actions (`no-drag`). */
+  /** Right-aligned interactive actions (`data-tauri-drag-region="false"`). */
   readonly actions?: ReactNode;
   readonly className?: string;
   readonly "data-slot"?: string;
 }
 
-/** Props for the flush desktop/tablet `WorkspaceShell` (`>= 768px`). */
+/** Props for the unified responsive `WorkspaceShell` supporting docked, drawer, and compact modes. */
 export interface WorkspaceShellProps {
-  /** Native window-control chrome mode (`"web"` default; never inferred inside `@maltor/ui`). */
-  chrome?: ShellChrome;
-  /** Releases native traffic-light / WCO reservations when fullscreen. */
+  /** Semantic window-control inset side; omits root attribute when undefined so CSS inherits from `html[data-titlebar-inset]`. */
+  titlebarInset?: TitlebarInset;
+  /** Enables Tauri v2 `data-tauri-drag-region="deep"` / `"false"` stamping on titlebar surfaces when not fullscreen. */
+  draggableTitlebar?: boolean;
+  /** Releases native titlebar inset reservations and disables drag regions when fullscreen. */
   isFullscreen?: boolean;
+  /** Allows entering `"compact"` layout below 768px (falls back to `"drawer"` when `false`). */
+  allowCompact?: boolean;
+  /** Optional controlled override for responsive layout mode (useful for fixtures/tests). */
+  layoutMode?: ShellLayoutMode;
+  /** Fires whenever the resolved layout mode changes (`"docked" | "drawer" | "compact"`). */
+  onLayoutModeChange?: (mode: ShellLayoutMode) => void;
   /**
-   * Omits the spanning stage header so `children` (for example `DesktopPanes` with `mainHeader` &
+   * Omits the spanning stage header so `children` (for example `WorkspacePanes` with `mainHeader` &
    * `inspectHeader`) spans `y = 0` to `100%` with full-height vertical dividers.
    */
   headlessStage?: boolean;
   sidebar?: ReactNode;
-  /** Identity slot rendered at `x = 78px` beside macOS traffic lights, or `x = 16px` (`pl-4`) on Win/Linux/Web/fullscreen. */
   sidebarHeader?: ReactNode;
-  /** Sidebar-scoped header actions shown ONLY on the right of the sidebar header when expanded (hidden on collapse). */
+  /** Sidebar-scoped header actions shown only on the right of the sidebar header when expanded. */
   sidebarHeaderActions?: ReactNode;
-  /** High-frequency actions shown in the sidebar header when expanded AND automatically surfaced beside `[SidebarLeftIcon]` when collapsed. */
+  /** High-frequency actions shown in the sidebar header when expanded and surfaced beside the toggle when collapsed. */
   collapsedSidebarActions?: ReactNode;
   sidebarLabel?: string;
   headerLeading?: ReactNode;
   headerTitle?: ReactNode;
   headerActions?: ReactNode;
-  children: ReactNode;
+  /** Actions appended on the trailing edge of `WorkspaceTitlebar` only in `"compact"` mode. */
+  compactHeaderActions?: ReactNode;
+  /** Optional sticky bottom bar rendered only in `"compact"` mode with safe-area padding. */
+  bottomBar?: ReactNode;
   overlays?: ReactNode;
   sidebarOpen?: boolean;
   defaultSidebarOpen?: boolean;
@@ -128,12 +135,11 @@ export interface WorkspaceShellProps {
   minSidebarWidth?: number;
   maxSidebarWidth?: number;
   onSidebarWidthChange?: (width: number) => void;
-  /** Optional override for tablet overlay drawer mode; auto-measures `< 1024px` when omitted. */
-  sidebarOverlay?: boolean;
   toggleSidebarLabel?: string;
   /** Optional formatted shortcut badge displayed in the sidebar toggle tooltip (e.g. `"⌘B"`). */
   toggleSidebarShortcut?: string;
   resizeSidebarLabel?: string;
+  children: ReactNode;
   className?: string;
 }
 
@@ -143,38 +149,56 @@ const clampWidth = (value: number, min: number, max: number): number =>
 const hasNode = (node: ReactNode): boolean =>
   node !== undefined && node !== null && node !== false;
 
-const resolveChromePadding = (
-  chrome: ShellChrome,
-  isFullscreen: boolean,
-  isDockedOpen: boolean
-) => {
-  const reserveMac = chrome === "mac-desktop" && !isFullscreen;
-  const reserveWco = chrome === "windows-desktop" && !isFullscreen;
-
-  let sidebarHeader = "pl-4 pr-2";
-  if (reserveMac) {
-    sidebarHeader = "shell-titlebar-mac-left pr-2";
-  } else if (reserveWco) {
-    sidebarHeader = "shell-titlebar-wco-left pr-2";
+const resolveLayoutModeFromWidth = (
+  width: number,
+  allowCompact: boolean
+): ShellLayoutMode => {
+  if (allowCompact && width < COMPACT_BREAKPOINT_PX) {
+    return "compact";
   }
-
-  let mainLeft = "pl-4";
-  if (!isDockedOpen && reserveMac) {
-    mainLeft = "shell-titlebar-mac-left";
-  } else if (!isDockedOpen && reserveWco) {
-    mainLeft = "shell-titlebar-wco-left";
+  if (width < TABLET_OVERLAY_BREAKPOINT_PX) {
+    return "drawer";
   }
+  return "docked";
+};
 
-  return {
-    mainLeft,
-    mainRight: reserveWco ? "shell-titlebar-wco-right" : "pr-3",
-    sidebarHeader,
-  };
+const resolveTitlebarInsetAttr = (
+  titlebarInset: TitlebarInset | undefined,
+  isFullscreen: boolean
+): TitlebarInset | undefined => {
+  if (titlebarInset === undefined) {
+    return undefined;
+  }
+  return isFullscreen ? "none" : titlebarInset;
+};
+
+const getInitialLayoutMode = (allowCompact: boolean): ShellLayoutMode => {
+  if (
+    globalThis.window === undefined ||
+    typeof globalThis.window.matchMedia !== "function"
+  ) {
+    return "docked";
+  }
+  if (
+    allowCompact &&
+    globalThis.window.matchMedia(`(max-width: ${COMPACT_BREAKPOINT_PX - 1}px)`)
+      .matches
+  ) {
+    return "compact";
+  }
+  if (
+    globalThis.window.matchMedia(
+      `(max-width: ${TABLET_OVERLAY_BREAKPOINT_PX - 1}px)`
+    ).matches
+  ) {
+    return "drawer";
+  }
+  return "docked";
 };
 
 /**
- * Flush, single-row `44px` titlebar bar with proper Electron drag/no-drag boundaries.
- * Middle `flex-1` title space stays draggable; only interactive slots carry `shell-titlebar-no-drag`.
+ * Flush, single-row titlebar using CSS inset tokens and Tauri v2 `data-tauri-drag-region="deep"`/`"false"`.
+ * Middle `flex-1` title space stays draggable; interactive slot wrappers explicitly opt out.
  */
 export const WorkspaceTitlebar = ({
   as = "div",
@@ -188,24 +212,41 @@ export const WorkspaceTitlebar = ({
 }: WorkspaceTitlebarProps) => {
   const controls = useWorkspaceShellControls();
   const Root = as;
-  const leftPadding = leadingEdge ? controls.stageLeftClassName : "pl-3";
-  const rightPadding = trailingEdge ? controls.stageRightClassName : "pr-3";
+  const isDragEnabled = controls.draggableTitlebar && !controls.isFullscreen;
+  const dragAttr = isDragEnabled ? "deep" : undefined;
+  const noDragAttr = isDragEnabled ? "false" : undefined;
+
+  let leftPadding = "pl-3";
+  if (leadingEdge) {
+    leftPadding = controls.isSidebarDockedOpen
+      ? "pl-4"
+      : "shell-titlebar-inset-left";
+  }
+  const rightPadding = trailingEdge ? "shell-titlebar-inset-right" : "pr-3";
+  const showCompactActions =
+    trailingEdge &&
+    controls.isCompact &&
+    hasNode(controls.compactHeaderActions);
+  const showActions = hasNode(actions) || showCompactActions;
 
   return (
     <Root
       className={cn(
-        "shell-titlebar-drag flex h-[var(--shell-titlebar-height)] w-full min-w-0 shrink-0 items-center gap-2",
+        "flex h-[var(--shell-titlebar-height)] w-full min-w-0 shrink-0 items-center gap-2 select-none",
+        controls.isCompact ? "shell-safe-top" : undefined,
         leftPadding,
         rightPadding,
         className
       )}
       data-slot={dataSlot}
+      data-tauri-drag-region={dragAttr}
     >
       {leadingEdge ? controls.collapsedControls : null}
       {hasNode(leading) ? (
         <div
-          className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+          className="flex shrink-0 items-center gap-1"
           data-slot="workspace-shell-header-leading"
+          data-tauri-drag-region={noDragAttr}
         >
           {leading}
         </div>
@@ -216,11 +257,13 @@ export const WorkspaceTitlebar = ({
       >
         {title}
       </div>
-      {hasNode(actions) ? (
+      {showActions ? (
         <div
-          className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+          className="flex shrink-0 items-center gap-1"
           data-slot="workspace-shell-header-actions"
+          data-tauri-drag-region={noDragAttr}
         >
+          {showCompactActions ? controls.compactHeaderActions : null}
           {actions}
         </div>
       ) : null}
@@ -228,11 +271,14 @@ export const WorkspaceTitlebar = ({
   );
 };
 
-const useContainerOverlayMode = (
+const useContainerLayoutMode = (
   rootRef: React.RefObject<HTMLDivElement | null>,
-  override: boolean | undefined
-): boolean => {
-  const [observedOverlay, setObservedOverlay] = useState(false);
+  override: ShellLayoutMode | undefined,
+  allowCompact: boolean
+): ShellLayoutMode => {
+  const [observedMode, setObservedMode] = useState<ShellLayoutMode>(() =>
+    getInitialLayoutMode(allowCompact)
+  );
 
   useEffect(() => {
     const node = rootRef.current;
@@ -243,8 +289,8 @@ const useContainerOverlayMode = (
     }
     const syncWidth = (width: number): void => {
       if (width > 0) {
-        const next = width < TABLET_OVERLAY_BREAKPOINT_PX;
-        setObservedOverlay((prev) => (prev === next ? prev : next));
+        const next = resolveLayoutModeFromWidth(width, allowCompact);
+        setObservedMode((prev) => (prev === next ? prev : next));
       }
     };
     syncWidth(node.getBoundingClientRect().width);
@@ -263,18 +309,27 @@ const useContainerOverlayMode = (
     return () => {
       observer.disconnect();
     };
-  }, [override, rootRef]);
+  }, [allowCompact, override, rootRef]);
 
-  return override ?? observedOverlay;
+  if (override !== undefined) {
+    return override;
+  }
+  if (!allowCompact && observedMode === "compact") {
+    return "drawer";
+  }
+  return observedMode;
 };
 
-const useSidebarState = (props: WorkspaceShellProps) => {
+const useSidebarState = (
+  props: WorkspaceShellProps,
+  initialLayoutMode: ShellLayoutMode
+) => {
   const minWidth = props.minSidebarWidth ?? MIN_SIDEBAR_WIDTH_PX;
   const maxWidth = props.maxSidebarWidth ?? MAX_SIDEBAR_WIDTH_PX;
   const defaultWidth = props.defaultSidebarWidth ?? DEFAULT_SIDEBAR_WIDTH_PX;
   const { onSidebarOpenChange, onSidebarWidthChange, sidebarOpen } = props;
   const [uncontrolledOpen, setUncontrolledOpen] = useState(
-    props.defaultSidebarOpen ?? true
+    props.defaultSidebarOpen ?? initialLayoutMode === "docked"
   );
   const [uncontrolledWidth, setUncontrolledWidth] = useState(() =>
     clampWidth(defaultWidth, minWidth, maxWidth)
@@ -316,135 +371,240 @@ const useSidebarState = (props: WorkspaceShellProps) => {
   };
 };
 
-const SidebarResizer = ({
+const WorkspaceSidebarSheet = ({
+  collapsedSidebarActions,
+  dragAttr,
+  noDragAttr,
+  onOpenChange,
+  open,
+  sidebar,
+  sidebarHeader,
+  sidebarHeaderActions,
+  sidebarLabel,
+  toggleButton,
+}: {
+  readonly collapsedSidebarActions: ReactNode;
+  readonly dragAttr: "deep" | undefined;
+  readonly noDragAttr: "false" | undefined;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly open: boolean;
+  readonly sidebar: ReactNode;
+  readonly sidebarHeader: ReactNode;
+  readonly sidebarHeaderActions: ReactNode;
+  readonly sidebarLabel: string;
+  readonly toggleButton: ReactNode;
+}) => (
+  <Sheet onOpenChange={onOpenChange} open={open}>
+    <SheetContent
+      className="bg-sidebar text-sidebar-foreground flex h-full w-64 max-w-[85vw] flex-col gap-0 border-0 p-0"
+      data-slot="workspace-shell-drawer"
+      showCloseButton={false}
+      side="left"
+    >
+      <SheetTitle className="sr-only">{sidebarLabel}</SheetTitle>
+      <div
+        className="shell-titlebar-inset-left flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 select-none"
+        data-slot="workspace-shell-drawer-header"
+        data-tauri-drag-region={dragAttr}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
+          {sidebarHeader}
+        </div>
+        <div
+          className="flex shrink-0 items-center gap-1"
+          data-slot="workspace-shell-drawer-header-actions"
+          data-tauri-drag-region={noDragAttr}
+        >
+          {collapsedSidebarActions}
+          {sidebarHeaderActions}
+          {toggleButton}
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {sidebar}
+      </div>
+    </SheetContent>
+  </Sheet>
+);
+
+const WorkspaceDockedSidebar = ({
+  collapsedSidebarActions,
   defaultWidth,
-  label,
+  dragAttr,
   maxWidth,
   minWidth,
+  noDragAttr,
   onWidthChange,
+  resizeSidebarLabel,
+  sidebar,
+  sidebarHeader,
+  sidebarHeaderActions,
+  sidebarLabel,
+  toggleButton,
   width,
 }: {
+  readonly collapsedSidebarActions: ReactNode;
   readonly defaultWidth: number;
-  readonly label: string;
+  readonly dragAttr: "deep" | undefined;
   readonly maxWidth: number;
   readonly minWidth: number;
-  readonly onWidthChange: (nextWidth: number) => void;
+  readonly noDragAttr: "false" | undefined;
+  readonly onWidthChange: (next: number) => void;
+  readonly resizeSidebarLabel: string;
+  readonly sidebar: ReactNode;
+  readonly sidebarHeader: ReactNode;
+  readonly sidebarHeaderActions: ReactNode;
+  readonly sidebarLabel: string;
+  readonly toggleButton: ReactNode;
   readonly width: number;
-}) => {
-  const [dragging, setDragging] = useState(false);
-  const cleanupRef = useRef<(() => void) | null>(null);
-
-  useEffect(
-    () => () => {
-      cleanupRef.current?.();
-    },
-    []
-  );
-
-  const handlePointerDown: PointerEventHandler<HTMLButtonElement> = (event) => {
-    if (event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = width;
-    setDragging(true);
-    const handleMove = (moveEvent: PointerEvent): void => {
-      onWidthChange(startWidth + (moveEvent.clientX - startX));
-    };
-    const cleanup = (): void => {
-      setDragging(false);
-      globalThis.window.removeEventListener("pointermove", handleMove);
-      globalThis.window.removeEventListener("pointerup", cleanup);
-      globalThis.window.removeEventListener("pointercancel", cleanup);
-      cleanupRef.current = null;
-    };
-    cleanupRef.current = cleanup;
-    globalThis.window.addEventListener("pointermove", handleMove);
-    globalThis.window.addEventListener("pointerup", cleanup);
-    globalThis.window.addEventListener("pointercancel", cleanup);
-  };
-
-  const handleKeyDown: KeyboardEventHandler<HTMLButtonElement> = (event) => {
-    const keyMap: Record<string, number> = {
-      "0": defaultWidth,
-      ArrowLeft: width - KEYBOARD_STEP_PX,
-      ArrowRight: width + KEYBOARD_STEP_PX,
-      End: maxWidth,
-      Enter: defaultWidth,
-      Home: minWidth,
-    };
-    const next = keyMap[event.key];
-    if (next !== undefined) {
-      event.preventDefault();
-      onWidthChange(next);
-    }
-  };
-
-  return (
-    <button
-      aria-label={`${label} (${width}px)`}
-      className="group relative z-20 -mx-1 flex w-2 shrink-0 cursor-col-resize justify-center border-0 bg-transparent p-0 select-none"
-      data-dragging={String(dragging)}
-      data-orientation="vertical"
-      data-slot="workspace-shell-resizer"
-      data-value={width}
-      onDoubleClick={() => {
-        onWidthChange(defaultWidth);
-      }}
-      onKeyDown={handleKeyDown}
-      onPointerDown={handlePointerDown}
-      type="button"
+}) => (
+  <aside
+    aria-label={sidebarLabel}
+    className="bg-sidebar text-sidebar-foreground relative flex h-full min-h-0 shrink-0 flex-col"
+    data-slot="workspace-shell-sidebar"
+    style={{ width: `${width}px` }}
+  >
+    <div
+      className="shell-titlebar-inset-left flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 select-none"
+      data-slot="workspace-shell-sidebar-header"
+      data-tauri-drag-region={dragAttr}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "h-full transition-[width,background-color]",
-          dragging
-            ? "bg-foreground/35 w-[1.5px]"
-            : "group-hover:bg-foreground/20 w-[var(--hairline)] bg-transparent"
-        )}
-      />
-    </button>
-  );
-};
+      <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
+        {sidebarHeader}
+      </div>
+      <div
+        className="flex shrink-0 items-center gap-1"
+        data-slot="workspace-shell-sidebar-header-actions"
+        data-tauri-drag-region={noDragAttr}
+      >
+        {collapsedSidebarActions}
+        {sidebarHeaderActions}
+        {toggleButton}
+      </div>
+    </div>
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      data-slot="workspace-shell-sidebar-body"
+    >
+      {sidebar}
+    </div>
+    <PaneResizer
+      axis="vertical"
+      defaultSize={defaultWidth}
+      direction={1}
+      label={resizeSidebarLabel}
+      maxSize={maxWidth}
+      minSize={minWidth}
+      onSizeChange={onWidthChange}
+      size={width}
+      slot="workspace-shell-resizer"
+      variant="sidebar"
+    />
+  </aside>
+);
+
+const WorkspaceSidebarToggle = ({
+  isCompact,
+  isOpen,
+  label,
+  onToggle,
+  shortcut,
+}: {
+  readonly isCompact: boolean;
+  readonly isOpen: boolean;
+  readonly label: string;
+  readonly onToggle: () => void;
+  readonly shortcut: string | undefined;
+}) => (
+  <Tooltip>
+    <TooltipTrigger
+      data-slot="workspace-shell-sidebar-trigger"
+      render={
+        <Button
+          aria-expanded={isOpen}
+          aria-label={label}
+          className="text-muted-foreground hover:text-foreground shrink-0"
+          onClick={onToggle}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
+          <HugeiconsIcon
+            aria-hidden="true"
+            icon={isCompact ? Menu01Icon : SidebarLeftIcon}
+            strokeWidth={1.75}
+          />
+        </Button>
+      }
+    />
+    <TooltipContent side="bottom">
+      <span>{label}</span>
+      {shortcut !== undefined && shortcut.length > 0 ? (
+        <Kbd>{shortcut}</Kbd>
+      ) : null}
+    </TooltipContent>
+  </Tooltip>
+);
+
+const resolveShellDefaults = (props: WorkspaceShellProps) => ({
+  allowCompact: props.allowCompact ?? true,
+  compactHeaderActions: props.compactHeaderActions ?? null,
+  draggableTitlebar: props.draggableTitlebar ?? false,
+  headlessStage: props.headlessStage ?? false,
+  isFullscreen: props.isFullscreen ?? false,
+  resizeSidebarLabel: props.resizeSidebarLabel ?? "Resize sidebar",
+  sidebarLabel: props.sidebarLabel ?? "Sidebar",
+  toggleSidebarLabel: props.toggleSidebarLabel ?? "Toggle sidebar",
+});
 
 /**
- * Flush edge-to-edge workspace shell for Desktop Electron, Desktop Web, and Tablet (`>= 768px`).
+ * Unified responsive workspace shell across docked desktop, tablet drawer, and compact mobile viewports.
  *
- * Uses zero horizontal titlebar dividers (`border-b`), keeps drag/no-drag boundaries clean,
- * aligns sidebar headers to `x = 16px`, surfaces `collapsedSidebarActions` on collapse, and
- * supports `headlessStage` so full-height multi-column panes reach `y = 0`.
+ * Keeps `<main data-slot="workspace-shell-canvas">{children}</main>` mounted in the exact same tree
+ * position across all layout modes so state, scroll positions, and live terminals never unmount.
  */
 export const WorkspaceShell = (props: WorkspaceShellProps) => {
+  const defaults = resolveShellDefaults(props);
   const {
-    chrome = "web",
-    isFullscreen = false,
-    headlessStage = false,
+    titlebarInset,
+    layoutMode,
+    onLayoutModeChange,
     sidebar,
     sidebarHeader,
     sidebarHeaderActions,
     collapsedSidebarActions,
-    sidebarLabel = "Sidebar",
     headerLeading,
     headerTitle,
     headerActions,
+    bottomBar,
     children,
     overlays,
-    sidebarOverlay,
-    toggleSidebarLabel = "Toggle sidebar",
     toggleSidebarShortcut,
-    resizeSidebarLabel = "Resize sidebar",
     className,
   } = props;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const hasSidebar = hasNode(sidebar);
-  const isOverlay = useContainerOverlayMode(rootRef, sidebarOverlay);
-  const state = useSidebarState(props);
+  const resolvedMode = useContainerLayoutMode(
+    rootRef,
+    layoutMode,
+    defaults.allowCompact
+  );
+  const prevLayoutModeRef = useRef<ShellLayoutMode>(resolvedMode);
+  useEffect(() => {
+    if (prevLayoutModeRef.current !== resolvedMode) {
+      prevLayoutModeRef.current = resolvedMode;
+      onLayoutModeChange?.(resolvedMode);
+    }
+  }, [onLayoutModeChange, resolvedMode]);
+  const state = useSidebarState(props, resolvedMode);
+  const isCompact = resolvedMode === "compact";
+  const isOverlay = resolvedMode !== "docked";
   const isOpen = hasSidebar && state.open;
   const isDockedOpen = isOpen && !isOverlay;
-  const isOverlayOpen = isOpen && isOverlay;
-  const padding = resolveChromePadding(chrome, isFullscreen, isDockedOpen);
+  const isDragEnabled = defaults.draggableTitlebar && !defaults.isFullscreen;
+  const dragAttr = isDragEnabled ? "deep" : undefined;
+  const noDragAttr = isDragEnabled ? "false" : undefined;
+  const hasBottomBar = isCompact && hasNode(bottomBar);
   const { handleOpenChange } = state;
 
   const toggleSidebar = useCallback(() => {
@@ -454,59 +614,36 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
   const toggleButton = useMemo(
     () =>
       hasSidebar ? (
-        <Tooltip>
-          <TooltipTrigger
-            data-slot="workspace-shell-sidebar-trigger"
-            render={
-              <Button
-                aria-expanded={isOpen}
-                aria-label={toggleSidebarLabel}
-                className="text-muted-foreground hover:text-foreground shrink-0"
-                onClick={toggleSidebar}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={SidebarLeftIcon}
-                  strokeWidth={1.75}
-                />
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">
-            <span>{toggleSidebarLabel}</span>
-            {toggleSidebarShortcut !== undefined &&
-            toggleSidebarShortcut.length > 0 ? (
-              <Kbd>{toggleSidebarShortcut}</Kbd>
-            ) : null}
-          </TooltipContent>
-        </Tooltip>
+        <WorkspaceSidebarToggle
+          isCompact={isCompact}
+          isOpen={isOpen}
+          label={defaults.toggleSidebarLabel}
+          onToggle={toggleSidebar}
+          shortcut={toggleSidebarShortcut}
+        />
       ) : null,
     [
+      defaults.toggleSidebarLabel,
       hasSidebar,
+      isCompact,
       isOpen,
       toggleSidebar,
-      toggleSidebarLabel,
       toggleSidebarShortcut,
     ]
   );
 
   const showCollapsedActionsInStage =
-    !isDockedOpen && !isOverlayOpen && hasNode(collapsedSidebarActions);
+    !isDockedOpen && !isOpen && hasNode(collapsedSidebarActions);
 
   const collapsedControls = useMemo(() => {
-    if (isDockedOpen) {
-      return null;
-    }
-    if (!hasSidebar && !showCollapsedActionsInStage) {
+    if (isDockedOpen || (!hasSidebar && !showCollapsedActionsInStage)) {
       return null;
     }
     return (
       <div
-        className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
+        className="flex shrink-0 items-center gap-1"
         data-slot="workspace-shell-collapsed-controls"
+        data-tauri-drag-region={noDragAttr}
       >
         {toggleButton}
         {showCollapsedActionsInStage ? collapsedSidebarActions : null}
@@ -516,35 +653,45 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
     collapsedSidebarActions,
     hasSidebar,
     isDockedOpen,
+    noDragAttr,
     showCollapsedActionsInStage,
     toggleButton,
   ]);
 
   const controlsValue = useMemo<WorkspaceShellControls>(
     () => ({
-      chrome,
       collapsedControls,
+      compactHeaderActions: defaults.compactHeaderActions,
+      draggableTitlebar: defaults.draggableTitlebar,
       hasSidebar,
-      isFullscreen,
+      isCompact,
+      isFullscreen: defaults.isFullscreen,
       isSidebarDockedOpen: isDockedOpen,
       isSidebarOverlay: isOverlay,
+      layoutMode: resolvedMode,
       sidebarOpen: isOpen,
-      stageLeftClassName: padding.mainLeft,
-      stageRightClassName: padding.mainRight,
+      titlebarInset,
       toggleSidebar,
     }),
     [
-      chrome,
       collapsedControls,
+      defaults.compactHeaderActions,
+      defaults.draggableTitlebar,
+      defaults.isFullscreen,
       hasSidebar,
+      isCompact,
       isDockedOpen,
-      isFullscreen,
       isOpen,
       isOverlay,
-      padding.mainLeft,
-      padding.mainRight,
+      resolvedMode,
+      titlebarInset,
       toggleSidebar,
     ]
+  );
+
+  const resolvedTitlebarInsetAttr = resolveTitlebarInsetAttr(
+    titlebarInset,
+    defaults.isFullscreen
   );
 
   return (
@@ -552,95 +699,58 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
       <div
         className={cn(
           "bg-background text-foreground flex h-dvh min-h-0 w-full overflow-hidden",
+          isCompact && !hasBottomBar ? "shell-safe-bottom" : undefined,
           className
         )}
-        data-chrome={chrome}
-        data-fullscreen={String(isFullscreen)}
-        data-headless-stage={String(headlessStage)}
+        data-compact={String(isCompact)}
+        data-fullscreen={String(defaults.isFullscreen)}
+        data-headless-stage={String(defaults.headlessStage)}
+        data-layout-mode={resolvedMode}
         data-sidebar-open={String(isOpen)}
         data-sidebar-overlay={String(isOverlay)}
         data-slot="workspace-shell"
+        data-titlebar-inset={resolvedTitlebarInsetAttr}
         ref={rootRef}
       >
         {isDockedOpen ? (
-          <>
-            <aside
-              aria-label={sidebarLabel}
-              className="bg-sidebar text-sidebar-foreground flex h-full min-h-0 shrink-0 flex-col"
-              data-slot="workspace-shell-sidebar"
-              style={{ width: `${state.width}px` }}
-            >
-              <div
-                className={cn(
-                  "shell-titlebar-drag flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2",
-                  padding.sidebarHeader
-                )}
-                data-slot="workspace-shell-sidebar-header"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
-                  {sidebarHeader}
-                </div>
-                <div
-                  className="shell-titlebar-no-drag flex shrink-0 items-center gap-1"
-                  data-slot="workspace-shell-sidebar-header-actions"
-                >
-                  {collapsedSidebarActions}
-                  {sidebarHeaderActions}
-                  {toggleButton}
-                </div>
-              </div>
-              <div
-                className="flex min-h-0 flex-1 flex-col overflow-hidden"
-                data-slot="workspace-shell-sidebar-body"
-              >
-                {sidebar}
-              </div>
-            </aside>
-            <SidebarResizer
-              defaultWidth={state.defaultWidth}
-              label={resizeSidebarLabel}
-              maxWidth={state.maxWidth}
-              minWidth={state.minWidth}
-              onWidthChange={state.handleWidthChange}
-              width={state.width}
-            />
-          </>
+          <WorkspaceDockedSidebar
+            collapsedSidebarActions={collapsedSidebarActions}
+            defaultWidth={state.defaultWidth}
+            dragAttr={dragAttr}
+            maxWidth={state.maxWidth}
+            minWidth={state.minWidth}
+            noDragAttr={noDragAttr}
+            onWidthChange={state.handleWidthChange}
+            resizeSidebarLabel={defaults.resizeSidebarLabel}
+            sidebar={sidebar}
+            sidebarHeader={sidebarHeader}
+            sidebarHeaderActions={sidebarHeaderActions}
+            sidebarLabel={defaults.sidebarLabel}
+            toggleButton={toggleButton}
+            width={state.width}
+          />
         ) : null}
 
         {hasSidebar && isOverlay ? (
-          <Sheet onOpenChange={state.handleOpenChange} open={isOpen}>
-            <SheetContent
-              className="bg-sidebar text-sidebar-foreground flex h-full w-64 max-w-[85vw] flex-col gap-0 border-0 p-0"
-              data-slot="workspace-shell-drawer"
-              showCloseButton={false}
-              side="left"
-            >
-              <SheetTitle className="sr-only">{sidebarLabel}</SheetTitle>
-              <div
-                className="flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 pl-4"
-                data-slot="workspace-shell-drawer-header"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
-                  {sidebarHeader}
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  {collapsedSidebarActions}
-                  {sidebarHeaderActions}
-                  {toggleButton}
-                </div>
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                {sidebar}
-              </div>
-            </SheetContent>
-          </Sheet>
+          <WorkspaceSidebarSheet
+            collapsedSidebarActions={collapsedSidebarActions}
+            dragAttr={dragAttr}
+            noDragAttr={noDragAttr}
+            onOpenChange={state.handleOpenChange}
+            open={isOpen}
+            sidebar={sidebar}
+            sidebarHeader={sidebarHeader}
+            sidebarHeaderActions={sidebarHeaderActions}
+            sidebarLabel={defaults.sidebarLabel}
+            toggleButton={toggleButton}
+          />
         ) : null}
 
         <div
           className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
           data-slot="workspace-shell-main"
         >
-          {headlessStage ? null : (
+          {defaults.headlessStage ? null : (
             <WorkspaceTitlebar
               actions={headerActions}
               as="header"
@@ -659,6 +769,15 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
           >
             {children}
           </main>
+
+          {hasBottomBar ? (
+            <div
+              className="border-border bg-background shell-safe-bottom shrink-0 border-t"
+              data-slot="workspace-shell-bottom"
+            >
+              {bottomBar}
+            </div>
+          ) : null}
         </div>
 
         {overlays}

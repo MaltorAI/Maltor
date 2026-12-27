@@ -55,6 +55,7 @@ export const SegmentedControl = <T extends string = string>({
       className
     )}
     data-slot="segmented-control"
+    data-tauri-drag-region="false"
   >
     <LayoutGroup id={layoutId}>
       <ToggleGroup
