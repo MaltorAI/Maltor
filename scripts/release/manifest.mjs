@@ -11,6 +11,7 @@ const EXCLUDED_BASENAMES = new Set([
   "SHA256SUMS",
   "latest.json",
   "download-manifest.json",
+  "release-notes.md",
 ]);
 const UPDATER_SUFFIXES = [
   { suffix: ".app.tar.gz", platform: "darwin" },
@@ -393,7 +394,210 @@ const readUpdaterSignature = (artifactsDir, relPath) => {
 };
 
 /**
- * Generate deterministic `SHA256SUMS`, Tauri v2 `latest.json`, and `download-manifest.json`.
+ * Format a concise human-readable installer link label from an artifact filename.
+ * @param {string} filename Artifact filename.
+ * @returns {string} Concise installer label.
+ */
+const installerLinkLabel = (filename) => {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".dmg")) {
+    return ".dmg";
+  }
+  if (lower.endsWith(".deb")) {
+    return ".deb";
+  }
+  if (lower.endsWith(".appimage")) {
+    return ".AppImage";
+  }
+  if (lower.endsWith("-setup.exe") || lower.endsWith(".exe")) {
+    return ".exe installer";
+  }
+  if (lower.endsWith(".msi")) {
+    return ".msi";
+  }
+  return filename;
+};
+
+/**
+ * Format a human-readable download guide Markdown section grouped by platform.
+ * Hides internal updater archives (`.app.tar.gz`) and manifest JSON files from the primary desktop table.
+ * @param {{
+ *   version: string;
+ *   artifacts: ReadonlyArray<{ name: string; kind: "daemon" | "updater" | "installer"; platform: string; arch: string; sizeBytes: number; sha256: string; urls: string[] }>;
+ *   sha256sumsUrl: string;
+ *   primaryBaseUrl: string;
+ *   sources: readonly string[];
+ * }} options Release notes rendering inputs.
+ * @returns {string} Deterministic Markdown download guide.
+ */
+export const renderReleaseNotes = ({
+  version,
+  artifacts,
+  sha256sumsUrl,
+  primaryBaseUrl,
+  sources,
+}) => {
+  const desktopRows = [
+    {
+      platform: "darwin",
+      arch: "aarch64",
+      osLabel: "macOS",
+      archLabel: "Apple Silicon (M1–M4)",
+      preferredSuffixes: [".dmg"],
+    },
+    {
+      platform: "darwin",
+      arch: "x86_64",
+      osLabel: "macOS",
+      archLabel: "Intel Mac (x86_64)",
+      preferredSuffixes: [".dmg"],
+    },
+    {
+      platform: "windows",
+      arch: "x86_64",
+      osLabel: "Windows",
+      archLabel: "x64 (x86_64)",
+      preferredSuffixes: ["-setup.exe", ".exe", ".msi"],
+    },
+    {
+      platform: "windows",
+      arch: "aarch64",
+      osLabel: "Windows",
+      archLabel: "ARM64 (aarch64)",
+      preferredSuffixes: ["-setup.exe", ".exe", ".msi"],
+    },
+    {
+      platform: "linux",
+      arch: "x86_64",
+      osLabel: "Linux",
+      archLabel: "x64 (amd64 / x86_64)",
+      preferredSuffixes: [".deb", ".AppImage"],
+    },
+    {
+      platform: "linux",
+      arch: "aarch64",
+      osLabel: "Linux",
+      archLabel: "ARM64 (arm64 / aarch64)",
+      preferredSuffixes: [".deb", ".AppImage"],
+    },
+  ];
+
+  const desktopArtifacts = artifacts.filter((item) => item.kind !== "daemon");
+  const daemonArtifacts = artifacts.filter((item) => item.kind === "daemon");
+
+  /** @type {string[]} */
+  const lines = [`## Downloads (v${version})`, ""];
+
+  /** @type {string[]} */
+  const desktopTableLines = [];
+  for (const row of desktopRows) {
+    const matches = desktopArtifacts.filter(
+      (item) => item.platform === row.platform && item.arch === row.arch
+    );
+    /** @type {string[]} */
+    const links = [];
+    /** @type {Set<string>} */
+    const usedNames = new Set();
+    for (const suffix of row.preferredSuffixes) {
+      const hit = matches.find(
+        (item) =>
+          !usedNames.has(item.name) &&
+          item.name.toLowerCase().endsWith(suffix.toLowerCase())
+      );
+      if (hit !== undefined && hit.urls[0] !== undefined) {
+        usedNames.add(hit.name);
+        links.push(`[${installerLinkLabel(hit.name)}](${hit.urls[0]})`);
+      }
+    }
+    if (links.length > 0) {
+      desktopTableLines.push(
+        `| **${row.osLabel}** | ${row.archLabel} | ${links.join(" · ")} |`
+      );
+    }
+  }
+
+  if (desktopTableLines.length > 0) {
+    lines.push(
+      "### Desktop App (Maltor)",
+      "",
+      "| Platform | Architecture | Installer |",
+      "| --- | --- | --- |",
+      ...desktopTableLines,
+      ""
+    );
+  }
+
+  const daemonOrder = [
+    {
+      platform: "darwin",
+      arch: "aarch64",
+      label: "macOS — Apple Silicon (aarch64)",
+    },
+    { platform: "darwin", arch: "x86_64", label: "macOS — Intel (x86_64)" },
+    { platform: "windows", arch: "x86_64", label: "Windows — x64 (x86_64)" },
+    {
+      platform: "windows",
+      arch: "aarch64",
+      label: "Windows — ARM64 (aarch64)",
+    },
+    { platform: "linux", arch: "x86_64", label: "Linux — x64 (x86_64)" },
+    { platform: "linux", arch: "aarch64", label: "Linux — ARM64 (aarch64)" },
+  ];
+
+  /** @type {string[]} */
+  const daemonTableLines = [];
+  /** @type {Set<string>} */
+  const listedDaemons = new Set();
+  for (const target of daemonOrder) {
+    const hit = daemonArtifacts.find(
+      (item) =>
+        !listedDaemons.has(item.name) &&
+        item.platform === target.platform &&
+        item.arch === target.arch
+    );
+    if (hit !== undefined && hit.urls[0] !== undefined) {
+      listedDaemons.add(hit.name);
+      daemonTableLines.push(
+        `| ${target.label} | [\`${hit.name}\`](${hit.urls[0]}) |`
+      );
+    }
+  }
+  for (const item of daemonArtifacts) {
+    if (!listedDaemons.has(item.name) && item.urls[0] !== undefined) {
+      daemonTableLines.push(
+        `| ${item.platform} — ${item.arch} | [\`${item.name}\`](${item.urls[0]}) |`
+      );
+    }
+  }
+
+  if (daemonTableLines.length > 0) {
+    lines.push(
+      "<details>",
+      "<summary><strong>Standalone Daemon (<code>maltord</code> with embedded Web UI)</strong></summary>",
+      "",
+      "| Target | Archive |",
+      "| --- | --- |",
+      ...daemonTableLines,
+      "",
+      "</details>",
+      ""
+    );
+  }
+
+  const mirrorNote =
+    sources.length > 1
+      ? ` · Mirrors: [\`download-manifest.json\`](${primaryBaseUrl}/download-manifest.json)`
+      : "";
+  lines.push(
+    `> Verify downloads with [\`SHA256SUMS\`](${sha256sumsUrl}) (\`sha256sum -c SHA256SUMS\` or \`shasum -a 256 -c SHA256SUMS\`)${mirrorNote}.`,
+    ""
+  );
+
+  return lines.join("\n");
+};
+
+/**
+ * Generate deterministic `SHA256SUMS`, Tauri v2 `latest.json`, `download-manifest.json`, and `release-notes.md`.
  * @param {{
  *   version: string;
  *   artifactsDir: string;
@@ -407,7 +611,9 @@ const readUpdaterSignature = (artifactsDir, relPath) => {
  *   sha256sumsPath: string;
  *   latestJsonPath: string;
  *   downloadManifestPath: string;
+ *   releaseNotesPath: string;
  *   sha256sums: string;
+ *   releaseNotes: string;
  *   updaterManifest: { version: string; notes: string; pub_date: string; platforms: Record<string, { signature: string; url: string }> };
  *   downloadManifest: {
  *     version: string;
@@ -512,6 +718,14 @@ export const generateReleaseManifests = (options) => {
     artifacts,
   };
 
+  const releaseNotes = renderReleaseNotes({
+    version,
+    artifacts,
+    sha256sumsUrl: downloadManifest.sha256sumsUrl,
+    primaryBaseUrl,
+    sources,
+  });
+
   const resolvedOutDir = path.resolve(options.outDir);
   fs.mkdirSync(resolvedOutDir, { recursive: true });
   const sha256sumsPath = path.join(resolvedOutDir, "SHA256SUMS");
@@ -520,6 +734,7 @@ export const generateReleaseManifests = (options) => {
     resolvedOutDir,
     "download-manifest.json"
   );
+  const releaseNotesPath = path.join(resolvedOutDir, "release-notes.md");
 
   fs.writeFileSync(sha256sumsPath, sha256sums, "utf-8");
   fs.writeFileSync(
@@ -532,12 +747,15 @@ export const generateReleaseManifests = (options) => {
     `${JSON.stringify(downloadManifest, null, 2)}\n`,
     "utf-8"
   );
+  fs.writeFileSync(releaseNotesPath, releaseNotes, "utf-8");
 
   return {
     sha256sumsPath,
     latestJsonPath,
     downloadManifestPath,
+    releaseNotesPath,
     sha256sums,
+    releaseNotes,
     updaterManifest,
     downloadManifest,
   };
@@ -645,7 +863,7 @@ if (import.meta.main) {
     );
     const result = generateReleaseManifests(options);
     process.stdout.write(
-      `Generated release manifests: ${result.sha256sumsPath}, ${result.latestJsonPath}, ${result.downloadManifestPath}\n`
+      `Generated release manifests: ${result.sha256sumsPath}, ${result.latestJsonPath}, ${result.downloadManifestPath}, ${result.releaseNotesPath}\n`
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

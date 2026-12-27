@@ -342,6 +342,32 @@ describe("release manifests", () => {
     });
   });
 
+  it("renders a grouped human-readable release-notes.md hiding .app.tar.gz and supporting Debian amd64/arm64 .deb names", () => {
+    const outDir = makeFixture({});
+    const res = generateReleaseManifests({
+      ...BASE_MANIFEST_OPTIONS,
+      artifactsDir: makeFixture({
+        ...BASE_RELEASE_FILES,
+        "Maltor_1.0.0_x86_64.dmg": "intel-dmg",
+        "Maltor_1.0.0_aarch64-setup.exe": "win-arm64",
+        "Maltor_1.0.0_aarch64-setup.exe.sig": "sig-win-arm64",
+        "Maltor_1.0.0_amd64.deb": "deb-amd64",
+        "Maltor_1.0.0_arm64.deb": "deb-arm64",
+        "Maltor_1.0.0_aarch64.AppImage": "appimage-arm64",
+        "Maltor_1.0.0_aarch64.AppImage.sig": "sig-linux-arm64",
+        "maltord-1.0.0-aarch64-apple-darwin.tar.gz": "daemon-mac-arm64",
+      }),
+      outDir,
+    });
+
+    const notesOnDisk = fs.readFileSync(res.releaseNotesPath, "utf-8");
+    expect(notesOnDisk).toBe(res.releaseNotes);
+    expect(notesOnDisk).toContain("Apple Silicon (M1–M4)");
+    expect(notesOnDisk).toContain("Maltor_1.0.0_amd64.deb");
+    expect(notesOnDisk).toContain("Maltor_1.0.0_arm64.deb");
+    expect(notesOnDisk).not.toMatch(/\.app\.tar\.gz|latest\.json|\.sig/u);
+  });
+
   it.each([
     {
       label: "empty artifacts directory",

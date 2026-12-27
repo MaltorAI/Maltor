@@ -376,9 +376,15 @@ jobs:
               cp "${appimage}" "release-out/Maltor_${VERSION}_${ARCH}.AppImage"
               cp "${appimage}.sig" "release-out/Maltor_${VERSION}_${ARCH}.AppImage.sig"
             done
+            deb_arch="${ARCH}"
+            if [ "${ARCH}" = "x86_64" ]; then
+              deb_arch="amd64"
+            elif [ "${ARCH}" = "aarch64" ]; then
+              deb_arch="arm64"
+            fi
             for deb in "${bundle_root}"/deb/*.deb; do
               [ -f "${deb}" ] || continue
-              cp "${deb}" "release-out/Maltor_${VERSION}_${ARCH}.deb"
+              cp "${deb}" "release-out/Maltor_${VERSION}_${deb_arch}.deb"
             done
           fi
 
@@ -464,6 +470,14 @@ jobs:
             --primary-base-url "${primary_base_url}" \
             --notes "Maltor ${TAG}"
 
+          # Signatures are now embedded inside latest.json; strip raw .sig files so GitHub Releases,
+          # R2, and mirrors only publish clean user/updater assets (19 files total).
+          rm -f release-staging/*.sig
+          if find release-staging -maxdepth 1 -name '*.sig' | grep -q .; then
+            echo "::error::Unexpected .sig files remaining in release-staging"
+            exit 1
+          fi
+
           cp release-manifests/SHA256SUMS release-manifests/latest.json release-manifests/download-manifest.json release-staging/
           (cd release-staging && sha256sum -c SHA256SUMS)
           node -e '
@@ -483,6 +497,9 @@ jobs:
             }
             console.log(`Verified latest.json contains all ${expected.length} signed updater targets.`);
           '
+          echo "=== Release Notes Preview ==="
+          cat release-manifests/release-notes.md
+          echo "=== Publishable Assets ($(find release-staging -maxdepth 1 -type f | wc -l | tr -d ' ')) ==="
           ls -la release-staging
 
       - name: Upload generated release manifests
@@ -497,16 +514,23 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           TAG: ${{ needs.preflight-web.outputs.tag }}
         run: |
           set -euo pipefail
+          cp release-manifests/release-notes.md release-manifests/release-body.md
+          auto_notes="$(gh api "repos/${REPO}/releases/generate-notes" -f tag_name="${TAG}" --jq .body 2>/dev/null || true)"
+          if [ -n "${auto_notes}" ]; then
+            printf '\n---\n\n%s\n' "${auto_notes}" >> release-manifests/release-body.md
+          fi
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" release-staging/* --clobber
+            gh release edit "${TAG}" --notes-file release-manifests/release-body.md
           else
             gh release create "${TAG}" release-staging/* \
               --draft \
               --title "Maltor ${TAG}" \
-              --generate-notes
+              --notes-file release-manifests/release-body.md
             gh release edit "${TAG}" --draft=false
           fi
 
