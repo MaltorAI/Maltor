@@ -2,8 +2,14 @@ import { z } from "zod";
 
 import { DaemonInstanceIdSchema } from "./ids";
 
-/** Canonical titlebar height in CSS pixels shared by Electron chrome and the web shell. */
+/** Canonical titlebar height in CSS pixels shared by desktop chrome and the web shell. */
 export const DESKTOP_TITLEBAR_HEIGHT = 44;
+
+export const DESKTOP_TITLEBAR_INSETS = ["none", "leading", "trailing"] as const;
+
+export const DesktopTitlebarInsetSchema = z.enum(DESKTOP_TITLEBAR_INSETS);
+
+export type DesktopTitlebarInset = z.infer<typeof DesktopTitlebarInsetSchema>;
 
 /** Canonical native window background colors shared across startup and browser chrome (matches default `--background` OKLCH). */
 export const DESKTOP_WINDOW_BACKGROUND = {
@@ -146,8 +152,20 @@ export type DesktopOpenTarget = z.infer<typeof DesktopOpenTargetSchema>;
 
 export interface MaltorDesktopBridge {
   readonly platform: DesktopPlatform;
-  /** True only when running inside a packaged desktop release (`app.isPackaged`). */
+  /** True only when running inside a packaged desktop release (`!cfg!(debug_assertions)`). */
   readonly isPackaged: boolean;
+  /** Semantic titlebar window-control inset reported by the native shell (`"leading"` on macOS Overlay, `"none"` for native OS decorations, `"trailing"` for future right-side caption overlay). */
+  readonly titlebarInset?: DesktopTitlebarInset;
+  /** True when the native window relies on web titlebar drag regions (e.g. macOS Overlay); false for native OS titlebars. */
+  readonly draggableTitlebar?: boolean;
+  /** Synchronous initial fullscreen state injected before first paint to avoid chrome gutter flash (WC-05 / WQ-11). */
+  readonly initialFullscreen?: boolean;
+  /** Synchronous initial window focus state injected before first paint (DN-18 / WQ-11). */
+  readonly initialWindowFocused?: boolean;
+  /** True when native menu bar accelerators own workspace shortcuts (NM-05 / DK-07). */
+  readonly menuOwnsWorkspaceShortcuts?: boolean;
+  /** Signals to the native shell that the renderer has completed its first paint so a hidden window can reveal cleanly (DN-13). */
+  notifyReady?: () => void;
   getLocalDaemonCredentials: () => Promise<LocalDaemonCredentials>;
   pickDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;

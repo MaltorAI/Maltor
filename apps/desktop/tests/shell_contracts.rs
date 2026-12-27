@@ -11,7 +11,7 @@ use maltor_daemon_core::runtime::DaemonEnvMode;
 use maltor_daemon_core::transport::host::{
     LocalDaemonAttachOptions, MaltordLaunchOptions, ManagedDaemonOwnership, start_maltord,
 };
-use maltor_desktop::commands::build_bridge_init_script;
+use maltor_desktop::commands::{BridgeInitConfig, build_bridge_init_script};
 use maltor_desktop::daemon::DesktopDaemonManager;
 use maltor_desktop::lifecycle::{CloseAction, QuitCoordinator, QuitDecision};
 use maltor_desktop::menu::MENU_ID_CHECK_UPDATES;
@@ -26,8 +26,9 @@ use maltor_desktop::prefs::{
     DEFAULT_DARK_BACKGROUND, DEFAULT_LIGHT_BACKGROUND, SHELL_PREFS_FILENAME, ShellPreferences,
 };
 use maltor_desktop::security::{
-    MAX_URL_LENGTH, SecurityError, parse_open_target, validate_deep_link_url,
-    validate_external_url, validate_https_url,
+    MAX_URL_LENGTH, SecurityError, WebviewNavigationDecision, classify_webview_navigation,
+    classify_webview_popup, parse_open_target, validate_deep_link_url, validate_external_url,
+    validate_https_url,
 };
 use maltor_desktop::updater::{
     DEFAULT_UPDATER_ENDPOINTS, MAX_UPDATER_ENDPOINTS, MAX_UPDATER_URL_LENGTH, UpdaterConfigError,
@@ -453,10 +454,35 @@ fn quit_coordinator_and_bridge_surface_preserve_zero_business_ipc_contract() {
     assert_eq!(fast_qc.on_window_close_requested(), CloseAction::AllowClose);
 
     // 2. Execute rendered bridge init script in Node VM with mocked Tauri internals.
-    let rendered_bridge = build_bridge_init_script("darwin", true, 5.0);
+    let rendered_bridge = build_bridge_init_script(BridgeInitConfig {
+        platform: "darwin",
+        is_packaged: true,
+        initial_zoom_factor: 5.0,
+        titlebar_inset: "leading",
+        draggable_titlebar: true,
+        initial_fullscreen: false,
+        initial_window_focused: true,
+        menu_owns_workspace_shortcuts: true,
+    });
+    let rendered_fullscreen_bridge = build_bridge_init_script(BridgeInitConfig {
+        platform: "darwin",
+        is_packaged: false,
+        initial_zoom_factor: 1.0,
+        titlebar_inset: "leading",
+        draggable_titlebar: true,
+        initial_fullscreen: true,
+        initial_window_focused: false,
+        menu_owns_workspace_shortcuts: true,
+    });
     let required_bridge_keys = [
         "platform",
         "isPackaged",
+        "titlebarInset",
+        "draggableTitlebar",
+        "initialFullscreen",
+        "initialWindowFocused",
+        "menuOwnsWorkspaceShortcuts",
+        "notifyReady",
         "getLocalDaemonCredentials",
         "pickDirectory",
         "openExternal",
@@ -553,6 +579,32 @@ for (const key of requiredKeys) {{
 }}
 assert.equal(Object.keys(bridge).length, requiredKeys.length, "unexpected bridge key count");
 
+// Frozen host capability snapshot + notifyReady IPC.
+assert.equal(bridge.platform, "darwin");
+assert.equal(bridge.isPackaged, true);
+assert.equal(bridge.titlebarInset, "leading");
+assert.equal(bridge.draggableTitlebar, true);
+assert.equal(bridge.initialFullscreen, false);
+assert.equal(bridge.initialWindowFocused, true);
+assert.equal(bridge.menuOwnsWorkspaceShortcuts, true);
+bridge.notifyReady();
+assert.equal(calls.filter((c) => c.cmd === "shell_window_ready").length, 1);
+
+// Document dataset stamping with DOM present (normal vs initial fullscreen).
+const docNormal = {{ documentElement: {{ dataset: {{}} }} }};
+const normalWin = {{ __TAURI_INTERNALS__: windowObj.__TAURI_INTERNALS__ }};
+vm.runInContext({script}, vm.createContext({{ window: normalWin, document: docNormal, console, Promise, Math, Number, Object, Error, TypeError }}));
+assert.equal(docNormal.documentElement.dataset.host, "desktop");
+assert.equal(docNormal.documentElement.dataset.titlebarInset, "leading");
+
+const docFs = {{ documentElement: {{ dataset: {{}} }} }};
+const fsWin = {{ __TAURI_INTERNALS__: windowObj.__TAURI_INTERNALS__ }};
+vm.runInContext({fs_script}, vm.createContext({{ window: fsWin, document: docFs, console, Promise, Math, Number, Object, Error, TypeError }}));
+assert.equal(docFs.documentElement.dataset.host, "desktop");
+assert.equal(docFs.documentElement.dataset.titlebarInset, "none");
+assert.equal(fsWin.__MALTOR_DESKTOP__.initialFullscreen, true);
+assert.equal(fsWin.__MALTOR_DESKTOP__.initialWindowFocused, false);
+
 // (c) Synchronous zoom clamping + IPC.
 assert.equal(bridge.getZoomFactor(), 1.75);
 assert.equal(bridge.setZoomFactor(0.1), 0.75);
@@ -631,6 +683,7 @@ assert.equal(zoomCalls[2].payload.factor, 1.75);
 }});
 "#,
         script = serde_json::to_string(&rendered_bridge).unwrap(),
+        fs_script = serde_json::to_string(&rendered_fullscreen_bridge).unwrap(),
         required_keys = required_keys_json,
     );
 
@@ -657,7 +710,11 @@ assert.equal(zoomCalls[2].payload.factor, 1.75);
         .collect();
     assert_eq!(
         permissions,
-        vec!["core:event:default", "core:window:allow-start-dragging"],
+        vec![
+            "core:event:default",
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize",
+        ],
         "capabilities/default.json must keep only minimal WebView permissions"
     );
 
@@ -686,6 +743,68 @@ assert.equal(zoomCalls[2].payload.factor, 1.75);
         assert!(
             !commands_src.contains(forbidden),
             "commands.rs must never contain business IPC symbol: {forbidden}"
+        );
+    }
+
+    // 5. WebView navigation guard pins packaged app origins, allows dev origin only in dev mode,
+    // hands external & local-server popups off to the OS browser, and rejects hostile URLs.
+    let dev_origin = url::Url::parse("http://127.0.0.1:5173").unwrap();
+    assert_eq!(
+        classify_webview_navigation(
+            &url::Url::parse("tauri://localhost/index.html").unwrap(),
+            None
+        ),
+        WebviewNavigationDecision::AllowInternal
+    );
+    assert_eq!(
+        classify_webview_navigation(
+            &url::Url::parse("http://127.0.0.1:5173/").unwrap(),
+            Some(&dev_origin)
+        ),
+        WebviewNavigationDecision::AllowInternal
+    );
+    assert_eq!(
+        classify_webview_navigation(&url::Url::parse("http://127.0.0.1:5173/").unwrap(), None),
+        WebviewNavigationDecision::OpenExternal("http://127.0.0.1:5173/".to_owned())
+    );
+    assert_eq!(
+        classify_webview_navigation(
+            &url::Url::parse("http://localhost:3000/").unwrap(),
+            Some(&dev_origin)
+        ),
+        WebviewNavigationDecision::OpenExternal("http://localhost:3000/".to_owned())
+    );
+    assert_eq!(
+        classify_webview_popup(&url::Url::parse("http://localhost:3000/").unwrap()),
+        WebviewNavigationDecision::OpenExternal("http://localhost:3000/".to_owned())
+    );
+    assert_eq!(
+        classify_webview_navigation(&url::Url::parse("about:blank").unwrap(), None),
+        WebviewNavigationDecision::AllowInternal
+    );
+    assert_eq!(
+        classify_webview_navigation(&url::Url::parse("https://maltorai.com/docs").unwrap(), None),
+        WebviewNavigationDecision::OpenExternal("https://maltorai.com/docs".to_owned())
+    );
+    assert_eq!(
+        classify_webview_navigation(
+            &url::Url::parse("mailto:support@maltorai.com").unwrap(),
+            None
+        ),
+        WebviewNavigationDecision::OpenExternal("mailto:support@maltorai.com".to_owned())
+    );
+    for denied in [
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "data:text/html,<h1>x</h1>",
+        "tauri://evil.example/index.html",
+        "https://user:pass@example.com/",
+        "http://user@127.0.0.1:5173/",
+    ] {
+        assert_eq!(
+            classify_webview_navigation(&url::Url::parse(denied).unwrap(), Some(&dev_origin)),
+            WebviewNavigationDecision::Deny,
+            "expected Deny for {denied}"
         );
     }
 }

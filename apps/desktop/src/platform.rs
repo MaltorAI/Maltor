@@ -10,8 +10,10 @@ pub const LINUX_DMABUF_REEXEC_GUARD_ENV: &str = "MALTOR_DMABUF_REEXEC_GUARD";
 
 /// Left inset aligning the macOS red traffic light to the 16px SidebarRail redline.
 pub const MAC_TRAFFIC_LIGHT_X: f64 = 16.0;
-const MAC_TRAFFIC_LIGHT_DIAMETER: f64 = 12.0;
-const MAC_TRAFFIC_LIGHT_Y_INSET: f64 = 2.0;
+// wry sets `title_bar_frame_height = close_h (16pt) + y`, and AppKit pins `close.origin.y = 6pt`
+// from the bottom of `NSTitlebarContainerView`. Thus `center_y = (16 + y) - 6 - 8 = y + 2`,
+// so centering on `titlebar / 2` requires `y = (titlebar / 2.0) - 2.0` (20.0 for a 44px bar).
+const MAC_TRAFFIC_LIGHT_CENTER_OFFSET: f64 = 2.0;
 
 /// Pure testable Linux WebKitGTK DMABUF pre-init policy (WQ-03).
 /// Returns `Some("1")` when `WEBKIT_DISABLE_DMABUF_RENDERER=1` should be applied before GTK init.
@@ -117,11 +119,37 @@ pub const fn host_bridge_platform() -> &'static str {
     }
 }
 
+/// Semantic titlebar window-control inset reported by the native shell (`"leading"` on macOS Overlay,
+/// `"none"` on Windows and Linux where native OS decorations own the titlebar).
+#[must_use]
+pub const fn host_titlebar_inset() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "leading"
+    } else {
+        "none"
+    }
+}
+
+/// Whether the native window relies on web titlebar drag regions (macOS Overlay titlebar).
+#[must_use]
+pub const fn host_draggable_titlebar() -> bool {
+    cfg!(target_os = "macos")
+}
+
+/// Whether native OS menus own workspace shortcuts (macOS app menu bar).
+#[must_use]
+pub const fn host_menu_owns_workspace_shortcuts() -> bool {
+    cfg!(target_os = "macos")
+}
+
 /// Computes macOS Overlay traffic-light coordinates aligned to the `44px` titlebar midline (WC-04).
+/// `wry` computes `title_bar_frame_height = close_h (16pt) + y` and AppKit places the close button
+/// `6pt` above the titlebar bottom, yielding `center_y = y + 2`. For a `44px` titlebar (`mid = 22`),
+/// `y = 20.0` aligns the traffic-light centers to `22.0pt`.
 #[must_use]
 pub fn mac_traffic_light_position() -> (f64, f64) {
     let titlebar = f64::from(DESKTOP_TITLEBAR_HEIGHT);
-    let y = ((titlebar - MAC_TRAFFIC_LIGHT_DIAMETER) / 2.0).round() - MAC_TRAFFIC_LIGHT_Y_INSET;
+    let y = (titlebar / 2.0) - MAC_TRAFFIC_LIGHT_CENTER_OFFSET;
     (MAC_TRAFFIC_LIGHT_X, y)
 }
 
@@ -205,7 +233,16 @@ mod tests {
 
     #[test]
     fn formats_document_titles_and_mac_traffic_lights_consistently() {
-        assert_eq!(mac_traffic_light_position(), (16.0, 14.0));
+        assert_eq!(mac_traffic_light_position(), (16.0, 20.0));
+        if cfg!(target_os = "macos") {
+            assert_eq!(host_titlebar_inset(), "leading");
+            assert!(host_draggable_titlebar());
+            assert!(host_menu_owns_workspace_shortcuts());
+        } else {
+            assert_eq!(host_titlebar_inset(), "none");
+            assert!(!host_draggable_titlebar());
+            assert!(!host_menu_owns_workspace_shortcuts());
+        }
 
         let edited_doc = DesktopDocumentState {
             represented_filename: Some("/Users/dev/project/README.md".to_owned()),

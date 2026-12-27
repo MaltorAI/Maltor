@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use maltor_contract::desktop::{
@@ -49,6 +50,7 @@ pub struct ShellAppState {
     pub open_targets: SharedOpenTargetQueue,
     pub quit_coordinator: Mutex<QuitCoordinator>,
     pub document_state: Mutex<DesktopDocumentState>,
+    pub window_shown: AtomicBool,
 }
 
 impl ShellAppState {
@@ -79,8 +81,22 @@ impl ShellAppState {
                 represented_filename: None,
                 document_edited: None,
             }),
+            window_shown: AtomicBool::new(false),
         }
     }
+}
+
+/// Host bootstrap snapshot injected synchronously into `window.__MALTOR_DESKTOP__` before first paint.
+#[derive(Debug, Clone, Copy)]
+pub struct BridgeInitConfig<'a> {
+    pub platform: &'a str,
+    pub is_packaged: bool,
+    pub initial_zoom_factor: f64,
+    pub titlebar_inset: &'a str,
+    pub draggable_titlebar: bool,
+    pub initial_fullscreen: bool,
+    pub initial_window_focused: bool,
+    pub menu_owns_workspace_shortcuts: bool,
 }
 
 #[derive(Serialize)]
@@ -89,22 +105,28 @@ struct BridgeInitPayload<'a> {
     platform: &'a str,
     is_packaged: bool,
     initial_zoom_factor: f64,
+    titlebar_inset: &'a str,
+    draggable_titlebar: bool,
+    initial_fullscreen: bool,
+    initial_window_focused: bool,
+    menu_owns_workspace_shortcuts: bool,
 }
 
 /// Renders the `window.__MALTOR_DESKTOP__` initialization script with host bootstrap metadata.
 #[must_use]
-pub fn build_bridge_init_script(
-    platform: &str,
-    is_packaged: bool,
-    initial_zoom_factor: f64,
-) -> String {
+pub fn build_bridge_init_script(config: BridgeInitConfig<'_>) -> String {
     let payload = BridgeInitPayload {
-        platform,
-        is_packaged,
-        initial_zoom_factor: clamp_desktop_zoom_factor(initial_zoom_factor),
+        platform: config.platform,
+        is_packaged: config.is_packaged,
+        initial_zoom_factor: clamp_desktop_zoom_factor(config.initial_zoom_factor),
+        titlebar_inset: config.titlebar_inset,
+        draggable_titlebar: config.draggable_titlebar,
+        initial_fullscreen: config.initial_fullscreen,
+        initial_window_focused: config.initial_window_focused,
+        menu_owns_workspace_shortcuts: config.menu_owns_workspace_shortcuts,
     };
     let json = serde_json::to_string(&payload).unwrap_or_else(|_| {
-        r#"{"platform":"linux","isPackaged":false,"initialZoomFactor":1.0}"#.to_owned()
+        r#"{"platform":"linux","isPackaged":false,"initialZoomFactor":1.0,"titlebarInset":"none","draggableTitlebar":false,"initialFullscreen":false,"initialWindowFocused":true,"menuOwnsWorkspaceShortcuts":false}"#.to_owned()
     });
     BRIDGE_TEMPLATE_JS.replace("__MALTOR_BRIDGE_INIT__", &json)
 }
@@ -126,8 +148,25 @@ pub(crate) const fn theme_source_to_tauri(theme: DesktopThemeSource) -> Option<T
     }
 }
 
+/// Reveals the initially hidden main window at most once on startup (DN-13).
+/// Subsequent calls (e.g. safety fallback timer after `shell_window_ready` or hide-to-tray) are no-ops.
+pub fn reveal_main_window_once(app: &AppHandle) {
+    if let Some(state) = app.try_state::<ShellAppState>()
+        && state.window_shown.swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 /// Shows, unminimizes, and focuses the main desktop window.
 pub fn show_and_focus_main_window(app: &AppHandle) {
+    if let Some(state) = app.try_state::<ShellAppState>() {
+        state.window_shown.store(true, Ordering::Release);
+    }
     if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -306,6 +345,11 @@ pub fn finalize_app_shutdown_and_exit(app: AppHandle) {
         }
         app.exit(0);
     });
+}
+
+#[tauri::command]
+pub fn shell_window_ready(app: AppHandle) {
+    reveal_main_window_once(&app);
 }
 
 #[tauri::command]
@@ -640,11 +684,25 @@ mod tests {
 
     #[test]
     fn renders_bridge_init_script_and_translates_progress_bar_states() {
-        let script = build_bridge_init_script("darwin", true, 5.0);
+        let script = build_bridge_init_script(BridgeInitConfig {
+            platform: "darwin",
+            is_packaged: true,
+            initial_zoom_factor: 5.0,
+            titlebar_inset: "leading",
+            draggable_titlebar: true,
+            initial_fullscreen: false,
+            initial_window_focused: true,
+            menu_owns_workspace_shortcuts: true,
+        });
         assert!(!script.contains("__MALTOR_BRIDGE_INIT__"));
         assert!(script.contains(r#""platform":"darwin""#));
         assert!(script.contains(r#""isPackaged":true"#));
         assert!(script.contains(r#""initialZoomFactor":1.75"#));
+        assert!(script.contains(r#""titlebarInset":"leading""#));
+        assert!(script.contains(r#""draggableTitlebar":true"#));
+        assert!(script.contains(r#""initialFullscreen":false"#));
+        assert!(script.contains(r#""initialWindowFocused":true"#));
+        assert!(script.contains(r#""menuOwnsWorkspaceShortcuts":true"#));
 
         assert!(matches!(
             translate_progress_bar_state(&DesktopProgressBarState {

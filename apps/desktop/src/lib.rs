@@ -12,32 +12,43 @@ pub mod updater;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use maltor_contract::desktop::{
     DESKTOP_ZOOM_FACTOR_DEFAULT, DesktopOpenTarget, DesktopThemeSource,
 };
+use tauri::webview::NewWindowResponse;
 use tauri::{Emitter, Manager, RunEvent, Theme, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{StateFlags, WindowExt as WindowStateExt};
 
 use crate::commands::{
-    EVENT_FULLSCREEN_CHANGE, EVENT_NATIVE_THEME_CHANGE, EVENT_WINDOW_FOCUS_CHANGE,
-    MAIN_WINDOW_LABEL, SharedOpenTargetQueue, ShellAppState, build_bridge_init_script,
-    dispatch_open_targets, enqueue_open_targets_in_queue, focus_and_route_notification_click,
-    lock_unpoisoned, request_app_quit, theme_source_to_tauri,
+    BridgeInitConfig, EVENT_FULLSCREEN_CHANGE, EVENT_NATIVE_THEME_CHANGE,
+    EVENT_WINDOW_FOCUS_CHANGE, MAIN_WINDOW_LABEL, SharedOpenTargetQueue, ShellAppState,
+    build_bridge_init_script, dispatch_open_targets, enqueue_open_targets_in_queue,
+    focus_and_route_notification_click, lock_unpoisoned, request_app_quit, reveal_main_window_once,
+    theme_source_to_tauri,
 };
 use crate::daemon::DesktopDaemonManager;
 use crate::lifecycle::CloseAction;
 use crate::open_targets::{OpenTargetQueue, extract_file_path_targets_from_args};
-use crate::platform::{hex_to_tauri_color, host_bridge_platform};
+use crate::platform::{
+    hex_to_tauri_color, host_bridge_platform, host_draggable_titlebar,
+    host_menu_owns_workspace_shortcuts, host_titlebar_inset,
+};
 use crate::prefs::ShellPreferences;
-use crate::security::parse_open_target;
+use crate::security::{
+    WebviewNavigationDecision, classify_webview_navigation, classify_webview_popup,
+    parse_open_target,
+};
 
 const DEFAULT_WINDOW_WIDTH: f64 = 1280.0;
 const DEFAULT_WINDOW_HEIGHT: f64 = 820.0;
-const MIN_WINDOW_WIDTH: f64 = 640.0;
+const MIN_WINDOW_WIDTH: f64 = 720.0;
 const MIN_WINDOW_HEIGHT: f64 = 480.0;
+const WINDOW_REVEAL_FALLBACK_TIMEOUT: Duration = Duration::from_millis(2000);
 
 /// Launches the Tauri v2 thin native desktop shell.
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -172,6 +183,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::shell_window_ready,
             commands::shell_get_local_daemon_credentials,
             commands::shell_pick_directory,
             commands::shell_open_external,
@@ -242,11 +254,24 @@ fn build_main_window(app: &tauri::AppHandle, prefs: &ShellPreferences) -> tauri:
     let initial_dark = matches!(prefs.theme_source, DesktopThemeSource::Dark);
     let initial_bg = prefs.resolve_background_color(initial_dark);
 
-    let init_script = build_bridge_init_script(
-        host_bridge_platform(),
-        !cfg!(debug_assertions),
-        prefs.zoom_factor,
-    );
+    let init_script = build_bridge_init_script(BridgeInitConfig {
+        platform: host_bridge_platform(),
+        is_packaged: !cfg!(debug_assertions),
+        initial_zoom_factor: prefs.zoom_factor,
+        titlebar_inset: host_titlebar_inset(),
+        draggable_titlebar: host_draggable_titlebar(),
+        initial_fullscreen: false,
+        initial_window_focused: true,
+        menu_owns_workspace_shortcuts: host_menu_owns_workspace_shortcuts(),
+    });
+
+    let nav_app = app.clone();
+    let new_window_app = app.clone();
+    let allowed_dev_origin = if cfg!(debug_assertions) {
+        app.config().build.dev_url.clone()
+    } else {
+        None
+    };
 
     // Disable Tauri native drop handler (WQ-04) so HTML5 Drag-and-Drop works on Windows WebView2,
     // and never override additional_browser_args (WQ-12).
@@ -258,7 +283,27 @@ fn build_main_window(app: &tauri::AppHandle, prefs: &ShellPreferences) -> tauri:
         .disable_drag_drop_handler()
         .background_color(hex_to_tauri_color(&initial_bg))
         .theme(initial_theme)
-        .initialization_script(init_script);
+        .initialization_script(init_script)
+        .on_navigation(move |url| {
+            match classify_webview_navigation(url, allowed_dev_origin.as_ref()) {
+                WebviewNavigationDecision::AllowInternal => true,
+                WebviewNavigationDecision::OpenExternal(validated) => {
+                    if let Err(err) = nav_app.opener().open_url(&validated, None::<&str>) {
+                        tracing::warn!(error = %err, "failed to open intercepted external URL");
+                    }
+                    false
+                }
+                WebviewNavigationDecision::Deny => false,
+            }
+        })
+        .on_new_window(move |url, _features| {
+            if let WebviewNavigationDecision::OpenExternal(validated) = classify_webview_popup(&url)
+                && let Err(err) = new_window_app.opener().open_url(&validated, None::<&str>)
+            {
+                tracing::warn!(error = %err, "failed to open intercepted popup URL");
+            }
+            NewWindowResponse::Deny
+        });
 
     #[cfg(target_os = "macos")]
     let builder = {
@@ -267,7 +312,14 @@ fn build_main_window(app: &tauri::AppHandle, prefs: &ShellPreferences) -> tauri:
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(tl_x, tl_y))
+            .allow_link_preview(false)
     };
+
+    #[cfg(target_os = "windows")]
+    let builder = builder
+        .browser_accelerator_keys(cfg!(debug_assertions))
+        .general_autofill_enabled(false)
+        .scroll_bar_style(tauri::webview::ScrollBarStyle::FluentOverlay);
 
     let window = builder.build()?;
 
@@ -312,6 +364,12 @@ fn build_main_window(app: &tauri::AppHandle, prefs: &ShellPreferences) -> tauri:
         _ => {}
     });
 
-    let _ = window.show();
+    // Reveal the window once the renderer signals `shell_window_ready` after its first paint,
+    // with a 2000ms fallback so slow or failed asset loads never strand the window hidden (DN-13).
+    let reveal_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(WINDOW_REVEAL_FALLBACK_TIMEOUT).await;
+        reveal_main_window_once(&reveal_app);
+    });
     Ok(())
 }

@@ -5,6 +5,101 @@ use url::Url;
 
 pub const MAX_URL_LENGTH: usize = 4096;
 
+/// Policy decision for top-level / popup WebView navigations (DN-14 / DN-23).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebviewNavigationDecision {
+    AllowInternal,
+    OpenExternal(String),
+    Deny,
+}
+
+fn is_same_origin(url: &Url, allowed: &Url) -> bool {
+    url.scheme().eq_ignore_ascii_case(allowed.scheme())
+        && url.port_or_known_default() == allowed.port_or_known_default()
+        && match (url.host_str(), allowed.host_str()) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        }
+}
+
+fn is_pinned_tauri_asset_url(url: &Url) -> bool {
+    match url.scheme() {
+        "tauri" => {
+            url.host_str()
+                .is_some_and(|host| host.eq_ignore_ascii_case("localhost"))
+                && url.port().is_none()
+        }
+        "http" | "https" => {
+            url.host_str()
+                .is_some_and(|host| host.eq_ignore_ascii_case("tauri.localhost"))
+                && url.port().is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Classifies a top-level WebView navigation URL so pinned app origins (and the configured dev
+/// server origin in non-packaged builds) load in-place, validated external `http(s)` / `mailto`
+/// links hand off to the OS browser, and hostile schemes or credentialed URLs are denied.
+#[must_use]
+pub fn classify_webview_navigation(
+    url: &Url,
+    allowed_dev_origin: Option<&Url>,
+) -> WebviewNavigationDecision {
+    let raw = url.as_str();
+    if has_control_characters(raw) || !url.username().is_empty() || url.password().is_some() {
+        return WebviewNavigationDecision::Deny;
+    }
+
+    if is_pinned_tauri_asset_url(url) {
+        return WebviewNavigationDecision::AllowInternal;
+    }
+
+    match url.scheme() {
+        "about" => {
+            if raw.eq_ignore_ascii_case("about:blank") {
+                WebviewNavigationDecision::AllowInternal
+            } else {
+                WebviewNavigationDecision::Deny
+            }
+        }
+        "http" | "https" => {
+            if allowed_dev_origin.is_some_and(|dev_origin| is_same_origin(url, dev_origin)) {
+                return WebviewNavigationDecision::AllowInternal;
+            }
+            match validate_external_url(raw) {
+                Ok(validated) => WebviewNavigationDecision::OpenExternal(validated),
+                Err(_) => WebviewNavigationDecision::Deny,
+            }
+        }
+        "mailto" => match validate_external_url(raw) {
+            Ok(validated) => WebviewNavigationDecision::OpenExternal(validated),
+            Err(_) => WebviewNavigationDecision::Deny,
+        },
+        _ => WebviewNavigationDecision::Deny,
+    }
+}
+
+/// Classifies a popup (`window.open` / `target="_blank"`) URL so valid external or local-server
+/// `http(s)` / `mailto` URLs hand off to the OS browser while app-internal asset URLs and hostile
+/// schemes are denied without spawning a second WebView.
+#[must_use]
+pub fn classify_webview_popup(url: &Url) -> WebviewNavigationDecision {
+    let raw = url.as_str();
+    if has_control_characters(raw)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || is_pinned_tauri_asset_url(url)
+    {
+        return WebviewNavigationDecision::Deny;
+    }
+
+    match validate_external_url(raw) {
+        Ok(validated) => WebviewNavigationDecision::OpenExternal(validated),
+        Err(_) => WebviewNavigationDecision::Deny,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SecurityError {
     #[error("URL must not be empty")]
@@ -211,4 +306,102 @@ fn has_url_scheme_prefix(input: &str) -> bool {
     }
     first.is_ascii_alphabetic()
         && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_internal_external_and_hostile_webview_navigations() {
+        let dev_origin = Url::parse("http://127.0.0.1:5173").unwrap();
+
+        for internal in [
+            "tauri://localhost/index.html",
+            "about:blank",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/index.html",
+        ] {
+            let parsed = Url::parse(internal).unwrap();
+            assert_eq!(
+                classify_webview_navigation(&parsed, None),
+                WebviewNavigationDecision::AllowInternal,
+                "expected AllowInternal in packaged mode for {internal}"
+            );
+        }
+
+        // Exact dev server origin is allowed only when dev_origin is configured.
+        let dev_page = Url::parse("http://127.0.0.1:5173/settings").unwrap();
+        assert_eq!(
+            classify_webview_navigation(&dev_page, Some(&dev_origin)),
+            WebviewNavigationDecision::AllowInternal
+        );
+        assert_eq!(
+            classify_webview_navigation(&dev_page, None),
+            WebviewNavigationDecision::OpenExternal(dev_page.as_str().to_owned())
+        );
+
+        // Other local servers or port-spoofed tauri.localhost must hand off externally, never hijack main WebView.
+        for external in [
+            "https://maltorai.com/docs",
+            "http://example.com/path?a=1#frag",
+            "mailto:support@maltorai.com?subject=Hi",
+            "http://localhost:3000/",
+            "http://127.0.0.1:8080/admin",
+            "http://tauri.localhost:8080/index.html",
+        ] {
+            let parsed = Url::parse(external).unwrap();
+            assert_eq!(
+                classify_webview_navigation(&parsed, Some(&dev_origin)),
+                WebviewNavigationDecision::OpenExternal(parsed.as_str().to_owned()),
+                "expected OpenExternal for {external}"
+            );
+            assert_eq!(
+                classify_webview_popup(&parsed),
+                WebviewNavigationDecision::OpenExternal(parsed.as_str().to_owned()),
+                "expected popup OpenExternal for {external}"
+            );
+        }
+
+        // Popups to the dev origin itself still route externally rather than silently dropping.
+        assert_eq!(
+            classify_webview_popup(&dev_page),
+            WebviewNavigationDecision::OpenExternal(dev_page.as_str().to_owned())
+        );
+        assert_eq!(
+            classify_webview_popup(&Url::parse("tauri://localhost/index.html").unwrap()),
+            WebviewNavigationDecision::Deny
+        );
+
+        for denied in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "ftp://example.com/file",
+            "tel:+15551234567",
+            "about:srcdoc",
+            "about:blank#frag",
+            "tauri://evil.example/index.html",
+            "tauri://localhost:8080/index.html",
+            "https://user:pass@example.com/secret",
+            "https://user@example.com/secret",
+            "http://user:pass@127.0.0.1:5173/",
+            "tauri://user@localhost/index.html",
+            "mailto:/etc/passwd",
+            "mailto:not-an-email",
+        ] {
+            let parsed = Url::parse(denied).unwrap();
+            assert_eq!(
+                classify_webview_navigation(&parsed, Some(&dev_origin)),
+                WebviewNavigationDecision::Deny,
+                "expected Deny for {denied}"
+            );
+            assert_eq!(
+                classify_webview_popup(&parsed),
+                WebviewNavigationDecision::Deny,
+                "expected popup Deny for {denied}"
+            );
+        }
+    }
 }

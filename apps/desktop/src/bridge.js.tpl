@@ -3,6 +3,13 @@
 
   const INIT = __MALTOR_BRIDGE_INIT__;
 
+  if (typeof document !== "undefined" && document && document.documentElement) {
+    document.documentElement.dataset.host = "desktop";
+    document.documentElement.dataset.titlebarInset = INIT.initialFullscreen
+      ? "none"
+      : INIT.titlebarInset;
+  }
+
   const EVENT_NATIVE_THEME_CHANGE = "maltor://native-theme-change";
   const EVENT_FULLSCREEN_CHANGE = "maltor://fullscreen-change";
   const EVENT_WINDOW_FOCUS_CHANGE = "maltor://window-focus-change";
@@ -110,6 +117,15 @@
   const bridge = Object.freeze({
     platform: INIT.platform,
     isPackaged: Boolean(INIT.isPackaged),
+    titlebarInset: INIT.titlebarInset,
+    draggableTitlebar: Boolean(INIT.draggableTitlebar),
+    initialFullscreen: Boolean(INIT.initialFullscreen),
+    initialWindowFocused: Boolean(INIT.initialWindowFocused),
+    menuOwnsWorkspaceShortcuts: Boolean(INIT.menuOwnsWorkspaceShortcuts),
+
+    notifyReady: function () {
+      invoke("shell_window_ready").catch(function () {});
+    },
 
     getLocalDaemonCredentials: function () {
       return invoke("shell_get_local_daemon_credentials");
