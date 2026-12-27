@@ -362,7 +362,7 @@ describe("release manifests", () => {
 
     const notesOnDisk = fs.readFileSync(res.releaseNotesPath, "utf-8");
     expect(notesOnDisk).toBe(res.releaseNotes);
-    expect(notesOnDisk).toContain("Apple Silicon (M1–M4)");
+    expect(notesOnDisk).toContain("Apple Silicon (aarch64)");
     expect(notesOnDisk).toContain("Maltor_1.0.0_amd64.deb");
     expect(notesOnDisk).toContain("Maltor_1.0.0_arm64.deb");
     expect(notesOnDisk).not.toMatch(/\.app\.tar\.gz|latest\.json|\.sig/u);

@@ -442,7 +442,7 @@ export const renderReleaseNotes = ({
       platform: "darwin",
       arch: "aarch64",
       osLabel: "macOS",
-      archLabel: "Apple Silicon (M1–M4)",
+      archLabel: "Apple Silicon (aarch64)",
       preferredSuffixes: [".dmg"],
     },
     {
