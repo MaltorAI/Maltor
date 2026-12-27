@@ -29,6 +29,13 @@ export default defineConfig({
     host: "127.0.0.1",
     port: webPort,
     strictPort: true,
+    watch: {
+      ignored: [
+        "**/target/**",
+        "**/apps/desktop-tauri/**",
+        "**/src-tauri/target/**",
+      ],
+    },
   },
   plugins: [react(), tailwindcss()],
   resolve: {

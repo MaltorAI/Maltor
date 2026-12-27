@@ -234,9 +234,6 @@ catalogs:
     '@number-flow/react':
       specifier: ^0.6.2
       version: 0.6.2
-    '@orpc/client':
-      specifier: ^1.17.3
-      version: 1.17.3
     '@orpc/contract':
       specifier: ^1.17.3
       version: 1.17.3
@@ -658,12 +655,6 @@ importers:
       '@maltor/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@orpc/client':
-        specifier: 'catalog:'
-        version: 1.17.3(@opentelemetry/api@1.9.1)
-      '@orpc/contract':
-        specifier: 'catalog:'
-        version: 1.17.3(@opentelemetry/api@1.9.1)
       '@tanstack/react-hotkeys':
         specifier: 'catalog:'
         version: 1.1.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -703,9 +694,6 @@ importers:
       react-i18next:
         specifier: 'catalog:'
         version: 18.0.3(@types/react@19.3.4)(i18next@27.2.13(typescript@7.0.2))(react@19.3.1)(typescript@7.0.2)
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
       zustand:
         specifier: 'catalog:'
         version: 5.1.0(@types/react@19.3.4)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))

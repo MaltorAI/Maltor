@@ -9,6 +9,8 @@ release/
 packaged/
 *.tsbuildinfo
 /target/
+apps/desktop-tauri/gen/
+apps/desktop/gen/
 
 # Environment overrides
 .env

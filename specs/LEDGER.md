@@ -6,7 +6,6 @@
 
 待立项冻结（`Spec Ready`）的迁移波次与子切片索引（在用户确认前不得跳过契约直接开写代码）：
 
-- **WAVE-3** — `apps/desktop` Tauri v2 薄壳（同进程 `tokio::spawn` 内嵌 `daemon-core`、托盘驻留、复用系统级 `maltord`、`window.__MALTOR_DESKTOP__`）、三大 WebView 引擎兼容（`WKWebView` / `WebKitGTK` / `WebView2`）、`HostConnectionPool` 下沉至 `packages/contract` 与 `apps/web` 平板触控热区适配 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-2A/2B）
 - **WAVE-4** — 原子切换与遗产瘦身（退役旧 `apps/daemon`、Electron `apps/desktop`、`packages/{process,agents}`、`@orpc/*`、`node-pty`、`drizzle`、`electron-builder`，`oxlint.config.ts` 瘦身 ~70% 及清理旧 `docs/notes/*`）+ GitHub Actions Tauri 安装包签名与 Cloudflare Pages/R2 双源发布流水线（注：三端 Rust CI 验证矩阵已于 Wave 1 前置接入）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-3 全量 E2E 对账全绿）
 - **WAVE-5** — 满血原生 Agent 驱动（`native-codex`、`native-claude`、`native-pi`）与 `pnpm agents:check-upstream` 自动化协议漂移巡检 PR 流水线 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 - **WAVE-6** — `apps/mobile` (Expo) 手机原生伴侣（Phase 6A：`X25519` 扫码直连、`exp.host` 脱敏锁屏审批与灵动岛、国行保活与微信/企微/飞书通知；Phase 6B：Cloudflare Workers + Durable Objects 零知识 E2EE 中继）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
@@ -20,6 +19,9 @@
 
 | ID | Type | Title | Verified | Notes |
 | --- | --- | --- | --- | --- |
+| WAVE-3C | Arch | `HostConnectionPool` 净室下沉至 `packages/contract`、`apps/web` 切换新 SDK 与平板触控热区适配 | `2026-12-26` | 规格与审计证据见 [WAVE-3C-contract-host-pool-and-tablet-touch.md](./WAVE-3C-contract-host-pool-and-tablet-touch.md)（净室 `Apache-2.0` `@maltor/contract/hosts` + Zod v4 校验 + 自动幂等键、`apps/web` 清零 `@orpc/*` 切换 OpenAPI v1 + 真实 Rust `maltord` 对账、`packages/ui` `@media (pointer: coarse)` `44×44px` 触控热区） |
+| WAVE-3B | Arch | 三大 WebView 引擎（`WKWebView` / `WebKitGTK` / `WebView2`）兼容打磨 | `2026-12-26` | 规格与审计证据见 [WAVE-3B-webview-engine-compatibility.md](./WAVE-3B-webview-engine-compatibility.md)（`WKWebView` 后台心跳挂起与 `notifyForegroundWake` 即时重同步、Linux `WebKitGTK` `backdrop-filter: none` + `FlowText` 去模糊 + `CommandExt::exec` DMABUF 预启动开关、Windows `WebView2` `dragDropEnabled: false` + `DN-23` 拖放守卫） |
+| WAVE-3A | Arch | Tauri v2 桌面薄壳与同进程 `daemon-core` 回环嵌入 | `2026-12-26` | 规格与审计证据见 [WAVE-3A-tauri-thin-shell-and-embedded-daemon.md](./WAVE-3A-tauri-thin-shell-and-embedded-daemon.md)（`crates/daemon-core/src/transport/**` + `attach_or_start_local_daemon`、`apps/desktop-tauri` 最小 `capabilities` ACL + 显式 CSP、零业务 IPC `window.__MALTOR_DESKTOP__` Node `vm` 实跑校验、单通道 `maltor://` 深链与托盘驻留） |
 | WAVE-2B | Arch | `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付 | `2026-12-26` | 规格与审计证据见 [WAVE-2B-maltord-http-ws-mcp-and-embed.md](./WAVE-2B-maltord-http-ws-mcp-and-embed.md)（`axum` OpenAPI v1 + `/ws` 512 环形 `lastSeq` 回放 + 32ms PTY 合并、`rmcp` `3.17` 数字回环 `/mcp` + `mcp-bridge`、`embed-web` `20.1 MB` 单二进制） |
 | WAVE-2A | Arch | `crates/daemon-core` 四大业务领域编排与宿主运行时生命周期 | `2026-12-26` | 规格与审计证据见 [WAVE-2A-daemon-core-domains-and-runtime.md](./WAVE-2A-daemon-core-domains-and-runtime.md)（`system/projects/threads/approvals/runs` 状态机、双阶段幂等、审批租约超时 Fail-Closed、`ESRCH` `maltord.lock`、常量时间 `TokenStore`、3 级 LRU `WarmConnectionPool`） |
 | CI-1 | Infra | 前置 GitHub Actions 三端（`ubuntu-24.04` / `macos-15` / `windows-2025`）Rust Clippy & 测试矩阵与契约漂移门禁 | `2026-12-26` | 更新 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 并补充 Windows Job Object / PID Incarnation 真机集成测试 |

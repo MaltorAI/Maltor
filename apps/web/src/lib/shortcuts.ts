@@ -12,6 +12,11 @@ import {
 } from "@tanstack/react-hotkeys";
 
 import { focusScopeManager } from "@/lib/focus-scope";
+import {
+  isLinuxPlatform,
+  isMacPlatform,
+  isWindowsPlatform,
+} from "@/lib/platform";
 
 /** Single declarative source of truth for Maltor desktop/web platform shortcuts. */
 export const APP_SHORTCUTS = {
@@ -47,13 +52,13 @@ export interface UseAppShortcutOptions {
 /** Resolves the active `HotkeyPlatform`, prioritizing the Electron desktop bridge when present. */
 export const resolveHotkeyPlatform = (): HotkeyPlatform => {
   const desktopPlatform = globalThis.window?.__MALTOR_DESKTOP__?.platform;
-  if (desktopPlatform === "darwin") {
+  if (isMacPlatform(desktopPlatform)) {
     return "mac";
   }
-  if (desktopPlatform === "win32") {
+  if (isWindowsPlatform(desktopPlatform)) {
     return "windows";
   }
-  if (desktopPlatform === "linux") {
+  if (isLinuxPlatform(desktopPlatform)) {
     return "linux";
   }
   return detectPlatform();

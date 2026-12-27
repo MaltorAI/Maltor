@@ -8,6 +8,7 @@ export default defineConfig({
     "src/rpc/system.ts",
     "src/events/ws.ts",
     "src/desktop-bridge.ts",
+    "src/hosts/index.ts",
     "src/generated/index.ts",
     "src/generated/client.gen.ts",
     "src/generated/zod.gen.ts",

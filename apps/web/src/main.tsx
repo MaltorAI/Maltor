@@ -1,4 +1,3 @@
-import type { DesktopPlatform } from "@maltor/contract";
 import { fontStore } from "@maltor/ui/fonts/store";
 import { themeStore } from "@maltor/ui/theme";
 import { QueryClient } from "@tanstack/react-query";
@@ -15,22 +14,7 @@ import "./i18n";
 
 import "./index.css";
 import { createDesktopThemeSync } from "./lib/desktop-theme-sync";
-
-const resolveHostPlatform = (
-  bridgePlatform: DesktopPlatform | undefined
-): DesktopPlatform => {
-  if (bridgePlatform !== undefined) {
-    return bridgePlatform;
-  }
-  const ua = globalThis.navigator?.userAgent.toLowerCase() ?? "";
-  if (ua.includes("win")) {
-    return "win32";
-  }
-  if (ua.includes("linux")) {
-    return "linux";
-  }
-  return "darwin";
-};
+import { installDesktopShellGuards } from "./lib/platform";
 
 const syncThemeColorMeta = (backgroundHex: string): void => {
   const themeColorMeta = document.querySelector<HTMLMetaElement>(
@@ -40,81 +24,6 @@ const syncThemeColorMeta = (backgroundHex: string): void => {
     return;
   }
   themeColorMeta.content = backgroundHex;
-};
-
-// Prevent unhandled external file drops from navigating the webview away from the app (DN-23).
-const guardUnhandledFileDrop = (event: DragEvent): void => {
-  if (
-    !event.defaultPrevented &&
-    event.dataTransfer?.types.includes("Files") === true
-  ) {
-    event.preventDefault();
-  }
-};
-
-const installDesktopShellGuards = (): void => {
-  if (globalThis.window === undefined) {
-    return;
-  }
-  const bridge = globalThis.window.__MALTOR_DESKTOP__;
-  const rootEl = document.documentElement;
-  rootEl.dataset.platform = resolveHostPlatform(bridge?.platform);
-  rootEl.dataset.windowFocused = document.hasFocus() ? "true" : "false";
-
-  if (bridge === undefined) {
-    globalThis.window.addEventListener("focus", () => {
-      rootEl.dataset.windowFocused = "true";
-    });
-    globalThis.window.addEventListener("blur", () => {
-      rootEl.dataset.windowFocused = "false";
-    });
-  } else {
-    const syncInitialFocus = async (): Promise<void> => {
-      try {
-        const focused = await bridge.isWindowFocused();
-        rootEl.dataset.windowFocused = focused ? "true" : "false";
-      } catch {
-        // Ignore bridge read failures during early shutdown.
-      }
-    };
-    void syncInitialFocus();
-    bridge.onWindowFocusChange((focused) => {
-      rootEl.dataset.windowFocused = focused ? "true" : "false";
-    });
-  }
-
-  // Disable accidental Ctrl/Cmd + scroll wheel browser zoom while preserving deliberate Route A zoom.
-  globalThis.window.addEventListener(
-    "wheel",
-    (event) => {
-      if (event.ctrlKey || event.metaKey) {
-        event.preventDefault();
-      }
-    },
-    { passive: false }
-  );
-
-  globalThis.window.addEventListener("dragover", guardUnhandledFileDrop);
-  globalThis.window.addEventListener("drop", guardUnhandledFileDrop);
-
-  // Suppress browser-tell reload/print/view-source shortcuts in packaged desktop builds only (DN-08).
-  if (bridge?.isPackaged === true) {
-    globalThis.window.addEventListener("keydown", (event) => {
-      if (event.key === "F5") {
-        event.preventDefault();
-        return;
-      }
-      const hasPrimaryMod =
-        bridge.platform === "darwin" ? event.metaKey : event.ctrlKey;
-      if (!hasPrimaryMod || event.altKey) {
-        return;
-      }
-      const lower = event.key.toLowerCase();
-      if (lower === "r" || lower === "p" || lower === "u") {
-        event.preventDefault();
-      }
-    });
-  }
 };
 
 // Apply platform stamp, saved theme, desktop bridge sync, zoom factor, and font attributes synchronously before first render.

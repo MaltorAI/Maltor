@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 const toggleVariants = cva(
-  "group/toggle hover:bg-foreground/[0.07] hover:text-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-foreground/[0.1] data-[state=on]:bg-foreground/[0.1] dark:aria-invalid:ring-destructive/40 inline-flex cursor-default items-center justify-center gap-1 rounded-lg text-sm font-medium whitespace-nowrap transition-all outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle hover:bg-foreground/[0.07] hover:text-foreground aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-foreground/[0.1] data-[state=on]:bg-foreground/[0.1] dark:aria-invalid:ring-destructive/40 relative inline-flex cursor-default items-center justify-center gap-1 rounded-lg text-sm font-medium whitespace-nowrap transition-all outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-1/2 pointer-coarse:after:content-[''] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

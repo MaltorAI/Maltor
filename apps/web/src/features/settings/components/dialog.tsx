@@ -58,6 +58,7 @@ import { useTranslation } from "react-i18next";
 import { useFocusScope } from "@/hooks/use-focus-scope";
 import type { SupportedLanguage } from "@/i18n";
 import { setAppLanguage } from "@/i18n";
+import { isMacPlatform } from "@/lib/platform";
 import type { AppShortcutId } from "@/lib/shortcuts";
 import { formatAppShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -663,8 +664,9 @@ const TypographySection = () => {
 
 const KeybindingsSection = () => {
   const { t } = useTranslation();
-  const isMacDesktop =
-    globalThis.window?.__MALTOR_DESKTOP__?.platform === "darwin";
+  const isMacDesktop = isMacPlatform(
+    globalThis.window?.__MALTOR_DESKTOP__?.platform
+  );
 
   return (
     <div className="divide-border/50 flex flex-col divide-y">

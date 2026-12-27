@@ -41,6 +41,7 @@ import {
   parseOpenTargetAction,
   shouldEnableWebShortcut,
 } from "@/lib/desktop-shell-routing";
+import { isMacPlatform, isWindowsPlatform } from "@/lib/platform";
 import { formatAppShortcut, useAppShortcut } from "@/lib/shortcuts";
 
 const COMPACT_MEDIA_QUERY = "(max-width: 767px)";
@@ -53,10 +54,10 @@ const resolveAppChrome = (): ShellChrome => {
   if (desktopBridge === undefined) {
     return "web";
   }
-  if (desktopBridge.platform === "darwin") {
+  if (isMacPlatform(desktopBridge.platform)) {
     return "mac-desktop";
   }
-  if (desktopBridge.platform === "win32") {
+  if (isWindowsPlatform(desktopBridge.platform)) {
     return "windows-desktop";
   }
   return "linux-desktop";
@@ -421,7 +422,7 @@ export const AppLayout = () => {
     // On macOS, representedFilename drives the native proxy icon (must be a real path or empty);
     // on Win/Linux, formatNonMacDocumentTitle derives the OS window title from representedFilename.
     const nextFilename = (
-      bridge.platform === "darwin"
+      isMacPlatform(bridge.platform)
         ? representedFilename
         : representedFilename || (activeHostLabel ?? "")
     ).slice(0, MAX_DOCUMENT_FILENAME_LENGTH);

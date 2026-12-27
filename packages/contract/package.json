@@ -37,6 +37,10 @@
       "types": "./dist/desktop-bridge.d.mts",
       "import": "./dist/desktop-bridge.mjs"
     },
+    "./hosts": {
+      "types": "./dist/hosts/index.d.mts",
+      "import": "./dist/hosts/index.mjs"
+    },
     "./generated": {
       "types": "./dist/generated/index.d.mts",
       "import": "./dist/generated/index.mjs"

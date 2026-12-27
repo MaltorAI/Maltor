@@ -4,10 +4,12 @@ import path from "node:path";
 
 import type {
   DaemonInstanceId,
+  DomainErrorEnvelope,
   SystemCapabilities,
+  SystemEchoInput,
   SystemEchoOutput,
 } from "@maltor/contract";
-import { contract } from "@maltor/contract";
+import { contract, SystemEchoInputSchema } from "@maltor/contract";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { implement } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -28,6 +30,7 @@ const PROTOCOL_VERSION = "0.1.0";
 const MAX_IDEMPOTENCY_CACHE_ENTRIES = 1000;
 
 const RESERVED_API_PREFIXES = [
+  "/api",
   "/healthz",
   "/readyz",
   "/rpc",
@@ -341,6 +344,46 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
 
   const echoCache = new Map<string, CachedEchoEntry>();
 
+  const executeSystemEcho = (
+    input: SystemEchoInput
+  ):
+    | { ok: true; output: SystemEchoOutput }
+    | { ok: false; error: DomainErrorEnvelope } => {
+    const existing = echoCache.get(input.idempotencyKey);
+    if (existing) {
+      if (existing.message !== input.message) {
+        return {
+          ok: false,
+          error: createDomainError(
+            "IDEMPOTENCY_CONFLICT",
+            "Idempotency key already used with a different message"
+          ),
+        };
+      }
+      return { ok: true, output: existing.output };
+    }
+
+    const output: SystemEchoOutput = {
+      idempotencyKey: input.idempotencyKey,
+      message: input.message,
+      echoedAt: new Date().toISOString(),
+      daemonInstanceId: options.daemonInstanceId,
+    };
+
+    if (echoCache.size >= MAX_IDEMPOTENCY_CACHE_ENTRIES) {
+      const oldestKey = echoCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        echoCache.delete(oldestKey);
+      }
+    }
+    echoCache.set(input.idempotencyKey, {
+      message: input.message,
+      output,
+    });
+
+    return { ok: true, output };
+  };
+
   const osImpl = implement(contract).$context<RpcRequestContext>();
 
   const requireAuth = osImpl.middleware(({ context, next }) => {
@@ -369,38 +412,11 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
         capabilities,
       })),
       echo: osImpl.system.echo.use(requireAuth).handler(({ input }) => {
-        const existing = echoCache.get(input.idempotencyKey);
-        if (existing) {
-          if (existing.message !== input.message) {
-            throw toOrpcError(
-              createDomainError(
-                "IDEMPOTENCY_CONFLICT",
-                "Idempotency key already used with a different message"
-              )
-            );
-          }
-          return existing.output;
+        const result = executeSystemEcho(input);
+        if (!result.ok) {
+          throw toOrpcError(result.error);
         }
-
-        const output: SystemEchoOutput = {
-          idempotencyKey: input.idempotencyKey,
-          message: input.message,
-          echoedAt: new Date().toISOString(),
-          daemonInstanceId: options.daemonInstanceId,
-        };
-
-        if (echoCache.size >= MAX_IDEMPOTENCY_CACHE_ENTRIES) {
-          const oldestKey = echoCache.keys().next().value;
-          if (oldestKey !== undefined) {
-            echoCache.delete(oldestKey);
-          }
-        }
-        echoCache.set(input.idempotencyKey, {
-          message: input.message,
-          output,
-        });
-
-        return output;
+        return result.output;
       }),
     },
   });
@@ -515,6 +531,77 @@ export const createHttpHost = (options: CreateHttpHostOptions): HttpHost => {
       },
       ready ? 200 : 503
     );
+  });
+
+  // Wave-3 OpenAPI v1 strangler bridge so @maltor/contract/hosts works identically
+  // against both the legacy TS daemon and the Rust maltord binary during cutover.
+  app.get("/api/v1/system/health", (c) =>
+    c.json(
+      {
+        ok: true as const,
+        timestamp: new Date().toISOString(),
+      },
+      200
+    )
+  );
+
+  app.get("/api/v1/system/info", (c) => {
+    const token = extractBearerToken(c.req.header("authorization"));
+    if (!options.tokenStore.verify(token)) {
+      return c.json(
+        createDomainError("UNAUTHORIZED", "Invalid or missing bearer token"),
+        401
+      );
+    }
+    return c.json(
+      {
+        daemonInstanceId: options.daemonInstanceId,
+        protocolVersion: PROTOCOL_VERSION,
+        version: options.version,
+        platform: process.platform,
+        arch: process.arch,
+        runtimeVersion: process.version,
+        capabilities,
+      },
+      200
+    );
+  });
+
+  app.post("/api/v1/system/echo", async (c) => {
+    const token = extractBearerToken(c.req.header("authorization"));
+    if (!options.tokenStore.verify(token)) {
+      return c.json(
+        createDomainError("UNAUTHORIZED", "Invalid or missing bearer token"),
+        401
+      );
+    }
+
+    let rawBody: unknown;
+    try {
+      rawBody = await c.req.json();
+    } catch {
+      return c.json(
+        createDomainError("INVALID_INPUT", "Invalid JSON request body"),
+        400
+      );
+    }
+
+    const parsed = SystemEchoInputSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json(
+        createDomainError(
+          "INVALID_INPUT",
+          parsed.error.issues[0]?.message ?? "Invalid system echo payload"
+        ),
+        400
+      );
+    }
+
+    const result = executeSystemEcho(parsed.data);
+    if (!result.ok) {
+      return c.json(result.error, 409);
+    }
+    return c.json(result.output, 200);
   });
 
   app.all("/rpc/*", async (c) => {

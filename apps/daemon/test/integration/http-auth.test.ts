@@ -3,12 +3,19 @@ import os from "node:os";
 import path from "node:path";
 
 import {
+  createHostApiClient,
   DaemonInstanceIdSchema,
   DomainErrorEnvelopeSchema,
+  IdempotencyKeySchema,
   SystemEchoOutputSchema,
   SystemHealthOutputSchema,
   SystemInfoOutputSchema,
 } from "@maltor/contract";
+import {
+  zSystemEchoResponse,
+  zSystemHealthResponse,
+  zSystemInfoResponse,
+} from "@maltor/contract/generated/zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -623,5 +630,179 @@ describe("http host, auth, oRPC, MCP, and optional --web", () => {
         process.env.MALTOR_ALLOWED_ORIGINS = previousAllowedOrigins;
       }
     }
+  });
+
+  it("serves OpenAPI v1 /api/v1/system/{health,info} strangler routes with auth and headers", async () => {
+    const { host } = createTestHost();
+
+    const healthRes = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/health",
+      {
+        headers: {
+          host: HOST_HEADER,
+          origin: VALID_ORIGIN,
+        },
+      }
+    );
+    const healthBody = zSystemHealthResponse.parse(await healthRes.json());
+
+    const unauthInfo = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/info",
+      { headers: { host: HOST_HEADER } }
+    );
+    const unauthInfoBody = DomainErrorEnvelopeSchema.parse(
+      await unauthInfo.json()
+    );
+
+    const authInfo = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/info",
+      {
+        headers: {
+          host: HOST_HEADER,
+          authorization: `Bearer ${TEST_TOKEN}`,
+        },
+      }
+    );
+    const infoBody = zSystemInfoResponse.parse(await authInfo.json());
+
+    expect({
+      healthStatus: healthRes.status,
+      healthOk: healthBody.ok,
+      hasRequestId: healthRes.headers.get("x-request-id") !== null,
+      unauthStatus: unauthInfo.status,
+      unauthCode: unauthInfoBody.code,
+      infoStatus: authInfo.status,
+      daemonInstanceId: infoBody.daemonInstanceId,
+      runtimeVersion: infoBody.runtimeVersion,
+    }).toStrictEqual({
+      healthStatus: 200,
+      healthOk: true,
+      hasRequestId: true,
+      unauthStatus: 401,
+      unauthCode: "UNAUTHORIZED",
+      infoStatus: 200,
+      daemonInstanceId: TEST_INSTANCE_ID,
+      runtimeVersion: process.version,
+    });
+  });
+
+  it("enforces auth, validation, idempotency, and HostApiClient parity on /api/v1/system/echo", async () => {
+    const { host } = createTestHost();
+    const v1Headers = {
+      host: HOST_HEADER,
+      authorization: `Bearer ${TEST_TOKEN}`,
+      "content-type": "application/json",
+    };
+
+    const unauthEcho = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/echo",
+      {
+        method: "POST",
+        headers: { host: HOST_HEADER, "content-type": "application/json" },
+        body: JSON.stringify({ idempotencyKey: "k-unauth", message: "hi" }),
+      }
+    );
+    const malformedJsonEcho = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/echo",
+      { method: "POST", headers: v1Headers, body: "{not-json" }
+    );
+    const invalidSchemaEcho = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/echo",
+      {
+        method: "POST",
+        headers: v1Headers,
+        body: JSON.stringify({ idempotencyKey: " ", message: "" }),
+      }
+    );
+    const echoRes1 = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/echo",
+      {
+        method: "POST",
+        headers: v1Headers,
+        body: JSON.stringify({
+          idempotencyKey: "v1-key-1",
+          message: "hello v1",
+        }),
+      }
+    );
+    const echo1 = zSystemEchoResponse.parse(await echoRes1.json());
+    const echoRes2 = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/echo",
+      {
+        method: "POST",
+        headers: v1Headers,
+        body: JSON.stringify({
+          idempotencyKey: "v1-key-1",
+          message: "hello v1",
+        }),
+      }
+    );
+    const echo2 = zSystemEchoResponse.parse(await echoRes2.json());
+    const echoConflict = await host.app.request(
+      "http://127.0.0.1:14310/api/v1/system/echo",
+      {
+        method: "POST",
+        headers: v1Headers,
+        body: JSON.stringify({
+          idempotencyKey: "v1-key-1",
+          message: "conflicting message",
+        }),
+      }
+    );
+
+    const client = createHostApiClient({
+      baseUrl: "http://127.0.0.1:14310",
+      token: TEST_TOKEN,
+      headers: { host: HOST_HEADER },
+      fetch: async (input, init) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        return await host.app.request(req);
+      },
+    });
+    const clientHealth = await client.system.health();
+    const clientInfo = await client.system.info();
+    const clientEcho = await client.system.echo({
+      message: "via host api client",
+      idempotencyKey: IdempotencyKeySchema.parse("idem-client-1"),
+    });
+
+    expect({
+      unauthStatus: unauthEcho.status,
+      malformedStatus: malformedJsonEcho.status,
+      malformedCode: DomainErrorEnvelopeSchema.parse(
+        await malformedJsonEcho.json()
+      ).code,
+      invalidStatus: invalidSchemaEcho.status,
+      invalidCode: DomainErrorEnvelopeSchema.parse(
+        await invalidSchemaEcho.json()
+      ).code,
+      echo1Status: echoRes1.status,
+      echo2Status: echoRes2.status,
+      conflictStatus: echoConflict.status,
+      conflictCode: DomainErrorEnvelopeSchema.parse(await echoConflict.json())
+        .code,
+    }).toStrictEqual({
+      unauthStatus: 401,
+      malformedStatus: 400,
+      malformedCode: "INVALID_INPUT",
+      invalidStatus: 400,
+      invalidCode: "INVALID_INPUT",
+      echo1Status: 200,
+      echo2Status: 200,
+      conflictStatus: 409,
+      conflictCode: "IDEMPOTENCY_CONFLICT",
+    });
+    expect(echo2).toStrictEqual(echo1);
+    expect({
+      healthOk: clientHealth.ok,
+      infoInstanceId: clientInfo.daemonInstanceId,
+      echoMessage: clientEcho.message,
+      echoInstanceId: clientEcho.daemonInstanceId,
+    }).toStrictEqual({
+      healthOk: true,
+      infoInstanceId: TEST_INSTANCE_ID,
+      echoMessage: "via host api client",
+      echoInstanceId: TEST_INSTANCE_ID,
+    });
   });
 });

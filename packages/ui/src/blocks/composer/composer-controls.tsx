@@ -585,13 +585,22 @@ const FlowText = ({
     const shift = `${state.direction * 100}%`;
     const back = `${state.direction * -100}%`;
     const transitionId = `flow-${state.key}`;
+    // Skip blur filter animations on Linux WebKitGTK to avoid software readback stalls (WQ-02).
+    const disableBlurFilter =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.platform === "linux";
     const animations = [
       ...outgoing.map((char, index) =>
         char.animate(
-          [
-            { translate: "0 0", opacity: 1, filter: "blur(0)" },
-            { translate: `0 ${back}`, opacity: 0, filter: "blur(2px)" },
-          ],
+          disableBlurFilter
+            ? [
+                { translate: "0 0", opacity: 1 },
+                { translate: `0 ${back}`, opacity: 0 },
+              ]
+            : [
+                { translate: "0 0", opacity: 1, filter: "blur(0)" },
+                { translate: `0 ${back}`, opacity: 0, filter: "blur(2px)" },
+              ],
           {
             id: `${transitionId}-out-${index}`,
             duration: 220,
@@ -603,10 +612,15 @@ const FlowText = ({
       ),
       ...incoming.map((char, index) =>
         char.animate(
-          [
-            { translate: `0 ${shift}`, opacity: 0, filter: "blur(2px)" },
-            { translate: "0 0", opacity: 1, filter: "blur(0)" },
-          ],
+          disableBlurFilter
+            ? [
+                { translate: `0 ${shift}`, opacity: 0 },
+                { translate: "0 0", opacity: 1 },
+              ]
+            : [
+                { translate: `0 ${shift}`, opacity: 0, filter: "blur(2px)" },
+                { translate: "0 0", opacity: 1, filter: "blur(0)" },
+              ],
           {
             id: `${transitionId}-in-${index}`,
             duration: 360,

@@ -1770,4 +1770,118 @@ describe("Composer block", () => {
       separateElements: true,
     });
   });
+
+  it("omits blur filter keyframes on Linux WebKitGTK while preserving them on macOS", async () => {
+    const recordedByPlatform: Record<string, Keyframe[][]> = {};
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "animate"
+    );
+    let activePlatform = "";
+
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      writable: true,
+      value(keyframes: Keyframe[]) {
+        const list = recordedByPlatform[activePlatform] ?? [];
+        list.push(keyframes);
+        recordedByPlatform[activePlatform] = list;
+        return {
+          finished: Promise.resolve(),
+          cancel: noopStub,
+        };
+      },
+    });
+
+    const captureEffortAnimation = async (
+      platform: "linux" | "darwin" | "macos"
+    ) => {
+      activePlatform = platform;
+      document.documentElement.dataset.platform = platform;
+
+      const renderEffort = (value: string) => {
+        act(() => {
+          root.render(
+            <Providers>
+              <Composer
+                onSubmit={() => {
+                  // Unused in FlowText animation test.
+                }}
+              >
+                <ComposerBody>
+                  <ComposerActions>
+                    <ComposerEffort
+                      levels={[
+                        { value: "low", label: "Low" },
+                        { value: "high", label: "High" },
+                      ]}
+                      onValueChange={() => {
+                        // Controlled no-op.
+                      }}
+                      value={value}
+                    />
+                  </ComposerActions>
+                </ComposerBody>
+              </Composer>
+            </Providers>
+          );
+        });
+      };
+
+      renderEffort("low");
+      act(() => {
+        const trigger = requireEl(
+          container,
+          'button[aria-haspopup="menu"], button[aria-expanded]'
+        );
+        trigger.click();
+      });
+      await act(async () => {
+        renderEffort("high");
+        await Promise.resolve();
+      });
+
+      act(() => {
+        root.unmount();
+      });
+      root = createRoot(container);
+    };
+
+    try {
+      await captureEffortAnimation("linux");
+      await captureEffortAnimation("darwin");
+      await captureEffortAnimation("macos");
+
+      const hasFilter = (platform: string) =>
+        (recordedByPlatform[platform] ?? []).some((frames) =>
+          frames.some((frame) => "filter" in frame)
+        );
+
+      expect({
+        linuxAnimated: (recordedByPlatform.linux ?? []).length > 0,
+        linuxHasFilter: hasFilter("linux"),
+        darwinAnimated: (recordedByPlatform.darwin ?? []).length > 0,
+        darwinHasFilter: hasFilter("darwin"),
+        macosAnimated: (recordedByPlatform.macos ?? []).length > 0,
+        macosHasFilter: hasFilter("macos"),
+      }).toStrictEqual({
+        linuxAnimated: true,
+        linuxHasFilter: false,
+        darwinAnimated: true,
+        darwinHasFilter: true,
+        macosAnimated: true,
+        macosHasFilter: true,
+      });
+    } finally {
+      if (originalDescriptor === undefined) {
+        Reflect.deleteProperty(HTMLElement.prototype, "animate");
+      } else {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "animate",
+          originalDescriptor
+        );
+      }
+    }
+  });
 });

@@ -1,6 +1,7 @@
 import type {
   ApprovalRequest,
   DaemonInstanceId,
+  ErrorCode,
   Project,
   ProjectId,
   SystemEchoOutput,
@@ -13,47 +14,43 @@ import type {
 } from "@maltor/contract";
 import {
   ApprovalIdSchema,
-  ApprovalListPendingInputSchema,
-  ApprovalListPendingOutputSchema,
   ApprovalRequestSchema,
-  ApprovalResolveInputSchema,
   DaemonInstanceIdSchema,
   EventIdSchema,
   HostStatusPayloadSchema,
-  ProjectCreateInputSchema,
-  ProjectDeleteInputSchema,
-  ProjectDeleteOutputSchema,
-  ProjectGetInputSchema,
   ProjectIdSchema,
-  ProjectListOutputSchema,
   ProjectSchema,
-  ProjectUpdateInputSchema,
   PtyOutputPayloadSchema,
   RunIdSchema,
-  SystemEchoInputSchema,
   SystemEchoOutputSchema,
-  SystemHealthOutputSchema,
-  SystemInfoOutputSchema,
-  ThreadCreateInputSchema,
   ThreadEventSchema,
-  ThreadGetInputSchema,
-  ThreadGetOutputSchema,
   ThreadIdSchema,
-  ThreadInterruptInputSchema,
-  ThreadInterruptOutputSchema,
-  ThreadListEventsInputSchema,
-  ThreadListEventsOutputSchema,
-  ThreadListInputSchema,
-  ThreadListOutputSchema,
   ThreadSchema,
-  ThreadSendMessageInputSchema,
-  ThreadSendMessageOutputSchema,
   TurnIdSchema,
   WsClientFrameSchema,
   WsServerControlFrameSchema,
 } from "@maltor/contract";
+import {
+  zApprovalListPendingOutput,
+  zApprovalResolveInput,
+  zDomainErrorEnvelope,
+  zProjectCreateInput,
+  zProjectDeleteOutput,
+  zProjectListOutput,
+  zProjectUpdateInput,
+  zSystemEchoInput,
+  zSystemEchoOutput,
+  zSystemHealthOutput,
+  zSystemInfoOutput,
+  zThreadCreateInput,
+  zThreadGetOutput,
+  zThreadInterruptOutput,
+  zThreadListEventsOutput,
+  zThreadListOutput,
+  zThreadSendMessageInput,
+  zThreadSendMessageOutput,
+} from "@maltor/contract/generated/zod";
 import { HttpResponse, http, ws } from "msw";
-import { z } from "zod";
 
 interface MockHostConfig {
   id: string;
@@ -64,10 +61,6 @@ interface MockHostConfig {
   platform: string;
   arch: string;
 }
-
-const OrpcBodySchema = z.object({
-  json: z.unknown().optional(),
-});
 
 const MOCK_HOSTS: readonly MockHostConfig[] = [
   {
@@ -97,32 +90,35 @@ const MOCK_HOSTS: readonly MockHostConfig[] = [
 const hasValidBearerToken = (request: Request, expectedToken: string) =>
   request.headers.get("authorization") === `Bearer ${expectedToken}`;
 
-const createOrpcErrorResponse = (
-  code: string,
+const createDomainErrorResponse = (
+  code: ErrorCode,
   message: string,
-  status: number
+  status: number,
+  retryable = false
 ) =>
-  HttpResponse.json(
-    {
-      json: {
-        defined: true,
-        code,
-        status,
-        message,
-        data: { code, message, retryable: false },
-      },
-    },
-    { status }
-  );
+  HttpResponse.json(zDomainErrorEnvelope.parse({ code, message, retryable }), {
+    status,
+  });
 
-const parseOptionalRpcInput = async (request: Request): Promise<unknown> => {
+const parseJsonBody = async (request: Request): Promise<unknown> => {
   try {
-    const raw: unknown = await request.json();
-    const parsed = OrpcBodySchema.safeParse(raw);
-    return parsed.success ? parsed.data.json : undefined;
+    return await request.json();
   } catch {
     return undefined;
   }
+};
+
+const parseOptionalNonNegativeInt = (
+  raw: string | null
+): number | undefined | null => {
+  if (raw === null || raw.length === 0) {
+    return undefined;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    return null;
+  }
+  return value;
 };
 
 const makeRandomId = (prefix: string): string =>
@@ -249,7 +245,7 @@ const seedMockHostState = (host: MockHostConfig): MockHostState => {
       threadId: primaryThreadId,
       role: "assistant",
       content:
-        "Wired the flush `WorkspaceShell`, host-scoped `projects`/`threads`/`approvals` RPC hooks, and live WS event replay.\n\n```ts\nconst bridge = window.__MALTOR_DESKTOP__;\nthemeStore.initialize({\n  syncDesktopThemeSource: (theme) => bridge?.setThemeSource(theme) ?? Promise.resolve(),\n});\n```\n\nReview the pending command approval below to run the verification gate.",
+        "Wired the flush `WorkspaceShell`, host-scoped `projects`/`threads`/`approvals` OpenAPI v1 hooks, and live WS event replay.\n\n```ts\nconst bridge = window.__MALTOR_DESKTOP__;\nthemeStore.initialize({\n  syncDesktopThemeSource: (theme) => bridge?.setThemeSource(theme) ?? Promise.resolve(),\n});\n```\n\nReview the pending command approval below to run the verification gate.",
       status: host.id === "mock-local" ? "waiting_approval" : "completed",
       createdAt: now,
       completedAt: host.id === "mock-local" ? null : now,
@@ -458,54 +454,58 @@ const createHostHandlers = (host: MockHostConfig) => {
   const requireAuth = (request: Request) =>
     hasValidBearerToken(request, host.token)
       ? null
-      : createOrpcErrorResponse(
+      : createDomainErrorResponse(
           "UNAUTHORIZED",
           "Invalid or missing bearer token",
           401
         );
 
   return [
-    http.post(`${host.baseUrl}/rpc/system/health`, () => {
-      const output = SystemHealthOutputSchema.parse({
-        ok: true,
-        timestamp: new Date().toISOString(),
-      });
-      return HttpResponse.json({ json: output });
-    }),
+    // --- System OpenAPI v1 ---
+    http.get(`${host.baseUrl}/api/v1/system/health`, () =>
+      HttpResponse.json(
+        zSystemHealthOutput.parse({
+          ok: true,
+          timestamp: new Date().toISOString(),
+        })
+      )
+    ),
 
-    http.post(`${host.baseUrl}/rpc/system/info`, ({ request }) => {
+    http.get(`${host.baseUrl}/api/v1/system/info`, ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
 
-      const output = SystemInfoOutputSchema.parse({
-        daemonInstanceId: host.daemonInstanceId,
-        protocolVersion: "0.1.0",
-        version: "0.1.0-mock",
-        platform: host.platform,
-        arch: host.arch,
-        nodeVersion: "v24.15.0",
-        capabilities: {
-          acpV1: true,
-          mcpStreamableHttp: true,
-          pty: true,
-          webStatic: true,
-        },
-      });
-      return HttpResponse.json({ json: output });
+      return HttpResponse.json(
+        zSystemInfoOutput.parse({
+          daemonInstanceId: host.daemonInstanceId,
+          protocolVersion: "0.1.0",
+          version: "0.1.0-mock",
+          platform: host.platform,
+          arch: host.arch,
+          runtimeVersion: "v24.15.0",
+          capabilities: {
+            acpV1: true,
+            mcpStreamableHttp: true,
+            pty: true,
+            webStatic: true,
+          },
+        })
+      );
     }),
 
-    http.post(`${host.baseUrl}/rpc/system/echo`, async ({ request }) => {
+    http.post(`${host.baseUrl}/api/v1/system/echo`, async ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
 
-      const rawInput = await parseOptionalRpcInput(request);
-      const parsedInput = SystemEchoInputSchema.safeParse(rawInput);
+      const parsedInput = zSystemEchoInput.safeParse(
+        await parseJsonBody(request)
+      );
       if (!parsedInput.success) {
-        return createOrpcErrorResponse(
+        return createDomainErrorResponse(
           "INVALID_INPUT",
           "Invalid system.echo input",
           400
@@ -516,46 +516,48 @@ const createHostHandlers = (host: MockHostConfig) => {
       const cached = echoCache.get(idempotencyKey);
       if (cached !== undefined) {
         if (cached.message !== message) {
-          return createOrpcErrorResponse(
+          return createDomainErrorResponse(
             "IDEMPOTENCY_CONFLICT",
             "Idempotency key already used with a different message",
             409
           );
         }
-        return HttpResponse.json({ json: cached.output });
+        return HttpResponse.json(cached.output);
       }
 
-      const output = SystemEchoOutputSchema.parse({
-        idempotencyKey,
-        message,
-        echoedAt: new Date().toISOString(),
-        daemonInstanceId: host.daemonInstanceId,
-      });
+      const output = SystemEchoOutputSchema.parse(
+        zSystemEchoOutput.parse({
+          idempotencyKey,
+          message,
+          echoedAt: new Date().toISOString(),
+          daemonInstanceId: host.daemonInstanceId,
+        })
+      );
       echoCache.set(idempotencyKey, { message, output });
-      return HttpResponse.json({ json: output });
+      return HttpResponse.json(output);
     }),
 
-    // --- Projects RPC ---
-    http.post(`${host.baseUrl}/rpc/projects/list`, ({ request }) => {
+    // --- Projects OpenAPI v1 ---
+    http.get(`${host.baseUrl}/api/v1/projects`, ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
-      return HttpResponse.json({
-        json: ProjectListOutputSchema.parse({ projects: state.projects }),
-      });
+      return HttpResponse.json(
+        zProjectListOutput.parse({ projects: state.projects })
+      );
     }),
 
-    http.post(`${host.baseUrl}/rpc/projects/create`, async ({ request }) => {
+    http.post(`${host.baseUrl}/api/v1/projects`, async ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
-      const parsed = ProjectCreateInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
+      const parsed = zProjectCreateInput.safeParse(
+        await parseJsonBody(request)
       );
       if (!parsed.success) {
-        return createOrpcErrorResponse(
+        return createDomainErrorResponse(
           "INVALID_INPUT",
           "Invalid projects.create input",
           400
@@ -570,125 +572,119 @@ const createHostHandlers = (host: MockHostConfig) => {
         updatedAt: timestamp,
       });
       state.projects = [project, ...state.projects];
-      return HttpResponse.json({ json: project });
+      return HttpResponse.json(project, { status: 201 });
     }),
 
-    http.post(`${host.baseUrl}/rpc/projects/get`, async ({ request }) => {
+    http.get(
+      `${host.baseUrl}/api/v1/projects/:projectId`,
+      ({ request, params }) => {
+        const authError = requireAuth(request);
+        if (authError !== null) {
+          return authError;
+        }
+        const projectId = String(params.projectId);
+        const found = state.projects.find((p) => p.id === projectId);
+        if (found === undefined) {
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Project not found",
+            404
+          );
+        }
+        return HttpResponse.json(found);
+      }
+    ),
+
+    http.patch(
+      `${host.baseUrl}/api/v1/projects/:projectId`,
+      async ({ request, params }) => {
+        const authError = requireAuth(request);
+        if (authError !== null) {
+          return authError;
+        }
+        const parsed = zProjectUpdateInput.safeParse(
+          await parseJsonBody(request)
+        );
+        if (!parsed.success) {
+          return createDomainErrorResponse(
+            "INVALID_INPUT",
+            "Invalid projects.update input",
+            400
+          );
+        }
+        const projectId = String(params.projectId);
+        const idx = state.projects.findIndex((p) => p.id === projectId);
+        const current = idx === -1 ? undefined : state.projects[idx];
+        if (current === undefined) {
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Project not found",
+            404
+          );
+        }
+        const updated = ProjectSchema.parse({
+          ...current,
+          name: parsed.data.name ?? current.name,
+          directories: parsed.data.directories ?? current.directories,
+          updatedAt: new Date().toISOString(),
+        });
+        state.projects[idx] = updated;
+        return HttpResponse.json(updated);
+      }
+    ),
+
+    http.delete(
+      `${host.baseUrl}/api/v1/projects/:projectId`,
+      ({ request, params }) => {
+        const authError = requireAuth(request);
+        if (authError !== null) {
+          return authError;
+        }
+        const projectId = String(params.projectId);
+        const existed = state.projects.some((p) => p.id === projectId);
+        if (!existed) {
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Project not found",
+            404
+          );
+        }
+        state.projects = state.projects.filter((p) => p.id !== projectId);
+        return HttpResponse.json(
+          zProjectDeleteOutput.parse({
+            projectId,
+            deleted: true,
+          })
+        );
+      }
+    ),
+
+    // --- Threads OpenAPI v1 ---
+    http.get(`${host.baseUrl}/api/v1/threads`, ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
-      const parsed = ProjectGetInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid projects.get input",
-          400
-        );
-      }
-      const found = state.projects.find((p) => p.id === parsed.data.projectId);
-      if (found === undefined) {
-        return createOrpcErrorResponse("NOT_FOUND", "Project not found", 404);
-      }
-      return HttpResponse.json({ json: found });
-    }),
-
-    http.post(`${host.baseUrl}/rpc/projects/update`, async ({ request }) => {
-      const authError = requireAuth(request);
-      if (authError !== null) {
-        return authError;
-      }
-      const parsed = ProjectUpdateInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid projects.update input",
-          400
-        );
-      }
-      const idx = state.projects.findIndex(
-        (p) => p.id === parsed.data.projectId
-      );
-      const current = idx === -1 ? undefined : state.projects[idx];
-      if (current === undefined) {
-        return createOrpcErrorResponse("NOT_FOUND", "Project not found", 404);
-      }
-      const updated = ProjectSchema.parse({
-        ...current,
-        name: parsed.data.name ?? current.name,
-        directories: parsed.data.directories ?? current.directories,
-        updatedAt: new Date().toISOString(),
-      });
-      state.projects[idx] = updated;
-      return HttpResponse.json({ json: updated });
-    }),
-
-    http.post(`${host.baseUrl}/rpc/projects/delete`, async ({ request }) => {
-      const authError = requireAuth(request);
-      if (authError !== null) {
-        return authError;
-      }
-      const parsed = ProjectDeleteInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid projects.delete input",
-          400
-        );
-      }
-      state.projects = state.projects.filter(
-        (p) => p.id !== parsed.data.projectId
-      );
-      return HttpResponse.json({
-        json: ProjectDeleteOutputSchema.parse({
-          projectId: parsed.data.projectId,
-          deleted: true,
-        }),
-      });
-    }),
-
-    // --- Threads RPC ---
-    http.post(`${host.baseUrl}/rpc/threads/list`, async ({ request }) => {
-      const authError = requireAuth(request);
-      if (authError !== null) {
-        return authError;
-      }
-      const parsed = ThreadListInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid threads.list input",
-          400
-        );
-      }
-      const filterProjectId: ProjectId | undefined = parsed.data?.projectId;
+      const rawProjectId = new URL(request.url).searchParams.get("projectId");
+      const filterProjectId: ProjectId | undefined =
+        rawProjectId !== null && rawProjectId.length > 0
+          ? ProjectIdSchema.parse(rawProjectId)
+          : undefined;
       const filtered =
         filterProjectId === undefined
           ? state.threads
           : state.threads.filter((item) => item.projectId === filterProjectId);
-      return HttpResponse.json({
-        json: ThreadListOutputSchema.parse({ threads: filtered }),
-      });
+      return HttpResponse.json(zThreadListOutput.parse({ threads: filtered }));
     }),
 
-    http.post(`${host.baseUrl}/rpc/threads/create`, async ({ request }) => {
+    http.post(`${host.baseUrl}/api/v1/threads`, async ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
-      const parsed = ThreadCreateInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
+      const parsed = zThreadCreateInput.safeParse(await parseJsonBody(request));
       if (!parsed.success) {
-        return createOrpcErrorResponse(
+        return createDomainErrorResponse(
           "INVALID_INPUT",
           "Invalid threads.create input",
           400
@@ -708,80 +704,83 @@ const createHostHandlers = (host: MockHostConfig) => {
       state.threads = [thread, ...state.threads];
       state.turnsByThread.set(thread.id, []);
       state.eventsByThread.set(thread.id, []);
-      return HttpResponse.json({ json: thread });
+      return HttpResponse.json(thread, { status: 201 });
     }),
 
-    http.post(`${host.baseUrl}/rpc/threads/get`, async ({ request }) => {
-      const authError = requireAuth(request);
-      if (authError !== null) {
-        return authError;
-      }
-      const parsed = ThreadGetInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid threads.get input",
-          400
-        );
-      }
-      const thread = state.threads.find((t) => t.id === parsed.data.threadId);
-      if (thread === undefined) {
-        return createOrpcErrorResponse("NOT_FOUND", "Thread not found", 404);
-      }
-      const turns = state.turnsByThread.get(thread.id) ?? [];
-      const pendingApprovals = [...state.approvals.values()].filter(
-        (item) => item.threadId === thread.id && item.status === "pending"
-      );
-      return HttpResponse.json({
-        json: ThreadGetOutputSchema.parse({ thread, turns, pendingApprovals }),
-      });
-    }),
-
-    http.post(
-      `${host.baseUrl}/rpc/threads/sendMessage`,
-      async ({ request }) => {
+    http.get(
+      `${host.baseUrl}/api/v1/threads/:threadId`,
+      ({ request, params }) => {
         const authError = requireAuth(request);
         if (authError !== null) {
           return authError;
         }
-        const parsed = ThreadSendMessageInputSchema.safeParse(
-          await parseOptionalRpcInput(request)
+        const threadId = String(params.threadId);
+        const thread = state.threads.find((t) => t.id === threadId);
+        if (thread === undefined) {
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Thread not found",
+            404
+          );
+        }
+        const turns = state.turnsByThread.get(thread.id) ?? [];
+        const pendingApprovals = [...state.approvals.values()].filter(
+          (item) => item.threadId === thread.id && item.status === "pending"
+        );
+        return HttpResponse.json(
+          zThreadGetOutput.parse({ thread, turns, pendingApprovals })
+        );
+      }
+    ),
+
+    http.post(
+      `${host.baseUrl}/api/v1/threads/:threadId/messages`,
+      async ({ request, params }) => {
+        const authError = requireAuth(request);
+        if (authError !== null) {
+          return authError;
+        }
+        const parsed = zThreadSendMessageInput.safeParse(
+          await parseJsonBody(request)
         );
         if (!parsed.success) {
-          return createOrpcErrorResponse(
+          return createDomainErrorResponse(
             "INVALID_INPUT",
             "Invalid threads.sendMessage input",
             400
           );
         }
-        const { threadId, idempotencyKey, content } = parsed.data;
+        const threadId = ThreadIdSchema.parse(String(params.threadId));
+        const { idempotencyKey, content } = parsed.data;
         const threadIdx = state.threads.findIndex((t) => t.id === threadId);
         const thread = threadIdx === -1 ? undefined : state.threads[threadIdx];
         if (thread === undefined) {
-          return createOrpcErrorResponse("NOT_FOUND", "Thread not found", 404);
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Thread not found",
+            404
+          );
         }
 
         const cacheKey = `${threadId}:${idempotencyKey}`;
         const cached = state.sendCache.get(cacheKey);
         if (cached !== undefined) {
           if (cached.content !== content) {
-            return createOrpcErrorResponse(
+            return createDomainErrorResponse(
               "IDEMPOTENCY_CONFLICT",
               "Idempotency key already used with different content",
               409
             );
           }
-          return HttpResponse.json({
-            json: ThreadSendMessageOutputSchema.parse({
+          return HttpResponse.json(
+            zThreadSendMessageOutput.parse({
               threadId,
               userTurn: cached.userTurn,
               assistantTurn: cached.assistantTurn,
               runId: cached.runId,
               idempotencyKey,
-            }),
-          });
+            })
+          );
         }
 
         const nowIso = new Date().toISOString();
@@ -891,187 +890,194 @@ const createHostHandlers = (host: MockHostConfig) => {
         ];
         state.activeRunTimers.set(threadId, timers);
 
-        return HttpResponse.json({
-          json: ThreadSendMessageOutputSchema.parse({
+        return HttpResponse.json(
+          zThreadSendMessageOutput.parse({
             threadId,
             userTurn,
             assistantTurn,
             runId,
             idempotencyKey,
-          }),
-        });
+          })
+        );
       }
     ),
 
-    http.post(`${host.baseUrl}/rpc/threads/interrupt`, async ({ request }) => {
-      const authError = requireAuth(request);
-      if (authError !== null) {
-        return authError;
-      }
-      const parsed = ThreadInterruptInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid threads.interrupt input",
-          400
-        );
-      }
-      const idx = state.threads.findIndex((t) => t.id === parsed.data.threadId);
-      const thread = idx === -1 ? undefined : state.threads[idx];
-      if (thread === undefined) {
-        return createOrpcErrorResponse("NOT_FOUND", "Thread not found", 404);
-      }
-      const wasRunning = state.activeRunTimers.has(thread.id);
-      clearRunTimers(thread.id);
-      if (wasRunning) {
-        const doneAt = new Date().toISOString();
-        state.threads[idx] = {
-          ...thread,
-          status: "interrupted",
-          updatedAt: doneAt,
-        };
-        const latestTurn = state.turnsByThread.get(thread.id)?.at(-1);
-        if (latestTurn !== undefined && latestTurn.role === "assistant") {
-          latestTurn.status = "interrupted";
-          latestTurn.completedAt = doneAt;
-        }
-      }
-      return HttpResponse.json({
-        json: ThreadInterruptOutputSchema.parse({
-          threadId: thread.id,
-          interrupted: wasRunning,
-          status: wasRunning ? "interrupted" : thread.status,
-        }),
-      });
-    }),
-
-    http.post(`${host.baseUrl}/rpc/threads/listEvents`, async ({ request }) => {
-      const authError = requireAuth(request);
-      if (authError !== null) {
-        return authError;
-      }
-      const parsed = ThreadListEventsInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
-      );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid threads.listEvents input",
-          400
-        );
-      }
-      const allEvents = state.eventsByThread.get(parsed.data.threadId) ?? [];
-      const afterSeq = parsed.data.afterSeq ?? 0;
-      const filtered = allEvents.filter((evt) => evt.seq > afterSeq);
-      const limited =
-        parsed.data.limit === undefined
-          ? filtered
-          : filtered.slice(0, parsed.data.limit);
-      return HttpResponse.json({
-        json: ThreadListEventsOutputSchema.parse({
-          threadId: parsed.data.threadId,
-          events: limited,
-          latestSeq: allEvents.at(-1)?.seq ?? 0,
-        }),
-      });
-    }),
-
-    // --- Approvals RPC ---
     http.post(
-      `${host.baseUrl}/rpc/approvals/listPending`,
-      async ({ request }) => {
+      `${host.baseUrl}/api/v1/threads/:threadId/interrupt`,
+      ({ request, params }) => {
         const authError = requireAuth(request);
         if (authError !== null) {
           return authError;
         }
-        const parsed = ApprovalListPendingInputSchema.safeParse(
-          await parseOptionalRpcInput(request)
-        );
-        if (!parsed.success) {
-          return createOrpcErrorResponse(
-            "INVALID_INPUT",
-            "Invalid approvals.listPending input",
-            400
+        const threadId = String(params.threadId);
+        const idx = state.threads.findIndex((t) => t.id === threadId);
+        const thread = idx === -1 ? undefined : state.threads[idx];
+        if (thread === undefined) {
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Thread not found",
+            404
           );
         }
-        const targetThreadId = parsed.data?.threadId;
-        const pending = [...state.approvals.values()].filter(
-          (item) =>
-            item.status === "pending" &&
-            (targetThreadId === undefined || item.threadId === targetThreadId)
+        const wasRunning = state.activeRunTimers.has(thread.id);
+        clearRunTimers(thread.id);
+        if (wasRunning) {
+          const doneAt = new Date().toISOString();
+          state.threads[idx] = {
+            ...thread,
+            status: "interrupted",
+            updatedAt: doneAt,
+          };
+          const latestTurn = state.turnsByThread.get(thread.id)?.at(-1);
+          if (latestTurn !== undefined && latestTurn.role === "assistant") {
+            latestTurn.status = "interrupted";
+            latestTurn.completedAt = doneAt;
+          }
+        }
+        return HttpResponse.json(
+          zThreadInterruptOutput.parse({
+            threadId: thread.id,
+            interrupted: wasRunning,
+            status: wasRunning ? "interrupted" : thread.status,
+          })
         );
-        return HttpResponse.json({
-          json: ApprovalListPendingOutputSchema.parse({ approvals: pending }),
-        });
       }
     ),
 
-    http.post(`${host.baseUrl}/rpc/approvals/resolve`, async ({ request }) => {
+    http.get(
+      `${host.baseUrl}/api/v1/threads/:threadId/events`,
+      ({ request, params }) => {
+        const authError = requireAuth(request);
+        if (authError !== null) {
+          return authError;
+        }
+        const { searchParams } = new URL(request.url);
+        const parsedLastSeq = parseOptionalNonNegativeInt(
+          searchParams.get("lastSeq")
+        );
+        const parsedLimit = parseOptionalNonNegativeInt(
+          searchParams.get("limit")
+        );
+        if (
+          parsedLastSeq === null ||
+          parsedLimit === null ||
+          parsedLimit === 0
+        ) {
+          return createDomainErrorResponse(
+            "INVALID_INPUT",
+            "Invalid threads.listEvents query parameters",
+            400
+          );
+        }
+        const threadId = ThreadIdSchema.parse(String(params.threadId));
+        const allEvents = state.eventsByThread.get(threadId) ?? [];
+        const lastSeq = parsedLastSeq ?? 0;
+        const filtered = allEvents.filter((evt) => evt.seq > lastSeq);
+        const limited =
+          parsedLimit === undefined ? filtered : filtered.slice(0, parsedLimit);
+        return HttpResponse.json(
+          zThreadListEventsOutput.parse({
+            threadId,
+            events: limited,
+            latestSeq: allEvents.at(-1)?.seq ?? 0,
+          })
+        );
+      }
+    ),
+
+    // --- Approvals OpenAPI v1 ---
+    http.get(`${host.baseUrl}/api/v1/approvals/pending`, ({ request }) => {
       const authError = requireAuth(request);
       if (authError !== null) {
         return authError;
       }
-      const parsed = ApprovalResolveInputSchema.safeParse(
-        await parseOptionalRpcInput(request)
+      const rawThreadId = new URL(request.url).searchParams.get("threadId");
+      const targetThreadId =
+        rawThreadId !== null && rawThreadId.length > 0
+          ? rawThreadId
+          : undefined;
+      const pending = [...state.approvals.values()].filter(
+        (item) =>
+          item.status === "pending" &&
+          (targetThreadId === undefined || item.threadId === targetThreadId)
       );
-      if (!parsed.success) {
-        return createOrpcErrorResponse(
-          "INVALID_INPUT",
-          "Invalid approvals.resolve input",
-          400
-        );
-      }
-      const existing = state.approvals.get(parsed.data.approvalId);
-      if (existing === undefined) {
-        return createOrpcErrorResponse("NOT_FOUND", "Approval not found", 404);
-      }
-      if (existing.status !== "pending") {
-        return createOrpcErrorResponse(
-          "CONFLICT",
-          "Approval already resolved",
-          409
-        );
-      }
-      const resolvedAt = new Date().toISOString();
-      const updated = ApprovalRequestSchema.parse({
-        ...existing,
-        status: parsed.data.decision,
-        decisionReason: parsed.data.reason ?? null,
-        resolvedAt,
-      });
-      state.approvals.set(updated.id, updated);
-
-      const threadIdx = state.threads.findIndex(
-        (item) => item.id === updated.threadId
+      return HttpResponse.json(
+        zApprovalListPendingOutput.parse({ approvals: pending })
       );
-      const thread = threadIdx === -1 ? undefined : state.threads[threadIdx];
-      if (thread !== undefined) {
-        state.threads[threadIdx] = {
-          ...thread,
-          status: "idle",
-          updatedAt: resolvedAt,
-        };
-      }
-
-      appendThreadEvent(updated.threadId, {
-        turnId: updated.turnId,
-        runId: null,
-        type: "approval.resolved",
-        payload: {
-          approval: updated,
-          decision: parsed.data.decision,
-          ...(parsed.data.reason === undefined
-            ? {}
-            : { reason: parsed.data.reason }),
-        },
-        occurredAt: resolvedAt,
-      });
-      broadcast("host.status", "approval.updated", { approval: updated });
-
-      return HttpResponse.json({ json: updated });
     }),
+
+    http.post(
+      `${host.baseUrl}/api/v1/approvals/:approvalId/resolve`,
+      async ({ request, params }) => {
+        const authError = requireAuth(request);
+        if (authError !== null) {
+          return authError;
+        }
+        const parsed = zApprovalResolveInput.safeParse(
+          await parseJsonBody(request)
+        );
+        if (!parsed.success) {
+          return createDomainErrorResponse(
+            "INVALID_INPUT",
+            "Invalid approvals.resolve input",
+            400
+          );
+        }
+        const approvalId = String(params.approvalId);
+        const existing = state.approvals.get(approvalId);
+        if (existing === undefined) {
+          return createDomainErrorResponse(
+            "NOT_FOUND",
+            "Approval not found",
+            404
+          );
+        }
+        if (existing.status !== "pending") {
+          return createDomainErrorResponse(
+            "CONFLICT",
+            "Approval already resolved",
+            409
+          );
+        }
+        const resolvedAt = new Date().toISOString();
+        const updated = ApprovalRequestSchema.parse({
+          ...existing,
+          status: parsed.data.decision,
+          decisionReason: parsed.data.reason ?? null,
+          resolvedAt,
+        });
+        state.approvals.set(updated.id, updated);
+
+        const threadIdx = state.threads.findIndex(
+          (item) => item.id === updated.threadId
+        );
+        const thread = threadIdx === -1 ? undefined : state.threads[threadIdx];
+        if (thread !== undefined) {
+          state.threads[threadIdx] = {
+            ...thread,
+            status: "idle",
+            updatedAt: resolvedAt,
+          };
+        }
+
+        appendThreadEvent(updated.threadId, {
+          turnId: updated.turnId,
+          runId: null,
+          type: "approval.resolved",
+          payload: {
+            approval: updated,
+            decision: parsed.data.decision,
+            ...(parsed.data.reason === undefined
+              ? {}
+              : { reason: parsed.data.reason }),
+          },
+          occurredAt: resolvedAt,
+        });
+        broadcast("host.status", "approval.updated", { approval: updated });
+
+        return HttpResponse.json(updated);
+      }
+    ),
 
     socketLink.addEventListener("connection", ({ client }) => {
       let authenticated = false;

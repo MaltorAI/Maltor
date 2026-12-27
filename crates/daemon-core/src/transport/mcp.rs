@@ -11,8 +11,6 @@ use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use maltor_contract::ids::DaemonInstanceId;
-use maltor_daemon_core::runtime::extract_bearer_header;
-use maltor_daemon_core::time::now_utc_iso8601;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -25,9 +23,11 @@ use serde::Deserialize;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-use crate::error::TransportError;
-use crate::http::{apply_cors_headers, extract_single_header_str};
-use crate::state::MaltordState;
+use crate::runtime::extract_bearer_header;
+use crate::time::now_utc_iso8601;
+use crate::transport::error::TransportError;
+use crate::transport::http::{apply_cors_headers, extract_single_header_str};
+use crate::transport::state::MaltordState;
 
 /// Maximum incoming JSON-RPC line length accepted by `mcp-bridge` (4 MiB).
 pub const MAX_MCP_LINE_BYTES: usize = 4 * 1024 * 1024;

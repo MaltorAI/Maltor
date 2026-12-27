@@ -1,4 +1,4 @@
-import type { DesktopOpenTarget, DesktopPlatform } from "@maltor/contract";
+import type { DesktopOpenTarget } from "@maltor/contract";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +7,7 @@ import {
   parseOpenTargetAction,
   shouldEnableWebShortcut,
 } from "@/lib/desktop-shell-routing";
+import type { AnyDesktopPlatform } from "@/lib/platform";
 
 describe("desktop-shell-routing", () => {
   it.each([
@@ -90,10 +91,12 @@ describe("desktop-shell-routing", () => {
     }
   );
 
-  it.each<{ platform: DesktopPlatform | undefined; expected: boolean }>([
+  it.each<{ platform: AnyDesktopPlatform | undefined; expected: boolean }>([
     { platform: "darwin", expected: false },
+    { platform: "macos", expected: false },
     { platform: undefined, expected: true },
     { platform: "win32", expected: true },
+    { platform: "windows", expected: true },
     { platform: "linux", expected: true },
   ])(
     "enables web shortcuts everywhere except macOS Electron ($platform)",

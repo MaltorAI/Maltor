@@ -27,7 +27,6 @@ catalog:
   "@hugeicons/react": ^1.1.11
   "@modelcontextprotocol/server": ^2.5.0
   "@number-flow/react": ^0.6.2
-  "@orpc/client": ^1.17.3
   "@orpc/contract": ^1.17.3
   "@orpc/server": ^1.17.3
   "@pierre/diffs": ^1.7.3

@@ -26,12 +26,12 @@ use maltor_contract::rpc::threads::{
     ThreadListEventsQuery, ThreadListOutput, ThreadListQuery, ThreadSendMessageInput,
     ThreadSendMessageOutput,
 };
-use maltor_daemon_core::runtime::extract_bearer_header;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
-use crate::error::TransportError;
-use crate::state::MaltordState;
+use crate::runtime::extract_bearer_header;
+use crate::transport::error::TransportError;
+use crate::transport::state::MaltordState;
 
 const HEADER_X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const CORS_ALLOW_METHODS: &str = "GET, POST, PATCH, DELETE, OPTIONS";

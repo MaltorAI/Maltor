@@ -1,9 +1,12 @@
-import { execFileSync } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { client } from "../../src/generated/client.gen";
@@ -31,6 +34,8 @@ import {
   zWsClientFrame,
   zWsServerControlFrame,
 } from "../../src/generated/zod.gen";
+import { HostConnectionPool } from "../../src/hosts";
+import { DaemonInstanceIdSchema } from "../../src/ids";
 import {
   daemonContract,
   HostIdSchema,
@@ -257,5 +262,189 @@ describe("Rust to Zod v4 cross-language contract parity", () => {
       type: "ping",
     });
     expect(daemonContract.system.health["~orpc"].outputSchema).toBeDefined();
+  });
+});
+
+const MALTORD_BINARY = path.join(
+  REPO_ROOT,
+  "target",
+  "debug",
+  process.platform === "win32" ? "maltord.exe" : "maltord"
+);
+
+const RuntimeJsonSchema = z.object({
+  baseUrl: z.url(),
+  token: z.string().min(1),
+  daemonInstanceId: DaemonInstanceIdSchema,
+});
+
+type RuntimeJson = z.infer<typeof RuntimeJsonSchema>;
+
+const pollCondition = async (
+  predicate: () => boolean,
+  deadline: number
+): Promise<void> => {
+  if (predicate()) {
+    return;
+  }
+  if (Date.now() >= deadline) {
+    throw new Error("Timed out waiting for live Rust maltord condition.");
+  }
+  await delay(25);
+  await pollCondition(predicate, deadline);
+};
+
+const pollRuntimeJson = async (
+  runtimeJsonPath: string,
+  deadline: number
+): Promise<RuntimeJson> => {
+  if (fs.existsSync(runtimeJsonPath)) {
+    try {
+      const raw = fs.readFileSync(runtimeJsonPath, "utf-8");
+      if (raw.trim().length > 0) {
+        return RuntimeJsonSchema.parse(JSON.parse(raw));
+      }
+    } catch {
+      // Atomic publish may still be settling on Windows filesystems.
+    }
+  }
+  if (Date.now() >= deadline) {
+    throw new Error(
+      `Timed out waiting for Rust maltord runtime.json at ${runtimeJsonPath}`
+    );
+  }
+  await delay(30);
+  return await pollRuntimeJson(runtimeJsonPath, deadline);
+};
+
+describe("Live Rust maltord <-> @maltor/contract/hosts OpenAPI v1 & WS parity", () => {
+  let dataDir = "";
+  let daemonProc: ChildProcess | null = null;
+  let runtime: RuntimeJson | null = null;
+
+  beforeAll(async () => {
+    if (!fs.existsSync(MALTORD_BINARY)) {
+      execFileSync("cargo", ["build", "--quiet", "-p", "maltord"], {
+        cwd: REPO_ROOT,
+        stdio: "pipe",
+      });
+    }
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-rust-hosts-"));
+    daemonProc = spawn(
+      MALTORD_BINARY,
+      [
+        "start",
+        "--env",
+        "test",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "0",
+        "--data-dir",
+        dataDir,
+      ],
+      {
+        cwd: REPO_ROOT,
+        env: {
+          ...process.env,
+          MALTOR_FORCE_FILE_SECRETS: "1",
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      }
+    );
+    runtime = await pollRuntimeJson(
+      path.join(dataDir, "runtime.json"),
+      Date.now() + 15_000
+    );
+  }, 180_000);
+
+  afterAll(async () => {
+    const proc = daemonProc;
+    daemonProc = null;
+    if (proc !== null && proc.exitCode === null) {
+      proc.kill("SIGTERM");
+      try {
+        await once(proc, "exit", { signal: AbortSignal.timeout(4000) });
+      } catch {
+        proc.kill("SIGKILL");
+      }
+    }
+    if (dataDir.length > 0) {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("authenticates over /ws and executes OpenAPI v1 system & project RPCs with auto-idempotency", async () => {
+    if (runtime === null) {
+      throw new Error("Rust maltord runtime failed to initialize");
+    }
+    const activeRuntime = runtime;
+    const pool = new HostConnectionPool();
+    const hostId = HostIdSchema.parse("rust-live");
+    try {
+      pool.addHost({
+        hostId,
+        label: "Live Rust Maltord",
+        baseUrl: activeRuntime.baseUrl,
+        token: activeRuntime.token,
+        isLocal: true,
+      });
+      await pollCondition(
+        () => pool.getHostState(hostId)?.state === "connected",
+        Date.now() + 10_000
+      );
+
+      const api = pool.getClient(hostId);
+      if (api === undefined) {
+        throw new Error("Expected HostApiClient for connected host");
+      }
+      const info = await api.system.info();
+      expect(info.daemonInstanceId).toBe(activeRuntime.daemonInstanceId);
+
+      const firstEcho = await api.system.echo({ message: "rust-ts-parity" });
+      const replayedEcho = await api.system.echo({
+        idempotencyKey: firstEcho.idempotencyKey,
+        message: "rust-ts-parity",
+      });
+      expect(firstEcho.message).toBe("rust-ts-parity");
+      expect(replayedEcho.echoedAt).toBe(firstEcho.echoedAt);
+
+      const projectDir = path.join(dataDir, "workspace-alpha");
+      fs.mkdirSync(projectDir, { recursive: true });
+      const created = await api.projects.create({
+        name: "Alpha Workspace",
+        directories: [projectDir],
+      });
+      const deleted = await api.projects.delete(created.id);
+      expect(created.name).toBe("Alpha Workspace");
+      expect(deleted.deleted).toBeTruthy();
+    } finally {
+      pool.dispose();
+    }
+  });
+
+  it("locks bad Bearer tokens into auth-expired over real Rust /ws without retry storm", async () => {
+    if (runtime === null) {
+      throw new Error("Rust maltord runtime failed to initialize");
+    }
+    const activeRuntime = runtime;
+    const pool = new HostConnectionPool();
+    const badHostId = HostIdSchema.parse("rust-bad-token");
+    try {
+      pool.addHost({
+        hostId: badHostId,
+        label: "Bad Token Host",
+        baseUrl: activeRuntime.baseUrl,
+        token: "invalid-token-value",
+      });
+      await pollCondition(
+        () => pool.getHostState(badHostId)?.state === "auth-expired",
+        Date.now() + 10_000
+      );
+      expect(pool.getHostState(badHostId)?.state).toBe("auth-expired");
+      expect(pool.getHostState(badHostId)?.reconnectAttempt).toBe(0);
+    } finally {
+      pool.dispose();
+    }
   });
 });

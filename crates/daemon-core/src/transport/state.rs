@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use maltor_contract::ids::DaemonInstanceId;
 use maltor_contract::rpc::system::SystemCapabilities;
-use maltor_daemon_core::ProcessRegistry;
-use maltor_daemon_core::domains::DomainServices;
-use maltor_daemon_core::pty::PtyPool;
-use maltor_daemon_core::runtime::{OriginHostPolicy, TokenStore};
-use maltor_daemon_core::time::now_unix_ms;
+
+use crate::ProcessRegistry;
+use crate::domains::DomainServices;
+use crate::pty::PtyPool;
+use crate::runtime::{OriginHostPolicy, TokenStore};
+use crate::time::now_unix_ms;
 
 pub const DEFAULT_WS_AUTH_TIMEOUT: Duration = Duration::from_millis(5_000);
 pub const DEFAULT_WS_RING_CAPACITY: usize = 512;

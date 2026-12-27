@@ -18,15 +18,16 @@ use maltor_contract::events::ws::{
     WsServerEventEnvelope,
 };
 use maltor_contract::ids::{DaemonInstanceId, EventId};
-use maltor_daemon_core::domains::DomainBroadcastEvent;
-use maltor_daemon_core::runtime::extract_bearer_header;
-use maltor_daemon_core::time::{now_unix_ms, now_utc_iso8601};
 use serde_json::json;
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
-use crate::state::MaltordState;
+use crate::domains::DomainBroadcastEvent;
+use crate::pty::PtyDataEvent;
+use crate::runtime::extract_bearer_header;
+use crate::time::{now_unix_ms, now_utc_iso8601};
+use crate::transport::state::MaltordState;
 
 const AUTH_ERROR_CLOSE_CODE: u16 = 4001;
 const MAX_PTY_COALESCE_BYTES: usize = 64 * 1024;
@@ -512,7 +513,7 @@ fn flush_expired_pty_batches(
 
 fn spawn_pty_coalescer(
     weak_inner: Weak<WsHubInner>,
-    mut pty_rx: broadcast::Receiver<maltor_daemon_core::pty::PtyDataEvent>,
+    mut pty_rx: broadcast::Receiver<PtyDataEvent>,
     mut manual_rx: mpsc::Receiver<(String, String)>,
     window: Duration,
     mut shutdown_rx: watch::Receiver<bool>,

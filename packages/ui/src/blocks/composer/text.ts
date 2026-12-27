@@ -99,7 +99,11 @@ export const isMacPlatform = (): boolean => {
     if (declared === "macos" || declared === "darwin") {
       return true;
     }
-    if (declared === "win32" || declared === "linux") {
+    if (
+      declared === "win32" ||
+      declared === "windows" ||
+      declared === "linux"
+    ) {
       return false;
     }
   }

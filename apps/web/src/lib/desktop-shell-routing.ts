@@ -1,4 +1,7 @@
-import type { DesktopOpenTarget, DesktopPlatform } from "@maltor/contract";
+import type { DesktopOpenTarget } from "@maltor/contract";
+
+import type { AnyDesktopPlatform } from "@/lib/platform";
+import { isMacPlatform } from "@/lib/platform";
 
 export type ShellSettingsTab =
   | "appearance"
@@ -122,8 +125,8 @@ export const parseOpenTargetAction = (
  * On macOS Electron, native menu bar accelerators own `Cmd+*` shortcuts (NM-05).
  */
 export const shouldEnableWebShortcut = (
-  desktopPlatform: DesktopPlatform | undefined
-): boolean => desktopPlatform !== "darwin";
+  desktopPlatform: AnyDesktopPlatform | undefined
+): boolean => !isMacPlatform(desktopPlatform);
 
 /**
  * Formats the shell document/window title matching `formatNonMacDocumentTitle` 1:1

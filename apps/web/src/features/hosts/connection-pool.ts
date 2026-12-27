@@ -1,23 +1,27 @@
 import type { HostId } from "@maltor/contract";
 import { HostIdSchema, LocalDaemonCredentialsSchema } from "@maltor/contract";
+import type {
+  ConnectionClock,
+  FetchFn,
+  HostApiClient,
+  HostConnection,
+  HostConnectionPoolOptions as CoreHostConnectionPoolOptions,
+  HostPoolSnapshot as CoreHostPoolSnapshot,
+  WebSocketFactory,
+} from "@maltor/contract/hosts";
+import { HostConnectionPool as CoreHostConnectionPool } from "@maltor/contract/hosts";
 import type { QueryClient } from "@tanstack/react-query";
 import type { StoreApi } from "zustand/vanilla";
 
-import type { HostConnectionOptions } from "./connection";
-import { HostConnection } from "./connection";
 import { hostQueryKeys } from "./query-keys";
-import type { HostRpcClient } from "./rpc";
-import { createHostRpcClient } from "./rpc";
 import { HostStoreRegistry } from "./store";
 import type {
   ApprovalUpdatedListener,
-  ConnectionClock,
   HostLiveState,
   HostProfile,
   PtyOutputListener,
   ResyncReason,
   ThreadEventListener,
-  WebSocketFactory,
 } from "./types";
 
 export interface HostPoolSnapshot {
@@ -30,14 +34,15 @@ export interface HostConnectionPoolOptions {
   queryClient?: QueryClient;
   webSocketFactory?: WebSocketFactory;
   clock?: ConnectionClock;
-  fetch?: typeof globalThis.fetch;
+  fetch?: FetchFn;
   isOnline?: () => boolean;
   autoBindNetworkEvents?: boolean;
-  heartbeatIntervalMs?: number;
+  authTimeoutMs?: number;
+  pingIntervalMs?: number;
   pongTimeoutMs?: number;
   reconnectBaseDelayMs?: number;
   reconnectMaxDelayMs?: number;
-  maxReconnectAttemptsBeforeUnavailable?: number;
+  maxReconnectAttempts?: number;
   onInvalidateHostCache?: (hostId: HostId, reason: ResyncReason) => void;
   onRemoveHostCache?: (hostId: HostId) => void;
 }
@@ -46,64 +51,90 @@ export interface AddHostOptions {
   activate?: boolean;
 }
 
-const buildConnectionOptions = (
-  profile: HostProfile,
-  store: StoreApi<HostLiveState>,
-  poolOptions: HostConnectionPoolOptions,
-  onRequireFullResync: (hostId: HostId, reason: ResyncReason) => void
-): HostConnectionOptions => {
-  const options: HostConnectionOptions = {
-    profile,
-    store,
-    onRequireFullResync,
-  };
-  if (poolOptions.webSocketFactory !== undefined) {
-    options.webSocketFactory = poolOptions.webSocketFactory;
+const buildCorePoolOptions = (
+  options: HostConnectionPoolOptions,
+  flags: { initialVisible: boolean; initialOnline: boolean }
+): CoreHostConnectionPoolOptions => {
+  const {
+    queryClient: _queryClient,
+    isOnline: _isOnline,
+    autoBindNetworkEvents: _autoBindNetworkEvents,
+    onInvalidateHostCache: _onInvalidateHostCache,
+    onRemoveHostCache: _onRemoveHostCache,
+    ...shared
+  } = options;
+  const coreOptions: CoreHostConnectionPoolOptions = { ...flags };
+  for (const [key, value] of Object.entries(shared)) {
+    if (value !== undefined) {
+      Object.assign(coreOptions, { [key]: value });
+    }
   }
-  if (poolOptions.clock !== undefined) {
-    options.clock = poolOptions.clock;
-  }
-  if (poolOptions.isOnline !== undefined) {
-    options.isOnline = poolOptions.isOnline;
-  }
-  if (poolOptions.heartbeatIntervalMs !== undefined) {
-    options.heartbeatIntervalMs = poolOptions.heartbeatIntervalMs;
-  }
-  if (poolOptions.pongTimeoutMs !== undefined) {
-    options.pongTimeoutMs = poolOptions.pongTimeoutMs;
-  }
-  if (poolOptions.reconnectBaseDelayMs !== undefined) {
-    options.reconnectBaseDelayMs = poolOptions.reconnectBaseDelayMs;
-  }
-  if (poolOptions.reconnectMaxDelayMs !== undefined) {
-    options.reconnectMaxDelayMs = poolOptions.reconnectMaxDelayMs;
-  }
-  if (poolOptions.maxReconnectAttemptsBeforeUnavailable !== undefined) {
-    options.maxReconnectAttemptsBeforeUnavailable =
-      poolOptions.maxReconnectAttemptsBeforeUnavailable;
-  }
-  return options;
+  return coreOptions;
 };
 
+const filterByHost =
+  <TPayload>(
+    hostId: HostId,
+    listener: (payload: TPayload) => void
+  ): ((eventHostId: HostId, payload: TPayload) => void) =>
+  (eventHostId, payload) => {
+    if (eventHostId === hostId) {
+      listener(payload);
+    }
+  };
+
+/**
+ * Thin React/Zustand/TanStack-Query adapter around `@maltor/contract/hosts`'s
+ * `HostConnectionPool` that binds browser/desktop lifecycle events and syncs
+ * per-host live slices into `HostStoreRegistry`.
+ */
 export class HostConnectionPool {
   readonly stores = new HostStoreRegistry();
 
-  private readonly connections = new Map<HostId, HostConnection>();
+  private readonly corePool: CoreHostConnectionPool;
   private readonly profiles = new Map<HostId, HostProfile>();
-  private readonly rpcClients = new Map<HostId, HostRpcClient>();
   private readonly listeners = new Set<() => void>();
   private readonly options: HostConnectionPoolOptions;
 
-  private activeHostId: HostId | null = null;
   private snapshot: HostPoolSnapshot = {
     hostIds: [],
     activeHostId: null,
     profiles: [],
   };
   private unbindNetworkEvents: (() => void) | null = null;
+  private readonly unsubscribeCoreSnapshot: () => void;
+  private readonly unsubscribeCoreResync: () => void;
 
   constructor(options: HostConnectionPoolOptions = {}) {
     this.options = options;
+    const initialOnline =
+      options.isOnline?.() ??
+      (typeof globalThis.navigator?.onLine === "boolean"
+        ? globalThis.navigator.onLine
+        : true);
+
+    this.corePool = new CoreHostConnectionPool(
+      buildCorePoolOptions(options, {
+        initialVisible: !this.isDocumentHidden(),
+        initialOnline,
+      })
+    );
+
+    this.unsubscribeCoreSnapshot = this.corePool.subscribe((coreSnapshot) => {
+      this.syncStores(coreSnapshot);
+      this.emit();
+    });
+
+    this.unsubscribeCoreResync = this.corePool.onResync((hostId, reason) => {
+      this.options.onInvalidateHostCache?.(hostId, reason);
+      if (this.options.queryClient !== undefined) {
+        // oxlint-disable-next-line typescript/no-floating-promises -- Background TanStack Query invalidation.
+        this.options.queryClient.invalidateQueries({
+          queryKey: hostQueryKeys.all(hostId),
+        });
+      }
+    });
+
     if (options.autoBindNetworkEvents !== false) {
       this.bindBrowserNetworkEvents();
     }
@@ -111,39 +142,51 @@ export class HostConnectionPool {
 
   private bindBrowserNetworkEvents(): void {
     const cleanups: (() => void)[] = [];
-
     const win = globalThis.window;
+    const doc = globalThis.document;
+
     if (win !== undefined) {
       const handleOffline = () => {
-        for (const connection of this.connections.values()) {
-          connection.notifyOffline();
-        }
+        this.corePool.notifyOnlineChange(false);
       };
       const handleOnline = () => {
-        for (const connection of this.connections.values()) {
-          connection.notifyOnline();
+        this.corePool.notifyOnlineChange(true);
+      };
+      const handlePageShow = () => {
+        if (doc === undefined || doc.visibilityState !== "hidden") {
+          this.corePool.notifyForegroundWake();
+        } else {
+          this.corePool.notifyVisibilityChange(false);
         }
       };
       win.addEventListener("offline", handleOffline);
       win.addEventListener("online", handleOnline);
+      win.addEventListener("pageshow", handlePageShow);
       cleanups.push(() => {
         win.removeEventListener("offline", handleOffline);
         win.removeEventListener("online", handleOnline);
+        win.removeEventListener("pageshow", handlePageShow);
       });
+
+      const desktopBridge = win.__MALTOR_DESKTOP__;
+      if (typeof desktopBridge?.onWindowFocusChange === "function") {
+        // WKWebView can regain focus without emitting a timely visibilitychange event.
+        cleanups.push(
+          desktopBridge.onWindowFocusChange((focused) => {
+            if (focused) {
+              this.corePool.notifyForegroundWake();
+            }
+          })
+        );
+      }
     }
 
-    const doc = globalThis.document;
     if (doc !== undefined) {
-      // Hidden/occluded Chromium windows throttle timers; fan out visibility transitions so connections suspend heartbeats and probe immediately on restore.
       const handleVisibilityChange = () => {
         if (doc.visibilityState === "hidden") {
-          for (const connection of this.connections.values()) {
-            connection.notifyHidden();
-          }
-        } else if (doc.visibilityState === "visible") {
-          for (const connection of this.connections.values()) {
-            connection.notifyVisible();
-          }
+          this.corePool.notifyVisibilityChange(false);
+        } else {
+          this.corePool.notifyForegroundWake();
         }
       };
       doc.addEventListener("visibilitychange", handleVisibilityChange);
@@ -169,10 +212,20 @@ export class HostConnectionPool {
     );
   }
 
+  private syncStores(coreSnapshot: CoreHostPoolSnapshot): void {
+    for (const hostState of coreSnapshot.hosts) {
+      const store = this.stores.get(hostState.hostId);
+      // Replace by reference so unchanged background hosts do not trigger React re-renders.
+      if (store !== undefined && store.getState() !== hostState) {
+        store.setState(hostState, true);
+      }
+    }
+  }
+
   private emit(): void {
     this.snapshot = {
       hostIds: [...this.profiles.keys()],
-      activeHostId: this.activeHostId,
+      activeHostId: this.corePool.getActiveHostId(),
       profiles: [...this.profiles.values()],
     };
     for (const listener of this.listeners) {
@@ -190,7 +243,7 @@ export class HostConnectionPool {
   };
 
   getActiveHostId(): HostId | null {
-    return this.activeHostId;
+    return this.corePool.getActiveHostId();
   }
 
   getHostStore(hostId: HostId): StoreApi<HostLiveState> | undefined {
@@ -198,11 +251,11 @@ export class HostConnectionPool {
   }
 
   getConnection(hostId: HostId): HostConnection | undefined {
-    return this.connections.get(hostId);
+    return this.corePool.getConnection(hostId);
   }
 
-  getRpcClient(hostId: HostId): HostRpcClient | undefined {
-    return this.rpcClients.get(hostId);
+  getClient(hostId: HostId): HostApiClient | undefined {
+    return this.corePool.getClient(hostId);
   }
 
   getProfile(hostId: HostId): HostProfile | undefined {
@@ -210,86 +263,39 @@ export class HostConnectionPool {
   }
 
   addHost(profile: HostProfile, addOptions: AddHostOptions = {}): void {
-    if (this.connections.has(profile.hostId)) {
+    if (this.profiles.has(profile.hostId)) {
       if (addOptions.activate === true) {
         this.setActiveHost(profile.hostId);
       }
       return;
     }
 
-    const store = this.stores.getOrCreate(profile);
+    this.stores.getOrCreate(profile);
     this.profiles.set(profile.hostId, profile);
 
-    const connection = new HostConnection(
-      buildConnectionOptions(profile, store, this.options, (hostId, reason) => {
-        this.options.onInvalidateHostCache?.(hostId, reason);
-        if (this.options.queryClient !== undefined) {
-          // oxlint-disable-next-line typescript/no-floating-promises -- Background TanStack Query invalidation.
-          this.options.queryClient.invalidateQueries({
-            queryKey: hostQueryKeys.all(hostId),
-          });
-        }
-      })
-    );
-
-    this.connections.set(profile.hostId, connection);
-    this.rpcClients.set(
-      profile.hostId,
-      createHostRpcClient({
-        baseUrl: profile.baseUrl,
-        getToken: () => connection.getToken(),
-        ...(this.options.fetch === undefined
-          ? {}
-          : { fetch: this.options.fetch }),
-      })
-    );
-
-    const shouldActivate =
-      this.activeHostId === null || addOptions.activate === true;
-    if (shouldActivate) {
-      if (this.activeHostId !== null && this.activeHostId !== profile.hostId) {
-        this.connections.get(this.activeHostId)?.setFocusMode(false);
-      }
-      this.activeHostId = profile.hostId;
-      connection.setFocusMode(true);
-    } else {
-      connection.setFocusMode(false);
-    }
-
-    if (this.isDocumentHidden()) {
-      connection.notifyHidden();
-    }
-
-    connection.connect();
-    this.emit();
+    const shouldFocus =
+      this.corePool.getActiveHostId() === null || addOptions.activate === true;
+    this.corePool.addHost(profile, { focus: shouldFocus });
   }
 
   setActiveHost(hostId: HostId): void {
-    if (!this.connections.has(hostId) || this.activeHostId === hostId) {
+    if (
+      !this.profiles.has(hostId) ||
+      this.corePool.getActiveHostId() === hostId
+    ) {
       return;
     }
-
-    if (this.activeHostId !== null) {
-      // Switch focus tier ONLY — NEVER disconnect the previous host!
-      this.connections.get(this.activeHostId)?.setFocusMode(false);
-    }
-
-    this.activeHostId = hostId;
-    this.connections.get(hostId)?.setFocusMode(true);
-    this.emit();
+    this.corePool.setActiveHost(hostId);
   }
 
   removeHost(hostId: HostId): void {
-    const connection = this.connections.get(hostId);
-    if (connection === undefined) {
+    if (!this.profiles.has(hostId)) {
       return;
     }
 
-    connection.dispose();
-    this.connections.delete(hostId);
     this.profiles.delete(hostId);
-    this.rpcClients.delete(hostId);
     this.stores.delete(hostId);
+    this.corePool.removeHost(hostId);
 
     this.options.onRemoveHostCache?.(hostId);
     if (this.options.queryClient !== undefined) {
@@ -297,67 +303,35 @@ export class HostConnectionPool {
         queryKey: hostQueryKeys.all(hostId),
       });
     }
-
-    if (this.activeHostId === hostId) {
-      const nextHostId = this.profiles.keys().next().value ?? null;
-      this.activeHostId = nextHostId;
-      if (nextHostId !== null) {
-        this.connections.get(nextHostId)?.setFocusMode(true);
-      }
-    }
-
-    this.emit();
   }
 
   reconnectHost(hostId: HostId): void {
-    this.connections.get(hostId)?.reconnect();
+    this.corePool.reconnectHost(hostId);
   }
 
   onPtyOutput(hostId: HostId, listener: PtyOutputListener): () => void {
-    const connection = this.connections.get(hostId);
-    if (connection === undefined) {
-      return () => {
-        // Host not found.
-      };
-    }
-    return connection.onPtyOutput(listener);
+    return this.corePool.onPtyOutput(filterByHost(hostId, listener));
   }
 
   onThreadEvent(hostId: HostId, listener: ThreadEventListener): () => void {
-    const connection = this.connections.get(hostId);
-    if (connection === undefined) {
-      return () => {
-        // Host not found.
-      };
-    }
-    return connection.onThreadEvent(listener);
+    return this.corePool.onThreadEvent(filterByHost(hostId, listener));
   }
 
   onApprovalUpdated(
     hostId: HostId,
     listener: ApprovalUpdatedListener
   ): () => void {
-    const connection = this.connections.get(hostId);
-    if (connection === undefined) {
-      return () => {
-        // Host not found.
-      };
-    }
-    return connection.onApprovalUpdated(listener);
+    return this.corePool.onApprovalUpdated(filterByHost(hostId, listener));
   }
 
   disposeAll(): void {
     this.unbindNetworkEvents?.();
     this.unbindNetworkEvents = null;
-
-    for (const connection of this.connections.values()) {
-      connection.dispose();
-    }
-    this.connections.clear();
+    this.unsubscribeCoreSnapshot();
+    this.unsubscribeCoreResync();
+    this.corePool.dispose();
     this.profiles.clear();
-    this.rpcClients.clear();
     this.stores.clear();
-    this.activeHostId = null;
     this.emit();
   }
 }

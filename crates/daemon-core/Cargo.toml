@@ -3,14 +3,16 @@ name = "maltor-daemon-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Maltor daemon storage (SQLite WAL), PTY pool, Git worktree adapter, secret store, and proxy configuration."
+description = "Maltor daemon storage (SQLite WAL), PTY pool, Git worktree adapter, secret store, proxy config, and loopback HTTP/WS/MCP transport."
 
 [lints]
 workspace = true
 
 [dependencies]
+axum = { workspace = true, features = ["ws"] }
 base64.workspace = true
 chacha20poly1305.workspace = true
+futures.workspace = true
 getrandom.workspace = true
 include_dir.workspace = true
 keyring.workspace = true
@@ -18,6 +20,7 @@ maltor-agents.workspace = true
 maltor-contract.workspace = true
 maltor-process.workspace = true
 portable-pty.workspace = true
+rmcp.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
 serde.workspace = true
@@ -26,12 +29,15 @@ sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = [
   "fs",
+  "io-std",
   "io-util",
   "macros",
+  "net",
   "rt",
   "sync",
   "time",
 ] }
+tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
 
@@ -39,8 +45,10 @@ uuid.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = [
   "fs",
+  "io-std",
   "io-util",
   "macros",
+  "net",
   "process",
   "rt-multi-thread",
   "sync",

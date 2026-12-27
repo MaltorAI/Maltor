@@ -16,8 +16,6 @@
     "@hugeicons/react": "catalog:",
     "@maltor/contract": "workspace:*",
     "@maltor/ui": "workspace:*",
-    "@orpc/client": "catalog:",
-    "@orpc/contract": "catalog:",
     "@tanstack/react-hotkeys": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
@@ -31,7 +29,6 @@
     "react-dom": "catalog:",
     "react-error-boundary": "catalog:",
     "react-i18next": "catalog:",
-    "zod": "catalog:",
     "zustand": "catalog:"
   },
   "devDependencies": {

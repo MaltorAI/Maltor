@@ -1,7 +1,7 @@
 import { RefreshCwIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { HostId, SystemInfoOutput } from "@maltor/contract";
-import { IdempotencyKeySchema } from "@maltor/contract";
+import type { HostId } from "@maltor/contract";
+import type { HostSystemInfoOutput } from "@maltor/contract/hosts";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Input } from "@maltor/ui/components/ui/input";
@@ -22,16 +22,8 @@ const CAPABILITY_KEYS = [
   "webStatic",
 ] as const;
 
-const createIdempotencyKey = () =>
-  IdempotencyKeySchema.parse(
-    globalThis.crypto !== undefined &&
-      typeof globalThis.crypto.randomUUID === "function"
-      ? globalThis.crypto.randomUUID()
-      : `echo-${Date.now()}-${Math.random().toString(16).slice(2)}`
-  );
-
 interface CapabilityBadgesProps {
-  readonly capabilities: SystemInfoOutput["capabilities"] | null;
+  readonly capabilities: HostSystemInfoOutput["capabilities"] | null;
   readonly unavailableLabel: string;
 }
 
@@ -75,16 +67,12 @@ const HostEchoRow = ({ hostId, isConnected }: HostEchoRowProps) => {
 
   const echoMutation = useMutation({
     mutationFn: async (message: string) => {
-      const rpc = pool.getRpcClient(hostId);
-      if (rpc === undefined) {
-        throw new Error(`Missing RPC client for host ${hostId}`);
+      const connection = pool.getConnection(hostId);
+      if (connection === undefined) {
+        throw new Error(`Missing connection for host ${hostId}`);
       }
-      const output = await rpc.system.echo({
-        idempotencyKey: createIdempotencyKey(),
-        message,
-      });
-      pool.getHostStore(hostId)?.setState({ lastEcho: output });
-      return output;
+      // Go through HostConnection.echo so CoreHostConnectionPool keeps lastEcho across heartbeats.
+      return await connection.echo(message);
     },
     onSuccess: () => {
       toast.add({
@@ -183,11 +171,11 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
   const infoQuery = useQuery({
     queryKey: hostQueryKeys.info(hostId),
     queryFn: async () => {
-      const rpc = pool.getRpcClient(hostId);
-      if (rpc === undefined) {
-        throw new Error(`Missing RPC client for host ${hostId}`);
+      const client = pool.getClient(hostId);
+      if (client === undefined) {
+        throw new Error(`Missing API client for host ${hostId}`);
       }
-      return await rpc.system.info();
+      return await client.system.info();
     },
     enabled: live !== null && live.state === "connected",
     retry: false,
