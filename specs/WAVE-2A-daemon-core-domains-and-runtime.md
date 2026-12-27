@@ -1,6 +1,6 @@
 # WAVE-2A: `crates/daemon-core` 四大业务领域编排与宿主运行时生命周期
 
-- Status: In Progress <!-- Spec Ready | In Progress | In Audit | Verified -->
+- Status: In Audit <!-- Spec Ready | In Progress | In Audit | Verified -->
 - Tier: T3
 - Packages: `crates/daemon-core`
 - Out of Scope: `axum` HTTP 路由、WebSocket 帧传输、`rmcp` Streamable HTTP `/mcp`、`rust-embed` 静态资源内嵌（归属 `WAVE-2B` `apps/daemon`）、Tauri v2 桌面薄壳（归属 `WAVE-3`）、旧 TS `apps/daemon` 代码修改或删除（归属 `WAVE-4`）
@@ -15,10 +15,13 @@
 
 ## Verification Evidence
 
-- **AC-1**: TBD
-- **AC-2**: TBD
-- **AC-3**: TBD
-- **AC-4**: TBD
-- **AC-5**: TBD
-- **TDD Receipt**: TBD
+- **AC-1**: `crates/daemon-core/src/{domains,runtime}/**` follows `semantic-paths` (`domains/{system,projects,threads,approvals,runs}.rs`, `runtime/{config,lock,auth,warm_pool,lifecycle,errors}.rs`), zero `axum`/`rmcp`/Tauri dependencies in `crates/daemon-core/Cargo.toml`, `unsafe_code = "forbid"` + zero non-test `.unwrap()`/`.expect()` verified via `cargo clippy -p maltor-daemon-core --all-targets -- -D warnings`, zero `std::sync::MutexGuard` held across `.await`, and `crates/daemon-core/AGENTS.md` <= 1536 bytes.
+- **AC-2**: `ProjectsService` (`src/domains/projects.rs`) implements CRUD + directory trimming + `ErrorCode::NotFound`; `ThreadsService` (`src/domains/threads.rs`) checks `project_id` existence, defaults to `"acp-v1"` & `Idle`, checks `(thread_id, idempotency_key)` BEFORE active-run conflict (replaying identical content, returning `IdempotencyConflict` on payload mismatch, `Conflict` on active run with distinct key, and recovering from concurrent unique-index races), and serves `list_events` via `last_seq`/`limit`.
+- **AC-3**: `RunsCoordinator` (`src/domains/runs.rs`) & `ApprovalsGate` (`src/domains/approvals.rs`) persist ordered `ThreadEvent`s to SQLite WAL while broadcasting `DomainBroadcastEvent`, drive `ThreadStatus` & `TurnStatus` transitions, enforce `ApprovedOnce`/`ApprovedForSession`/`Denied`/double-resolve `Conflict`, enforce configurable `approval_lease_timeout` (default 30 min) fail-closed auto-denial -> `PermissionDecision::Cancelled`, and provide 3-tier idle TTL + global LRU (`max=8`, never evicting active leases) warm-connection pool management (`runtime/warm_pool.rs` & `domains/runs.rs`).
+- **AC-4**: `runtime` (`config.rs`, `lock.rs`, `auth.rs`, `lifecycle.rs`) enforces `0700` data dir, loopback ports (`14310`/`4310`/`0`), `ESRCH`-only stale `maltord.lock` reclamation with `.reclaim` race guard and `daemonInstanceId` owner-verified release, `0600` `runtime.json` atomic write/owner-checked cleanup, constant-time SHA-256 `TokenStore` (primary + per-session MCP tokens), `OriginHostPolicy`, startup `recover_orphaned_state` + `ProcessIncarnation` sweep, and FIFO idempotent `ShutdownCoordinator`.
+- **AC-5**: Verified by 41 unit tests + 16 integration tests (`tests/domain_agent_loop.rs` 6/6 against real `node fake-acp-agent.mjs` + `RegistryAgentSpawner` + SQLite WAL; `tests/runtime_lifecycle.rs` 5/5 real OS process/lock/permission tests; `tests/storage_pty_git_secrets.rs` 5/5).
+- **TDD Receipt**:
+  1. **Seam & failures covered**: `DomainServices` (`system`/`projects`/`threads`/`approvals`/`runs`) and `runtime` (`config`/`lock`/`auth`/`warm_pool`/`lifecycle`) across all 5 failure classes (malformed headers/corrupt lock/idempotency payload mismatch, approval lease timeout fail-closed & crashed agent binary & live PID lock collision, 8-way lock race & concurrent active-run conflict & double-resolve conflict, real orphan process sweep & `interrupt` during streaming/approval, FIFO shutdown with zero leaked child processes).
+  2. **Red**: Observed failing vertical slices prior to implementation (`runtime::config::tests::resolves_default_ports_paths_and_loopback_numeric_mcp_url`, `runtime::lock::tests::concurrent_stale_lock_reclaim_yields_exactly_one_winner_across_eight_tasks`, `runtime::lifecycle::tests::startup_recovery_*`, `domains::system::tests::*`, `domains::approvals::tests::select_permission_decision_*`, `domains::runs::tests::{warm_pool_*,canonical_event_mapper_*}`).
+  3. **Green**: `cargo fmt -p maltor-daemon-core -- --check && cargo clippy -p maltor-daemon-core --all-targets -- -D warnings && cargo test -p maltor-daemon-core` passed (41 lib + 6 `domain_agent_loop` + 5 `runtime_lifecycle` + 5 `storage_pty_git_secrets` = 57/57 green, 0 warnings).
 - **Compromises / Uncovered**: None

@@ -9,3 +9,5 @@ pub mod secrets;
 pub mod spawner;
 pub mod storage;
 pub mod time;
+
+pub use maltor_process::ProcessRegistry;
