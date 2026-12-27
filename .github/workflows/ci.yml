@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       runtime_native: ${{ steps.filter.outputs.runtime_native }}
-      unit_os_matrix: ${{ steps.filter.outputs.unit_os_matrix }}
+      rust_os_matrix: ${{ steps.filter.outputs.rust_os_matrix }}
     steps:
       - name: Checkout repository
         if: github.event_name == 'pull_request'
@@ -53,9 +53,9 @@ jobs:
           fi
           echo "runtime_native=${runtime_native}" >> "${GITHUB_OUTPUT}"
           if [ "${runtime_native}" = "true" ]; then
-            echo 'unit_os_matrix=["ubuntu-24.04","macos-15","windows-2025"]' >> "${GITHUB_OUTPUT}"
+            echo 'rust_os_matrix=["ubuntu-24.04","macos-15","windows-2025"]' >> "${GITHUB_OUTPUT}"
           else
-            echo 'unit_os_matrix=["ubuntu-24.04"]' >> "${GITHUB_OUTPUT}"
+            echo 'rust_os_matrix=["ubuntu-24.04"]' >> "${GITHUB_OUTPUT}"
           fi
 
   static:
@@ -68,10 +68,12 @@ jobs:
       - name: Setup Rust stable toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: rustfmt, clippy
+          components: rustfmt
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-on-failure: "true"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -118,13 +120,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJson(needs.changes.outputs.unit_os_matrix) }}
+        os: ${{ fromJson(needs.changes.outputs.rust_os_matrix) }}
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Node.js (for Fake-ACP conformance subprocesses)
+      - name: Setup Node.js (for Fake-ACP & desktop bridge VM tests)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
@@ -134,10 +138,7 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
-
-      - name: Install Linux Tauri system libraries
+      - name: Install Linux Tauri system libraries and mold linker
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -146,7 +147,13 @@ jobs:
             libgtk-3-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
-            patchelf
+            patchelf \
+            mold
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-on-failure: "true"
 
       - name: Lint Rust workspace with Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings && cargo clippy -p maltord --features embed-web --all-targets -- -D warnings
@@ -155,22 +162,26 @@ jobs:
         run: cargo test --workspace -- --nocapture
 
   unit-integration:
-    name: TS Unit & Integration (${{ matrix.os }})
-    needs: [changes]
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJson(needs.changes.outputs.unit_os_matrix) }}
-    runs-on: ${{ matrix.os }}
+    name: TS Unit & Integration
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Rust stable toolchain (for contract parity fixture export)
+      - name: Install mold fast linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold
+
+      - name: Setup Rust stable toolchain (for contract & maltord parity binaries)
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          cache-on-failure: "true"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -215,8 +226,26 @@ jobs:
       - name: Build design system workbench
         run: pnpm build:design
 
-      - name: Install Playwright Chromium
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: |
+          version="$(node -p "require('./node_modules/@playwright/test/package.json').version")"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Cache Playwright Chromium binaries
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright Chromium & system dependencies
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Playwright Chromium system dependencies only
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
 
       - name: Run Web & Mobile E2E tests
         run: pnpm test:e2e:web
