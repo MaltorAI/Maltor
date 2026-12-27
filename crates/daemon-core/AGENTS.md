@@ -6,7 +6,7 @@ Core domains, runtime lifecycle, storage, and host adapters (`AGPL-3.0-only`).
 
 - `domains/{system,projects,threads,approvals,runs}.rs`: State machines, `(thread_id, idempotency_key)` idempotency, fail-closed `approval_lease_timeout`, `DomainBroadcastEvent` bus, ACP run coordinator.
 - `runtime/{config,lock,auth,warm_pool,lifecycle,errors}.rs`: Loopback ports (`14310`/`4310`/`0`), `ESRCH` `maltord.lock`, `0600` `runtime.json`, SHA-256 `TokenStore` (primary + MCP tokens), `OriginHostPolicy`, 3-tier LRU `WarmConnectionPool`, startup orphan sweep, FIFO shutdown.
-- `storage/{client,migrations,records,errors}.rs`: OS-thread `rusqlite` (`bundled`) WAL worker, `0700` dir, 6-table migrations + backup.
+- `storage/{client,migrations,records,errors}.rs` (`migrations/*`): OS-thread `rusqlite` (`bundled`) WAL, `0700` dir, `from-directory` + backup.
 - `pty/{pool,errors}.rs`: Bounded `portable-pty` (`=0.8.1`) pool (`max=32`).
 - `git/{runner,validation,worktree,errors}.rs`: `ManagedProcessGitRunner` worktrees & `merge-tree`.
 - `secrets/{store,encrypted_file,errors}.rs`: OS `keyring` + `0600` ChaCha20Poly1305 fallback.
