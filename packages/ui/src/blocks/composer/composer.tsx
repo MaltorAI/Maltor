@@ -1,25 +1,14 @@
 "use client";
 
 import {
+  ArrowTurnForwardIcon,
   ArrowUp02Icon,
   Attachment01Icon,
   Cancel01Icon,
-  File01Icon,
+  FlashIcon,
   PencilEdit01Icon,
-  RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Attachment,
-  AttachmentAction,
-  AttachmentActions,
-  AttachmentContent,
-  AttachmentDescription,
-  AttachmentGroup,
-  AttachmentMedia,
-  AttachmentTitle,
-  AttachmentTrigger,
-} from "@maltor/ui/components/ui/attachment";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
@@ -30,7 +19,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@maltor/ui/components/ui/dialog";
-import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
 import {
   Tooltip,
   TooltipContent,
@@ -49,37 +37,41 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 
 import { HotkeyKbd } from "./composer-controls";
 import { haptic } from "./haptics";
-import {
-  formatBytes,
-  insertText,
-  isImeComposing,
-  isPlatformMod,
-  useIsMacPlatform,
-} from "./text";
+import type { ComposerLightboxImage } from "./image-lightbox";
+import { ComposerImageLightbox } from "./image-lightbox";
+import { isPlatformMod, useIsMacPlatform } from "./text";
 import type {
+  ComposerCapabilities,
   ComposerContextValue,
+  ComposerDeliveryMode,
+  ComposerEditorHandle,
   ComposerFile,
+  ComposerFileLabels,
   ComposerFileOptions,
+  ComposerFollowUpMode,
   ComposerLabels,
   ComposerMention,
   ComposerMenuHandle,
   ComposerMessage,
   ComposerQueuedMessage,
   ComposerStatus,
+  ComposerSubmitMeta,
 } from "./use-composer-files";
 import {
   ComposerContext,
   DEFAULT_COMPOSER_LABELS,
+  isAttachmentMentionKind,
+  parseComposerUploadResult,
   releaseComposerFiles,
+  resolveComposerFileDisplayName,
+  revokeComposerFilePreview,
   useComposer,
   useComposerFiles,
 } from "./use-composer-files";
@@ -90,29 +82,10 @@ const noop = (): void => {
 
 const EMPTY_MENTIONS: readonly ComposerMention[] = [];
 const EMPTY_QUEUE: readonly ComposerQueuedMessage[] = [];
-
-const parsePx = (value: string): number => Number(value.replace(/px$/u, ""));
-
-const subscribeCoarse = (onStoreChange: () => void): (() => void) => {
-  if (typeof window.matchMedia !== "function") {
-    return () => {
-      // No media query listener available.
-    };
-  }
-  const query = window.matchMedia("(pointer: coarse)");
-  query.addEventListener("change", onStoreChange);
-  return () => {
-    query.removeEventListener("change", onStoreChange);
-  };
-};
-
-const readCoarse = (): boolean =>
-  typeof window !== "undefined" &&
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(pointer: coarse)").matches;
-
-const useCoarsePointer = (): boolean =>
-  useSyncExternalStore(subscribeCoarse, readCoarse, () => false);
+const STOP_GUARD_MS = 500;
+const DEFAULT_MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_ACCEPT_TOKEN_RE =
+  /^(?:image\/.*|\.(?:png|jpe?g|gif|webp|avif|svg))$/iu;
 
 const shake = (element: HTMLElement | null): void => {
   if (
@@ -137,6 +110,41 @@ const shake = (element: HTMLElement | null): void => {
 
 const hasFiles = (event: DragEvent | React.DragEvent): boolean =>
   [...(event.dataTransfer?.types ?? [])].includes("Files");
+
+const resolveLightboxImage = (
+  entry: ComposerFile
+): ComposerLightboxImage | null => {
+  if (!entry.type.startsWith("image/")) {
+    return null;
+  }
+  const parsed = parseComposerUploadResult(entry.result);
+  const src = entry.preview ?? parsed?.previewUrl;
+  if (src === undefined) {
+    return null;
+  }
+  return {
+    id: entry.id,
+    src,
+    filename: resolveComposerFileDisplayName(entry),
+    sizeBytes: entry.size,
+    ...(parsed?.width === undefined ? {} : { width: parsed.width }),
+    ...(parsed?.height === undefined ? {} : { height: parsed.height }),
+  };
+};
+
+const resolveFileInputAccept = (
+  accept: string | undefined,
+  allowImages: boolean
+): string | undefined => {
+  if (allowImages || accept === undefined) {
+    return accept;
+  }
+  const filtered = accept
+    .split(",")
+    .map((token) => token.trim())
+    .filter((token) => token.length > 0 && !IMAGE_ACCEPT_TOKEN_RE.test(token));
+  return filtered.length > 0 ? filtered.join(",") : undefined;
+};
 
 const readDraft = (key: string): string => {
   try {
@@ -196,16 +204,43 @@ const resolveBlockedReason = ({
   return null;
 };
 
+/**
+ * Resolves the effective submission delivery mode from busy state, steering capability,
+ * preferred follow-up mode, and whether the platform modifier (`⌘`/`Ctrl`) is held.
+ */
+export const resolveDeliveryMode = ({
+  busy,
+  steerSupported,
+  followUpMode,
+  modHeld,
+}: {
+  readonly busy: boolean;
+  readonly steerSupported: boolean;
+  readonly followUpMode: ComposerFollowUpMode;
+  readonly modHeld: boolean;
+}): ComposerDeliveryMode => {
+  if (!busy) {
+    return "send";
+  }
+  if (steerSupported) {
+    if (modHeld) {
+      return followUpMode === "queue" ? "steer" : "queue";
+    }
+    return followUpMode;
+  }
+  return modHeld ? "interrupt" : "queue";
+};
+
 const useWindowDropFiles = ({
   enabled,
   onFiles,
   setDragging,
-  textareaRef,
+  editorRef,
 }: {
   readonly enabled: boolean;
-  readonly onFiles: (files: readonly File[]) => void;
+  readonly onFiles: (files: readonly File[]) => readonly ComposerFile[];
   readonly setDragging: (value: boolean) => void;
-  readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
 }): void => {
   useEffect(() => {
     if (!enabled) {
@@ -241,7 +276,7 @@ const useWindowDropFiles = ({
       depth = 0;
       setDragging(false);
       onFiles([...(event.dataTransfer?.files ?? [])]);
-      textareaRef.current?.focus();
+      editorRef.current?.focus();
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
@@ -253,12 +288,12 @@ const useWindowDropFiles = ({
       window.removeEventListener("dragleave", leave);
       window.removeEventListener("drop", drop);
     };
-  }, [enabled, onFiles, setDragging, textareaRef]);
+  }, [enabled, onFiles, setDragging, editorRef]);
 };
 
 const useFocusOnType = (
   enabled: boolean,
-  textareaRef: React.RefObject<HTMLTextAreaElement | null>
+  editorRef: React.RefObject<ComposerEditorHandle | null>
 ): void => {
   useEffect(() => {
     if (!enabled) {
@@ -277,13 +312,53 @@ const useFocusOnType = (
       ) {
         return;
       }
-      textareaRef.current?.focus();
+      editorRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [enabled, textareaRef]);
+  }, [enabled, editorRef]);
+};
+
+const useModHeld = (
+  active: boolean,
+  isMac: boolean,
+  setModHeld: (held: boolean) => void
+): void => {
+  useEffect(() => {
+    if (!active) {
+      return noop;
+    }
+    const isModKey = (event: KeyboardEvent): boolean =>
+      isMac ? event.key === "Meta" : event.key === "Control";
+    const onKeyDown = (event: KeyboardEvent) => {
+      const otherHeld = isMac ? event.ctrlKey : event.metaKey;
+      if (isPlatformMod(event) || (isModKey(event) && !otherHeld)) {
+        setModHeld(true);
+      } else if (otherHeld) {
+        setModHeld(false);
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (isModKey(event) || !isPlatformMod(event)) {
+        setModHeld(false);
+      }
+    };
+    const reset = () => {
+      setModHeld(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", reset);
+    document.addEventListener("visibilitychange", reset);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", reset);
+      document.removeEventListener("visibilitychange", reset);
+    };
+  }, [active, isMac, setModHeld]);
 };
 
 const GlobalDropOverlay = ({
@@ -322,19 +397,25 @@ const GlobalDropOverlay = ({
 
 const useDrainQueue = ({
   busy,
+  queuePaused,
   queue,
   setQueue,
   deliver,
 }: {
   readonly busy: boolean;
+  readonly queuePaused: boolean;
   readonly queue: readonly ComposerQueuedMessage[];
   readonly setQueue: (next: ComposerQueuedMessage[]) => void;
-  readonly deliver: (message: ComposerMessage) => void;
+  readonly deliver: (
+    message: ComposerMessage,
+    meta: ComposerSubmitMeta
+  ) => void;
 }): void => {
   // Drain the next queued message asynchronously once streaming finishes so the
   // completed turn commits cleanly before dispatching the queued follow-up.
+  // Never drain while paused (e.g. after an emergency Stop).
   useEffect(() => {
-    if (busy || queue.length === 0) {
+    if (busy || queuePaused || queue.length === 0) {
       return noop;
     }
     const [first, ...rest] = queue;
@@ -343,52 +424,65 @@ const useDrainQueue = ({
     }
     const timer = setTimeout(() => {
       setQueue(rest);
-      deliver(first);
+      deliver(first, { mode: "send" });
     }, 0);
     return () => {
       clearTimeout(timer);
     };
-  }, [busy, queue, setQueue, deliver]);
+  }, [busy, queuePaused, queue, setQueue, deliver]);
 };
+
+const mergeMentions = (
+  incoming: readonly ComposerMention[],
+  existing: readonly ComposerMention[]
+): ComposerMention[] => [
+  ...incoming,
+  ...existing.filter((item) => !incoming.some((entry) => entry.id === item.id)),
+];
 
 const useComposerQueue = ({
   defaultQueue,
   busy,
+  queuePaused,
+  setQueuePaused,
+  steerSupported,
   deliver,
+  deliverSteer,
   onStop,
   restoreFiles,
+  textRef,
+  mentionsRef,
   setMentions,
   setText,
-  textareaRef,
+  editorRef,
 }: {
   readonly defaultQueue: readonly ComposerQueuedMessage[];
   readonly busy: boolean;
-  readonly deliver: (message: ComposerMessage) => void;
+  readonly queuePaused: boolean;
+  readonly setQueuePaused: (paused: boolean) => void;
+  readonly steerSupported: boolean;
+  readonly deliver: (
+    message: ComposerMessage,
+    meta: ComposerSubmitMeta
+  ) => void;
+  readonly deliverSteer: (message: ComposerMessage) => void;
   readonly onStop?: (() => void) | undefined;
   readonly restoreFiles: (entries: readonly ComposerFile[]) => void;
+  readonly textRef: React.RefObject<string>;
+  readonly mentionsRef: React.RefObject<readonly ComposerMention[]>;
   readonly setMentions: React.Dispatch<React.SetStateAction<ComposerMention[]>>;
   readonly setText: (next: string) => void;
-  readonly textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
 }) => {
   const [queue, setQueue] = useState<ComposerQueuedMessage[]>(() => [
     ...defaultQueue,
   ]);
   const queueRef = useRef(queue);
-
   useEffect(() => {
     queueRef.current = queue;
   }, [queue]);
 
-  useEffect(
-    () => () => {
-      for (const item of queueRef.current) {
-        releaseComposerFiles(item.files);
-      }
-    },
-    []
-  );
-
-  useDrainQueue({ busy, queue, setQueue, deliver });
+  useDrainQueue({ busy, queuePaused, queue, setQueue, deliver });
 
   const enqueue = useCallback((message: ComposerMessage) => {
     queuedCounter += 1;
@@ -400,37 +494,38 @@ const useComposerQueue = ({
 
   const editQueued = useCallback(
     (id: string) => {
-      const target = queue.find((entry) => entry.id === id);
+      const target = queueRef.current.find((entry) => entry.id === id);
       if (target === undefined) {
         return;
       }
       setQueue((list) => list.filter((entry) => entry.id !== id));
-      const current = textareaRef.current?.value ?? "";
-      setText(
+      const { current } = textRef;
+      const mergedText =
         current.length > 0 && target.text.length > 0
           ? `${target.text}\n${current}`
-          : target.text || current
+          : target.text || current;
+      const mergedMentions = mergeMentions(
+        target.mentions,
+        mentionsRef.current
       );
       if (target.files.length > 0) {
         restoreFiles(target.files);
       }
-      if (target.mentions.length > 0) {
-        setMentions((list) => [
-          ...target.mentions,
-          ...list.filter(
-            (item) => !target.mentions.some((entry) => entry.id === item.id)
-          ),
-        ]);
+      setText(mergedText);
+      if (mergedMentions.length > 0) {
+        setMentions(mergedMentions);
       }
+      editorRef.current?.setContentFromMessage({
+        text: mergedText,
+        mentions: mergedMentions,
+        files: target.files,
+        doc: current.length === 0 ? target.doc : undefined,
+      });
       requestAnimationFrame(() => {
-        const field = textareaRef.current;
-        if (field !== null) {
-          field.focus();
-          field.setSelectionRange(field.value.length, field.value.length);
-        }
+        editorRef.current?.focus("end");
       });
     },
-    [queue, restoreFiles, setMentions, setText, textareaRef]
+    [editorRef, mentionsRef, restoreFiles, setMentions, setText, textRef]
   );
 
   const removeQueued = useCallback((id: string) => {
@@ -441,6 +536,49 @@ const useComposerQueue = ({
     setQueue((list) => list.filter((item) => item.id !== id));
   }, []);
 
+  const clearQueue = useCallback(() => {
+    for (const item of queueRef.current) {
+      for (const file of item.files) {
+        revokeComposerFilePreview(file);
+      }
+    }
+    setQueue([]);
+    setQueuePaused(false);
+  }, [setQueuePaused]);
+
+  useEffect(
+    () => () => {
+      for (const item of queueRef.current) {
+        for (const file of item.files) {
+          revokeComposerFilePreview(file);
+        }
+      }
+    },
+    []
+  );
+
+  const resumeQueue = useCallback(() => {
+    setQueuePaused(false);
+  }, [setQueuePaused]);
+
+  const steerQueued = useCallback(
+    (id: string) => {
+      const target = queueRef.current.find((entry) => entry.id === id);
+      if (target === undefined) {
+        return;
+      }
+      setQueue((list) => list.filter((entry) => entry.id !== id));
+      if (steerSupported) {
+        deliverSteer(target);
+      } else {
+        onStop?.();
+        setQueuePaused(false);
+        deliver(target, { mode: "interrupt" });
+      }
+    },
+    [deliver, deliverSteer, onStop, setQueuePaused, steerSupported]
+  );
+
   const sendQueuedNow = useCallback(
     (id: string) => {
       setQueue((list) => {
@@ -449,12 +587,23 @@ const useComposerQueue = ({
           ? list
           : [item, ...list.filter((entry) => entry.id !== id)];
       });
+      setQueuePaused(false);
       onStop?.();
     },
-    [onStop]
+    [onStop, setQueuePaused]
   );
 
-  return { queue, enqueue, editQueued, removeQueued, sendQueuedNow };
+  return {
+    queue,
+    queueRef,
+    enqueue,
+    editQueued,
+    removeQueued,
+    clearQueue,
+    resumeQueue,
+    steerQueued,
+    sendQueuedNow,
+  };
 };
 
 const resolveSubmitHint = (
@@ -471,25 +620,29 @@ const resolveSubmitHint = (
 const computeSubmissionGate = ({
   text,
   files,
-  mentionsCount,
+  mentions,
   disabled,
   maxLength,
   labels,
 }: {
   readonly text: string;
   readonly files: readonly ComposerFile[];
-  readonly mentionsCount: number;
+  readonly mentions: readonly ComposerMention[];
   readonly disabled: boolean;
   readonly maxLength?: number | undefined;
   readonly labels: ComposerLabels;
 }) => {
   const uploading = files.some((file) => file.state === "uploading");
-  const failed = files.some(
-    (file) => file.state === "error" && file.retryable === true
-  );
+  const failed = files.some((file) => file.state === "error");
   const readyCount = files.filter((file) => file.state === "done").length;
+  const nonAttachmentMentionsCount = mentions.filter(
+    (mention) =>
+      mention.kind === undefined || !isAttachmentMentionKind(mention.kind)
+  ).length;
   const empty =
-    text.trim().length === 0 && readyCount === 0 && mentionsCount === 0;
+    text.trim().length === 0 &&
+    readyCount === 0 &&
+    nonAttachmentMentionsCount === 0;
   const blockedReason = resolveBlockedReason({
     textLength: text.length,
     maxLength,
@@ -503,6 +656,303 @@ const computeSubmissionGate = ({
   };
 };
 
+const normalizeCapabilities = (
+  overrides?: ComposerCapabilities
+): Required<ComposerCapabilities> => ({
+  steer: overrides?.steer ?? false,
+  image: overrides?.image ?? true,
+  audio: overrides?.audio ?? false,
+});
+
+const useComposerLightbox = (
+  files: readonly ComposerFile[],
+  removeFile: (id: string) => void
+) => {
+  const [lightboxFileId, setLightboxFileId] = useState<string | null>(null);
+  // Tracks ids synchronously removed via lightbox so `setLightboxIndex(nextIndex)` called
+  // in the same event tick indexes against the post-removal list rather than the stale one.
+  const pendingRemovedIdsRef = useRef<Set<string>>(new Set());
+
+  const openImageLightbox = useCallback((fileId: string) => {
+    setLightboxFileId(fileId);
+  }, []);
+  const lightboxImages = useMemo<ComposerLightboxImage[]>(() => {
+    const items: ComposerLightboxImage[] = [];
+    for (const entry of files) {
+      const image = resolveLightboxImage(entry);
+      if (image !== null) {
+        items.push(image);
+      }
+    }
+    return items;
+  }, [files]);
+
+  useEffect(() => {
+    const activeIds = new Set(lightboxImages.map((img) => img.id));
+    for (const id of pendingRemovedIdsRef.current) {
+      if (!activeIds.has(id)) {
+        pendingRemovedIdsRef.current.delete(id);
+      }
+    }
+  }, [lightboxImages]);
+  const lightboxIndex = useMemo(() => {
+    if (lightboxFileId === null) {
+      return null;
+    }
+    const found = lightboxImages.findIndex((img) => img.id === lightboxFileId);
+    return found === -1 ? null : found;
+  }, [lightboxFileId, lightboxImages]);
+
+  const removeLightboxImage = useCallback(
+    (id: string) => {
+      pendingRemovedIdsRef.current.add(id);
+      removeFile(id);
+    },
+    [removeFile]
+  );
+
+  const setLightboxIndex = useCallback(
+    (nextIndex: number | null) => {
+      if (nextIndex === null) {
+        setLightboxFileId(null);
+        return;
+      }
+      const remaining = lightboxImages.filter(
+        (img) => !pendingRemovedIdsRef.current.has(img.id)
+      );
+      setLightboxFileId(remaining[nextIndex]?.id ?? null);
+    },
+    [lightboxImages]
+  );
+
+  return {
+    lightboxImages,
+    lightboxIndex,
+    openImageLightbox,
+    removeLightboxImage,
+    setLightboxIndex,
+  };
+};
+
+const dispatchDelivery = ({
+  mode,
+  message,
+  enqueue,
+  deliverSteer,
+  deliver,
+  onStop,
+  queuePaused,
+  setQueuePaused,
+  announce,
+  labels,
+}: {
+  readonly mode: ComposerDeliveryMode;
+  readonly message: ComposerMessage;
+  readonly enqueue: (message: ComposerMessage) => void;
+  readonly deliverSteer: (message: ComposerMessage) => void;
+  readonly deliver: (
+    message: ComposerMessage,
+    meta: ComposerSubmitMeta
+  ) => void;
+  readonly onStop?: (() => void) | undefined;
+  readonly queuePaused: boolean;
+  readonly setQueuePaused: (paused: boolean) => void;
+  readonly announce: (text: string) => void;
+  readonly labels: ComposerLabels;
+}): void => {
+  if (mode === "queue") {
+    enqueue(message);
+    announce(labels.queuedAnnouncement);
+    return;
+  }
+  if (mode === "steer") {
+    deliverSteer(message);
+    announce(labels.sentAnnouncement);
+    return;
+  }
+  if (mode === "interrupt") {
+    onStop?.();
+    if (queuePaused) {
+      setQueuePaused(false);
+    }
+    deliver(message, { mode: "interrupt" });
+    announce(labels.sentAnnouncement);
+    return;
+  }
+  deliver(message, { mode: "send" });
+  announce(labels.sentAnnouncement);
+};
+
+const useFormDragHandlers = ({
+  globalDrop,
+  disabled,
+  setDragging,
+  addFiles,
+  editorRef,
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  readonly globalDrop: boolean;
+  readonly disabled: boolean;
+  readonly setDragging: (value: boolean) => void;
+  readonly addFiles: (files: readonly File[]) => readonly ComposerFile[];
+  readonly editorRef: React.RefObject<ComposerEditorHandle | null>;
+  readonly onDragEnter?: ComponentProps<"form">["onDragEnter"];
+  readonly onDragOver?: ComponentProps<"form">["onDragOver"];
+  readonly onDragLeave?: ComponentProps<"form">["onDragLeave"];
+  readonly onDrop?: ComponentProps<"form">["onDrop"];
+}) => {
+  const dragDepth = useRef(0);
+  return {
+    handleDragEnter: (event: React.DragEvent<HTMLFormElement>) => {
+      onDragEnter?.(event);
+      if (globalDrop || disabled || !hasFiles(event)) {
+        return;
+      }
+      dragDepth.current += 1;
+      setDragging(true);
+    },
+    handleDragLeave: (event: React.DragEvent<HTMLFormElement>) => {
+      onDragLeave?.(event);
+      if (globalDrop || !hasFiles(event)) {
+        return;
+      }
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) {
+        setDragging(false);
+      }
+    },
+    handleDragOver: (event: React.DragEvent<HTMLFormElement>) => {
+      onDragOver?.(event);
+      if (!globalDrop && hasFiles(event)) {
+        event.preventDefault();
+      }
+    },
+    handleDrop: (event: React.DragEvent<HTMLFormElement>) => {
+      onDrop?.(event);
+      if (globalDrop || disabled || !hasFiles(event)) {
+        return;
+      }
+      event.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      addFiles([...event.dataTransfer.files]);
+      editorRef.current?.focus();
+    },
+  };
+};
+
+const useControlledBoolean = (
+  controlled: boolean | undefined,
+  defaultValue: boolean,
+  onChange?: (next: boolean) => void
+): readonly [boolean, (next: boolean) => void] => {
+  const [own, setOwn] = useState(defaultValue);
+  const value = controlled ?? own;
+  const setValue = useCallback(
+    (next: boolean) => {
+      if (controlled === undefined) {
+        setOwn(next);
+      }
+      onChange?.(next);
+    },
+    [controlled, onChange]
+  );
+  return [value, setValue] as const;
+};
+
+const useControlledDraftText = ({
+  value,
+  defaultValue,
+  draftKey,
+  onValueChange,
+}: {
+  readonly value?: string | undefined;
+  readonly defaultValue: string;
+  readonly draftKey?: string | undefined;
+  readonly onValueChange?: ((value: string) => void) | undefined;
+}) => {
+  const [ownText, setOwnText] = useState(() =>
+    draftKey === undefined ? defaultValue : readDraft(draftKey) || defaultValue
+  );
+  const text = value ?? ownText;
+  const textRef = useRef(text);
+  useEffect(() => {
+    textRef.current = text;
+  }, [text]);
+  useEffect(() => {
+    if (draftKey !== undefined) {
+      writeDraft(draftKey, text);
+    }
+  }, [draftKey, text]);
+  const setText = useCallback(
+    (next: string) => {
+      if (value === undefined) {
+        setOwnText(next);
+      }
+      onValueChange?.(next);
+    },
+    [value, onValueChange]
+  );
+  return { text, textRef, setText };
+};
+
+const PastedTextPreviewDialog = ({
+  file,
+  labels,
+  onClose,
+  onInsertAsText,
+}: {
+  readonly file: ComposerFile | null;
+  readonly labels: ComposerLabels;
+  readonly onClose: () => void;
+  readonly onInsertAsText: (id: string, text: string) => void;
+}) => (
+  <Dialog
+    onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}
+    open={file !== null}
+  >
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle className="min-w-0 break-all">
+          {labels.pastedTextTitle}
+        </DialogTitle>
+        <DialogDescription>
+          {file?.pasted === undefined
+            ? null
+            : `${labels.lineCount(file.pasted.lines)}. `}
+          {labels.pastedTextDescription}
+        </DialogDescription>
+      </DialogHeader>
+      <pre className="bg-muted max-h-80 overflow-auto rounded-lg p-3 font-mono text-xs/5 wrap-break-word whitespace-pre-wrap">
+        {file?.pasted?.text}
+      </pre>
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" />}>
+          {labels.close}
+        </DialogClose>
+        <Button
+          onClick={() => {
+            if (file?.pasted === undefined) {
+              return;
+            }
+            onInsertAsText(file.id, file.pasted.text);
+          }}
+          type="button"
+        >
+          {labels.insertAsText}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+);
+
 let queuedCounter = 0;
 
 export type ComposerProps = Omit<
@@ -510,8 +960,14 @@ export type ComposerProps = Omit<
   "onSubmit" | "defaultValue"
 > &
   ComposerFileOptions & {
-    readonly onSubmit: (message: ComposerMessage) => unknown;
+    readonly onSubmit: (
+      message: ComposerMessage,
+      meta: ComposerSubmitMeta
+    ) => unknown;
+    readonly onSteer?: (message: ComposerMessage) => unknown;
     readonly status?: ComposerStatus;
+    readonly capabilities?: ComposerCapabilities;
+    readonly followUpMode?: ComposerFollowUpMode;
     readonly onStop?: () => void;
     readonly onEditLast?: () => string | undefined;
     readonly value?: string;
@@ -519,9 +975,13 @@ export type ComposerProps = Omit<
     readonly onValueChange?: (value: string) => void;
     readonly defaultMentions?: readonly ComposerMention[];
     readonly defaultQueue?: readonly ComposerQueuedMessage[];
+    readonly queuePaused?: boolean;
+    readonly defaultQueuePaused?: boolean;
+    readonly onQueuePausedChange?: (paused: boolean) => void;
     readonly submitOn?: "enter" | "mod+enter";
     readonly pasteLimit?: number | false;
     readonly maxLength?: number;
+    readonly maxInlineImageBytes?: number | undefined;
     readonly draftKey?: string;
     readonly globalDrop?: boolean;
     readonly focusOnType?: boolean;
@@ -532,12 +992,16 @@ export type ComposerProps = Omit<
 
 /**
  * Compound ADE prompt composer featuring a unified recessed tray (`ComposerInset`),
- * fixed expanded writing well (`ComposerBody`), inline attachments/mentions, `@`/`/` menus,
- * inside-tray follow-up queue, voice dictation, and ambient Tier-1 focus.
+ * Tiptap/ProseMirror rich editor with inline atomic mention and attachment pills,
+ * image hover previews & lightbox, pasted-text reading dialog, inside-tray pausable
+ * follow-up queue, single morphing primary action button, and ambient Tier-1 focus.
  */
 export const Composer = ({
   onSubmit,
+  onSteer,
   status = "ready",
+  capabilities: capabilityOverrides,
+  followUpMode = "queue",
   onStop,
   onEditLast,
   value,
@@ -546,9 +1010,13 @@ export const Composer = ({
   defaultFiles,
   defaultMentions = EMPTY_MENTIONS,
   defaultQueue = EMPTY_QUEUE,
+  queuePaused: queuePausedProp,
+  defaultQueuePaused = false,
+  onQueuePausedChange,
   submitOn = "enter",
   pasteLimit = 5000,
   maxLength,
+  maxInlineImageBytes = DEFAULT_MAX_INLINE_IMAGE_BYTES,
   draftKey,
   globalDrop = false,
   focusOnType = false,
@@ -574,11 +1042,18 @@ export const Composer = ({
     () => ({ ...DEFAULT_COMPOSER_LABELS, ...labelOverrides }),
     [labelOverrides]
   );
-
-  const [ownText, setOwnText] = useState(() =>
-    draftKey === undefined ? defaultValue : readDraft(draftKey) || defaultValue
+  const capabilities = useMemo<Required<ComposerCapabilities>>(
+    () => normalizeCapabilities(capabilityOverrides),
+    [capabilityOverrides]
   );
-  const text = value ?? ownText;
+
+  const { text, textRef, setText } = useControlledDraftText({
+    value,
+    defaultValue,
+    draftKey,
+    onValueChange,
+  });
+
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
   const [dictating, setDictating] = useState(false);
@@ -587,16 +1062,43 @@ export const Composer = ({
   const [mentions, setMentions] = useState<ComposerMention[]>(() => [
     ...defaultMentions,
   ]);
+  const mentionsRef = useRef<readonly ComposerMention[]>(mentions);
+  useEffect(() => {
+    mentionsRef.current = mentions;
+  }, [mentions]);
+
   const [menu, setMenu] = useState<ComposerMenuHandle | null>(null);
   const [tools, setTools] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [rawModHeld, setRawModHeld] = useState(false);
+  const [triggerVersion, setTriggerVersion] = useState(0);
+  const [pastedPreviewFileId, setPastedPreviewFileId] = useState<string | null>(
+    null
+  );
+  const [queuePaused, setQueuePaused] = useControlledBoolean(
+    queuePausedProp,
+    defaultQueuePaused,
+    onQueuePausedChange
+  );
+
+  const textareaRef = useRef<HTMLElement | null>(null);
+  const editorRef = useRef<ComposerEditorHandle | null>(null);
   const groupRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const dragDepth = useRef(0);
+  const stopCooldownUntilRef = useRef(0);
+  // Guards accidental double-clicks on the primary button right as Stop morphs back to Send;
+  // disarmed immediately whenever the user edits the draft or attaches files.
+  const stopClickGuardUntilRef = useRef(0);
   const hintId = useId();
   const busy = status === "submitted" || status === "streaming";
+  const modHeld = busy && rawModHeld;
+
+  useModHeld(busy, isMac, setRawModHeld);
+
+  const notifyEditorChange = useCallback(() => {
+    setTriggerVersion((version) => version + 1);
+  }, []);
 
   const announce = useCallback((message: string) => {
     setAnnouncement((current) =>
@@ -604,20 +1106,21 @@ export const Composer = ({
     );
   }, []);
 
-  const setText = useCallback(
-    (next: string) => {
-      if (value === undefined) {
-        setOwnText(next);
-      }
-      onValueChange?.(next);
-    },
-    [value, onValueChange]
+  const mergedFileLabels = useMemo<ComposerFileLabels>(
+    () => ({
+      imagesUnsupported: labels.imagesUnsupported,
+      audioUnsupported: labels.audioUnsupported,
+      ...fileLabels,
+    }),
+    [fileLabels, labels.audioUnsupported, labels.imagesUnsupported]
   );
 
   const files = useComposerFiles({
     accept,
+    allowAudio: capabilities.audio,
+    allowImages: capabilities.image,
     defaultFiles,
-    fileLabels,
+    fileLabels: mergedFileLabels,
     maxFiles,
     maxFileSize,
     upload,
@@ -627,17 +1130,27 @@ export const Composer = ({
     },
   });
 
-  useEffect(() => {
-    if (draftKey !== undefined) {
-      writeDraft(draftKey, text);
-    }
-  }, [draftKey, text]);
+  const setDraftText = useCallback(
+    (next: string) => {
+      stopClickGuardUntilRef.current = 0;
+      setText(next);
+    },
+    [setText]
+  );
 
   const addFiles = useCallback(
-    (incoming: readonly File[], extra?: { readonly pasted?: string }) => {
-      if (incoming.length === 0) {
-        return;
+    (
+      incoming: readonly File[],
+      extra?: {
+        readonly pasted?: string | undefined;
+        readonly source?: "pasted" | "uploaded" | undefined;
+        readonly insertIntoEditor?: boolean | undefined;
       }
+    ): readonly ComposerFile[] => {
+      if (incoming.length === 0) {
+        return [];
+      }
+      stopClickGuardUntilRef.current = 0;
       const { accepted } = files.add(incoming, extra);
       if (accepted.length > 0) {
         announce(
@@ -645,34 +1158,85 @@ export const Composer = ({
             ? labels.filesAttachedAnnouncement(accepted.length)
             : labels.pastedAttachmentAnnouncement
         );
+        if (extra?.insertIntoEditor !== false) {
+          editorRef.current?.insertAttachments(accepted);
+        }
       }
+      return accepted;
     },
     [files, announce, labels]
   );
 
+  const removeFile = useCallback(
+    (id: string) => {
+      const editor = editorRef.current;
+      if (editor !== null && editor.getLiveAttachmentIds().has(id)) {
+        // Dispatch a normal undoable ProseMirror deletion so `onUpdate` -> `syncLiveFileIds`
+        // moves the file into the soft-delete pool and Cmd+Z can revive both pill and blob preview.
+        editor.removeMentionById(id);
+        return;
+      }
+      files.softDelete(id);
+    },
+    [files]
+  );
+
+  const openPastedTextPreview = useCallback((fileId: string) => {
+    setPastedPreviewFileId(fileId);
+  }, []);
+
+  const pastedPreviewFile = useMemo(
+    () =>
+      pastedPreviewFileId === null
+        ? null
+        : (files.files.find(
+            (entry) =>
+              entry.id === pastedPreviewFileId && entry.pasted !== undefined
+          ) ?? null),
+    [pastedPreviewFileId, files.files]
+  );
+
+  const handleInsertPastedText = useCallback(
+    (targetId: string, targetText: string) => {
+      setPastedPreviewFileId(null);
+      editorRef.current?.replaceMentionWithText(targetId, targetText);
+      requestAnimationFrame(() => {
+        editorRef.current?.focus();
+      });
+    },
+    []
+  );
+
   const restore = useCallback(
     (message: ComposerMessage) => {
-      const current = textareaRef.current?.value ?? "";
-      setText(
-        current.length > 0 ? `${message.text}\n${current}` : message.text
+      const { current } = textRef;
+      const mergedText =
+        current.length > 0 ? `${message.text}\n${current}` : message.text;
+      const mergedMentions = mergeMentions(
+        message.mentions,
+        mentionsRef.current
       );
       files.restore(message.files);
-      setMentions((list) => [
-        ...message.mentions,
-        ...list.filter(
-          (item) => !message.mentions.some((entry) => entry.id === item.id)
-        ),
-      ]);
+      textRef.current = mergedText;
+      mentionsRef.current = mergedMentions;
+      setText(mergedText);
+      setMentions(mergedMentions);
+      editorRef.current?.setContentFromMessage({
+        text: mergedText,
+        mentions: mergedMentions,
+        files: message.files,
+        doc: current.length === 0 ? message.doc : undefined,
+      });
       announce(labels.sendFailedAnnouncement);
     },
-    [files, setText, announce, labels]
+    [files, setText, textRef, announce, labels.sendFailedAnnouncement]
   );
 
   const deliver = useCallback(
-    (message: ComposerMessage) => {
+    (message: ComposerMessage, meta: ComposerSubmitMeta) => {
       const runDeliver = async () => {
         try {
-          await onSubmit(message);
+          await onSubmit(message, meta);
         } catch {
           restore(message);
         }
@@ -682,83 +1246,169 @@ export const Composer = ({
     [onSubmit, restore]
   );
 
-  const { queue, enqueue, editQueued, removeQueued, sendQueuedNow } =
-    useComposerQueue({
-      defaultQueue,
-      busy,
-      deliver,
-      onStop,
-      restoreFiles: files.restore,
-      setMentions,
-      setText,
-      textareaRef,
-    });
+  const deliverSteer = useCallback(
+    (message: ComposerMessage) => {
+      if (onSteer === undefined) {
+        deliver(message, { mode: "steer" });
+        return;
+      }
+      const runSteer = async () => {
+        try {
+          await onSteer(message);
+        } catch {
+          restore(message);
+        }
+      };
+      void runSteer();
+    },
+    [deliver, onSteer, restore]
+  );
+
+  const {
+    queue,
+    queueRef,
+    enqueue,
+    editQueued,
+    removeQueued,
+    clearQueue,
+    resumeQueue,
+    steerQueued,
+    sendQueuedNow,
+  } = useComposerQueue({
+    defaultQueue,
+    busy,
+    queuePaused,
+    setQueuePaused,
+    steerSupported: capabilities.steer === true,
+    deliver,
+    deliverSteer,
+    onStop,
+    restoreFiles: files.restore,
+    textRef,
+    mentionsRef,
+    setMentions,
+    setText,
+    editorRef,
+  });
 
   const { canSubmit, blockedReason } = computeSubmissionGate({
     text,
     files: files.files,
-    mentionsCount: mentions.length,
+    mentions,
     disabled,
     maxLength,
     labels,
   });
 
-  const submit = useCallback(() => {
-    const field = textareaRef.current;
-    if (!canSubmit) {
-      haptic("success");
-      shake(groupRef.current);
-      field?.focus();
-      if (blockedReason !== null) {
-        announce(blockedReason);
+  const submit = useCallback(
+    (modeOverride?: ComposerDeliveryMode) => {
+      if (!canSubmit) {
+        haptic("success");
+        shake(groupRef.current);
+        editorRef.current?.focus();
+        if (blockedReason !== null) {
+          announce(blockedReason);
+        }
+        return;
       }
-      return;
-    }
-    haptic("tap");
-    const message: ComposerMessage = {
-      text: text.trim(),
-      files: files.take(),
+      stopClickGuardUntilRef.current = 0;
+      haptic("tap");
+      const mode =
+        modeOverride ??
+        resolveDeliveryMode({
+          busy,
+          steerSupported: capabilities.steer === true,
+          followUpMode,
+          modHeld,
+        });
+      const doc = editorRef.current?.getDocSnapshot();
+      const liveIds = editorRef.current?.getLiveAttachmentIds();
+      const takenFiles = files.take(liveIds);
+      const blocks =
+        editorRef.current?.extractContentBlocks({
+          files: takenFiles,
+          allowImages: capabilities.image !== false,
+          maxInlineImageBytes,
+        }) ?? [];
+      const message: ComposerMessage = {
+        text: text.trim(),
+        files: takenFiles,
+        mentions,
+        blocks,
+        doc,
+      };
+      editorRef.current?.clear();
+      // Sync refs immediately so a synchronous rejection from onSubmit cannot
+      // read stale pre-submit text/mentions during rollback restore().
+      textRef.current = "";
+      mentionsRef.current = [];
+      setText("");
+      setMentions([]);
+      if (draftKey !== undefined) {
+        writeDraft(draftKey, "");
+      }
+      dispatchDelivery({
+        mode,
+        message,
+        enqueue,
+        deliverSteer,
+        deliver,
+        onStop,
+        queuePaused,
+        setQueuePaused,
+        announce,
+        labels,
+      });
+      editorRef.current?.focus();
+    },
+    [
+      canSubmit,
+      blockedReason,
+      busy,
+      capabilities.steer,
+      capabilities.image,
+      followUpMode,
+      modHeld,
+      maxInlineImageBytes,
+      text,
+      textRef,
+      files,
       mentions,
-    };
-    setText("");
-    setMentions([]);
-    if (draftKey !== undefined) {
-      writeDraft(draftKey, "");
-    }
-    if (busy) {
-      enqueue(message);
-      announce(labels.queuedAnnouncement);
-    } else {
-      deliver(message);
-      announce(labels.sentAnnouncement);
-    }
-    field?.focus();
-  }, [
-    canSubmit,
-    blockedReason,
-    text,
-    files,
-    mentions,
-    busy,
-    draftKey,
-    setText,
-    enqueue,
-    deliver,
-    announce,
-    labels,
-  ]);
+      draftKey,
+      setText,
+      enqueue,
+      deliverSteer,
+      onStop,
+      queuePaused,
+      setQueuePaused,
+      deliver,
+      announce,
+      labels,
+    ]
+  );
 
   const stop = useMemo(
     () =>
       onStop === undefined
         ? undefined
         : () => {
+            const now = Date.now();
+            // 500ms guard prevents rapid double-clicks on Stop from re-firing stop or
+            // accidentally submitting once the primary button morphs back to Send.
+            if (now < stopCooldownUntilRef.current) {
+              return;
+            }
+            stopCooldownUntilRef.current = now + STOP_GUARD_MS;
+            stopClickGuardUntilRef.current = now + STOP_GUARD_MS;
+            if (queueRef.current.length > 0) {
+              setQueuePaused(true);
+            }
             haptic("tap");
             onStop();
             announce(labels.stoppedAnnouncement);
-            textareaRef.current?.focus();
+            editorRef.current?.focus();
           },
-    [onStop, announce, labels.stoppedAnnouncement]
+    [onStop, queueRef, setQueuePaused, announce, labels.stoppedAnnouncement]
   );
 
   const registerTool = useCallback(() => {
@@ -768,15 +1418,16 @@ export const Composer = ({
     };
   }, []);
 
-  useFocusOnType(focusOnType, textareaRef);
+  useFocusOnType(focusOnType, editorRef);
   useWindowDropFiles({
     enabled: globalDrop && !disabled,
     onFiles: addFiles,
     setDragging,
-    textareaRef,
+    editorRef,
   });
 
   const addMention = useCallback((mention: ComposerMention) => {
+    stopClickGuardUntilRef.current = 0;
     setMentions((list) =>
       list.some((item) => item.id === mention.id) ? list : [...list, mention]
     );
@@ -790,10 +1441,18 @@ export const Composer = ({
     inputRef.current?.click();
   }, []);
 
+  const {
+    lightboxImages,
+    lightboxIndex,
+    openImageLightbox,
+    removeLightboxImage,
+    setLightboxIndex,
+  } = useComposerLightbox(files.files, removeFile);
+
   const context = useMemo<ComposerContextValue>(
     () => ({
       text,
-      setText,
+      setText: setDraftText,
       caret,
       setCaret,
       focused,
@@ -804,16 +1463,24 @@ export const Composer = ({
       setExpanded: setAutoExpanded,
       layout,
       textareaRef,
+      editorRef,
       groupRef,
       status,
+      capabilities,
+      followUpMode,
+      modHeld,
+      setModHeld: setRawModHeld,
       busy,
       disabled,
       submitOn,
       maxLength,
+      maxInlineImageBytes,
       pasteLimit,
       files: files.files,
       addFiles,
-      removeFile: files.remove,
+      removeFile,
+      softDeleteFile: files.softDelete,
+      syncLiveFileIds: files.syncLiveFileIds,
       retryFile: files.retry,
       openFileDialog,
       mentions,
@@ -822,6 +1489,10 @@ export const Composer = ({
       tools,
       registerTool,
       queue,
+      queuePaused,
+      resumeQueue,
+      clearQueue,
+      steerQueued,
       editQueued,
       removeQueued,
       sendQueuedNow,
@@ -830,6 +1501,10 @@ export const Composer = ({
       onEditLast,
       menu,
       setMenu,
+      triggerVersion,
+      notifyEditorChange,
+      openImageLightbox,
+      openPastedTextPreview,
       dragging,
       globalDrop,
       announce,
@@ -840,21 +1515,27 @@ export const Composer = ({
     }),
     [
       text,
-      setText,
+      setDraftText,
       caret,
       focused,
       dictating,
       expanded,
       layout,
       status,
+      capabilities,
+      followUpMode,
+      modHeld,
       busy,
       disabled,
       submitOn,
       maxLength,
+      maxInlineImageBytes,
       pasteLimit,
       files.files,
       addFiles,
-      files.remove,
+      removeFile,
+      files.softDelete,
+      files.syncLiveFileIds,
       files.retry,
       openFileDialog,
       mentions,
@@ -863,6 +1544,10 @@ export const Composer = ({
       tools,
       registerTool,
       queue,
+      queuePaused,
+      resumeQueue,
+      clearQueue,
+      steerQueued,
       editQueued,
       removeQueued,
       sendQueuedNow,
@@ -870,6 +1555,10 @@ export const Composer = ({
       stop,
       onEditLast,
       menu,
+      triggerVersion,
+      notifyEditorChange,
+      openImageLightbox,
+      openPastedTextPreview,
       dragging,
       globalDrop,
       announce,
@@ -880,7 +1569,23 @@ export const Composer = ({
     ]
   );
 
+  const dragHandlers = useFormDragHandlers({
+    globalDrop,
+    disabled,
+    setDragging,
+    addFiles,
+    editorRef,
+    onDragEnter,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+  });
+
   const hintText = resolveSubmitHint(submitOn, isMac, labels);
+  const effectiveAccept = resolveFileInputAccept(
+    accept,
+    capabilities.image !== false
+  );
 
   return (
     <ComposerContext.Provider value={context}>
@@ -892,57 +1597,29 @@ export const Composer = ({
         )}
         data-slot="composer"
         data-status={status}
-        onDragEnter={(event) => {
-          onDragEnter?.(event);
-          if (globalDrop || disabled || !hasFiles(event)) {
-            return;
-          }
-          dragDepth.current += 1;
-          setDragging(true);
-        }}
-        onDragLeave={(event) => {
-          onDragLeave?.(event);
-          if (globalDrop || !hasFiles(event)) {
-            return;
-          }
-          dragDepth.current = Math.max(0, dragDepth.current - 1);
-          if (dragDepth.current === 0) {
-            setDragging(false);
-          }
-        }}
-        onDragOver={(event) => {
-          onDragOver?.(event);
-          if (!globalDrop && hasFiles(event)) {
-            event.preventDefault();
-          }
-        }}
-        onDrop={(event) => {
-          onDrop?.(event);
-          if (globalDrop || disabled || !hasFiles(event)) {
-            return;
-          }
-          event.preventDefault();
-          dragDepth.current = 0;
-          setDragging(false);
-          addFiles([...event.dataTransfer.files]);
-          textareaRef.current?.focus();
-        }}
+        onDragEnter={dragHandlers.handleDragEnter}
+        onDragLeave={dragHandlers.handleDragLeave}
+        onDragOver={dragHandlers.handleDragOver}
+        onDrop={dragHandlers.handleDrop}
         onSubmit={(event) => {
           event.preventDefault();
+          if (Date.now() < stopClickGuardUntilRef.current) {
+            return;
+          }
           submit();
         }}
         {...props}
       >
         {children}
         <input
-          accept={accept}
+          accept={effectiveAccept}
           aria-hidden="true"
           className="hidden"
           multiple
           onChange={(event) => {
             addFiles([...(event.currentTarget.files ?? [])]);
             event.currentTarget.value = "";
-            textareaRef.current?.focus();
+            editorRef.current?.focus();
           }}
           ref={inputRef}
           tabIndex={-1}
@@ -955,6 +1632,23 @@ export const Composer = ({
         <GlobalDropOverlay
           label={labels.dropFiles}
           visible={globalDrop && dragging}
+        />
+        <ComposerImageLightbox
+          images={lightboxImages}
+          index={lightboxIndex}
+          onCloseRestoreFocus={() => {
+            editorRef.current?.focus();
+          }}
+          onIndexChange={setLightboxIndex}
+          onRemove={removeLightboxImage}
+        />
+        <PastedTextPreviewDialog
+          file={pastedPreviewFile}
+          labels={labels}
+          onClose={() => {
+            setPastedPreviewFileId(null);
+          }}
+          onInsertAsText={handleInsertPastedText}
         />
       </form>
     </ComposerContext.Provider>
@@ -975,7 +1669,7 @@ export const ComposerBody = ({
   const setRef = useMergedRef(context.groupRef, morphRef);
 
   return (
-    // Ambient Tier-1 focus shell: delegates clicks on non-control padding directly to the textarea.
+    // Ambient Tier-1 focus shell: delegates clicks on non-control padding directly to the editor.
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       className={cn(
@@ -994,13 +1688,13 @@ export const ComposerBody = ({
         if (
           event.defaultPrevented ||
           target?.closest(
-            "button, a, input, textarea, [role=button], [tabindex]"
+            'button, a, input, textarea, [contenteditable="true"], [role=button], [tabindex]'
           ) !== null
         ) {
           return;
         }
         event.preventDefault();
-        context.textareaRef.current?.focus();
+        context.editorRef.current?.focus();
       }}
       ref={setRef}
       {...props}
@@ -1034,233 +1728,6 @@ export const ComposerBody = ({
   );
 };
 
-const trySubmitOnEnter = (
-  event: React.KeyboardEvent<HTMLTextAreaElement>,
-  context: ComposerContextValue,
-  coarse: boolean
-): void => {
-  if (event.shiftKey || event.altKey) {
-    return;
-  }
-  const mod = isPlatformMod(event.nativeEvent);
-  const hasAnyMod = event.metaKey || event.ctrlKey;
-  if (mod || (context.submitOn === "enter" && !coarse && !hasAnyMod)) {
-    event.preventDefault();
-    context.submit();
-  }
-};
-
-const tryEditLastOnArrowUp = (
-  event: React.KeyboardEvent<HTMLTextAreaElement>,
-  context: ComposerContextValue
-): void => {
-  const hasModifier =
-    event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-  if (
-    hasModifier ||
-    context.text.length > 0 ||
-    context.onEditLast === undefined
-  ) {
-    return;
-  }
-  const previous = context.onEditLast();
-  if (typeof previous !== "string") {
-    return;
-  }
-  event.preventDefault();
-  context.setText(previous);
-  requestAnimationFrame(() => {
-    context.textareaRef.current?.setSelectionRange(
-      previous.length,
-      previous.length
-    );
-  });
-};
-
-const handleTextareaKeyDown = (
-  event: React.KeyboardEvent<HTMLTextAreaElement>,
-  context: ComposerContextValue,
-  coarse: boolean
-): void => {
-  if (
-    event.defaultPrevented ||
-    context.menu?.handleKey(event) === true ||
-    isImeComposing(event.nativeEvent)
-  ) {
-    return;
-  }
-  if (event.key === "Enter") {
-    trySubmitOnEnter(event, context, coarse);
-    return;
-  }
-  if (event.key === "Escape" && context.busy && context.stop !== undefined) {
-    event.preventDefault();
-    context.stop();
-    return;
-  }
-  if (event.key === "ArrowUp") {
-    tryEditLastOnArrowUp(event, context);
-  }
-};
-
-export const ComposerTextarea = ({
-  className,
-  autoFocus,
-  onKeyDown,
-  onPaste,
-  onSelect,
-  onFocus,
-  onBlur,
-  placeholder,
-  ...props
-}: ComponentProps<"textarea">) => {
-  const context = useComposer("ComposerTextarea");
-  const coarse = useCoarsePointer();
-  const {
-    textareaRef,
-    text,
-    files,
-    mentions,
-    tools,
-    expanded,
-    setExpanded,
-    layout,
-  } = context;
-
-  useEffect(() => {
-    if (autoFocus === true && !readCoarse()) {
-      textareaRef.current?.focus({ preventScroll: true });
-    }
-  }, [autoFocus, textareaRef]);
-
-  const empty =
-    text.length === 0 &&
-    files.length === 0 &&
-    mentions.length === 0 &&
-    tools === 0;
-  const forced =
-    text.includes("\n") || files.length > 0 || mentions.length > 0 || tools > 0;
-
-  useLayoutEffect(() => {
-    const field = textareaRef.current;
-    if (field === null || layout !== "auto") {
-      return noop;
-    }
-    if (empty) {
-      if (expanded) {
-        setExpanded(false);
-      }
-      return noop;
-    }
-    if (expanded) {
-      return noop;
-    }
-    const check = () => {
-      const style = getComputedStyle(field);
-      const parsedLine = parsePx(style.lineHeight);
-      const line = Number.isFinite(parsedLine) ? parsedLine : 20;
-      const paddingTop = parsePx(style.paddingTop);
-      const paddingBottom = parsePx(style.paddingBottom);
-      const padding =
-        (Number.isFinite(paddingTop) ? paddingTop : 0) +
-        (Number.isFinite(paddingBottom) ? paddingBottom : 0);
-      if (forced || field.scrollHeight - padding > line * 1.5) {
-        setExpanded(true);
-      }
-    };
-    check();
-    if (typeof ResizeObserver === "undefined") {
-      return noop;
-    }
-    const observer = new ResizeObserver(check);
-    observer.observe(field);
-    return () => {
-      observer.disconnect();
-    };
-  }, [textareaRef, empty, forced, expanded, setExpanded, layout]);
-
-  return (
-    <textarea
-      aria-activedescendant={context.menu?.activeId}
-      aria-autocomplete="list"
-      aria-controls={context.menu?.listId}
-      aria-describedby={context.hintId}
-      aria-invalid={
-        context.maxLength !== undefined && text.length > context.maxLength
-          ? true
-          : undefined
-      }
-      aria-label={props["aria-label"] ?? context.labels.messageAriaLabel}
-      autoCapitalize="sentences"
-      autoComplete="off"
-      className={cn(
-        "text-foreground placeholder:text-muted-foreground order-2 field-sizing-content max-h-52 min-h-8 min-w-0 flex-1 basis-0 cursor-text resize-none bg-transparent px-2.5 pt-1.5 pb-1 text-sm outline-none group-data-dictating/composer:invisible group-data-[layout=expanded]/composer:order-1 group-data-[layout=expanded]/composer:min-h-14 group-data-[layout=expanded]/composer:basis-full disabled:cursor-not-allowed",
-        className
-      )}
-      data-focus-tier="ambient"
-      data-slot="composer-textarea"
-      dir="auto"
-      disabled={context.disabled}
-      enterKeyHint={coarse || context.submitOn !== "enter" ? "enter" : "send"}
-      name="message"
-      onBlur={(event) => {
-        onBlur?.(event);
-        context.setFocused(false);
-      }}
-      onChange={(event) => {
-        context.setText(event.currentTarget.value);
-        context.setCaret(event.currentTarget.selectionEnd);
-      }}
-      onFocus={(event) => {
-        onFocus?.(event);
-        context.setFocused(true);
-        context.setCaret(event.currentTarget.selectionEnd);
-      }}
-      onKeyDown={(event) => {
-        onKeyDown?.(event);
-        handleTextareaKeyDown(event, context, coarse);
-      }}
-      onPaste={(event) => {
-        onPaste?.(event);
-        if (event.defaultPrevented) {
-          return;
-        }
-        const data = event.clipboardData;
-        const pasted = [...data.files];
-        const plain = data.getData("text/plain");
-        if (pasted.length > 0) {
-          if (plain.length === 0) {
-            event.preventDefault();
-          }
-          context.addFiles(pasted);
-          return;
-        }
-        if (context.pasteLimit !== false && plain.length > context.pasteLimit) {
-          event.preventDefault();
-          context.addFiles(
-            [
-              new File([plain], context.labels.pastedTextFileName, {
-                type: "text/plain",
-              }),
-            ],
-            { pasted: plain }
-          );
-        }
-      }}
-      onSelect={(event) => {
-        onSelect?.(event);
-        context.setCaret(event.currentTarget.selectionEnd);
-      }}
-      placeholder={placeholder ?? context.labels.placeholder}
-      ref={textareaRef}
-      rows={1}
-      spellCheck
-      value={text}
-      {...props}
-    />
-  );
-};
-
 export const ComposerTools = ({
   className,
   ...props
@@ -1289,13 +1756,86 @@ export const ComposerActions = ({
   />
 );
 
+const StopGlyph = ({ className }: { readonly className?: string }) => (
+  <span
+    aria-hidden="true"
+    className={cn("size-2.5 rounded-[3px] bg-current", className)}
+  />
+);
+
+const DeliveryGlyph = ({ mode }: { readonly mode: ComposerDeliveryMode }) => {
+  if (mode === "steer") {
+    return (
+      <HugeiconsIcon
+        aria-hidden="true"
+        icon={ArrowTurnForwardIcon}
+        strokeWidth={2}
+      />
+    );
+  }
+  if (mode === "interrupt") {
+    return (
+      <HugeiconsIcon aria-hidden="true" icon={FlashIcon} strokeWidth={2} />
+    );
+  }
+  return (
+    <HugeiconsIcon aria-hidden="true" icon={ArrowUp02Icon} strokeWidth={2} />
+  );
+};
+
+const renderBusyTooltip = ({
+  deliveryMode,
+  context,
+}: {
+  readonly deliveryMode: ComposerDeliveryMode;
+  readonly context: ComposerContextValue;
+}): ReactNode => {
+  const primaryKey = context.submitOn === "enter" ? "enter" : "mod+enter";
+  const steerSupported = context.capabilities.steer === true;
+  const defaultIsSteer = steerSupported && context.followUpMode === "steer";
+
+  let title = context.labels.queueMessage;
+  let hotkey = defaultIsSteer ? "mod+enter" : primaryKey;
+  let secondaryHint: string | null = null;
+
+  if (deliveryMode === "steer") {
+    title = context.labels.steerTurn;
+    hotkey = defaultIsSteer ? primaryKey : "mod+enter";
+    if (!context.modHeld) {
+      secondaryHint = context.labels.queueShortcutHint;
+    }
+  } else if (deliveryMode === "interrupt") {
+    title = context.labels.interruptAndSend;
+    hotkey = "mod+enter";
+  } else if (!context.modHeld) {
+    secondaryHint = steerSupported
+      ? context.labels.steerShortcutHint
+      : context.labels.interruptShortcutHint;
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1.5">
+        <span>{title}</span>
+        <HotkeyKbd keys={hotkey} />
+      </div>
+      {secondaryHint === null ? null : (
+        <div className="text-muted-foreground flex items-center gap-1 text-[11px]">
+          <HotkeyKbd keys="mod+enter" />
+          <span>{secondaryHint}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const renderSubmitTooltip = ({
   stopping,
-  queueing,
+  deliveryMode,
   context,
 }: {
   readonly stopping: boolean;
-  readonly queueing: boolean;
+  readonly deliveryMode: ComposerDeliveryMode;
   readonly context: ComposerContextValue;
 }): ReactNode => {
   if (stopping) {
@@ -1305,26 +1845,39 @@ const renderSubmitTooltip = ({
       </>
     );
   }
+  if (context.blockedReason !== null) {
+    return context.blockedReason;
+  }
+  if (context.busy) {
+    return renderBusyTooltip({ deliveryMode, context });
+  }
   return (
-    context.blockedReason ?? (
-      <>
-        {queueing ? context.labels.queue : context.labels.send}{" "}
-        <HotkeyKbd
-          keys={context.submitOn === "enter" ? "enter" : "mod+enter"}
-        />
-      </>
-    )
+    <>
+      {context.labels.send}{" "}
+      <HotkeyKbd keys={context.submitOn === "enter" ? "enter" : "mod+enter"} />
+    </>
   );
 };
 
-const STOP_BUTTON_CLASS = "border-destructive/25";
-
-const StopGlyph = ({ className }: { readonly className?: string }) => (
-  <span
-    aria-hidden="true"
-    className={cn("size-2.5 rounded-[2px] bg-current", className)}
-  />
-);
+const resolveSubmitLabel = (
+  stopping: boolean,
+  deliveryMode: ComposerDeliveryMode,
+  labels: ComposerLabels
+): string => {
+  if (stopping) {
+    return labels.stop;
+  }
+  if (deliveryMode === "queue") {
+    return labels.queueMessage;
+  }
+  if (deliveryMode === "steer") {
+    return labels.steerTurn;
+  }
+  if (deliveryMode === "interrupt") {
+    return labels.interruptAndSend;
+  }
+  return labels.sendMessage;
+};
 
 const resolveSubmitState = (context: ComposerContextValue) => {
   const hasContent =
@@ -1332,25 +1885,26 @@ const resolveSubmitState = (context: ComposerContextValue) => {
     context.files.length > 0 ||
     context.mentions.length > 0;
   const stopping = context.busy && !hasContent && context.stop !== undefined;
-  const queueing = context.busy && hasContent;
+  const deliveryMode = resolveDeliveryMode({
+    busy: context.busy,
+    steerSupported: context.capabilities.steer === true,
+    followUpMode: context.followUpMode,
+    modHeld: context.modHeld,
+  });
   const active = stopping || context.canSubmit;
   const showTooltip = active || context.blockedReason !== null;
-  let label = context.labels.sendMessage;
+  const label = resolveSubmitLabel(stopping, deliveryMode, context.labels);
+
+  let variant: "default" | "destructive-solid" | "ghost" = "ghost";
   if (stopping) {
-    label = context.labels.stop;
-  } else if (queueing) {
-    label = context.labels.queueMessage;
-  }
-  let variant: "default" | "destructive" | "ghost" = "ghost";
-  if (stopping) {
-    variant = "destructive";
+    variant = "destructive-solid";
   } else if (active) {
     variant = "default";
   }
+
   return {
-    hasContent,
     stopping,
-    queueing,
+    deliveryMode,
     active,
     showTooltip,
     label,
@@ -1358,306 +1912,74 @@ const resolveSubmitState = (context: ComposerContextValue) => {
   };
 };
 
+/**
+ * Single morphing primary composer action button:
+ * borderless solid red Stop (busy + empty) ↔ theme-blue Send / Queue / Steer / Interrupt & send.
+ */
 export const ComposerSubmit = ({
   className,
 }: {
   readonly className?: string;
 }) => {
   const context = useComposer("ComposerSubmit");
-  const {
-    hasContent,
-    stopping,
-    queueing,
-    active,
-    showTooltip,
-    label,
-    variant,
-  } = resolveSubmitState(context);
+  const { stopping, deliveryMode, active, showTooltip, label, variant } =
+    resolveSubmitState(context);
 
-  const submitIcon = (
-    <span className="grid place-items-center *:col-start-1 *:row-start-1">
-      <HugeiconsIcon
-        aria-hidden="true"
-        className="transition duration-150 ease-out group-data-[mode=stop]/submit:scale-50 group-data-[mode=stop]/submit:opacity-0 motion-reduce:transition-none"
-        icon={ArrowUp02Icon}
-        strokeWidth={2}
-      />
-      <StopGlyph className="scale-50 opacity-0 transition duration-150 ease-out group-data-[mode=stop]/submit:scale-100 group-data-[mode=stop]/submit:opacity-100 motion-reduce:transition-none" />
-    </span>
+  const buttonIcon = stopping ? (
+    <StopGlyph />
+  ) : (
+    <DeliveryGlyph mode={deliveryMode} />
   );
 
-  const submitButtonProps = {
+  const buttonProps = {
     "aria-disabled": active ? undefined : true,
     "aria-label": label,
     className: cn(
-      "group/submit",
-      stopping && STOP_BUTTON_CLASS,
+      "group/submit shrink-0",
       !active &&
-        "bg-muted text-muted-foreground/50 hover:bg-muted hover:text-muted-foreground/50"
+        "bg-muted text-muted-foreground/50 hover:bg-muted hover:text-muted-foreground/50",
+      className
     ),
+    "data-delivery-mode": stopping ? undefined : deliveryMode,
     "data-mode": stopping ? "stop" : "send",
     "data-slot": "composer-submit",
     onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
       if (stopping) {
         event.preventDefault();
         context.stop?.();
+        return;
+      }
+      if (context.busy) {
+        event.preventDefault();
+        const clickMod = isPlatformMod(event.nativeEvent) || context.modHeld;
+        const clickMode = resolveDeliveryMode({
+          busy: true,
+          steerSupported: context.capabilities.steer === true,
+          followUpMode: context.followUpMode,
+          modHeld: clickMod,
+        });
+        context.submit(clickMode);
       }
     },
     shape: "pill" as const,
-    size: "icon" as const,
-    type: stopping ? ("button" as const) : ("submit" as const),
+    size: "icon-sm" as const,
+    type: stopping || context.busy ? ("button" as const) : ("submit" as const),
     variant,
   };
 
-  return (
-    <div
-      className={cn("flex shrink-0 items-center gap-1.5", className)}
-      data-slot="composer-submit-group"
-    >
-      {context.busy && hasContent && context.stop !== undefined ? (
-        <span className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 flex duration-150">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={context.labels.stop}
-                  className={STOP_BUTTON_CLASS}
-                  data-slot="composer-stop"
-                  onClick={() => {
-                    context.stop?.();
-                  }}
-                  shape="pill"
-                  size="icon"
-                  type="button"
-                  variant="destructive"
-                />
-              }
-            >
-              <StopGlyph />
-            </TooltipTrigger>
-            <TooltipContent>
-              {context.labels.stop} <HotkeyKbd keys="escape" />
-            </TooltipContent>
-          </Tooltip>
-        </span>
-      ) : null}
-      {showTooltip ? (
-        <Tooltip>
-          <TooltipTrigger render={<Button {...submitButtonProps} />}>
-            {submitIcon}
-          </TooltipTrigger>
-          <TooltipContent>
-            {renderSubmitTooltip({ stopping, queueing, context })}
-          </TooltipContent>
-        </Tooltip>
-      ) : (
-        <Button {...submitButtonProps}>{submitIcon}</Button>
-      )}
-    </div>
-  );
-};
-
-const fileDescription = (
-  file: ComposerFile,
-  labels: ComposerLabels
-): string => {
-  if (file.state === "error") {
-    return file.error ?? labels.uploadErrorFallback;
-  }
-  if (file.state === "uploading") {
-    return file.progress === undefined
-      ? labels.uploading
-      : labels.uploadingPercent(file.progress);
-  }
-  if (file.pasted !== undefined) {
-    return labels.lineCount(file.pasted.lines);
-  }
-  return formatBytes(file.size);
-};
-
-export const ComposerAttachments = ({
-  className,
-}: {
-  readonly className?: string;
-}) => {
-  const context = useComposer("ComposerAttachments");
-  const [preview, setPreview] = useState<ComposerFile | null>(null);
-
-  if (context.files.length === 0 && context.mentions.length === 0) {
-    return null;
+  if (!showTooltip) {
+    return <Button {...buttonProps}>{buttonIcon}</Button>;
   }
 
   return (
-    <div
-      className={cn(
-        "order-first mb-1 min-w-0 basis-full [--attachment-radius:1.25rem] [--attachment-xs-radius:1rem]",
-        className
-      )}
-      data-slot="composer-attachments"
-    >
-      <ScrollArea
-        className="w-full [&>[data-slot=scroll-area-viewport]]:max-h-36"
-        data-edge-fade="vertical"
-      >
-        <div className="flex min-w-0 flex-col gap-1.5 py-0.5">
-          {context.files.length > 0 ? (
-            <AttachmentGroup
-              className="max-h-none w-full overflow-visible py-0"
-              layout="wrap"
-            >
-              {context.files.map((file) => (
-                <Attachment
-                  className="max-w-72 [&_[data-slot=attachment-progress]>span]:inset-x-2.5 [&_[data-slot=attachment-progress]>span]:bottom-0.5 [&_[data-slot=attachment-progress]>span]:rounded-full"
-                  key={file.id}
-                  progress={file.progress}
-                  size="sm"
-                  state={file.state}
-                  title={file.name}
-                >
-                  {file.pasted === undefined ? null : (
-                    <AttachmentTrigger
-                      aria-label={context.labels.previewLabel(file.name)}
-                      onClick={() => {
-                        setPreview(file);
-                      }}
-                    />
-                  )}
-                  {file.preview === undefined ? (
-                    <AttachmentMedia>
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        icon={
-                          file.pasted === undefined
-                            ? Attachment01Icon
-                            : File01Icon
-                        }
-                        strokeWidth={1.8}
-                      />
-                    </AttachmentMedia>
-                  ) : (
-                    <AttachmentMedia variant="image">
-                      <img alt="" src={file.preview} />
-                    </AttachmentMedia>
-                  )}
-                  <AttachmentContent>
-                    <AttachmentTitle>{file.name}</AttachmentTitle>
-                    <AttachmentDescription>
-                      {fileDescription(file, context.labels)}
-                    </AttachmentDescription>
-                  </AttachmentContent>
-                  <AttachmentActions>
-                    {file.state === "error" && file.retryable === true ? (
-                      <AttachmentAction
-                        aria-label={context.labels.retryLabel(file.name)}
-                        onClick={() => {
-                          context.retryFile(file.id);
-                        }}
-                      >
-                        <HugeiconsIcon
-                          aria-hidden="true"
-                          icon={RefreshIcon}
-                          strokeWidth={2}
-                        />
-                      </AttachmentAction>
-                    ) : null}
-                    <AttachmentAction
-                      aria-label={context.labels.removeLabel(file.name)}
-                      onClick={() => {
-                        context.removeFile(file.id);
-                        context.textareaRef.current?.focus();
-                      }}
-                    >
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        icon={Cancel01Icon}
-                        strokeWidth={2}
-                      />
-                    </AttachmentAction>
-                  </AttachmentActions>
-                </Attachment>
-              ))}
-            </AttachmentGroup>
-          ) : null}
-          {context.mentions.length > 0 ? (
-            <AttachmentGroup
-              className="max-h-none w-full overflow-visible py-0"
-              layout="wrap"
-            >
-              {context.mentions.map((mention) => (
-                <Attachment key={mention.id} size="xs" title={mention.label}>
-                  {mention.icon === undefined ? null : (
-                    <AttachmentMedia>{mention.icon}</AttachmentMedia>
-                  )}
-                  <AttachmentContent>
-                    <AttachmentTitle>{mention.label}</AttachmentTitle>
-                  </AttachmentContent>
-                  <AttachmentActions>
-                    <AttachmentAction
-                      aria-label={context.labels.removeLabel(mention.label)}
-                      onClick={() => {
-                        context.removeMention(mention.id);
-                        context.textareaRef.current?.focus();
-                      }}
-                    >
-                      <HugeiconsIcon
-                        aria-hidden="true"
-                        icon={Cancel01Icon}
-                        strokeWidth={2}
-                      />
-                    </AttachmentAction>
-                  </AttachmentActions>
-                </Attachment>
-              ))}
-            </AttachmentGroup>
-          ) : null}
-        </div>
-      </ScrollArea>
-      <Dialog
-        onOpenChange={(open) => {
-          if (!open) {
-            setPreview(null);
-          }
-        }}
-        open={preview !== null}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{context.labels.pastedTextTitle}</DialogTitle>
-            <DialogDescription>
-              {preview === null
-                ? null
-                : `${fileDescription(preview, context.labels)}. `}
-              {context.labels.pastedTextDescription}
-            </DialogDescription>
-          </DialogHeader>
-          <pre className="bg-muted max-h-80 overflow-auto rounded-lg p-3 font-mono text-xs/5 whitespace-pre-wrap">
-            {preview?.pasted?.text}
-          </pre>
-          <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
-              {context.labels.close}
-            </DialogClose>
-            <Button
-              onClick={() => {
-                const field = context.textareaRef.current;
-                if (preview?.pasted === undefined || field === null) {
-                  return;
-                }
-                const pastedText = preview.pasted.text;
-                context.removeFile(preview.id);
-                setPreview(null);
-                requestAnimationFrame(() => {
-                  insertText(field, pastedText);
-                });
-              }}
-              type="button"
-            >
-              {context.labels.insertAsText}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    <Tooltip>
+      <TooltipTrigger render={<Button {...buttonProps} />}>
+        {buttonIcon}
+      </TooltipTrigger>
+      <TooltipContent>
+        {renderSubmitTooltip({ stopping, deliveryMode, context })}
+      </TooltipContent>
+    </Tooltip>
   );
 };
 
@@ -1671,86 +1993,141 @@ export const ComposerQueue = ({
     return null;
   }
 
+  const steerSupported = context.capabilities.steer === true;
+  const immediateLabel = steerSupported
+    ? context.labels.steer
+    : context.labels.sendNow;
+
   return (
-    <ol
-      aria-label={context.labels.queuedMessagesAriaLabel}
+    <div
       className={cn(
-        "divide-border/60 motion-safe:animate-in motion-safe:fade-in-0 flex max-h-32 min-w-0 flex-col divide-y overflow-y-auto overscroll-contain px-2 pt-0.5 pb-1.5 duration-150",
+        "motion-safe:animate-in motion-safe:fade-in-0 flex min-w-0 flex-col duration-150",
         className
       )}
       data-slot="composer-queue"
     >
-      <AnimatePresence initial={false}>
-        {context.queue.map((item, index) => (
-          <m.li
-            animate={{ opacity: 1, y: 0 }}
-            className="flex min-h-8 min-w-0 shrink-0 items-center gap-2 py-0.5 text-xs"
-            exit={{ opacity: 0, y: -4 }}
-            initial={{ opacity: 0, y: 4 }}
-            key={item.id}
-            transition={{
-              duration: MOTION_DURATIONS.fast,
-              ease: MOTION_EASE_OUT,
-            }}
-          >
-            <span className="bg-foreground/[0.06] text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums">
-              {index + 1}
-            </span>
-            <span
-              className="text-foreground/90 min-w-0 flex-1 truncate"
-              title={item.text || context.labels.fileCount(item.files.length)}
+      {context.queuePaused ? (
+        <div
+          className="border-border/60 flex items-center justify-between gap-2 border-b px-2.5 py-1.5 text-xs"
+          data-slot="composer-queue-paused"
+        >
+          <span className="text-muted-foreground font-medium">
+            {context.labels.queuePaused(context.queue.length)}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              onClick={() => {
+                context.resumeQueue();
+              }}
+              shape="pill"
+              size="xs"
+              type="button"
+              variant="secondary"
             >
-              {item.text || context.labels.fileCount(item.files.length)}
-            </span>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <Button
-                aria-label={context.labels.editQueued}
-                onClick={() => {
-                  context.editQueued(item.id);
-                }}
-                shape="pill"
-                size="icon-xs"
-                type="button"
-                variant="ghost"
+              {context.labels.resumeQueue}
+            </Button>
+            <Button
+              onClick={() => {
+                context.clearQueue();
+              }}
+              shape="pill"
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              {context.labels.clearQueue}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <ol
+        aria-label={context.labels.queuedMessagesAriaLabel}
+        className="divide-border/60 flex max-h-32 min-w-0 flex-col divide-y overflow-y-auto overscroll-contain px-2 pt-0.5 pb-1.5"
+      >
+        <AnimatePresence initial={false}>
+          {context.queue.map((item, index) => (
+            <m.li
+              animate={{ opacity: 1, y: 0 }}
+              className="flex min-h-8 min-w-0 shrink-0 items-center gap-2 py-0.5 text-xs"
+              exit={{ opacity: 0, y: -4 }}
+              initial={{ opacity: 0, y: 4 }}
+              key={item.id}
+              transition={{
+                duration: MOTION_DURATIONS.fast,
+                ease: MOTION_EASE_OUT,
+              }}
+            >
+              <span className="bg-foreground/[0.06] text-muted-foreground flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums">
+                {index + 1}
+              </span>
+              <span
+                className="text-foreground/90 min-w-0 flex-1 truncate"
+                title={item.text || context.labels.fileCount(item.files.length)}
               >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={PencilEdit01Icon}
-                  strokeWidth={1.8}
-                />
-              </Button>
-              <Button
-                onClick={() => {
-                  context.sendQueuedNow(item.id);
-                }}
-                shape="pill"
-                size="xs"
-                type="button"
-                variant="ghost"
-              >
-                {context.labels.sendNow}
-              </Button>
-              <Button
-                aria-label={context.labels.removeFromQueue}
-                onClick={() => {
-                  context.removeQueued(item.id);
-                }}
-                shape="pill"
-                size="icon-xs"
-                type="button"
-                variant="ghost"
-              >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={Cancel01Icon}
-                  strokeWidth={2}
-                />
-              </Button>
-            </div>
-          </m.li>
-        ))}
-      </AnimatePresence>
-    </ol>
+                {item.text || context.labels.fileCount(item.files.length)}
+              </span>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <Button
+                  aria-label={context.labels.editQueued}
+                  onClick={() => {
+                    context.editQueued(item.id);
+                  }}
+                  shape="pill"
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={PencilEdit01Icon}
+                    strokeWidth={1.8}
+                  />
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        aria-label={immediateLabel}
+                        onClick={() => {
+                          if (steerSupported) {
+                            context.steerQueued(item.id);
+                          } else {
+                            context.sendQueuedNow(item.id);
+                          }
+                        }}
+                        shape="pill"
+                        size="xs"
+                        type="button"
+                        variant="ghost"
+                      />
+                    }
+                  >
+                    {immediateLabel}
+                  </TooltipTrigger>
+                  <TooltipContent>{immediateLabel}</TooltipContent>
+                </Tooltip>
+                <Button
+                  aria-label={context.labels.removeFromQueue}
+                  onClick={() => {
+                    context.removeQueued(item.id);
+                  }}
+                  shape="pill"
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <HugeiconsIcon
+                    aria-hidden="true"
+                    icon={Cancel01Icon}
+                    strokeWidth={2}
+                  />
+                </Button>
+              </div>
+            </m.li>
+          ))}
+        </AnimatePresence>
+      </ol>
+    </div>
   );
 };
 
@@ -1785,10 +2162,22 @@ export {
   type ComposerToolTone,
 } from "./composer-controls";
 export {
+  buildDocFromMessage,
+  ComposerEditor,
+  extractContentBlocksFromDoc,
+  extractEditorMessage,
+  type ComposerEditorProps,
+  type ExtractedEditorMessage,
+} from "./composer-editor";
+export {
   ComposerMenu,
   filterItems,
+  parseMentionQuery,
   type ComposerMenuItem,
   type ComposerMenuProps,
+  type ComposerMenuRoot,
+  type ComposerMenuSearchFilters,
+  type ParsedMentionQuery,
 } from "./composer-menu";
 export { EffortFill, type EffortFillProps } from "./effort-fill";
 export {
@@ -1798,22 +2187,43 @@ export {
   type HapticKind,
 } from "./haptics";
 export {
+  ComposerImageLightbox,
+  DEFAULT_IMAGE_LIGHTBOX_LABELS,
+  type ComposerImageLightboxLabels,
+  type ComposerImageLightboxProps,
+  type ComposerLightboxImage,
+} from "./image-lightbox";
+export {
   DEFAULT_COMPOSER_LABELS,
+  formatLineRange,
+  isAttachmentMentionKind,
+  parseComposerUploadResult,
   releaseComposerFiles,
+  resolveComposerFileDisplayName,
   UploadError,
   useComposer,
   useComposerFiles,
+  type ComposerCapabilities,
+  type ComposerContentBlock,
   type ComposerContextValue,
+  type ComposerDeliveryMode,
+  type ComposerEditorHandle,
   type ComposerFile,
   type ComposerFileLabels,
   type ComposerFileOptions,
   type ComposerFileState,
+  type ComposerFollowUpMode,
   type ComposerLabels,
+  type ComposerLineRange,
   type ComposerMention,
+  type ComposerMentionKind,
   type ComposerMenuHandle,
   type ComposerMessage,
   type ComposerQueuedMessage,
   type ComposerStatus,
+  type ComposerSubmitMeta,
+  type ComposerTriggerSnapshot,
   type ComposerUpload,
   type ComposerUploadOptions,
+  type ComposerUploadResult,
 } from "./use-composer-files";

@@ -17,6 +17,8 @@ const buttonVariants = cva(
           "hover:bg-foreground/[0.07] hover:text-foreground aria-[haspopup]:aria-expanded:bg-foreground/[0.09] aria-[haspopup]:aria-expanded:text-foreground",
         destructive:
           "bg-destructive/15 text-destructive hover:bg-destructive/25 dark:bg-destructive/25 dark:hover:bg-destructive/35 focus-visible:z-10",
+        "destructive-solid":
+          "bg-destructive-solid text-destructive-solid-foreground hover:bg-destructive-solid/90 border-transparent focus-visible:z-10",
         link: "text-primary-text underline-offset-4 hover:underline",
       },
       size: {

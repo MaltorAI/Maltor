@@ -6,6 +6,7 @@ import {
   Attachment01Icon,
   Cancel01Icon,
   HelpCircleIcon,
+  ImageOffIcon,
   Mic01Icon,
   StopIcon,
   Tick02Icon,
@@ -57,7 +58,6 @@ import {
 import { EffortFill } from "./effort-fill";
 import { haptic } from "./haptics";
 import {
-  insertText,
   keyLabel,
   matchesHotkey,
   parseHotkeyChord,
@@ -80,7 +80,7 @@ const DEFAULT_EFFORT_CAPTIONS: readonly [string, string] = [
 ];
 const EMPTY_RATE_LIMITS: readonly ComposerRateLimit[] = [];
 
-const refocus = (field: HTMLTextAreaElement | null): void => {
+const refocus = (field: HTMLElement | null): void => {
   requestAnimationFrame(() => {
     field?.focus();
   });
@@ -131,12 +131,15 @@ export const ComposerAddMenu = ({
   children,
   label = "Add files and more",
   fileLabel = "Add photos and files",
+  fileOnlyLabel = "Add files",
 }: {
   readonly children?: ReactNode;
   readonly label?: string;
   readonly fileLabel?: string;
+  readonly fileOnlyLabel?: string;
 }) => {
   const context = useComposer("ComposerAddMenu");
+  const imagesSupported = context.capabilities.image !== false;
 
   return (
     <DropdownMenu>
@@ -179,8 +182,23 @@ export const ComposerAddMenu = ({
             icon={Attachment01Icon}
             strokeWidth={1.8}
           />
-          {fileLabel}
+          {imagesSupported ? fileLabel : fileOnlyLabel}
         </DropdownMenuItem>
+        {imagesSupported ? null : (
+          <DropdownMenuItem
+            className="text-muted-foreground rounded-xl text-xs"
+            data-slot="composer-images-unsupported"
+            disabled
+          >
+            <HugeiconsIcon
+              aria-hidden="true"
+              className="text-muted-foreground"
+              icon={ImageOffIcon}
+              strokeWidth={1.8}
+            />
+            {context.labels.imagesUnsupported}
+          </DropdownMenuItem>
+        )}
         {children === undefined ||
         children === null ||
         children === false ? null : (
@@ -1006,7 +1024,7 @@ export const ComposerModel = ({
         render={
           <Button
             aria-label={triggerAriaLabel}
-            className="max-w-52 min-w-0"
+            className="max-w-40 min-w-0 shrink sm:max-w-52"
             disabled={context.disabled}
             shape="pill"
             size="sm"
@@ -2281,7 +2299,13 @@ export const ComposerDictation = ({
   const levelsRef = useRef<number[]>([]);
   const sampledRef = useRef(0);
   const latest = useRef(context);
-  const { announce, setDictating, textareaRef } = context;
+  const {
+    announce,
+    editorRef,
+    setDictating,
+    text: contextText,
+    textareaRef,
+  } = context;
 
   const clearAutoSendTimer = useCallback(() => {
     if (autoSendTimerRef.current !== null) {
@@ -2294,25 +2318,44 @@ export const ComposerDictation = ({
     latest.current = context;
   }, [context]);
 
+  const restoreFocus = useCallback(() => {
+    const editor = editorRef.current;
+    if (editor === null) {
+      textareaRef.current?.focus();
+    } else {
+      editor.focus();
+    }
+  }, [editorRef, textareaRef]);
+
+  const scheduleFocus = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (editorRef.current === null) {
+        textareaRef.current?.focus();
+      } else {
+        editorRef.current.focus();
+      }
+    });
+  }, [editorRef, textareaRef]);
+
   const insert = useCallback(
     (text: string): boolean => {
-      const field = textareaRef.current;
+      const editor = editorRef.current;
       const clean = text.replaceAll(/\s+/gu, " ").trim();
-      if (field === null || clean.length === 0) {
+      if (editor === null || clean.length === 0) {
         return false;
       }
-      const before = field.value.slice(0, field.selectionStart);
-      insertText(
-        field,
-        before.length > 0 && !/\s$/u.test(before) ? ` ${clean}` : clean
-      );
+      const formattedText =
+        contextText.length > 0 && !/\s$/u.test(contextText)
+          ? ` ${clean}`
+          : clean;
+      editor.insertText(formattedText);
       return true;
     },
-    [textareaRef]
+    [contextText, editorRef]
   );
 
   // Flush transcript insertion after `data-dictating` is removed from the DOM so
-  // the textarea is visible again when `.focus()` and `insertText()` execute.
+  // the editor is visible again when `.focus()` and `insertText()` execute.
   useLayoutEffect(() => {
     const pending = pendingInsertRef.current;
     if (pending === null || status !== "idle") {
@@ -2322,7 +2365,7 @@ export const ComposerDictation = ({
     const added = insert(pending.text);
     if (!added) {
       announce("Didn’t catch anything");
-      textareaRef.current?.focus();
+      restoreFocus();
       return;
     }
     if (pending.sendNow || autoSend) {
@@ -2334,7 +2377,7 @@ export const ComposerDictation = ({
         }
       }, 350);
     }
-  }, [announce, autoSend, clearAutoSendTimer, insert, status, textareaRef]);
+  }, [announce, autoSend, clearAutoSendTimer, insert, restoreFocus, status]);
 
   const startCustomDictation = useCallback(
     (handler: (signal: AbortSignal) => Promise<string>) => {
@@ -2360,7 +2403,7 @@ export const ComposerDictation = ({
         setDictating(false);
         setStatus("idle");
         announce("Couldn’t transcribe that. Try again.");
-        refocus(textareaRef.current);
+        scheduleFocus();
         return;
       }
 
@@ -2393,12 +2436,12 @@ export const ComposerDictation = ({
           setDictating(false);
           setStatus("idle");
           announce("Couldn’t transcribe that. Try again.");
-          refocus(textareaRef.current);
+          scheduleFocus();
         }
       };
       void settle();
     },
-    [announce, clearAutoSendTimer, setDictating, textareaRef]
+    [announce, clearAutoSendTimer, scheduleFocus, setDictating]
   );
 
   const start = useCallback(async () => {
@@ -2442,7 +2485,7 @@ export const ComposerDictation = ({
       setDictating(false);
       setStatus("idle");
       announce("Microphone access is blocked");
-      refocus(textareaRef.current);
+      scheduleFocus();
       return;
     }
     if (session.stopped || sessionRef.current !== session) {
@@ -2500,15 +2543,15 @@ export const ComposerDictation = ({
       setDictating(false);
       setStatus("idle");
       announce("Couldn’t start recording. Try again.");
-      refocus(textareaRef.current);
+      scheduleFocus();
     }
   }, [
     announce,
     clearAutoSendTimer,
     onDictate,
+    scheduleFocus,
     setDictating,
     startCustomDictation,
-    textareaRef,
     transcribe,
   ]);
 
@@ -2530,7 +2573,7 @@ export const ComposerDictation = ({
         setDictating(false);
         setStatus("idle");
         announce("Recording discarded");
-        refocus(textareaRef.current);
+        scheduleFocus();
         return;
       }
       const text = await resolveStoppedTranscript({
@@ -2546,7 +2589,7 @@ export const ComposerDictation = ({
       setDictating(false);
       setStatus("idle");
     },
-    [announce, clearAutoSendTimer, setDictating, textareaRef, transcribe]
+    [announce, clearAutoSendTimer, scheduleFocus, setDictating, transcribe]
   );
 
   useEffect(() => {
