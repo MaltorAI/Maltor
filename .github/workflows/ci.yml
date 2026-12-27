@@ -184,6 +184,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Prebuild Rust contract & daemon binaries for cross-language parity
+        run: cargo build -p maltor-contract --bin export_contract -p maltord
+
       - name: Build and run unit/integration tests
         run: pnpm test
 
