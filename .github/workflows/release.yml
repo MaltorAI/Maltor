@@ -131,8 +131,8 @@ jobs:
           path: apps/web/dist
           if-no-files-found: error
 
-  build-maltord:
-    name: Build Standalone maltord (${{ matrix.target }})
+  build-artifacts:
+    name: Build Release (${{ matrix.target }})
     needs: [preflight-web]
     strategy:
       fail-fast: false
@@ -140,115 +140,34 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-            archive_ext: tar.gz
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            archive_ext: tar.gz
-          - os: macos-15
-            target: aarch64-apple-darwin
-            archive_ext: tar.gz
-          - os: macos-15
-            target: x86_64-apple-darwin
-            archive_ext: tar.gz
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            archive_ext: zip
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            archive_ext: zip
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: ".nvmrc"
-
-      - name: Setup Rust stable toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: Cache Cargo registry and target
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: "v1-release-maltord-${{ matrix.target }}"
-          cache-on-failure: "true"
-
-      - name: Download built web-dist
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: web-dist
-          path: apps/web/dist
-
-      - name: Re-verify apps/web/dist before embed-web build
-        run: node scripts/release/verify-web-dist.mjs apps/web/dist
-
-      - name: Build release maltord with embed-web
-        run: cargo build --release -p maltord --features embed-web --target ${{ matrix.target }}
-
-      - name: Archive standalone maltord (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        env:
-          VERSION: ${{ needs.preflight-web.outputs.version }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          mkdir -p release-out
-          tar -C "target/${TARGET}/release" -czf "release-out/maltord-${VERSION}-${TARGET}.tar.gz" maltord
-
-      - name: Archive standalone maltord (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.preflight-web.outputs.version }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path release-out | Out-Null
-          Compress-Archive -Path "target/$env:TARGET/release/maltord.exe" -DestinationPath "release-out/maltord-$env:VERSION-$env:TARGET.zip" -Force
-
-      - name: Upload maltord release artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-artifact-maltord-${{ matrix.target }}
-          path: release-out/*
-          if-no-files-found: error
-
-  build-desktop:
-    name: Build Tauri Desktop (${{ matrix.target }})
-    needs: [preflight-web]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            target: aarch64-apple-darwin
-            arch: aarch64
-            bundles: app,dmg
-          - os: macos-15
-            target: x86_64-apple-darwin
-            arch: x86_64
-            bundles: app,dmg
-          - os: windows-2025
-            target: x86_64-pc-windows-msvc
-            arch: x86_64
-            bundles: nsis
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            arch: aarch64
-            bundles: nsis
-          - os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
             arch: x86_64
             bundles: appimage,deb
+            native_smoke: true
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             arch: aarch64
             bundles: appimage,deb
+            native_smoke: true
+          - os: macos-15
+            target: aarch64-apple-darwin
+            arch: aarch64
+            bundles: app,dmg
+            native_smoke: true
+          - os: macos-15
+            target: x86_64-apple-darwin
+            arch: x86_64
+            bundles: app,dmg
+            native_smoke: false
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            arch: x86_64
+            bundles: nsis
+            native_smoke: true
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            arch: aarch64
+            bundles: nsis
+            native_smoke: true
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -283,7 +202,7 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v1-release-desktop-${{ matrix.target }}"
+          prefix-key: "v2-release-${{ matrix.target }}"
           cache-on-failure: "true"
 
       - name: Download built web-dist
@@ -292,8 +211,47 @@ jobs:
           name: web-dist
           path: apps/web/dist
 
-      - name: Verify real apps/web/dist before Tauri release packaging
+      - name: Verify real apps/web/dist before release builds
         run: node scripts/release/verify-web-dist.mjs apps/web/dist
+
+      - name: Build release maltord with embed-web
+        run: cargo build --release -p maltord --features embed-web --target ${{ matrix.target }}
+
+      - name: Smoke-test native maltord binary
+        if: matrix.native_smoke == true
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          bin="target/${TARGET}/release/maltord"
+          if [ "${RUNNER_OS_NAME}" = "Windows" ]; then
+            bin="${bin}.exe"
+          fi
+          "${bin}" --version
+
+      - name: Archive standalone maltord (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-out
+          tar -C "target/${TARGET}/release" -czf "release-out/maltord-${VERSION}-${TARGET}.tar.gz" maltord
+
+      - name: Archive standalone maltord (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path release-out | Out-Null
+          Compress-Archive -Path "target/$env:TARGET/release/maltord.exe" -DestinationPath "release-out/maltord-$env:VERSION-$env:TARGET.zip" -Force
 
       - name: Prepare updater signing configuration
         id: updater-config
@@ -339,6 +297,9 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -359,6 +320,9 @@ jobs:
             APPLE_CERTIFICATE \
             APPLE_CERTIFICATE_PASSWORD \
             APPLE_SIGNING_IDENTITY \
+            APPLE_API_KEY \
+            APPLE_API_ISSUER \
+            APPLE_API_KEY_ID \
             APPLE_ID \
             APPLE_PASSWORD \
             APPLE_TEAM_ID \
@@ -425,16 +389,16 @@ jobs:
 
           ls -la release-out
 
-      - name: Upload desktop release artifacts
+      - name: Upload platform release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-artifact-desktop-${{ matrix.target }}
+          name: release-artifact-${{ matrix.target }}
           path: release-out/*
           if-no-files-found: error
 
   publish:
     name: Generate Manifests & Publish ($0 Delivery Pipeline)
-    needs: [preflight-web, build-maltord, build-desktop]
+    needs: [preflight-web, build-artifacts]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -456,14 +420,14 @@ jobs:
           name: web-dist
           path: apps/web/dist
 
-      - name: Download all maltord and desktop release artifacts
+      - name: Download all platform release artifacts
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           pattern: release-artifact-*
           path: release-staging
           merge-multiple: true
 
-      - name: Generate SHA256SUMS, latest.json, and download-manifest.json
+      - name: Generate and verify SHA256SUMS, latest.json, and download-manifest.json
         shell: bash
         env:
           VERSION: ${{ needs.preflight-web.outputs.version }}
@@ -501,6 +465,24 @@ jobs:
             --notes "Maltor ${TAG}"
 
           cp release-manifests/SHA256SUMS release-manifests/latest.json release-manifests/download-manifest.json release-staging/
+          (cd release-staging && sha256sum -c SHA256SUMS)
+          node -e '
+            const fs = require("node:fs");
+            const latest = JSON.parse(fs.readFileSync("release-manifests/latest.json", "utf8"));
+            const expected = [
+              "darwin-aarch64",
+              "darwin-x86_64",
+              "linux-aarch64",
+              "linux-x86_64",
+              "windows-aarch64",
+              "windows-x86_64",
+            ];
+            const missing = expected.filter((key) => !latest.platforms?.[key]?.signature);
+            if (missing.length > 0) {
+              throw new Error(`Missing updater platforms in latest.json: ${missing.join(", ")}`);
+            }
+            console.log(`Verified latest.json contains all ${expected.length} signed updater targets.`);
+          '
           ls -la release-staging
 
       - name: Upload generated release manifests
@@ -510,8 +492,8 @@ jobs:
           path: release-manifests/*
           if-no-files-found: error
 
-      - name: Publish authoritative release assets to GitHub Releases
-        if: needs.preflight-web.outputs.dry_run != 'true' && github.event_name == 'push'
+      - name: Publish authoritative release assets atomically to GitHub Releases
+        if: needs.preflight-web.outputs.dry_run != 'true' && github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -522,8 +504,10 @@ jobs:
             gh release upload "${TAG}" release-staging/* --clobber
           else
             gh release create "${TAG}" release-staging/* \
+              --draft \
               --title "Maltor ${TAG}" \
               --generate-notes
+            gh release edit "${TAG}" --draft=false
           fi
 
       - name: Deploy static web workbench to Cloudflare Pages
@@ -567,10 +551,14 @@ jobs:
           for artifact in release-staging/*; do
             [ -f "${artifact}" ] || continue
             name="$(basename "${artifact}")"
-            aws s3 cp "${artifact}" "s3://${R2_BUCKET}/${TAG}/${name}" --endpoint-url "${R2_ENDPOINT}"
+            aws s3 cp "${artifact}" "s3://${R2_BUCKET}/${TAG}/${name}" \
+              --endpoint-url "${R2_ENDPOINT}" \
+              --cache-control "public, max-age=31536000, immutable"
           done
           for manifest in SHA256SUMS latest.json download-manifest.json; do
-            aws s3 cp "release-manifests/${manifest}" "s3://${R2_BUCKET}/${manifest}" --endpoint-url "${R2_ENDPOINT}"
+            aws s3 cp "release-manifests/${manifest}" "s3://${R2_BUCKET}/${manifest}" \
+              --endpoint-url "${R2_ENDPOINT}" \
+              --cache-control "public, max-age=60, must-revalidate"
           done
 
       - name: Run optional configurable mirror sync hook
