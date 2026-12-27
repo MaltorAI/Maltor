@@ -6,16 +6,17 @@
 
 待立项冻结（`Spec Ready`）的迁移波次与子切片索引（在用户确认前不得跳过契约直接开写代码）：
 
-- **WAVE-2** — `crates/daemon-core` 四大领域（`projects / threads / runs / approvals`）编排与 `apps/daemon` (`maltord`) 单二进制交付（`axum` HTTP/WS + `lastSeq` 回放、`rmcp` `3.17+` 数字 IP HTTP MCP、`rust-embed` `--web`）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-1A/1B/1C）
-- **WAVE-3** — `apps/desktop` Tauri v2 薄壳（同进程 `tokio::spawn` 内嵌 `daemon-core`、托盘驻留、复用系统级 `maltord`、`window.__MALTOR_DESKTOP__`）、三大 WebView 引擎兼容（`WKWebView` / `WebKitGTK` / `WebView2`）、`HostConnectionPool` 下沉至 `packages/contract` 与 `apps/web` 平板触控热区适配 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-2）
+- **WAVE-3** — `apps/desktop` Tauri v2 薄壳（同进程 `tokio::spawn` 内嵌 `daemon-core`、托盘驻留、复用系统级 `maltord`、`window.__MALTOR_DESKTOP__`）、三大 WebView 引擎兼容（`WKWebView` / `WebKitGTK` / `WebView2`）、`HostConnectionPool` 下沉至 `packages/contract` 与 `apps/web` 平板触控热区适配 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-2A/2B）
 - **WAVE-4** — 原子切换与遗产瘦身（退役旧 `apps/daemon`、Electron `apps/desktop`、`packages/{process,agents}`、`@orpc/*`、`node-pty`、`drizzle`、`electron-builder`，`oxlint.config.ts` 瘦身 ~70% 及清理旧 `docs/notes/*`）+ GitHub Actions Tauri 安装包签名与 Cloudflare Pages/R2 双源发布流水线（注：三端 Rust CI 验证矩阵已于 Wave 1 前置接入）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-3 全量 E2E 对账全绿）
 - **WAVE-5** — 满血原生 Agent 驱动（`native-codex`、`native-claude`、`native-pi`）与 `pnpm agents:check-upstream` 自动化协议漂移巡检 PR 流水线 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 - **WAVE-6** — `apps/mobile` (Expo) 手机原生伴侣（Phase 6A：`X25519` 扫码直连、`exp.host` 脱敏锁屏审批与灵动岛、国行保活与微信/企微/飞书通知；Phase 6B：Cloudflare Workers + Durable Objects 零知识 E2EE 中继）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 
 ## 2. Active
 
-| ID  | Type | Title | Status | Tier | Spec |
-| --- | ---- | ----- | ------ | ---- | ---- |
+| ID | Type | Title | Status | Tier | Spec |
+| --- | --- | --- | --- | --- | --- |
+| WAVE-2A | Arch | `crates/daemon-core` 四大业务领域编排与宿主运行时生命周期 | In Progress | T3 | [WAVE-2A-daemon-core-domains-and-runtime.md](./WAVE-2A-daemon-core-domains-and-runtime.md) |
+| WAVE-2B | Arch | `apps/daemon` (`maltord`) 传输层、Streamable HTTP MCP 与单二进制交付 | In Progress | T3 | [WAVE-2B-maltord-http-ws-mcp-and-embed.md](./WAVE-2B-maltord-http-ws-mcp-and-embed.md) |
 
 ## 3. Verified
 

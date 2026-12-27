@@ -1,0 +1,51 @@
+[package]
+name = "maltord"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Maltor local-first multi-agent orchestration daemon binary (HTTP/WS, Streamable HTTP MCP, optional embedded web workbench)"
+
+[[bin]]
+name = "maltord"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+embed-web = ["dep:rust-embed", "dep:mime_guess"]
+
+[dependencies]
+axum = { workspace = true, features = ["ws"] }
+clap.workspace = true
+futures.workspace = true
+maltor-contract.workspace = true
+maltor-daemon-core.workspace = true
+mime_guess = { workspace = true, optional = true }
+rmcp.workspace = true
+rust-embed = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = [
+  "rt-multi-thread",
+  "macros",
+  "net",
+  "io-util",
+  "io-std",
+  "sync",
+  "time",
+  "signal",
+  "fs",
+] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+maltor-agents.workspace = true
+maltor-process.workspace = true
+tempfile.workspace = true
+tokio-tungstenite.workspace = true

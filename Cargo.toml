@@ -5,6 +5,7 @@ members = [
   "crates/process",
   "crates/agents",
   "crates/daemon-core",
+  "apps/daemon",
 ]
 
 [workspace.package]
@@ -29,8 +30,16 @@ expect_used = "deny"
 
 [workspace.dependencies]
 agent-client-protocol = { version = "5.10", default-features = false }
+axum = { version = "0.8.9", default-features = true }
 base64 = "0.23"
 chacha20poly1305 = "0.11"
+clap = { version = "4.6", default-features = false, features = [
+  "std",
+  "derive",
+  "help",
+  "usage",
+  "error-context",
+] }
 futures = { version = "0.3", default-features = false, features = [
   "std",
   "async-await",
@@ -40,23 +49,44 @@ keyring = "4.2"
 libc = "0.2"
 maltor-agents = { path = "crates/agents" }
 maltor-contract = { path = "crates/contract" }
+maltor-daemon-core = { path = "crates/daemon-core" }
 maltor-process = { path = "crates/process" }
+mime_guess = { version = "2.0", default-features = false }
 # Pin 0.8.1: 0.9.0 unconditionally enables Windows ConPTY `PSEUDOCONSOLE_INHERIT_CURSOR`,
 # causing `conhost.exe` to block child startup on `ESC[6n` -> `ESC[1;1R` when no terminal is attached yet.
 portable-pty = "=0.8.1"
+rmcp = { version = "3.17", default-features = false, features = [
+  "server",
+  "macros",
+  "transport-streamable-http-server",
+] }
 rusqlite = { version = "0.43", default-features = false, features = [
   "bundled",
   "backup",
   "cache",
 ] }
 rusqlite_migration = "2.9"
+rust-embed = { version = "8.14", default-features = false, features = [
+  "debug-embed",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3.27"
 thiserror = "2"
 tokio = { version = "1.55", default-features = false }
+tokio-tungstenite = { version = "0.29", default-features = false, features = [
+  "handshake",
+  "connect",
+] }
 tokio-util = { version = "0.7", default-features = false }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = [
+  "std",
+  "fmt",
+  "env-filter",
+  "ansi",
+] }
 url = "2.5"
 utoipa = { version = "6", features = ["preserve_order", "preserve_path_order"] }
 uuid = { version = "1.30", features = ["v4"] }
