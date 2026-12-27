@@ -49,22 +49,7 @@ pub fn validate_external_url(raw: &str) -> Result<String, SecurityError> {
     let parsed = Url::parse(trimmed).map_err(|_| SecurityError::InvalidUrl)?;
     match parsed.scheme() {
         "http" | "https" => {
-            // WHATWG URL parsing silently collapses extra slashes (e.g. `http:///no-host` -> `http://no-host/`).
-            // Require an explicit `scheme://` followed immediately by a non-slash authority character.
-            let authority_rest = trimmed
-                .get(parsed.scheme().len()..)
-                .and_then(|rest| rest.strip_prefix("://"));
-            if authority_rest.is_none_or(|rest| {
-                rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')
-            }) {
-                return Err(SecurityError::MissingHost);
-            }
-            if !parsed.has_host() || parsed.host_str().is_none_or(str::is_empty) {
-                return Err(SecurityError::MissingHost);
-            }
-            if !parsed.username().is_empty() || parsed.password().is_some() {
-                return Err(SecurityError::CredentialsNotAllowed);
-            }
+            validate_http_like_url(trimmed, &parsed, &["http", "https"])?;
             Ok(trimmed.to_owned())
         }
         "mailto" => {
@@ -77,6 +62,50 @@ pub fn validate_external_url(raw: &str) -> Result<String, SecurityError> {
         }
         _ => Err(SecurityError::DisallowedScheme),
     }
+}
+
+/// Validates a strict HTTPS URL (no control chars or whitespace, bounded length,
+/// explicit `https://` authority, non-empty host, and no embedded credentials).
+pub fn validate_https_url(raw: &str, max_len: usize) -> Result<Url, SecurityError> {
+    if has_control_characters(raw) || raw.chars().any(char::is_whitespace) {
+        return Err(SecurityError::ControlCharacters);
+    }
+    if raw.is_empty() {
+        return Err(SecurityError::Empty);
+    }
+    if raw.len() > max_len {
+        return Err(SecurityError::TooLong);
+    }
+    let parsed = Url::parse(raw).map_err(|_| SecurityError::InvalidUrl)?;
+    validate_http_like_url(raw, &parsed, &["https"])?;
+    Ok(parsed)
+}
+
+fn validate_http_like_url(
+    raw: &str,
+    parsed: &Url,
+    allowed_schemes: &[&str],
+) -> Result<(), SecurityError> {
+    if !allowed_schemes.contains(&parsed.scheme()) {
+        return Err(SecurityError::DisallowedScheme);
+    }
+    // WHATWG URL parsing silently collapses extra slashes (e.g. `http:///no-host` -> `http://no-host/`).
+    // Require an explicit `scheme://` followed immediately by a non-slash authority character.
+    let authority_rest = raw
+        .get(parsed.scheme().len()..)
+        .and_then(|rest| rest.strip_prefix("://"));
+    if authority_rest
+        .is_none_or(|rest| rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\'))
+    {
+        return Err(SecurityError::MissingHost);
+    }
+    if !parsed.has_host() || parsed.host_str().is_none_or(str::is_empty) {
+        return Err(SecurityError::MissingHost);
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(SecurityError::CredentialsNotAllowed);
+    }
+    Ok(())
 }
 
 /// Validates a `maltor://` deep-link URL before queuing or forwarding it to the webview.

@@ -32,12 +32,23 @@ impl DesktopDaemonManager {
             .filter(|val| !val.is_empty())
             .map(PathBuf::from);
 
+        // Leave dev bind unset so `resolve_runtime_config` honors MALTOR_HOST/MALTOR_PORT
+        // (falling back to 127.0.0.1:14310); keep packaged release builds pinned.
+        let (host, port) = if is_packaged {
+            (
+                Some(mode.default_host().to_owned()),
+                Some(mode.default_port()),
+            )
+        } else {
+            (None, None)
+        };
+
         LocalDaemonAttachOptions {
             runtime_file_override,
             launch: MaltordLaunchOptions {
                 mode: Some(mode),
-                host: Some(mode.default_host().to_owned()),
-                port: Some(mode.default_port()),
+                host,
+                port,
                 data_dir: Some(data_dir),
                 ..Default::default()
             },

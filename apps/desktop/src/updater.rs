@@ -1,7 +1,12 @@
 use std::collections::HashSet;
 
+use tauri_plugin_dialog::{
+    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+};
 use tauri_plugin_updater::UpdaterExt;
 use url::Url;
+
+use crate::security::{SecurityError, has_control_characters, validate_https_url};
 
 pub const ENV_UPDATER_ENDPOINTS: &str = "MALTOR_UPDATER_ENDPOINTS";
 pub const MAX_UPDATER_URL_LENGTH: usize = 2048;
@@ -144,43 +149,134 @@ pub fn build_updater<R: tauri::Runtime>(
     Ok(updater)
 }
 
-fn validate_updater_endpoint(raw: &str) -> Result<Url, UpdaterConfigError> {
-    if has_control_characters(raw) || raw.chars().any(char::is_whitespace) {
-        return Err(UpdaterConfigError::UnsafeCharacters);
-    }
-    if raw.is_empty() {
-        return Err(UpdaterConfigError::InvalidUrl);
-    }
-    if raw.len() > MAX_UPDATER_URL_LENGTH {
-        return Err(UpdaterConfigError::UrlTooLong);
-    }
+/// Checks configured HTTPS update endpoints (honoring `MALTOR_UPDATER_ENDPOINTS`)
+/// on the async runtime and guides the user through native dialogs.
+pub fn spawn_interactive_update_check(app: &tauri::AppHandle) {
+    let app_handle = app.clone();
+    let configured = configured_endpoints_from_plugin_config(app.config().plugins.0.get("updater"));
 
-    let parsed = Url::parse(raw).map_err(|_| UpdaterConfigError::InvalidUrl)?;
-    if parsed.scheme() != "https" {
-        return Err(UpdaterConfigError::InsecureScheme);
-    }
+    tauri::async_runtime::spawn(async move {
+        let updater = match build_updater(&app_handle, &configured) {
+            Ok(updater) => updater,
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    env = ENV_UPDATER_ENDPOINTS,
+                    "failed to build desktop updater"
+                );
+                show_update_dialog(
+                    &app_handle,
+                    "Update Check Failed",
+                    format!("Could not check for updates.\n\n{err}"),
+                    MessageDialogKind::Warning,
+                );
+                return;
+            }
+        };
 
-    // WHATWG URL parsing silently collapses extra slashes (`https:///no-host` -> `https://no-host/`).
-    // Require `https://` followed immediately by a non-slash authority character.
-    let authority_rest = raw
-        .get(parsed.scheme().len()..)
-        .and_then(|rest| rest.strip_prefix("://"));
-    if authority_rest
-        .is_none_or(|rest| rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\'))
-    {
-        return Err(UpdaterConfigError::MissingHost);
-    }
-
-    if !parsed.has_host() || parsed.host_str().is_none_or(str::is_empty) {
-        return Err(UpdaterConfigError::MissingHost);
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(UpdaterConfigError::CredentialsNotAllowed);
-    }
-
-    Ok(parsed)
+        match updater.check().await {
+            Ok(None) => {
+                show_update_dialog(
+                    &app_handle,
+                    "No Updates Available",
+                    "Maltor is up to date.",
+                    MessageDialogKind::Info,
+                );
+            }
+            Ok(Some(update)) => {
+                let version = update.version.clone();
+                let dialog_app = app_handle.clone();
+                app_handle
+                    .dialog()
+                    .message(format!(
+                        "Maltor v{version} is available. Download and install now?"
+                    ))
+                    .title("Update Available")
+                    .kind(MessageDialogKind::Info)
+                    .buttons(MessageDialogButtons::OkCancelCustom(
+                        "Download & Install".to_owned(),
+                        "Later".to_owned(),
+                    ))
+                    .show_with_result(move |result| {
+                        let accepted = matches!(
+                            result,
+                            MessageDialogResult::Ok | MessageDialogResult::Yes
+                        ) || matches!(
+                            &result,
+                            MessageDialogResult::Custom(label) if label == "Download & Install"
+                        );
+                        if !accepted {
+                            return;
+                        }
+                        let install_app = dialog_app.clone();
+                        let installed_version = version.clone();
+                        tauri::async_runtime::spawn(async move {
+                            match update.download_and_install(|_, _| {}, || {}).await {
+                                Ok(()) => {
+                                    show_update_dialog(
+                                        &install_app,
+                                        "Update Ready",
+                                        format!(
+                                            "Maltor v{installed_version} has been installed. Restart Maltor when ready to finish updating."
+                                        ),
+                                        MessageDialogKind::Info,
+                                    );
+                                }
+                                Err(err) => {
+                                    tracing::warn!(
+                                        error = %err,
+                                        version = %installed_version,
+                                        "failed to download or install update"
+                                    );
+                                    show_update_dialog(
+                                        &install_app,
+                                        "Update Failed",
+                                        format!(
+                                            "Failed to install Maltor v{installed_version}.\n\n{err}"
+                                        ),
+                                        MessageDialogKind::Error,
+                                    );
+                                }
+                            }
+                        });
+                    });
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "desktop update check failed");
+                show_update_dialog(
+                    &app_handle,
+                    "Update Check Failed",
+                    format!("Could not check for updates.\n\n{err}"),
+                    MessageDialogKind::Warning,
+                );
+            }
+        }
+    });
 }
 
-fn has_control_characters(input: &str) -> bool {
-    input.bytes().any(|byte| byte <= 0x1F || byte == 0x7F)
+fn show_update_dialog(
+    app: &tauri::AppHandle,
+    title: &str,
+    message: impl Into<String>,
+    kind: MessageDialogKind,
+) {
+    app.dialog()
+        .message(message)
+        .title(title)
+        .kind(kind)
+        .show(|_| {});
+}
+
+fn validate_updater_endpoint(raw: &str) -> Result<Url, UpdaterConfigError> {
+    validate_https_url(raw, MAX_UPDATER_URL_LENGTH).map_err(|err| match err {
+        SecurityError::ControlCharacters => UpdaterConfigError::UnsafeCharacters,
+        SecurityError::TooLong => UpdaterConfigError::UrlTooLong,
+        SecurityError::DisallowedScheme => UpdaterConfigError::InsecureScheme,
+        SecurityError::MissingHost => UpdaterConfigError::MissingHost,
+        SecurityError::CredentialsNotAllowed => UpdaterConfigError::CredentialsNotAllowed,
+        SecurityError::Empty
+        | SecurityError::InvalidUrl
+        | SecurityError::InvalidMailto
+        | SecurityError::InvalidDeepLink => UpdaterConfigError::InvalidUrl,
+    })
 }

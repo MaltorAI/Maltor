@@ -44,4 +44,4 @@ When you work in multiple Git worktrees, use a shared compiler wrapper instead o
 export RUSTC_WRAPPER=sccache
 ```
 
-A shared `CARGO_TARGET_DIR` across active worktrees corrupts incremental build state and can cause stale artifacts. Give each worktree its own target directory while letting `sccache` share compiled dependency output safely.
+A shared `CARGO_TARGET_DIR` across active worktrees corrupts incremental build state and can cause stale artifacts. Give each worktree its own target directory while letting `sccache` share compiled dependency output safely. Run `cargo sweep --time 7` periodically to prune stale incremental artifacts in `target/`.

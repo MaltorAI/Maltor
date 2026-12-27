@@ -86,25 +86,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
-            let configured_updater_endpoints = updater::configured_endpoints_from_plugin_config(
-                app.config().plugins.0.get("updater"),
-            );
-            match updater::resolve_updater_endpoints_from_env(&configured_updater_endpoints) {
-                Ok(endpoints) => {
-                    tracing::info!(
-                        count = endpoints.len(),
-                        "validated desktop updater endpoints"
-                    );
-                }
-                Err(err) => {
-                    tracing::warn!(
-                        error = %err,
-                        env = updater::ENV_UPDATER_ENDPOINTS,
-                        "invalid desktop updater endpoints configuration"
-                    );
-                }
-            }
-
             let config_dir = app
                 .path()
                 .app_config_dir()

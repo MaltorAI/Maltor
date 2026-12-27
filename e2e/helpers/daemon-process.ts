@@ -166,8 +166,17 @@ const parseRuntimeFile = (
   }
 };
 
+let didEnsureMaltordBuild = false;
+
 const ensureMaltordBinary = (): void => {
-  if (fs.existsSync(MALTORD_BIN_PATH)) {
+  if (didEnsureMaltordBuild && fs.existsSync(MALTORD_BIN_PATH)) {
+    return;
+  }
+  if (
+    process.env.MALTOR_SKIP_CARGO_BUILD === "1" &&
+    fs.existsSync(MALTORD_BIN_PATH)
+  ) {
+    didEnsureMaltordBuild = true;
     return;
   }
   try {
@@ -191,6 +200,7 @@ const ensureMaltordBinary = (): void => {
       `Rust maltord binary not found at ${MALTORD_BIN_PATH} after cargo build.`
     );
   }
+  didEnsureMaltordBuild = true;
 };
 
 const waitForChildExit = async (

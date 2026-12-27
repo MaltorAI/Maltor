@@ -33,24 +33,20 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 - 严禁将真实密钥或生产会话 token 提交至 `.env.example` 或 git 历史。
 - **多 Worktree 自动隔离**：在辅助 Git worktree 中运行 `pnpm dev` 或 `pnpm dev:desktop` 时，若未显式指定端口或 `MALTOR_PORT_OFFSET`，脚本会自动派生确定性且不冲突的 daemon/web 端口及独立数据目录（`~/.maltor-dev/worktrees/<hash>`）。
 
-## 编辑器支持
-
-仓库内置了 **Zed**（`.zed/settings.json`、`.zed/tasks.json`）与 **VS Code**（`.vscode/settings.json`、`.vscode/extensions.json`、`.vscode/launch.json`）的工作区配置，默认在保存时启用 `oxlint`（`typeAware: true`）与 `oxfmt`。
-
 ## 常用命令速查
 
 | 命令 | 用途 |
 | --- | --- |
 | `pnpm dev` | 监听契约、`maltord` 与 Web 壳 |
-| `pnpm dev:desktop` | 启动 Web + Daemon 开发栈并拉起桌面开发壳 |
+| `pnpm dev:desktop` | 启动 Vite 与内嵌 `daemon-core` 的 Tauri 桌面壳（`tauri dev`） |
 | `pnpm dev:web:mock` | 使用 MSW Mock 独立运行 Web 壳（`VITE_MSW=true`） |
 | `pnpm contract:gen` | 从 `crates/contract` OpenAPI 3.1 重新生成 `@maltor/contract` TS SDK 与 Zod v4 校验器 |
-| `pnpm check` | 完整质量门禁（`rust:check`、`contract:check`、`build`、`fmt:check`、`lint`、`knip`、`test:unit`、`spec:check`、`license:check`） |
-| `pnpm fmt` | 使用 `oxfmt` 格式化仓库代码 |
+| `pnpm check` | 完整质量门禁（`rust:check`、`contract:check`、`build`、`build:design`、`fmt:check`、`lint`、`knip`、`test:unit`、`spec:check`） |
+| `pnpm fmt` | 使用 `cargo fmt` 与 `oxfmt` 格式化仓库代码 |
 | `pnpm lint` | 类型感知 lint 与类型检查（`oxlint --type-aware --type-check`） |
 | `pnpm knip` | 检测未使用的文件、导出与依赖 |
 | `pnpm test` / `pnpm test:watch` | 运行单元与集成测试套件 |
-| `pnpm test:e2e` | 运行 Playwright Web、紧凑视口与桌面端 E2E 测试 |
+| `pnpm test:e2e` | 运行 Playwright Web、紧凑视口与 Design System E2E 测试 |
 
 ## 仓库结构
 

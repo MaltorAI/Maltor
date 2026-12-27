@@ -64,6 +64,48 @@ const EXPORT_BINARY = path.join(
   "debug",
   process.platform === "win32" ? "export_contract.exe" : "export_contract"
 );
+const MALTORD_BINARY = path.join(
+  REPO_ROOT,
+  "target",
+  "debug",
+  process.platform === "win32" ? "maltord.exe" : "maltord"
+);
+
+let didEnsureRustBinaries = false;
+
+const ensureRustBinaries = (): void => {
+  const binariesExist =
+    fs.existsSync(EXPORT_BINARY) && fs.existsSync(MALTORD_BINARY);
+  if (didEnsureRustBinaries && binariesExist) {
+    return;
+  }
+  if (process.env.MALTOR_SKIP_CARGO_BUILD === "1" && binariesExist) {
+    didEnsureRustBinaries = true;
+    return;
+  }
+  execFileSync(
+    "cargo",
+    [
+      "build",
+      "--quiet",
+      "-p",
+      "maltor-contract",
+      "--bin",
+      "export_contract",
+      "-p",
+      "maltord",
+      "--bin",
+      "maltord",
+    ],
+    { cwd: REPO_ROOT, stdio: "pipe" }
+  );
+  if (!fs.existsSync(EXPORT_BINARY) || !fs.existsSync(MALTORD_BINARY)) {
+    throw new Error(
+      `Expected Rust binaries at ${EXPORT_BINARY} and ${MALTORD_BINARY} after cargo build.`
+    );
+  }
+  didEnsureRustBinaries = true;
+};
 
 const GENERATED_SCHEMAS: Record<string, z.ZodType> = {
   HostId: zHostId,
@@ -87,26 +129,10 @@ const GENERATED_SCHEMAS: Record<string, z.ZodType> = {
 };
 
 const loadRustParityFixtures = (): ParityFixtureBundle => {
+  ensureRustBinaries();
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-parity-"));
   try {
-    if (fs.existsSync(EXPORT_BINARY)) {
-      execFileSync(EXPORT_BINARY, [workDir], { cwd: REPO_ROOT, stdio: "pipe" });
-    } else {
-      execFileSync(
-        "cargo",
-        [
-          "run",
-          "--quiet",
-          "-p",
-          "maltor-contract",
-          "--bin",
-          "export_contract",
-          "--",
-          workDir,
-        ],
-        { cwd: REPO_ROOT, stdio: "pipe" }
-      );
-    }
+    execFileSync(EXPORT_BINARY, [workDir], { cwd: REPO_ROOT, stdio: "pipe" });
     const raw = fs.readFileSync(
       path.join(workDir, "parity-fixtures.json"),
       "utf-8"
@@ -270,13 +296,6 @@ describe("Rust to Zod v4 cross-language contract parity", () => {
   });
 });
 
-const MALTORD_BINARY = path.join(
-  REPO_ROOT,
-  "target",
-  "debug",
-  process.platform === "win32" ? "maltord.exe" : "maltord"
-);
-
 const RuntimeJsonSchema = z.object({
   baseUrl: z.url(),
   token: z.string().min(1),
@@ -328,12 +347,7 @@ describe("Live Rust maltord <-> @maltor/contract/hosts OpenAPI v1 & WS parity", 
   let runtime: RuntimeJson | null = null;
 
   beforeAll(async () => {
-    if (!fs.existsSync(MALTORD_BINARY)) {
-      execFileSync("cargo", ["build", "--quiet", "-p", "maltord"], {
-        cwd: REPO_ROOT,
-        stdio: "pipe",
-      });
-    }
+    ensureRustBinaries();
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-rust-hosts-"));
     daemonProc = spawn(
       MALTORD_BINARY,

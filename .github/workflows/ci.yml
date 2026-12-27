@@ -44,7 +44,7 @@ jobs:
             printf 'Changed files:\n%s\n' "${changed_files}"
             while IFS= read -r file; do
               case "${file}" in
-                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-licenses.mjs|scripts/release/*|LICENSE|package.json|pnpm-lock.yaml|.github/workflows/*)
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-spec.mjs|scripts/release.mjs|LICENSE|package.json|pnpm-lock.yaml|.github/workflows/*)
                   runtime_native="true"
                   break
                   ;;
@@ -59,7 +59,7 @@ jobs:
           fi
 
   static:
-    name: Static Checks (Rust/TS Format, Contract Drift, Build, Design, Lint, License, Spec, Knip)
+    name: Static Checks (Rust/TS Format, Contract Drift, Build, Design, Lint, Spec/License, Knip)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -106,10 +106,7 @@ jobs:
       - name: Type-aware lint and typecheck
         run: pnpm lint
 
-      - name: Check layered open-source license and boundary invariants
-        run: pnpm license:check
-
-      - name: Check spec and package governance invariants
+      - name: Check spec, license, and package governance invariants
         run: pnpm spec:check
 
       - name: Check dead code and unused dependencies
@@ -202,6 +199,8 @@ jobs:
         run: cargo build -p maltor-contract --bin export_contract -p maltord --bin maltord
 
       - name: Build and run unit/integration tests
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
         run: pnpm test
 
   e2e-web:
@@ -270,6 +269,8 @@ jobs:
         run: pnpm exec playwright install-deps chromium
 
       - name: Run Web & Mobile E2E tests
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
         run: pnpm test:e2e:web
 
       - name: Run Design System Mechanical Audit E2E

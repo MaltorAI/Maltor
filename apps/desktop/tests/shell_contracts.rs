@@ -14,6 +14,7 @@ use maltor_daemon_core::transport::host::{
 use maltor_desktop::commands::build_bridge_init_script;
 use maltor_desktop::daemon::DesktopDaemonManager;
 use maltor_desktop::lifecycle::{CloseAction, QuitCoordinator, QuitDecision};
+use maltor_desktop::menu::MENU_ID_CHECK_UPDATES;
 use maltor_desktop::open_targets::{
     MAX_PENDING_OPEN_TARGETS, OPEN_TARGET_DEDUP_WINDOW, OpenTargetQueue,
     extract_file_path_targets_from_args, extract_open_targets_from_args,
@@ -25,7 +26,8 @@ use maltor_desktop::prefs::{
     DEFAULT_DARK_BACKGROUND, DEFAULT_LIGHT_BACKGROUND, SHELL_PREFS_FILENAME, ShellPreferences,
 };
 use maltor_desktop::security::{
-    MAX_URL_LENGTH, parse_open_target, validate_deep_link_url, validate_external_url,
+    MAX_URL_LENGTH, SecurityError, parse_open_target, validate_deep_link_url,
+    validate_external_url, validate_https_url,
 };
 use maltor_desktop::updater::{
     DEFAULT_UPDATER_ENDPOINTS, MAX_UPDATER_ENDPOINTS, MAX_UPDATER_URL_LENGTH, UpdaterConfigError,
@@ -323,6 +325,19 @@ fn test_attach_options(
         probe_timeout,
         allow_ephemeral_port_fallback: true,
     }
+}
+
+#[test]
+fn resolve_default_attach_options_leaves_dev_bind_unset_and_pins_packaged_bind() {
+    let dev = DesktopDaemonManager::resolve_default_attach_options(false);
+    assert_eq!(dev.launch.mode, Some(DaemonEnvMode::Development));
+    assert_eq!(dev.launch.host, None);
+    assert_eq!(dev.launch.port, None);
+
+    let packaged = DesktopDaemonManager::resolve_default_attach_options(true);
+    assert_eq!(packaged.launch.mode, Some(DaemonEnvMode::Production));
+    assert_eq!(packaged.launch.host.as_deref(), Some("127.0.0.1"));
+    assert_eq!(packaged.launch.port, Some(4310));
 }
 
 #[tokio::test]
@@ -847,4 +862,67 @@ fn updater_endpoint_resolver_enforces_https_only_fail_closed_and_tauri_config() 
         "https://releases.maltorai.com/latest.json",
         "primary updater endpoint must target releases.maltorai.com"
     );
+
+    // 6. Native updater menu ID and shared `security::validate_https_url` contract.
+    assert_eq!(MENU_ID_CHECK_UPDATES, "menu.check-updates");
+    let valid_https = validate_https_url("https://releases.maltorai.com/latest.json", 128).unwrap();
+    assert_eq!(
+        valid_https.as_str(),
+        "https://releases.maltorai.com/latest.json"
+    );
+    let too_long = format!("https://example.com/{}", "a".repeat(64));
+    for (input, max_len, expected) in [
+        ("", 128, SecurityError::Empty),
+        ("   ", 128, SecurityError::ControlCharacters),
+        (
+            "  https://example.com  ",
+            128,
+            SecurityError::ControlCharacters,
+        ),
+        (
+            "https://example.com/a b",
+            128,
+            SecurityError::ControlCharacters,
+        ),
+        (
+            "https://example.com/\r\n",
+            128,
+            SecurityError::ControlCharacters,
+        ),
+        (
+            "https://example.com/\0",
+            128,
+            SecurityError::ControlCharacters,
+        ),
+        (too_long.as_str(), 64, SecurityError::TooLong),
+        (
+            "http://example.com/latest.json",
+            128,
+            SecurityError::DisallowedScheme,
+        ),
+        (
+            "ftp://example.com/latest.json",
+            128,
+            SecurityError::DisallowedScheme,
+        ),
+        ("file:///etc/passwd", 128, SecurityError::DisallowedScheme),
+        ("not-a-url", 128, SecurityError::InvalidUrl),
+        ("https:///no-host", 128, SecurityError::MissingHost),
+        (
+            "https://user:pass@example.com/latest.json",
+            128,
+            SecurityError::CredentialsNotAllowed,
+        ),
+        (
+            "https://user@example.com/latest.json",
+            128,
+            SecurityError::CredentialsNotAllowed,
+        ),
+    ] {
+        assert_eq!(
+            validate_https_url(input, max_len),
+            Err(expected.clone()),
+            "unexpected validate_https_url result for {input:?} (max_len={max_len})"
+        );
+    }
 }

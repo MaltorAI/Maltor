@@ -33,24 +33,20 @@ Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optio
 - Never commit real secrets or session tokens to `.env.example` or git history.
 - **Automatic multi-worktree isolation**: running `pnpm dev` or `pnpm dev:desktop` inside a secondary Git worktree automatically derives deterministic non-conflicting daemon/web ports and an isolated data directory (`~/.maltor-dev/worktrees/<hash>`) unless explicit ports or `MALTOR_PORT_OFFSET` are configured.
 
-## Editor Support
-
-Preconfigured workspace settings are included for both **Zed** (`.zed/settings.json`, `.zed/tasks.json`) and **VS Code** (`.vscode/settings.json`, `.vscode/extensions.json`, `.vscode/launch.json`), using `oxlint` (`typeAware: true`) and `oxfmt` on save.
-
 ## Command Cheatsheet
 
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev` | Watch contract, `maltord`, and Web shell |
-| `pnpm dev:desktop` | Start Web + Daemon stack and launch Desktop dev shell |
+| `pnpm dev:desktop` | Run Vite + Tauri desktop shell with embedded `daemon-core` (`tauri dev`) |
 | `pnpm dev:web:mock` | Run Web shell standalone with MSW mocks (`VITE_MSW=true`) |
 | `pnpm contract:gen` | Regenerate `@maltor/contract` TS SDK and Zod v4 schemas from `crates/contract` OpenAPI 3.1 |
-| `pnpm check` | Full quality gate (`rust:check`, `contract:check`, `build`, `fmt:check`, `lint`, `knip`, `test:unit`, `spec:check`, `license:check`) |
-| `pnpm fmt` | Format repository with `oxfmt` |
+| `pnpm check` | Full quality gate (`rust:check`, `contract:check`, `build`, `build:design`, `fmt:check`, `lint`, `knip`, `test:unit`, `spec:check`) |
+| `pnpm fmt` | Format repository with `cargo fmt` and `oxfmt` |
 | `pnpm lint` | Type-aware lint and typecheck (`oxlint --type-aware --type-check`) |
 | `pnpm knip` | Detect unused files, exports, and dependencies |
 | `pnpm test` / `pnpm test:watch` | Run unit and integration test suites |
-| `pnpm test:e2e` | Run Playwright Web, compact viewport, and Desktop E2E tests |
+| `pnpm test:e2e` | Run Playwright Web, compact viewport, and Design System E2E tests |
 
 ## Repository Layout
 

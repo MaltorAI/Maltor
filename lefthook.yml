@@ -1,8 +1,13 @@
 pre-commit:
   commands:
+    rust-fmt:
+      glob: "**/*.rs"
+      run: cargo fmt --all -- --check
     fmt-check:
+      glob: "*.{ts,tsx,js,mjs,cjs,json,css,md,yml,yaml}"
       run: pnpm fmt:check
     lint:
+      glob: "*.{ts,tsx,js,mjs,cjs}"
       run: pnpm lint
 
 commit-msg:
@@ -13,4 +18,5 @@ commit-msg:
 pre-push:
   commands:
     test:
+      glob: "*.{ts,tsx,js,mjs,cjs,json}"
       run: pnpm test

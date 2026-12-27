@@ -9,6 +9,7 @@ use crate::commands::{
 use crate::security::validate_external_url;
 
 pub const MENU_ID_SETTINGS: &str = "menu.settings";
+pub const MENU_ID_CHECK_UPDATES: &str = "menu.check-updates";
 pub const MENU_ID_QUIT: &str = "menu.quit";
 pub const MENU_ID_NEW_THREAD: &str = "menu.new-thread";
 pub const MENU_ID_TOGGLE_SIDEBAR: &str = "menu.toggle-sidebar";
@@ -60,6 +61,8 @@ pub fn setup_app_menu(app: &AppHandle) -> tauri::Result<()> {
         .accelerator("CmdOrCtrl+0")
         .build(app)?;
 
+    let check_updates =
+        MenuItemBuilder::with_id(MENU_ID_CHECK_UPDATES, "Check for Updates…").build(app)?;
     let docs = MenuItemBuilder::with_id(MENU_ID_DOCS, "Maltor Documentation").build(app)?;
 
     // Predefined Edit items are mandatory on macOS so Cmd+C/V/X/A/Z reach WKWebView (NM-01).
@@ -94,12 +97,21 @@ pub fn setup_app_menu(app: &AppHandle) -> tauri::Result<()> {
         .close_window()
         .build()?;
 
+    #[cfg(target_os = "macos")]
     let help_menu = SubmenuBuilder::new(app, "Help").item(&docs).build()?;
+
+    #[cfg(not(target_os = "macos"))]
+    let help_menu = SubmenuBuilder::new(app, "Help")
+        .item(&check_updates)
+        .separator()
+        .item(&docs)
+        .build()?;
 
     #[cfg(target_os = "macos")]
     let menu = {
         let app_menu = SubmenuBuilder::new(app, "Maltor")
             .about(Some(tauri::menu::AboutMetadata::default()))
+            .item(&check_updates)
             .separator()
             .item(&settings)
             .separator()
@@ -165,6 +177,7 @@ pub fn handle_menu_event(app: &AppHandle, id: &str) {
                 let _ = apply_zoom_factor(app, &state, DESKTOP_ZOOM_FACTOR_DEFAULT);
             }
         }
+        MENU_ID_CHECK_UPDATES => crate::updater::spawn_interactive_update_check(app),
         MENU_ID_QUIT => request_app_quit(app),
         MENU_ID_DOCS => {
             if let Ok(url) = validate_external_url(MALTOR_DOCS_URL) {

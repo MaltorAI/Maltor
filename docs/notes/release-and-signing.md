@@ -28,9 +28,8 @@ Primary domain: **`maltorai.com`**. Keep identifiers and URLs aligned across eve
 | --- | --- | --- | --- |
 | **GitHub Releases** | Built-in `GITHUB_TOKEN` (no manual setup) | Automatic | Always enabled on `v*` tag releases (authoritative archive and fallback download source) |
 | **Tauri Updater Signing** _(required for `v*` tags)_ | `TAURI_SIGNING_PRIVATE_KEY`<br>`TAURI_UPDATER_PUBKEY`<br>`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` _(optional)_ | Secret<br>Secret<br>Secret | Fails closed on non-dry-run releases (`dry_run: true` generates an ephemeral keypair for verification) |
-| **Cloudflare R2** _(zero-egress primary mirror)_ | `R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`<br>`R2_ENDPOINT`<br>`R2_BUCKET`<br>`R2_PUBLIC_BASE_URL` | Secret<br>Secret<br>Variable<br>Variable<br>Variable | Gracefully skipped; `latest.json` and `download-manifest.json` fall back to GitHub Releases |
+| **Cloudflare R2** _(zero-egress primary mirror)_ | `R2_ACCESS_KEY_ID`<br>`R2_SECRET_ACCESS_KEY`<br>`R2_ENDPOINT`<br>`R2_BUCKET`<br>`R2_PUBLIC_BASE_URL` | Secret<br>Secret<br>Variable<br>Variable<br>Variable | Gracefully skipped; `latest.json` falls back to GitHub Releases |
 | **Cloudflare Pages** _(static `apps/web`)_ | `CLOUDFLARE_API_TOKEN`<br>`CLOUDFLARE_ACCOUNT_ID`<br>`CLOUDFLARE_PAGES_PROJECT` | Secret<br>Secret<br>Variable | Gracefully skipped |
-| **Extra Download Mirrors** _(optional)_ | `MALTOR_DOWNLOAD_MIRROR_URLS`<br>`MALTOR_MIRROR_TARGETS`<br>`MIRROR_AWS_ACCESS_KEY_ID` / `MIRROR_AWS_SECRET_ACCESS_KEY`<br>`MIRROR_AWS_REGION` | Variable<br>Secret/Variable<br>Secret<br>Variable | Gracefully skipped (`sync-mirrors.mjs` exits 0 as no-op) |
 | **macOS Signing & Notarization** _(optional)_ | `APPLE_CERTIFICATE`<br>`APPLE_CERTIFICATE_PASSWORD`<br>`APPLE_SIGNING_IDENTITY`<br>`APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` _(or App Store Connect API Key `APPLE_API_KEY` / `APPLE_API_ISSUER` / `APPLE_API_KEY_ID`)_ | Secret | Produces unsigned/unnotarized `.dmg` and `.app.tar.gz` bundles |
 | **Windows Authenticode** _(optional)_ | `WINDOWS_CERTIFICATE`<br>`WINDOWS_CERTIFICATE_PASSWORD` | Secret | Produces unsigned NSIS `-setup.exe` installers |
 
@@ -56,7 +55,7 @@ Primary domain: **`maltorai.com`**. Keep identifiers and URLs aligned across eve
    - **Custom Domain (production)**: attach `https://releases.maltorai.com` under **Bucket → Settings → Custom Domains** (automatic HTTPS, zero egress fees, no `r2.dev` rate limits) and set `R2_PUBLIC_BASE_URL=https://releases.maltorai.com`.
    - **`*.r2.dev` Public Development URL (testing only)**: enable under bucket settings (`https://pub-<id>.r2.dev`) to test before DNS cutover; subject to Cloudflare rate limits.
 4. **Client updater config**: [`apps/desktop/tauri.conf.json`](../../apps/desktop/tauri.conf.json) already points `plugins.updater.endpoints[0]` to `https://releases.maltorai.com/latest.json` with GitHub Releases `latest.json` as the fallback entry; only edit it if testing against a temporary `*.r2.dev` URL or alternate domain.
-5. **Caching hygiene**: versioned release artifacts (`<tag>/*`) are content-immutable (`public, max-age=31536000, immutable`), while root manifests (`latest.json`, `SHA256SUMS`, `download-manifest.json`) must use short-TTL revalidation (`public, max-age=60, must-revalidate`) so edge caches serve new releases promptly.
+5. **Caching hygiene**: versioned release artifacts (`<tag>/*`) are content-immutable (`public, max-age=31536000, immutable`), while root manifests (`latest.json`, `SHA256SUMS`) must use short-TTL revalidation (`public, max-age=60, must-revalidate`) so edge caches serve new releases promptly.
 
 ### 2.3 Cloudflare Pages (Static Web Workbench)
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   checkGateScripts,
   checkLedgerLinks,
+  checkLicenses,
   checkPackageBoundaries,
   runVerifySpec,
 } from "./verify-spec.mjs";
@@ -28,14 +29,14 @@ const validScripts = {
   "rust:check": "cargo fmt --all -- --check && cargo clippy && cargo test",
   "contract:check": "pnpm contract:check",
   build: "pnpm -r build",
+  "build:design": "pnpm --filter @maltor/design-system build",
   "fmt:check": "oxfmt --check",
   lint: "oxlint",
   knip: "knip",
   "test:unit": "vitest run",
   "spec:check": "node scripts/verify-spec.mjs",
-  "license:check": "node scripts/verify-licenses.mjs",
   check:
-    "pnpm rust:check && pnpm contract:check && pnpm build && pnpm fmt:check && pnpm lint && pnpm knip && pnpm test:unit && pnpm spec:check && pnpm license:check",
+    "pnpm rust:check && pnpm contract:check && pnpm build && pnpm build:design && pnpm fmt:check && pnpm lint && pnpm knip && pnpm test:unit && pnpm spec:check",
 };
 
 const validPackageJson = JSON.stringify({
@@ -48,6 +49,35 @@ const validOxlint = [
   'name: "@maltor/ui"',
 ].join("\n");
 
+const validLicenseMatrix = [
+  "# Maltor Licensing",
+  "",
+  "| Path | SPDX identifier | License text |",
+  "| --- | --- | --- |",
+  "| `packages/ui` | `Apache-2.0` | [`LICENSE-APACHE`](./LICENSE-APACHE) |",
+  "| `crates/*` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |",
+  "| `apps/web` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |",
+  "",
+].join("\n");
+
+const validLicenseFiles: Record<string, string> = {
+  LICENSE: validLicenseMatrix,
+  "LICENSE-APACHE": "Apache License 2.0\n",
+  "LICENSE-AGPL-3.0": "GNU AGPL v3.0\n",
+  "Cargo.toml": '[workspace.package]\nlicense = "AGPL-3.0-only"\n',
+  "crates/core/Cargo.toml":
+    '[package]\nname = "core"\nlicense.workspace = true\n',
+  "packages/ui/package.json": JSON.stringify({
+    name: "@maltor/ui",
+    license: "Apache-2.0",
+  }),
+  "apps/web/package.json": JSON.stringify({
+    name: "@maltor/web",
+    license: "AGPL-3.0-only",
+    dependencies: { "@maltor/ui": "workspace:*" },
+  }),
+};
+
 describe("verify-spec governance guard", () => {
   afterEach(() => {
     while (tempDirs.length > 0) {
@@ -58,10 +88,10 @@ describe("verify-spec governance guard", () => {
     }
   });
 
-  it("requires all 9 root gate scripts (without retired db:check) and verifies check runs each one", () => {
+  it("requires all 9 root gate scripts and verifies check runs each one", () => {
     expect(checkGateScripts(JSON.parse(validPackageJson))).toStrictEqual([]);
     const errors = checkGateScripts({
-      scripts: { check: "pnpm build:design" },
+      scripts: { check: "pnpm fmt" },
     });
     expect(errors).toStrictEqual([
       'Missing gate script "rust:check".',
@@ -70,6 +100,8 @@ describe("verify-spec governance guard", () => {
       'skips "pnpm contract:check".',
       'Missing gate script "build".',
       'skips "pnpm build".',
+      'Missing gate script "build:design".',
+      'skips "pnpm build:design".',
       'Missing gate script "fmt:check".',
       'skips "pnpm fmt:check".',
       'Missing gate script "lint".',
@@ -80,10 +112,8 @@ describe("verify-spec governance guard", () => {
       'skips "pnpm test:unit".',
       'Missing gate script "spec:check".',
       'skips "pnpm spec:check".',
-      'Missing gate script "license:check".',
-      'skips "pnpm license:check".',
     ]);
-    expect(errors).not.toContain('Missing gate script "db:check".');
+    expect(errors).not.toContain('Missing gate script "license:check".');
   });
 
   it("recognizes all 9 gate scripts invoked via sequential pnpm and parallel run-p / npm-run-all", () => {
@@ -92,7 +122,7 @@ describe("verify-spec governance guard", () => {
         scripts: {
           ...validScripts,
           check:
-            "pnpm rust:check && pnpm contract:check && pnpm build && run-p fmt:check lint knip test:unit spec:check license:check",
+            "pnpm rust:check && pnpm contract:check && pnpm build && pnpm build:design && run-p fmt:check lint knip test:unit spec:check",
         },
       })
     ).toStrictEqual([]);
@@ -101,7 +131,7 @@ describe("verify-spec governance guard", () => {
         scripts: {
           ...validScripts,
           check:
-            "pnpm rust:check && pnpm contract:check && pnpm build && npm-run-all --parallel --continue-on-error fmt:check lint knip test:unit spec:check license:check",
+            "pnpm rust:check && pnpm contract:check && pnpm build && pnpm build:design && npm-run-all --parallel --continue-on-error fmt:check lint knip test:unit spec:check",
         },
       })
     ).toStrictEqual([]);
@@ -109,12 +139,12 @@ describe("verify-spec governance guard", () => {
       scripts: {
         ...validScripts,
         check:
-          "pnpm rust:check && run-p --print-label build:design fmt:check lint knip test:unit spec:check",
+          "pnpm rust:check && run-p --print-label fmt:check lint knip test:unit spec:check",
       },
     });
     expect(skippedErrors).toContain('skips "pnpm contract:check".');
     expect(skippedErrors).toContain('skips "pnpm build".');
-    expect(skippedErrors).toContain('skips "pnpm license:check".');
+    expect(skippedErrors).toContain('skips "pnpm build:design".');
   });
 
   it("requires no-restricted-imports and active @maltor/contract + @maltor/ui boundaries in oxlint.config.ts", () => {
@@ -147,8 +177,67 @@ describe("verify-spec governance guard", () => {
     ]);
   });
 
+  it("validates layered SPDX licenses and workspace dependency boundaries", () => {
+    expect(checkLicenses(makeRepo(validLicenseFiles))).toStrictEqual([]);
+  });
+
+  it.each([
+    {
+      label: "missing LICENSE-AGPL-3.0",
+      mutate: (files: Record<string, string>) => {
+        delete files["LICENSE-AGPL-3.0"];
+      },
+      expected: /LICENSE-AGPL-3\.0/u,
+    },
+    {
+      label: "unmapped Rust crate",
+      mutate: (files: Record<string, string>) => {
+        files.LICENSE = validLicenseMatrix.replace(
+          "| `crates/*` | `AGPL-3.0-only` | [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) |\n",
+          ""
+        );
+      },
+      expected: /unmapped.*crates\/core/iu,
+    },
+    {
+      label: "mismatched SPDX in Cargo.toml",
+      mutate: (files: Record<string, string>) => {
+        files["crates/core/Cargo.toml"] =
+          '[package]\nname = "core"\nlicense = "MIT"\n';
+      },
+      expected: /crates\/core\/Cargo\.toml.*MIT.*AGPL-3\.0-only/u,
+    },
+    {
+      label: "mismatched SPDX in package.json",
+      mutate: (files: Record<string, string>) => {
+        files["packages/ui/package.json"] = JSON.stringify({
+          name: "@maltor/ui",
+          license: "MIT",
+        });
+      },
+      expected: /packages\/ui\/package\.json.*MIT.*Apache-2\.0/u,
+    },
+    {
+      label: "Apache-2.0 depending on AGPL-3.0-only workspace package",
+      mutate: (files: Record<string, string>) => {
+        files["packages/ui/package.json"] = JSON.stringify({
+          name: "@maltor/ui",
+          license: "Apache-2.0",
+          dependencies: { "@maltor/web": "workspace:*" },
+        });
+      },
+      expected: /Apache-2\.0.*@maltor\/ui.*AGPL-3\.0-only.*@maltor\/web/u,
+    },
+  ])("fails closed on $label", ({ mutate, expected }) => {
+    const files = { ...validLicenseFiles };
+    mutate(files);
+    const errors = checkLicenses(makeRepo(files));
+    expect(errors.join("\n")).toMatch(expected);
+  });
+
   it("passes for a valid repository and reports missing ledger or oxlint config", () => {
     const root = makeRepo({
+      ...validLicenseFiles,
       "package.json": validPackageJson,
       "oxlint.config.ts": validOxlint,
       "specs/LEDGER.md": "[Demo](./FEAT-01-demo.md)\n",
