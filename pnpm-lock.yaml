@@ -294,6 +294,9 @@ catalogs:
     '@types/react-dom':
       specifier: ^19.3.0
       version: 19.3.0
+    '@types/semver':
+      specifier: ^7.7.1
+      version: 7.8.0
     '@vitejs/plugin-react':
       specifier: ^6.3.1
       version: 6.3.1
@@ -387,6 +390,9 @@ catalogs:
     react-resizable-panels:
       specifier: ^4.27.7
       version: 4.27.7
+    semver:
+      specifier: 7.7.4
+      version: 7.7.4
     shadcn:
       specifier: ^4.24.1
       version: 4.24.1
@@ -417,6 +423,9 @@ catalogs:
     vitest:
       specifier: ^5.1.2
       version: 5.1.2
+    yaml:
+      specifier: 2.9.1
+      version: 2.9.1
     zod:
       specifier: ^4.6.7
       version: 4.6.7
@@ -451,6 +460,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.8.0
       knip:
         specifier: 'catalog:'
         version: 6.56.0(@clack/prompts@1.9.0)
@@ -475,6 +487,9 @@ importers:
       oxlint-tsgolint:
         specifier: 'catalog:'
         version: 7.0.2009
+      semver:
+        specifier: 'catalog:'
+        version: 7.7.4
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -484,6 +499,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(happy-dom@21.0.4)(msw@3.0.11(@types/node@24.19.5)(supports-color@7.2.0)(typescript@7.0.2)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1)))(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   apps/design-system:
     dependencies:
@@ -539,6 +557,12 @@ importers:
       electron-updater:
         specifier: 'catalog:'
         version: 6.8.11(supports-color@7.2.0)
+      semver:
+        specifier: 'catalog:'
+        version: 7.7.4
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -549,6 +573,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.5
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.8.0
       electron:
         specifier: 'catalog:'
         version: 45.8.2(supports-color@7.2.0)
@@ -2586,6 +2613,9 @@ packages:
 
   '@types/responselike@1.0.3':
     resolution: {integrity: sha512-H/+L+UkTV33uf49PH5pCAUBVPNj2nDBXTN+qS1dOwyyg24l3CcicicCA7ca+HMvJBZcFgl5r8e+RR6elsb4Lyw==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/set-cookie-parser@2.4.10':
     resolution: {integrity: sha512-GGmQVGpQWUe5qglJozEjZV/5dyxbOOZ0LHe/lqyWssB88Y4svNfst0uqBVscdDeIKl5Jy5+aPSvy7mI9tYRguw==}
@@ -7897,6 +7927,8 @@ snapshots:
   '@types/responselike@1.0.3':
     dependencies:
       '@types/node': 24.19.5
+
+  '@types/semver@7.8.0': {}
 
   '@types/set-cookie-parser@2.4.10':
     dependencies:

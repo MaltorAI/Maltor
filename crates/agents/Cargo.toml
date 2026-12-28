@@ -2,7 +2,9 @@
 name = "maltor-agents"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Stateless multi-protocol agent substrate, pure UTF-8 JsonLineFramer, secret redaction, and ACP v1 client driver for Maltor."
 
 [lints]

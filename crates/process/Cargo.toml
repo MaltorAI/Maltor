@@ -2,7 +2,9 @@
 name = "maltor-process"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Cross-platform process-group/Job-Object lifecycle, PID incarnation verification, and non-interactive child helpers for Maltor."
 
 # Selectively allow localized `#[allow(unsafe_code)]` with `// SAFETY:` comments ONLY in OS syscall bindings while keeping crate-wide `deny`.

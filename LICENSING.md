@@ -1,8 +1,6 @@
 # Maltor Licensing
 
-This repository uses layered open-source licensing by path, as decided in
-[ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md). The full license
-texts live in this directory:
+This repository uses layered open-source licensing by path, as decided in [ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md). The full license texts live in this directory:
 
 - [`LICENSE-APACHE`](./LICENSE-APACHE) — Apache License 2.0 (`Apache-2.0`)
 - [`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0) — GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)
@@ -22,8 +20,4 @@ texts live in this directory:
 
 ## Boundary rule
 
-Never copy `AGPL-3.0-only` code into an `Apache-2.0` directory (or vice versa
-without explicit permission from the copyright holder). Keep imports and shared
-code flowing through the public, permissively licensed contracts
-(`packages/contract`, `packages/ui`) instead of cross-copying implementation
-code between license tiers.
+Never copy `AGPL-3.0-only` code into an `Apache-2.0` directory (or vice versa without explicit permission from the copyright holder). Keep imports and shared code flowing through the public, permissively licensed contracts (`packages/contract`, `packages/ui`) instead of cross-copying implementation code between license tiers.

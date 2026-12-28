@@ -2,7 +2,9 @@
 name = "maltord"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 publish = false
 description = "Maltor local-first multi-agent orchestration daemon binary (HTTP/WS, Streamable HTTP MCP, optional embedded web workbench)"
 

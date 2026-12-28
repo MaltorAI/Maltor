@@ -66,7 +66,7 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          cargo_version="$(awk '/^\[workspace\.package\]/{in_sec=1; next} /^\[/{in_sec=0} in_sec && /^version[[:space:]]*=/{gsub(/["[:space:]]/, "", $2); print $2; exit}' FS='=' Cargo.toml)"
+          cargo_version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
           if [ -z "${cargo_version}" ]; then
             echo "::error::Failed to read [workspace.package].version from Cargo.toml"
             exit 1

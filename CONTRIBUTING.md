@@ -4,7 +4,7 @@ Thanks for helping improve Maltor. This guide covers the legal, build, and verif
 
 ## Layered licensing and CLA
 
-Maltor uses layered open-source licensing by path (see [`LICENSE`](./LICENSE) and [ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md)):
+Maltor uses layered open-source licensing by path (see [`LICENSING.md`](./LICENSING.md) and [ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md)):
 
 - `packages/contract`, `packages/ui`, `apps/mobile`, and `apps/design-system` are `Apache-2.0` (`./LICENSE-APACHE`).
 - `crates/*`, `apps/daemon`, `apps/desktop`, and `apps/web` are `AGPL-3.0-only` (`./LICENSE-AGPL-3.0`).

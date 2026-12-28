@@ -8,6 +8,8 @@
 
 - **WAVE-5** — 满血原生 Agent 驱动（`native-codex`、`native-claude`、`native-pi`）与 `pnpm agents:check-upstream` 自动化协议漂移巡检 PR 流水线 — 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
 - **WAVE-6** — `apps/mobile` (Expo) 手机原生伴侣（Phase 6A：`X25519` 扫码直连、`exp.host` 脱敏锁屏审批与灵动岛、国行保活与微信/企微/飞书通知；Phase 6B：Cloudflare Workers + Durable Objects 零知识 E2EE 中继）— 详见 [RUST-TAURI-MIGRATION.md](./RUST-TAURI-MIGRATION.md)（前置：WAVE-4）
+- **IDEA-01** — 双语 Release Notes 与 App 内变更日志（发版维护中英双语摘要，GitHub Release 展示中英对照，App 内更新弹窗/What's New 按 `i18n.language` 渲染，不向 `main` 反向写回）
+- **IDEA-02** — 主题 CSS 构建生成单真源（从 TS 主题包直接生成 `tokens.generated.css` 供 `globals.css` 导入，顺手移除 `packages/ui/src/theme/contrast.ts` 中 190 行 `parseGlobalsCssTokens` 正则解析器）
 
 ## 2. Active
 

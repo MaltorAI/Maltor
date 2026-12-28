@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-const SEMVER_RE =
-  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
+import semver from "semver";
+
 const EXCLUDED_FILES = new Set(["SHA256SUMS", "release-notes.md"]);
 const LATEST_YML_RE = /^latest(?:-[a-z0-9-]+)?\.ya?ml$/iu;
 const DAEMON_RE = /^maltord[-_.]/iu;
@@ -103,7 +103,12 @@ const isExcluded = (base) =>
 
 /** @param {string} version @returns {string} */
 export const validateSemver = (version) => {
-  if (!SEMVER_RE.test(version)) {
+  const noLeadingV = !version.startsWith("v") && !version.startsWith("V");
+  if (
+    version.trim() !== version ||
+    !noLeadingV ||
+    semver.parse(version, { loose: false }) === null
+  ) {
     throw new Error(`Invalid semver version: ${version}`);
   }
   return version;

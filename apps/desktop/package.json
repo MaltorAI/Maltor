@@ -17,11 +17,14 @@
     "@maltor/contract": "workspace:*",
     "electron-log": "catalog:",
     "electron-updater": "catalog:",
+    "semver": "catalog:",
+    "yaml": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@electron/fuses": "catalog:",
     "@types/node": "catalog:",
+    "@types/semver": "catalog:",
     "electron": "catalog:",
     "electron-builder": "catalog:",
     "electron-vite": "catalog:",

@@ -145,7 +145,7 @@ describe("agent-check planner", () => {
     const triggers = [
       ".github/workflows/ci.yml",
       "rust-toolchain.toml",
-      "LICENSE",
+      "LICENSING.md",
       "LICENSE-APACHE",
       "specs/HARNESS-3A-agent-test-harness-and-fitness-gates.md",
       "package.json",

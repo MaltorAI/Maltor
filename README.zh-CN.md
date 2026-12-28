@@ -66,10 +66,10 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 
 ## 开源协议
 
-Maltor 采用分层授权模型（详见 [ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md)）：
+Maltor 采用分层授权模型（详见 [LICENSING.md](./LICENSING.md) 与 [ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md)）：
 
-- **`Apache-2.0`**：`apps/mobile`、`apps/design-system`、`packages/contract`、`packages/ui`
-- **`AGPL-3.0`**：`crates/*`、`apps/daemon`、`apps/desktop`、`apps/web`
+- **`Apache-2.0`**（[`LICENSE-APACHE`](./LICENSE-APACHE)）：`apps/mobile`、`apps/design-system`、`packages/contract`、`packages/ui`
+- **`AGPL-3.0-only`**（[`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0)）：`crates/*`、`apps/daemon`、`apps/desktop`、`apps/web`
 
 ## 文档导航
 

@@ -47,6 +47,7 @@ const normalizePath = (raw) =>
  */
 const triggersSpecCheck = (file) =>
   SPEC_TRIGGER_FILES.has(file) ||
+  file === "LICENSING.md" ||
   file.startsWith("LICENSE") ||
   SPEC_TRIGGER_PREFIXES.some((prefix) => file.startsWith(prefix));
 

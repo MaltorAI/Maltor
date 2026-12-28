@@ -11,7 +11,9 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.101.0"
 license = "AGPL-3.0-only"
+repository = "https://github.com/MaltorAI/Maltor"
 
 [profile.dev]
 # Keep file:line backtraces while stripping full DWARF symbols to avoid multi-worktree target bloat.

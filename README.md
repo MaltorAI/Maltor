@@ -66,10 +66,10 @@ Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optio
 
 ## Licensing
 
-Maltor uses a layered licensing model ([ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md)):
+Maltor uses a layered licensing model ([LICENSING.md](./LICENSING.md), [ADR 005](./docs/adrs/005-licensing-and-cloud-delivery.md)):
 
-- **`Apache-2.0`**: `apps/mobile`, `apps/design-system`, `packages/contract`, and `packages/ui`
-- **`AGPL-3.0`**: `crates/*`, `apps/daemon`, `apps/desktop`, and `apps/web`
+- **`Apache-2.0`** ([`LICENSE-APACHE`](./LICENSE-APACHE)): `apps/mobile`, `apps/design-system`, `packages/contract`, and `packages/ui`
+- **`AGPL-3.0-only`** ([`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0)): `crates/*`, `apps/daemon`, `apps/desktop`, and `apps/web`
 
 ## Documentation
 

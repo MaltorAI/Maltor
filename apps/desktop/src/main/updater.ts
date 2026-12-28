@@ -5,6 +5,9 @@ import { promisify } from "node:util";
 
 import { app } from "electron";
 import type { AppUpdater, UpdateCheckResult } from "electron-updater";
+import semver from "semver";
+import { parse as parseYaml } from "yaml";
+import { z } from "zod";
 
 import type { DesktopLogger } from "./logger";
 import {
@@ -72,10 +75,6 @@ const MANIFEST_FETCH_TIMEOUT_MS = 10_000;
 const CODESIGN_PROBE_TIMEOUT_MS = 3000;
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
 const HTTPS_AUTHORITY_PREFIX_PATTERN = /^https:\/\/(?<authority>[^/\\?#]+)/iu;
-const YAML_VERSION_PATTERN = /^version:\s*(?<version>.+)$/u;
-const YAML_PATH_PATTERN = /^path:\s*(?<path>.+)$/u;
-const YAML_FILES_HEADER_PATTERN = /^files:\s*$/u;
-const YAML_FILE_URL_PATTERN = /^(?:-\s+)?url:\s*(?<url>.+)$/u;
 const URL_PERCENT_OR_RAW_SEGMENT_PATTERN =
   /(?<pct>%[0-9a-fA-F]{2})|(?<raw>[^%]+|%)/gu;
 const CODESIGN_ADHOC_PATTERN = /^\s*Signature\s*=\s*adhoc\b/imu;
@@ -189,120 +188,21 @@ export const resolveUpdaterEndpoints = (
   return unique;
 };
 
-interface ParsedSemver {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string[];
-}
-
-const parseSemver = (raw: string): ParsedSemver | null => {
-  const [cleaned] = raw.trim().replace(/^v/iu, "").split("+");
-  if (cleaned === undefined || cleaned.length === 0) {
+const parseStrictSemver = (raw: string): semver.SemVer | null => {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || hasControlCharacters(trimmed)) {
     return null;
   }
-  const [corePart, ...preParts] = cleaned.split("-");
-  if (corePart === undefined) {
-    return null;
-  }
-  const segments = corePart.split(".");
-  if (segments.length !== 3) {
-    return null;
-  }
-  const major = Number(segments[0]);
-  const minor = Number(segments[1]);
-  const patch = Number(segments[2]);
-  if (
-    !Number.isInteger(major) ||
-    !Number.isInteger(minor) ||
-    !Number.isInteger(patch) ||
-    major < 0 ||
-    minor < 0 ||
-    patch < 0
-  ) {
-    return null;
-  }
-  const prereleaseStr = preParts.join("-");
-  const prerelease = prereleaseStr.length > 0 ? prereleaseStr.split(".") : [];
-  return { major, minor, patch, prerelease };
-};
-
-const comparePrereleaseIdentifier = (left: string, right: string): number => {
-  const leftNum = /^\d+$/u.test(left) ? Number(left) : null;
-  const rightNum = /^\d+$/u.test(right) ? Number(right) : null;
-  if (leftNum !== null && rightNum !== null) {
-    return leftNum - rightNum;
-  }
-  if (leftNum !== null) {
-    return -1;
-  }
-  if (rightNum !== null) {
-    return 1;
-  }
-  if (left === right) {
-    return 0;
-  }
-  return left < right ? -1 : 1;
-};
-
-const comparePrereleaseList = (
-  aPre: readonly string[],
-  bPre: readonly string[]
-): number => {
-  if (aPre.length === 0 && bPre.length === 0) {
-    return 0;
-  }
-  if (aPre.length === 0) {
-    return 1;
-  }
-  if (bPre.length === 0) {
-    return -1;
-  }
-  const maxLen = Math.max(aPre.length, bPre.length);
-  for (let index = 0; index < maxLen; index += 1) {
-    const left = aPre[index];
-    const right = bPre[index];
-    if (left === undefined) {
-      return -1;
-    }
-    if (right === undefined) {
-      return 1;
-    }
-    const diff = comparePrereleaseIdentifier(left, right);
-    if (diff !== 0) {
-      return diff;
-    }
-  }
-  return 0;
+  return semver.parse(trimmed.replace(/^v/iu, ""), { loose: false });
 };
 
 const compareSemver = (aRaw: string, bRaw: string): number => {
-  const a = parseSemver(aRaw);
-  const b = parseSemver(bRaw);
+  const a = parseStrictSemver(aRaw);
+  const b = parseStrictSemver(bRaw);
   if (a === null || b === null) {
     return 0;
   }
-  if (a.major !== b.major) {
-    return a.major - b.major;
-  }
-  if (a.minor !== b.minor) {
-    return a.minor - b.minor;
-  }
-  if (a.patch !== b.patch) {
-    return a.patch - b.patch;
-  }
-  return comparePrereleaseList(a.prerelease, b.prerelease);
-};
-
-const stripYamlScalarQuotes = (value: string): string => {
-  const trimmed = value.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
+  return semver.compare(a, b);
 };
 
 const isSafeYamlAssetPath = (candidate: string): boolean =>
@@ -332,77 +232,55 @@ const selectMacAssetForArch = (
   );
 };
 
-const parseYamlVersionLine = (line: string): string | undefined => {
-  const rawVersion = YAML_VERSION_PATTERN.exec(line)?.groups?.version;
-  if (rawVersion === undefined) {
-    return undefined;
-  }
-  const candidate = stripYamlScalarQuotes(rawVersion);
-  return !hasControlCharacters(candidate) && parseSemver(candidate) !== null
-    ? candidate
-    : undefined;
-};
+const LatestMacYamlSchema = z.object({
+  version: z.string(),
+  path: z.string().optional(),
+  files: z.array(z.unknown()).optional(),
+});
 
-const parseYamlSafeAsset = (
-  line: string,
-  pattern: RegExp,
-  groupName: "path" | "url"
-): string | undefined => {
-  const raw = pattern.exec(line)?.groups?.[groupName];
-  if (raw === undefined) {
-    return undefined;
-  }
-  const candidate = stripYamlScalarQuotes(raw);
-  return isSafeYamlAssetPath(candidate) ? candidate : undefined;
-};
+const LatestMacFileEntrySchema = z.object({
+  url: z.string(),
+});
 
 const parseLatestMacYaml = (
   yamlText: string,
   arch: string
 ): { version: string; assetPath?: string } | null => {
-  let version: string | undefined;
-  let fallbackPath: string | undefined;
-  const fileUrls: string[] = [];
-  let inFilesSection = false;
-
-  for (const rawLine of yamlText.split(/\r?\n/u)) {
-    const trimmed = rawLine.trim();
-    if (trimmed.length === 0 || trimmed.startsWith("#")) {
-      continue;
-    }
-
-    const isTopLevel = !rawLine.startsWith(" ") && !rawLine.startsWith("\t");
-    if (inFilesSection) {
-      if (isTopLevel && !trimmed.startsWith("-")) {
-        inFilesSection = false;
-      } else {
-        const fileUrl = parseYamlSafeAsset(
-          trimmed,
-          YAML_FILE_URL_PATTERN,
-          "url"
-        );
-        if (fileUrl !== undefined) {
-          fileUrls.push(fileUrl);
-        }
-        continue;
-      }
-    }
-
-    if (isTopLevel && YAML_FILES_HEADER_PATTERN.test(trimmed)) {
-      inFilesSection = true;
-      continue;
-    }
-
-    version ??= parseYamlVersionLine(trimmed);
-    fallbackPath ??= parseYamlSafeAsset(trimmed, YAML_PATH_PATTERN, "path");
-  }
-
-  if (version === undefined) {
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(yamlText);
+  } catch {
     return null;
   }
+  const result = LatestMacYamlSchema.safeParse(parsed);
+  if (!result.success) {
+    return null;
+  }
+  const rawVersion = result.data.version.trim();
+  if (parseStrictSemver(rawVersion) === null) {
+    return null;
+  }
+
+  const fileUrls: string[] = [];
+  for (const item of result.data.files ?? []) {
+    const fileEntry = LatestMacFileEntrySchema.safeParse(item);
+    if (fileEntry.success) {
+      const candidate = fileEntry.data.url.trim();
+      if (isSafeYamlAssetPath(candidate)) {
+        fileUrls.push(candidate);
+      }
+    }
+  }
+
+  const rawFallback = (result.data.path ?? "").trim();
+  const fallbackPath = isSafeYamlAssetPath(rawFallback)
+    ? rawFallback
+    : undefined;
   const assetPath =
     fileUrls.length > 0 ? selectMacAssetForArch(fileUrls, arch) : fallbackPath;
-  return assetPath === undefined ? { version } : { version, assetPath };
+  return assetPath === undefined
+    ? { version: rawVersion }
+    : { version: rawVersion, assetPath };
 };
 
 const formatUnknownLogMessage = (message: unknown): string => {

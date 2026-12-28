@@ -2,7 +2,9 @@
 name = "maltor-daemon-core"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Maltor daemon storage (SQLite WAL), PTY pool, Git worktree adapter, secret store, proxy config, and loopback HTTP/WS/MCP transport."
 
 [lints]
