@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -121,7 +120,7 @@ pub(crate) fn backup_connection(src: &Connection, dest_path: &Path) -> Result<()
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dest_path, fs::Permissions::from_mode(0o600))?;
+        std::fs::set_permissions(dest_path, std::fs::Permissions::from_mode(0o600))?;
     }
 
     Ok(())

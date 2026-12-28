@@ -552,19 +552,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/contract
       electron-log:
-        specifier: 'catalog:'
+        specifier: ^5.4.4
         version: 5.4.4
       electron-updater:
-        specifier: 'catalog:'
+        specifier: ^6.8.11
         version: 6.8.11(supports-color@7.2.0)
       semver:
-        specifier: 'catalog:'
+        specifier: 7.7.4
         version: 7.7.4
       yaml:
-        specifier: 'catalog:'
+        specifier: 2.9.1
         version: 2.9.1
       zod:
-        specifier: 'catalog:'
+        specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
       '@electron/fuses':

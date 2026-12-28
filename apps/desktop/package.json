@@ -2,7 +2,9 @@
   "name": "@maltor/desktop",
   "version": "0.1.0",
   "private": true,
+  "description": "Maltor local-first multi-agent product and engineering orchestrator desktop shell",
   "license": "AGPL-3.0-only",
+  "author": "MaltorAI",
   "type": "module",
   "main": "./out/main/index.mjs",
   "scripts": {
@@ -15,11 +17,11 @@
   },
   "dependencies": {
     "@maltor/contract": "workspace:*",
-    "electron-log": "catalog:",
-    "electron-updater": "catalog:",
-    "semver": "catalog:",
-    "yaml": "catalog:",
-    "zod": "catalog:"
+    "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.11",
+    "semver": "7.7.4",
+    "yaml": "2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electron/fuses": "catalog:",
