@@ -1,20 +1,3 @@
-import {
-  CheckListIcon,
-  CloudIcon,
-  FlashIcon,
-  Folder01Icon,
-  FolderOpenIcon,
-  GitBranchIcon,
-  LaptopIcon,
-  Message01Icon,
-  Search01Icon,
-  Shield01Icon,
-  ShieldAlertIcon,
-  ShieldCheckIcon,
-  SourceCodeIcon,
-  TestTube01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type {
   ComposerEffortLevel,
   ComposerFile,
@@ -51,6 +34,22 @@ import {
 } from "@maltor/ui/blocks/composer/composer";
 import { Button } from "@maltor/ui/components/ui/button";
 import { toast } from "@maltor/ui/components/ui/toast";
+import {
+  IconBolt,
+  IconChecklist,
+  IconCloud,
+  IconDeviceLaptop,
+  IconFlask,
+  IconFolder,
+  IconFolderOpen,
+  IconGitBranch,
+  IconMessageCircle,
+  IconSearch,
+  IconShield,
+  IconShieldCheck,
+  IconShieldExclamation,
+  IconSourceCode,
+} from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const toSvgDataUrl = (svg: string): string =>
@@ -196,37 +195,19 @@ const MODES: readonly ComposerOption[] = [
   {
     value: "code",
     label: "Code",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={SourceCodeIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconSourceCode aria-hidden="true" stroke={1.8} />,
     description: "Edits files and runs commands",
   },
   {
     value: "plan",
     label: "Plan",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={CheckListIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconChecklist aria-hidden="true" stroke={1.8} />,
     description: "Reads the codebase and proposes steps",
   },
   {
     value: "ask",
     label: "Ask",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={Message01Icon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconMessageCircle aria-hidden="true" stroke={1.8} />,
     description: "Answers without modifying files",
   },
 ];
@@ -241,17 +222,13 @@ const HOSTS: readonly ComposerOption[] = [
   {
     value: "local",
     label: "Local",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={LaptopIcon} strokeWidth={1.8} />
-    ),
+    icon: <IconDeviceLaptop aria-hidden="true" stroke={1.8} />,
     description: "Runs on 127.0.0.1:14310",
   },
   {
     value: "cloud",
     label: "Remote Host",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={CloudIcon} strokeWidth={1.8} />
-    ),
+    icon: <IconCloud aria-hidden="true" stroke={1.8} />,
     description: "Runs in an isolated worktree sandbox",
   },
 ];
@@ -260,17 +237,13 @@ const FOLDERS: readonly ComposerOption[] = [
   {
     value: "~/Developer/MaltorAI/Maltor",
     label: "Maltor",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={Folder01Icon} strokeWidth={1.8} />
-    ),
+    icon: <IconFolder aria-hidden="true" stroke={1.8} />,
     description: "~/Developer/MaltorAI/Maltor",
   },
   {
     value: "~/Developer/MaltorAI/Maltor/packages/ui",
     label: "packages/ui",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={Folder01Icon} strokeWidth={1.8} />
-    ),
+    icon: <IconFolder aria-hidden="true" stroke={1.8} />,
     description: "Design system primitives and blocks",
   },
 ];
@@ -279,24 +252,12 @@ const BRANCHES: readonly ComposerOption[] = [
   {
     value: "feat/composer-v2",
     label: "feat/composer-v2",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={GitBranchIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconGitBranch aria-hidden="true" stroke={1.8} />,
   },
   {
     value: "main",
     label: "main",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={GitBranchIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconGitBranch aria-hidden="true" stroke={1.8} />,
   },
 ];
 
@@ -304,34 +265,20 @@ const PERMISSIONS: readonly ComposerOption[] = [
   {
     value: "ask",
     label: "Ask before edits",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={Shield01Icon} strokeWidth={1.8} />
-    ),
+    icon: <IconShield aria-hidden="true" stroke={1.8} />,
     description: "Prompts before editing files or running shell commands",
   },
   {
     value: "auto-edit",
     label: "Auto-accept edits",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={ShieldCheckIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconShieldCheck aria-hidden="true" stroke={1.8} />,
     description: "Applies file edits automatically; asks before shell commands",
   },
   {
     value: "full-access",
     label: "Full access",
     tone: "warning",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={ShieldAlertIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconShieldExclamation aria-hidden="true" stroke={1.8} />,
     description: "Runs edits and shell commands without confirmation",
   },
 ];
@@ -464,21 +411,13 @@ const SKILL_ITEMS: readonly ComposerMenuItem[] = [
     value: "tdd",
     label: "tdd",
     description: "Red-green-refactor vertical slices",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={TestTube01Icon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconFlask aria-hidden="true" stroke={1.8} />,
   },
   {
     value: "better-ui",
     label: "better-ui",
     description: "Optical alignment, shadows & radii",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={FlashIcon} strokeWidth={1.8} />
-    ),
+    icon: <IconBolt aria-hidden="true" stroke={1.8} />,
   },
 ];
 
@@ -512,41 +451,25 @@ const COMMAND_ITEMS: readonly ComposerMenuItem[] = [
     value: "plan",
     label: "plan",
     description: "Break work into parallel vertical slices",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={CheckListIcon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconChecklist aria-hidden="true" stroke={1.8} />,
   },
   {
     value: "review",
     label: "review",
     description: "Audit the current diff for contract and safety issues",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={Search01Icon} strokeWidth={1.8} />
-    ),
+    icon: <IconSearch aria-hidden="true" stroke={1.8} />,
   },
   {
     value: "compact",
     label: "compact",
     description: "Summarize earlier turns to reclaim context budget",
-    icon: (
-      <HugeiconsIcon aria-hidden="true" icon={FlashIcon} strokeWidth={1.8} />
-    ),
+    icon: <IconBolt aria-hidden="true" stroke={1.8} />,
   },
   {
     value: "tdd",
     label: "tdd",
     description: "Write a failing test first, then implement the slice",
-    icon: (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={TestTube01Icon}
-        strokeWidth={1.8}
-      />
-    ),
+    icon: <IconFlask aria-hidden="true" stroke={1.8} />,
   },
 ];
 
@@ -825,13 +748,7 @@ const LocationSelect = ({
   host === "local" ? (
     <ComposerSelect
       heading="Recent workspaces"
-      icon={
-        <HugeiconsIcon
-          aria-hidden="true"
-          icon={FolderOpenIcon}
-          strokeWidth={1.8}
-        />
-      }
+      icon={<IconFolderOpen aria-hidden="true" stroke={1.8} />}
       label="Workspace"
       onValueChange={onFolderChange}
       options={FOLDERS}
@@ -839,13 +756,7 @@ const LocationSelect = ({
     />
   ) : (
     <ComposerSelect
-      icon={
-        <HugeiconsIcon
-          aria-hidden="true"
-          icon={GitBranchIcon}
-          strokeWidth={1.8}
-        />
-      }
+      icon={<IconGitBranch aria-hidden="true" stroke={1.8} />}
       label="Worktree branch"
       onValueChange={onBranchChange}
       options={BRANCHES}

@@ -1,11 +1,3 @@
-import {
-  Alert02Icon,
-  ArrowUp02Icon,
-  CheckmarkCircle02Icon,
-  InformationCircleIcon,
-  MultiplicationSignCircleIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Select,
@@ -16,6 +8,13 @@ import {
   SelectValue,
 } from "@maltor/ui/components/ui/select";
 import { BUILTIN_THEME_PACKS, themeStore } from "@maltor/ui/theme";
+import {
+  IconAlertTriangle,
+  IconArrowUp,
+  IconCircleCheck,
+  IconCircleX,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import { useState, useSyncExternalStore } from "react";
 
@@ -865,11 +864,10 @@ const InteractiveTokenAnatomyMap = () => {
                   type="button"
                   {...bindRegion("Info Badge", ["info", "info-foreground"])}
                 >
-                  <HugeiconsIcon
+                  <IconInfoCircle
                     aria-hidden="true"
                     className="text-info size-3"
-                    icon={InformationCircleIcon}
-                    strokeWidth={2}
+                    stroke={2}
                   />
                   Syncing
                 </button>
@@ -885,11 +883,10 @@ const InteractiveTokenAnatomyMap = () => {
                     "success-foreground",
                   ])}
                 >
-                  <HugeiconsIcon
+                  <IconCircleCheck
                     aria-hidden="true"
                     className="text-success size-3"
-                    icon={CheckmarkCircle02Icon}
-                    strokeWidth={2}
+                    stroke={2}
                   />
                   Passed
                 </button>
@@ -905,11 +902,10 @@ const InteractiveTokenAnatomyMap = () => {
                     "warning-foreground",
                   ])}
                 >
-                  <HugeiconsIcon
+                  <IconAlertTriangle
                     aria-hidden="true"
                     className="text-warning size-3"
-                    icon={Alert02Icon}
-                    strokeWidth={2}
+                    stroke={2}
                   />
                   Approve
                 </button>
@@ -925,11 +921,10 @@ const InteractiveTokenAnatomyMap = () => {
                     "destructive-foreground",
                   ])}
                 >
-                  <HugeiconsIcon
+                  <IconCircleX
                     aria-hidden="true"
                     className="text-destructive size-3"
-                    icon={MultiplicationSignCircleIcon}
-                    strokeWidth={2}
+                    stroke={2}
                   />
                   Failed
                 </button>
@@ -1034,11 +1029,10 @@ const InteractiveTokenAnatomyMap = () => {
                     "primary-foreground",
                   ])}
                 >
-                  <HugeiconsIcon
+                  <IconArrowUp
                     aria-hidden="true"
                     className="size-3.5"
-                    icon={ArrowUp02Icon}
-                    strokeWidth={2}
+                    stroke={2}
                   />
                 </Button>
               </div>

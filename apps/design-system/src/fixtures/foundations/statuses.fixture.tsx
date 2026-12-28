@@ -1,10 +1,9 @@
 import {
-  Alert02Icon,
-  CheckmarkCircle02Icon,
-  InformationCircleIcon,
-  MultiplicationSignCircleIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconCircleX,
+  IconInfoCircle,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 
 import { TokenTable } from "../shared/token-table";
@@ -21,7 +20,7 @@ const STATUS_FAMILIES = [
     dotClass: "bg-info",
     pillClass: "border-info/25 bg-card text-info-foreground",
     tokens: "--info / --info-foreground (+ /10 fill, /25 border)",
-    icon: InformationCircleIcon,
+    icon: IconInfoCircle,
   },
   {
     key: "success",
@@ -33,7 +32,7 @@ const STATUS_FAMILIES = [
     dotClass: "bg-success",
     pillClass: "border-success/25 bg-card text-success-foreground",
     tokens: "--success / --success-foreground (+ /10 fill, /25 border)",
-    icon: CheckmarkCircle02Icon,
+    icon: IconCircleCheck,
   },
   {
     key: "warning",
@@ -46,7 +45,7 @@ const STATUS_FAMILIES = [
     dotClass: "bg-warning",
     pillClass: "border-warning/25 bg-card text-warning-foreground",
     tokens: "--warning / --warning-foreground (+ /10 fill, /25 border)",
-    icon: Alert02Icon,
+    icon: IconAlertTriangle,
   },
   {
     key: "destructive",
@@ -60,77 +59,81 @@ const STATUS_FAMILIES = [
     dotClass: "bg-destructive",
     pillClass: "border-destructive/25 bg-card text-destructive-foreground",
     tokens: "--destructive / --destructive-foreground (+ /10 fill, /25 border)",
-    icon: MultiplicationSignCircleIcon,
+    icon: IconCircleX,
   },
 ] as const;
 
 export default {
   "Status Cards": () => (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {STATUS_FAMILIES.map((family) => (
-        <div
-          className={cn(
-            "flex flex-col gap-2 rounded-xl border p-3.5",
-            family.cardClass
-          )}
-          key={family.key}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-medium">
-              <HugeiconsIcon
-                aria-hidden="true"
-                className={cn("size-4 shrink-0", family.iconClass)}
-                icon={family.icon}
-                strokeWidth={1.75}
-              />
-              {family.title}
-            </span>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
-                family.pillClass
-              )}
-            >
+      {STATUS_FAMILIES.map((family) => {
+        const Icon = family.icon;
+        return (
+          <div
+            className={cn(
+              "flex flex-col gap-2 rounded-xl border p-3.5",
+              family.cardClass
+            )}
+            key={family.key}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-sm font-medium">
+                <Icon
+                  aria-hidden="true"
+                  className={cn("size-4 shrink-0", family.iconClass)}
+                  stroke={1.75}
+                />
+                {family.title}
+              </span>
               <span
-                aria-hidden="true"
-                className={cn("size-1.5 rounded-full", family.dotClass)}
-              />
-              {family.label}
-            </span>
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium",
+                  family.pillClass
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn("size-1.5 rounded-full", family.dotClass)}
+                />
+                {family.label}
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed">{family.description}</p>
           </div>
-          <p className="text-xs leading-relaxed">{family.description}</p>
-        </div>
-      ))}
+        );
+      })}
     </div>
   ),
 
   "Status Tokens": () => (
     <TokenTable
       headers={["Example", "Token Family", "Usage"]}
-      rows={STATUS_FAMILIES.map((family) => ({
-        key: family.key,
-        cells: [
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
-              family.cardClass
-            )}
-            key="pill"
-          >
-            <HugeiconsIcon
-              aria-hidden="true"
-              className={cn("size-3.5 shrink-0", family.iconClass)}
-              icon={family.icon}
-              strokeWidth={1.75}
-            />
-            {family.label}
-          </span>,
-          <code className="text-foreground font-mono" key="tok">
-            {family.tokens}
-          </code>,
-          family.description,
-        ],
-      }))}
+      rows={STATUS_FAMILIES.map((family) => {
+        const Icon = family.icon;
+        return {
+          key: family.key,
+          cells: [
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+                family.cardClass
+              )}
+              key="pill"
+            >
+              <Icon
+                aria-hidden="true"
+                className={cn("size-3.5 shrink-0", family.iconClass)}
+                stroke={1.75}
+              />
+              {family.label}
+            </span>,
+            <code className="text-foreground font-mono" key="tok">
+              {family.tokens}
+            </code>,
+            family.description,
+          ],
+        };
+      })}
     />
   ),
 };

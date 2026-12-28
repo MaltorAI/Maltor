@@ -1,9 +1,3 @@
-import {
-  CodeIcon,
-  ComputerTerminal01Icon,
-  TextWrapIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { CodeBlock } from "@maltor/ui/blocks/code/code-block";
 import { DiffView } from "@maltor/ui/blocks/code/diff-view";
 import { Button } from "@maltor/ui/components/ui/button";
@@ -27,6 +21,7 @@ import {
 } from "@maltor/ui/components/ui/trace";
 import { useHighlightedCode } from "@maltor/ui/hooks/use-highlighted-code";
 import { themeStore } from "@maltor/ui/theme";
+import { IconCode, IconTerminal2, IconTextWrap } from "@tabler/icons-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { CodeTypographyToolbar } from "../shared/code-toolbar";
@@ -109,11 +104,7 @@ const CodeBlockCase = () => {
           type="button"
           variant={wrap ? "secondary" : "ghost"}
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={TextWrapIcon}
-            strokeWidth={1.75}
-          />
+          <IconTextWrap aria-hidden="true" stroke={1.75} />
         </Button>
       }
       appearance={snapshot.resolvedTheme}
@@ -121,9 +112,7 @@ const CodeBlockCase = () => {
       contents={SAMPLE_CODE_CONTENTS}
       name="packages/ui/src/theme/terminal.ts"
       overflow={wrap ? "wrap" : "scroll"}
-      titleIcon={
-        <HugeiconsIcon aria-hidden="true" icon={CodeIcon} strokeWidth={1.75} />
-      }
+      titleIcon={<IconCode aria-hidden="true" stroke={1.75} />}
     />
   );
 };
@@ -149,11 +138,7 @@ const StartLineAndWrapCase = () => {
       <CodeBlockPrimitive data-appearance={snapshot.resolvedTheme}>
         <CodeBlockHeader>
           <CodeBlockTitle>
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={CodeIcon}
-              strokeWidth={1.75}
-            />
+            <IconCode aria-hidden="true" stroke={1.75} />
             apps/web/src/features/sessions/stream.tsx (L42)
           </CodeBlockTitle>
           <CodeBlockActions>
@@ -167,11 +152,7 @@ const StartLineAndWrapCase = () => {
               type="button"
               variant={wrap ? "secondary" : "ghost"}
             >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={TextWrapIcon}
-                strokeWidth={1.75}
-              />
+              <IconTextWrap aria-hidden="true" stroke={1.75} />
             </Button>
             <CodeBlockCopyButton value={SAMPLE_SLICE_CONTENTS} />
           </CodeBlockActions>
@@ -212,13 +193,7 @@ const PlainLogScrollCase = () => (
     maxHeight={192}
     name="maltord runtime log (plain-text fast path)"
     plainText
-    titleIcon={
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={ComputerTerminal01Icon}
-        strokeWidth={1.75}
-      />
-    }
+    titleIcon={<IconTerminal2 aria-hidden="true" stroke={1.75} />}
   />
 );
 
@@ -229,11 +204,7 @@ const TraceAndDestructiveCase = () => (
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon>
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={ComputerTerminal01Icon}
-                strokeWidth={1.75}
-              />
+              <IconTerminal2 aria-hidden="true" stroke={1.75} />
             </TraceIcon>
             <TraceTitle>Ran pnpm --filter @maltor/ui test</TraceTitle>
           </TraceLine>
@@ -254,11 +225,7 @@ const TraceAndDestructiveCase = () => (
         <TraceCollapsibleTrigger>
           <TraceLine status="error">
             <TraceIcon>
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={ComputerTerminal01Icon}
-                strokeWidth={1.75}
-              />
+              <IconTerminal2 aria-hidden="true" stroke={1.75} />
             </TraceIcon>
             <TraceTitle>Failed to bind daemon socket</TraceTitle>
           </TraceLine>

@@ -1,11 +1,3 @@
-import {
-  ArrowLeftRightIcon,
-  ComputerTerminal01Icon,
-  File01Icon,
-  PanelRightIcon,
-  RefreshIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Bubble, BubbleContent } from "@maltor/ui/components/ui/bubble";
 import { Button } from "@maltor/ui/components/ui/button";
@@ -24,6 +16,15 @@ import {
 } from "@maltor/ui/components/ui/tooltip";
 import { WorkspacePanes } from "@maltor/ui/layouts/workspace-panes";
 import { WorkspaceTitlebar } from "@maltor/ui/layouts/workspace-shell";
+import {
+  IconArrowsLeftRight,
+  IconFile,
+  IconLayoutSidebarRight,
+  IconLayoutSidebarRightFilled,
+  IconRefresh,
+  IconTerminal2,
+  IconTerminal2Filled,
+} from "@tabler/icons-react";
 import { useId, useState } from "react";
 
 const CHANGED_FILES = [
@@ -40,11 +41,10 @@ const ChangedFilesList = () => (
         key={file.path}
       >
         <span className="text-foreground flex min-w-0 items-center gap-1.5 font-mono">
-          <HugeiconsIcon
+          <IconFile
             aria-hidden="true"
             className="text-muted-foreground size-3.5 shrink-0"
-            icon={File01Icon}
-            strokeWidth={1.75}
+            stroke={1.75}
           />
           <span className="truncate">{file.path}</span>
         </span>
@@ -132,11 +132,7 @@ const WorkspacePanesToolbar = ({
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={ArrowLeftRightIcon}
-              strokeWidth={1.75}
-            />
+            <IconArrowsLeftRight aria-hidden="true" stroke={1.75} />
           </Button>
         }
       />
@@ -152,18 +148,20 @@ const WorkspacePanesToolbar = ({
             aria-label="Toggle inspect"
             aria-pressed={inspectOpen}
             className={
-              inspectOpen ? "bg-muted text-foreground" : "text-muted-foreground"
+              inspectOpen
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }
             onClick={onToggleInspect}
             size="icon-sm"
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={PanelRightIcon}
-              strokeWidth={1.75}
-            />
+            {inspectOpen ? (
+              <IconLayoutSidebarRightFilled aria-hidden="true" />
+            ) : (
+              <IconLayoutSidebarRight aria-hidden="true" stroke={1.75} />
+            )}
           </Button>
         }
       />
@@ -180,19 +178,19 @@ const WorkspacePanesToolbar = ({
             aria-pressed={terminalOpen}
             className={
               terminalOpen
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground"
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }
             onClick={onToggleTerminal}
             size="icon-sm"
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={ComputerTerminal01Icon}
-              strokeWidth={1.75}
-            />
+            {terminalOpen ? (
+              <IconTerminal2Filled aria-hidden="true" />
+            ) : (
+              <IconTerminal2 aria-hidden="true" stroke={1.75} />
+            )}
           </Button>
         }
       />
@@ -211,11 +209,7 @@ const WorkspacePanesToolbar = ({
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={RefreshIcon}
-              strokeWidth={1.75}
-            />
+            <IconRefresh aria-hidden="true" stroke={1.75} />
           </Button>
         }
       />

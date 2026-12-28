@@ -1,9 +1,3 @@
-import {
-  File01Icon,
-  FileCodeIcon,
-  RefreshIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type {
   ChatApprovalDecision,
   ChatApprovalItem,
@@ -55,6 +49,7 @@ import {
 } from "@maltor/ui/components/ui/message-scroller";
 import { toast } from "@maltor/ui/components/ui/toast";
 import { themeStore } from "@maltor/ui/theme";
+import { IconFile, IconFileCode, IconRefresh } from "@tabler/icons-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { CodeTypographyToolbar } from "../shared/code-toolbar";
@@ -420,12 +415,7 @@ const ConversationStreamCase = () => {
         </div>
 
         <Button onClick={handleReset} size="xs" type="button" variant="outline">
-          <HugeiconsIcon
-            aria-hidden="true"
-            className="size-3.5"
-            icon={RefreshIcon}
-            strokeWidth={1.75}
-          />
+          <IconRefresh aria-hidden="true" className="size-3.5" stroke={1.75} />
           Reset interactive states
         </Button>
       </div>
@@ -447,11 +437,7 @@ const ConversationStreamCase = () => {
                     <AttachmentGroup className="self-end">
                       <Attachment size="sm" state="done">
                         <AttachmentMedia variant="icon">
-                          <HugeiconsIcon
-                            aria-hidden="true"
-                            icon={File01Icon}
-                            strokeWidth={1.75}
-                          />
+                          <IconFile aria-hidden="true" stroke={1.75} />
                         </AttachmentMedia>
                         <AttachmentContent>
                           <AttachmentTitle>
@@ -464,11 +450,7 @@ const ConversationStreamCase = () => {
                       </Attachment>
                       <Attachment size="sm" state="done">
                         <AttachmentMedia variant="icon">
-                          <HugeiconsIcon
-                            aria-hidden="true"
-                            icon={FileCodeIcon}
-                            strokeWidth={1.75}
-                          />
+                          <IconFileCode aria-hidden="true" stroke={1.75} />
                         </AttachmentMedia>
                         <AttachmentContent>
                           <AttachmentTitle>

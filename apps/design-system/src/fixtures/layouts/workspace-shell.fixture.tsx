@@ -1,18 +1,3 @@
-import {
-  ArrowDown01Icon,
-  ArrowLeftRightIcon,
-  ArrowRight01Icon,
-  ComputerTerminal01Icon,
-  File01Icon,
-  FilterHorizontalIcon,
-  Folder01Icon,
-  Home01Icon,
-  InboxIcon,
-  PanelRightIcon,
-  PencilEdit02Icon,
-  Settings01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -49,6 +34,22 @@ import {
   WorkspaceShell,
   WorkspaceTitlebar,
 } from "@maltor/ui/layouts/workspace-shell";
+import {
+  IconAdjustmentsHorizontal,
+  IconArrowsLeftRight,
+  IconChevronDown,
+  IconChevronRight,
+  IconEdit,
+  IconFile,
+  IconFolder,
+  IconHome,
+  IconInbox,
+  IconLayoutSidebarRight,
+  IconLayoutSidebarRightFilled,
+  IconSettings,
+  IconTerminal2,
+  IconTerminal2Filled,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import { useId, useState } from "react";
 
@@ -95,11 +96,7 @@ const WorkspacePaneToolbar = ({
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={ArrowLeftRightIcon}
-              strokeWidth={1.75}
-            />
+            <IconArrowsLeftRight aria-hidden="true" stroke={1.75} />
           </Button>
         }
       />
@@ -115,18 +112,20 @@ const WorkspacePaneToolbar = ({
             aria-label="Toggle inspect pane"
             aria-pressed={inspectOpen}
             className={
-              inspectOpen ? "bg-muted text-foreground" : "text-muted-foreground"
+              inspectOpen
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }
             onClick={onToggleInspect}
             size="icon-sm"
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={PanelRightIcon}
-              strokeWidth={1.75}
-            />
+            {inspectOpen ? (
+              <IconLayoutSidebarRightFilled aria-hidden="true" />
+            ) : (
+              <IconLayoutSidebarRight aria-hidden="true" stroke={1.75} />
+            )}
           </Button>
         }
       />
@@ -143,19 +142,19 @@ const WorkspacePaneToolbar = ({
             aria-pressed={terminalOpen}
             className={
               terminalOpen
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground"
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             }
             onClick={onToggleTerminal}
             size="icon-sm"
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={ComputerTerminal01Icon}
-              strokeWidth={1.75}
-            />
+            {terminalOpen ? (
+              <IconTerminal2Filled aria-hidden="true" />
+            ) : (
+              <IconTerminal2 aria-hidden="true" stroke={1.75} />
+            )}
           </Button>
         }
       />
@@ -174,11 +173,7 @@ const WorkspacePaneToolbar = ({
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Settings01Icon}
-              strokeWidth={1.75}
-            />
+            <IconSettings aria-hidden="true" stroke={1.75} />
           </Button>
         }
       />
@@ -258,13 +253,7 @@ const ShellSidebarRail = ({
     bottom={
       <div className="w-full">
         <SidebarItem
-          icon={
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Settings01Icon}
-              strokeWidth={1.75}
-            />
-          }
+          icon={<IconSettings aria-hidden="true" stroke={1.75} />}
           onClick={onOpenSettings}
         >
           Settings
@@ -276,12 +265,7 @@ const ShellSidebarRail = ({
         <SidebarItem
           active={activeNav === "home"}
           icon={
-            <HugeiconsIcon
-              aria-hidden="true"
-              className="size-4"
-              icon={Home01Icon}
-              strokeWidth={1.75}
-            />
+            <IconHome aria-hidden="true" className="size-4" stroke={1.75} />
           }
           onClick={() => {
             onSelectNav("home");
@@ -293,12 +277,7 @@ const ShellSidebarRail = ({
           active={activeNav === "inbox"}
           badge={<Badge variant="secondary">3</Badge>}
           icon={
-            <HugeiconsIcon
-              aria-hidden="true"
-              className="size-4"
-              icon={InboxIcon}
-              strokeWidth={1.75}
-            />
+            <IconInbox aria-hidden="true" className="size-4" stroke={1.75} />
           }
           onClick={() => {
             onSelectNav("inbox");
@@ -314,12 +293,7 @@ const ShellSidebarRail = ({
         active={activeNav === "thread-main"}
         aria-expanded={branchExpanded}
         icon={
-          <HugeiconsIcon
-            aria-hidden="true"
-            className="size-4"
-            icon={Folder01Icon}
-            strokeWidth={1.75}
-          />
+          <IconFolder aria-hidden="true" className="size-4" stroke={1.75} />
         }
         onClick={() => {
           onSelectNav("thread-main");
@@ -337,11 +311,11 @@ const ShellSidebarRail = ({
                   type="button"
                   variant="ghost"
                 >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={branchExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-                    strokeWidth={1.75}
-                  />
+                  {branchExpanded ? (
+                    <IconChevronDown aria-hidden="true" stroke={1.75} />
+                  ) : (
+                    <IconChevronRight aria-hidden="true" stroke={1.75} />
+                  )}
                 </Button>
               }
             />
@@ -359,12 +333,7 @@ const ShellSidebarRail = ({
           <SidebarChildItem
             active={activeNav === "sub-1"}
             icon={
-              <HugeiconsIcon
-                aria-hidden="true"
-                className="size-4"
-                icon={File01Icon}
-                strokeWidth={1.75}
-              />
+              <IconFile aria-hidden="true" className="size-4" stroke={1.75} />
             }
             isLast
             onClick={() => {
@@ -402,11 +371,7 @@ const ShellSidebarHeaderActions = ({
           type="button"
           variant="ghost"
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={FilterHorizontalIcon}
-            strokeWidth={1.75}
-          />
+          <IconAdjustmentsHorizontal aria-hidden="true" stroke={1.75} />
         </Button>
       }
     />
@@ -526,11 +491,7 @@ const WorkspaceShellCase = ({
                     type="button"
                     variant="ghost"
                   >
-                    <HugeiconsIcon
-                      aria-hidden="true"
-                      icon={PencilEdit02Icon}
-                      strokeWidth={1.75}
-                    />
+                    <IconEdit aria-hidden="true" stroke={1.75} />
                   </Button>
                 }
               />
@@ -550,11 +511,7 @@ const WorkspaceShellCase = ({
                     type="button"
                     variant="ghost"
                   >
-                    <HugeiconsIcon
-                      aria-hidden="true"
-                      icon={InboxIcon}
-                      strokeWidth={1.75}
-                    />
+                    <IconInbox aria-hidden="true" stroke={1.75} />
                   </Button>
                 }
               />

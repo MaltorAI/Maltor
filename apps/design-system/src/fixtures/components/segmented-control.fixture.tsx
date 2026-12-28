@@ -1,15 +1,13 @@
-import {
-  ComputerIcon,
-  MonitorIcon,
-  Moon02Icon,
-  SmartPhone01Icon,
-  Sun03Icon,
-  Tablet01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Button } from "@maltor/ui/components/ui/button";
 import { ScrollArea, ScrollBar } from "@maltor/ui/components/ui/scroll-area";
+import {
+  IconDeviceDesktop,
+  IconDeviceMobile,
+  IconDeviceTablet,
+  IconMoon,
+  IconSun,
+} from "@tabler/icons-react";
 import { useState } from "react";
 
 const DefaultAndDisabledCase = () => {
@@ -45,11 +43,10 @@ const IconsAndIconOnlyCase = () => {
             value: "desktop",
             label: "Desktop",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceDesktop
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
-                icon={ComputerIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -57,11 +54,10 @@ const IconsAndIconOnlyCase = () => {
             value: "tablet",
             label: "Tablet",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceTablet
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
-                icon={Tablet01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -69,11 +65,10 @@ const IconsAndIconOnlyCase = () => {
             value: "mobile",
             label: "Mobile",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceMobile
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
-                icon={SmartPhone01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -92,11 +87,10 @@ const IconsAndIconOnlyCase = () => {
             value: "system",
             label: "System",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceDesktop
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
-                icon={MonitorIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -104,11 +98,10 @@ const IconsAndIconOnlyCase = () => {
             value: "light",
             label: "Light",
             icon: (
-              <HugeiconsIcon
+              <IconSun
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
-                icon={Sun03Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -116,11 +109,10 @@ const IconsAndIconOnlyCase = () => {
             value: "dark",
             label: "Dark",
             icon: (
-              <HugeiconsIcon
+              <IconMoon
                 aria-hidden="true"
                 className="size-3.5 shrink-0"
-                icon={Moon02Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },

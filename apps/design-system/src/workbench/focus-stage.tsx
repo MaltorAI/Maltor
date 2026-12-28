@@ -1,5 +1,3 @@
-import { ArrowUpRight01Icon, RefreshIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import { ScrollArea, ScrollBar } from "@maltor/ui/components/ui/scroll-area";
 import {
@@ -9,6 +7,7 @@ import {
 } from "@maltor/ui/components/ui/tooltip";
 import { fontStore } from "@maltor/ui/fonts/store";
 import { themeStore } from "@maltor/ui/theme";
+import { IconArrowUpRight, IconRefresh } from "@tabler/icons-react";
 import { cn } from "cn";
 import {
   useCallback,
@@ -184,11 +183,10 @@ export const FocusStage = ({
                 />
               }
             >
-              <HugeiconsIcon
+              <IconRefresh
                 aria-hidden="true"
                 className="size-3.5"
-                icon={RefreshIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             </TooltipTrigger>
             <TooltipContent>Reset preview</TooltipContent>
@@ -213,11 +211,10 @@ export const FocusStage = ({
                 />
               }
             >
-              <HugeiconsIcon
+              <IconArrowUpRight
                 aria-hidden="true"
                 className="size-3.5"
-                icon={ArrowUpRight01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             </TooltipTrigger>
             <TooltipContent>Open standalone</TooltipContent>

@@ -1,15 +1,3 @@
-import {
-  ArrowUpRight01Icon,
-  ComputerIcon,
-  GridViewIcon,
-  MaximizeScreenIcon,
-  Moon02Icon,
-  SmartPhone01Icon,
-  SquareIcon,
-  Sun03Icon,
-  Tablet01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Input } from "@maltor/ui/components/ui/input";
@@ -27,6 +15,17 @@ import {
 import type { ShellLayoutMode } from "@maltor/ui/layouts/workspace-shell";
 import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
 import { themeStore } from "@maltor/ui/theme";
+import {
+  IconArrowUpRight,
+  IconDeviceDesktop,
+  IconDeviceMobile,
+  IconDeviceTablet,
+  IconLayoutGrid,
+  IconMaximize,
+  IconMoon,
+  IconSquare,
+  IconSun,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import { useState, useSyncExternalStore } from "react";
 
@@ -105,11 +104,7 @@ const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
                           type="button"
                           variant="ghost"
                         >
-                          <HugeiconsIcon
-                            aria-hidden="true"
-                            icon={MaximizeScreenIcon}
-                            strokeWidth={1.75}
-                          />
+                          <IconMaximize aria-hidden="true" stroke={1.75} />
                         </Button>
                       }
                     />
@@ -132,11 +127,7 @@ const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
                           size="icon-xs"
                           variant="ghost"
                         >
-                          <HugeiconsIcon
-                            aria-hidden="true"
-                            icon={ArrowUpRight01Icon}
-                            strokeWidth={1.75}
-                          />
+                          <IconArrowUpRight aria-hidden="true" stroke={1.75} />
                         </Button>
                       }
                     />
@@ -342,11 +333,10 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Grid",
             testId: "mode-grid",
             icon: (
-              <HugeiconsIcon
+              <IconLayoutGrid
                 aria-hidden="true"
                 className="size-3.5"
-                icon={GridViewIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -355,11 +345,10 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Focus",
             testId: "mode-focus",
             icon: (
-              <HugeiconsIcon
+              <IconSquare
                 aria-hidden="true"
                 className="size-3.5"
-                icon={SquareIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -380,11 +369,10 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Desktop (100%)",
             testId: "viewport-desktop",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceDesktop
                 aria-hidden="true"
                 className="size-3.5"
-                icon={ComputerIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -393,11 +381,10 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Tablet (768px)",
             testId: "viewport-tablet",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceTablet
                 aria-hidden="true"
                 className="size-3.5"
-                icon={Tablet01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -406,11 +393,10 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Mobile (390px)",
             testId: "viewport-mobile",
             icon: (
-              <HugeiconsIcon
+              <IconDeviceMobile
                 aria-hidden="true"
                 className="size-3.5"
-                icon={SmartPhone01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             ),
           },
@@ -433,12 +419,7 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Light",
             testId: "appearance-light",
             icon: (
-              <HugeiconsIcon
-                aria-hidden="true"
-                className="size-3.5"
-                icon={Sun03Icon}
-                strokeWidth={1.75}
-              />
+              <IconSun aria-hidden="true" className="size-3.5" stroke={1.75} />
             ),
           },
           {
@@ -446,12 +427,7 @@ export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
             label: "Dark",
             testId: "appearance-dark",
             icon: (
-              <HugeiconsIcon
-                aria-hidden="true"
-                className="size-3.5"
-                icon={Moon02Icon}
-                strokeWidth={1.75}
-              />
+              <IconMoon aria-hidden="true" className="size-3.5" stroke={1.75} />
             ),
           },
         ]}

@@ -2,43 +2,78 @@ import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
-  MOTION_DURATIONS,
+  MOTION_EASE_DRAWER,
   MOTION_EASE_OUT,
   MOTION_SPRING_DRAWER,
+  MOTION_TIERS,
 } from "@maltor/ui/motion/presets";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 
 import { TokenTable } from "../shared/token-table";
 
+const formatTierMs = (tier: { in: number; out: number }) =>
+  `${Math.round(tier.in * 1000)} / ${Math.round(tier.out * 1000)}ms`;
+
+const resolveRaceDuration = (
+  prefersReduced: boolean,
+  raced: boolean,
+  tier: { in: number; out: number }
+) => {
+  if (prefersReduced) {
+    return 0.01;
+  }
+  return raced ? tier.in : tier.out;
+};
+
 const DURATION_TRACKS = [
   {
     id: "instant",
-    label: "instant",
-    ms: "100ms",
-    duration: MOTION_DURATIONS.instant,
-    usage: "Hover color shifts, press release, and quick popover exits.",
+    label: "L0 instant",
+    tier: MOTION_TIERS.instant,
+    ease: MOTION_EASE_OUT,
+    tokens: "--motion-instant-in / --motion-instant-out",
+    usage: "Buttons, inputs, and hover/focus color feedback.",
   },
   {
-    id: "fast",
-    label: "fast",
-    ms: "150ms",
-    duration: MOTION_DURATIONS.fast,
-    usage: "Tooltips, popovers, selects, and compact disclosures.",
+    id: "tooltip",
+    label: "L1 tooltip",
+    tier: MOTION_TIERS.tooltip,
+    ease: MOTION_EASE_OUT,
+    tokens: "--motion-tooltip-in / --motion-tooltip-out",
+    usage: "Tooltips after 500ms hover-intent delay (instant across siblings).",
   },
   {
-    id: "base",
-    label: "base",
-    ms: "250ms",
-    duration: MOTION_DURATIONS.base,
-    usage: "Dialogs and medium-sized layout transitions.",
+    id: "popover",
+    label: "L1 popover",
+    tier: MOTION_TIERS.popover,
+    ease: MOTION_EASE_OUT,
+    tokens: "--motion-popover-in / --motion-popover-out",
+    usage: "Popovers, selects, and dropdown menus from trigger origin.",
   },
   {
-    id: "slow",
-    label: "slow",
-    ms: "350ms",
-    duration: MOTION_DURATIONS.slow,
-    usage: "Edge sheets and full-height drawer slides.",
+    id: "dialog",
+    label: "L2 dialog",
+    tier: MOTION_TIERS.dialog,
+    ease: MOTION_EASE_OUT,
+    tokens: "--motion-dialog-in / --motion-dialog-out",
+    usage: "Centered modals (Dialog, AlertDialog, Settings).",
+  },
+  {
+    id: "panel",
+    label: "L3 panel",
+    tier: MOTION_TIERS.panel,
+    ease: MOTION_EASE_DRAWER,
+    tokens: "--motion-panel-in / --motion-panel-out",
+    usage: "Docked sidebar, inspect, and terminal panels (--ease-drawer).",
+  },
+  {
+    id: "sheet",
+    label: "L3 sheet",
+    tier: MOTION_TIERS.sheet,
+    ease: MOTION_EASE_DRAWER,
+    tokens: "--motion-sheet-in / --motion-sheet-out",
+    usage: "Overlay edge drawers (--ease-drawer, pure edge slide).",
   },
 ] as const;
 
@@ -65,6 +100,9 @@ const DurationRaceCase = () => {
           <Badge variant="outline">
             {prefersReduced ? "Reduced motion: on" : "Reduced motion: off"}
           </Badge>
+          <Badge variant="secondary">
+            {raced ? "Enter (in)" : "Exit (out)"}
+          </Badge>
         </div>
         <code className="text-muted-foreground font-mono text-xs">
           --ease-out-quint · cubic-bezier(0.22, 1, 0.36, 1)
@@ -74,22 +112,29 @@ const DurationRaceCase = () => {
       <div className="flex flex-col gap-2.5">
         {DURATION_TRACKS.map((track) => (
           <div className="flex flex-col gap-1" key={track.id}>
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
               <span className="text-foreground font-mono font-medium">
-                {track.label} ({track.ms})
+                {track.label} ({formatTierMs(track.tier)})
               </span>
-              <span className="text-muted-foreground hidden sm:inline">
-                {track.usage}
+              <span className="text-muted-foreground font-mono text-[11px]">
+                {track.tokens}
               </span>
             </div>
+            <span className="text-muted-foreground hidden text-xs sm:inline">
+              {track.usage}
+            </span>
             <div className="bg-muted relative h-2.5 overflow-hidden rounded-full">
               <m.div
                 animate={{ scaleX: raced ? 1 : 0.14 }}
                 className="bg-primary h-full origin-left rounded-full"
                 initial={false}
                 transition={{
-                  duration: prefersReduced ? 0.01 : track.duration,
-                  ease: MOTION_EASE_OUT,
+                  duration: resolveRaceDuration(
+                    prefersReduced,
+                    raced,
+                    track.tier
+                  ),
+                  ease: track.ease,
                 }}
               />
             </div>
@@ -170,10 +215,10 @@ const SpringsAndPressCase = () => {
       <div className="border-border bg-card flex flex-col gap-3 rounded-xl border p-3.5">
         <div>
           <p className="text-foreground text-xs font-medium">
-            Press Scale & Shimmer
+            Press Color & Shimmer
           </p>
           <p className="text-muted-foreground font-mono text-xs">
-            active:scale-[0.97] · taps: {tapCount}
+            {`L0 color feedback · ${formatTierMs(MOTION_TIERS.instant)} · taps: ${tapCount}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -216,6 +261,30 @@ export default {
           ],
         },
         {
+          key: "resizing",
+          cells: [
+            <span className="text-foreground font-medium" key="s">
+              Splitter Dragging
+            </span>,
+            <code className="text-foreground font-mono" key="p">
+              html[data-resizing=&quot;true&quot;]
+            </code>,
+            "Suppresses layout transitions to 0ms so dragged splitters track the pointer 1:1.",
+          ],
+        },
+        {
+          key: "swapping",
+          cells: [
+            <span className="text-foreground font-medium" key="s">
+              Pane Swapping
+            </span>,
+            <code className="text-foreground font-mono" key="p">
+              [data-slot=&quot;workspace-panes&quot;][data-swapping=&quot;true&quot;]
+            </code>,
+            "Suppresses column transitions for one synchronous layout flush so swapped panes snap at 0ms before paint.",
+          ],
+        },
+        {
           key: "terminal",
           cells: [
             <span className="text-foreground font-medium" key="s">
@@ -234,9 +303,9 @@ export default {
               Animated Properties
             </span>,
             <code className="text-foreground font-mono" key="p">
-              transform / opacity only
+              opacity / scale / translate
             </code>,
-            "Avoids width/height/top/left layout thrashing during transitions.",
+            "Overlays composite opacity, scale, and translate; docked panels lock inner width/height to avoid text reflow.",
           ],
         },
         {

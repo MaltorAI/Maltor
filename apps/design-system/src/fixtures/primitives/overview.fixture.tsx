@@ -1,21 +1,4 @@
 import {
-  Alert02Icon,
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  Brain02Icon,
-  Cancel01Icon,
-  CheckmarkCircle02Icon,
-  Download01Icon,
-  File01Icon,
-  Folder01Icon,
-  GitBranchIcon,
-  Image01Icon,
-  InformationCircleIcon,
-  Search01Icon,
-  TerminalIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
   Attachment,
   AttachmentAction,
   AttachmentActions,
@@ -131,6 +114,22 @@ import {
   TraceLine,
   TraceTitle,
 } from "@maltor/ui/components/ui/trace";
+import {
+  IconAlertTriangle,
+  IconBrain,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircleCheck,
+  IconDownload,
+  IconFile,
+  IconFolder,
+  IconGitBranch,
+  IconInfoCircle,
+  IconPhoto,
+  IconSearch,
+  IconTerminal2,
+  IconX,
+} from "@tabler/icons-react";
 import { useId, useState } from "react";
 
 const ButtonsAndStatusCase = () => (
@@ -180,38 +179,34 @@ const ButtonsAndStatusCase = () => (
 
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="border-info/25 bg-info/10 text-info-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
-        <HugeiconsIcon
+        <IconInfoCircle
           aria-hidden="true"
           className="text-info size-3.5"
-          icon={InformationCircleIcon}
-          strokeWidth={1.75}
+          stroke={1.75}
         />
         Info
       </span>
       <span className="border-success/25 bg-success/10 text-success-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
-        <HugeiconsIcon
+        <IconCircleCheck
           aria-hidden="true"
           className="text-success size-3.5"
-          icon={CheckmarkCircle02Icon}
-          strokeWidth={1.75}
+          stroke={1.75}
         />
         Success
       </span>
       <span className="border-warning/25 bg-warning/10 text-warning-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
-        <HugeiconsIcon
+        <IconAlertTriangle
           aria-hidden="true"
           className="text-warning size-3.5"
-          icon={Alert02Icon}
-          strokeWidth={1.75}
+          stroke={1.75}
         />
         Warning
       </span>
       <span className="border-destructive/25 bg-destructive/10 text-destructive-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium">
-        <HugeiconsIcon
+        <IconAlertTriangle
           aria-hidden="true"
           className="text-destructive size-3.5"
-          icon={Alert02Icon}
-          strokeWidth={1.75}
+          stroke={1.75}
         />
         Destructive
       </span>
@@ -573,16 +568,12 @@ const TabsAndOverlaysCase = () => {
               <CollapsibleTrigger
                 render={<Button size="sm" type="button" variant="ghost" />}
               >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={collapsibleOpen ? ArrowDown01Icon : ArrowRight01Icon}
-                  strokeWidth={1.75}
-                />
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={Folder01Icon}
-                  strokeWidth={1.75}
-                />
+                {collapsibleOpen ? (
+                  <IconChevronDown aria-hidden="true" stroke={1.75} />
+                ) : (
+                  <IconChevronRight aria-hidden="true" stroke={1.75} />
+                )}
+                <IconFolder aria-hidden="true" stroke={1.75} />
                 <span className="font-mono text-xs">
                   packages/ui/src/blocks/
                 </span>
@@ -630,11 +621,7 @@ const ChatPrimitivesCase = () => (
   <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
     <Marker variant="separator">
       <MarkerIcon>
-        <HugeiconsIcon
-          aria-hidden="true"
-          icon={GitBranchIcon}
-          strokeWidth={1.75}
-        />
+        <IconGitBranch aria-hidden="true" stroke={1.75} />
       </MarkerIcon>
       <MarkerContent>Checkpoint · feat/workbench</MarkerContent>
     </Marker>
@@ -653,11 +640,7 @@ const ChatPrimitivesCase = () => (
     <Trace>
       <TraceLine status="running">
         <TraceIcon>
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Search01Icon}
-            strokeWidth={1.75}
-          />
+          <IconSearch aria-hidden="true" stroke={1.75} />
         </TraceIcon>
         <TraceTitle>Scanning fixture modules</TraceTitle>
         <TraceDescription>1.2s</TraceDescription>
@@ -666,11 +649,7 @@ const ChatPrimitivesCase = () => (
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon>
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Brain02Icon}
-                strokeWidth={1.75}
-              />
+              <IconBrain aria-hidden="true" stroke={1.75} />
             </TraceIcon>
             <TraceTitle>Reasoning</TraceTitle>
             <TraceDescription>420ms</TraceDescription>
@@ -683,11 +662,7 @@ const ChatPrimitivesCase = () => (
       </TraceCollapsible>
       <TraceLine status="error">
         <TraceIcon>
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={TerminalIcon}
-            strokeWidth={1.75}
-          />
+          <IconTerminal2 aria-hidden="true" stroke={1.75} />
         </TraceIcon>
         <TraceTitle>Simulated failing check</TraceTitle>
         <TraceDescription>exit 1</TraceDescription>
@@ -697,11 +672,7 @@ const ChatPrimitivesCase = () => (
     <AttachmentGroup>
       <Attachment state="done">
         <AttachmentMedia variant="icon">
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={File01Icon}
-            strokeWidth={1.75}
-          />
+          <IconFile aria-hidden="true" stroke={1.75} />
         </AttachmentMedia>
         <AttachmentContent>
           <AttachmentTitle>architecture-spec.md</AttachmentTitle>
@@ -717,21 +688,13 @@ const ChatPrimitivesCase = () => (
               });
             }}
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Download01Icon}
-              strokeWidth={1.75}
-            />
+            <IconDownload aria-hidden="true" stroke={1.75} />
           </AttachmentAction>
         </AttachmentActions>
       </Attachment>
       <Attachment state="uploading">
         <AttachmentMedia variant="icon">
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Image01Icon}
-            strokeWidth={1.75}
-          />
+          <IconPhoto aria-hidden="true" stroke={1.75} />
         </AttachmentMedia>
         <AttachmentContent>
           <AttachmentTitle>capture.png</AttachmentTitle>
@@ -740,11 +703,7 @@ const ChatPrimitivesCase = () => (
       </Attachment>
       <Attachment state="error">
         <AttachmentMedia variant="icon">
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={File01Icon}
-            strokeWidth={1.75}
-          />
+          <IconFile aria-hidden="true" stroke={1.75} />
         </AttachmentMedia>
         <AttachmentContent>
           <AttachmentTitle>dump.bin</AttachmentTitle>
@@ -757,11 +716,7 @@ const ChatPrimitivesCase = () => (
               toast.add({ title: "Removed dump.bin", type: "info" });
             }}
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Cancel01Icon}
-              strokeWidth={1.75}
-            />
+            <IconX aria-hidden="true" stroke={1.75} />
           </AttachmentAction>
         </AttachmentActions>
       </Attachment>

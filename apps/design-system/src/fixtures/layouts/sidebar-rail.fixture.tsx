@@ -1,18 +1,3 @@
-import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  Clock01Icon,
-  CommandIcon,
-  File01Icon,
-  Folder01Icon,
-  GitBranchIcon,
-  Home01Icon,
-  Layers01Icon,
-  MoreHorizontalIcon,
-  RulerIcon,
-  Settings01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import { ScrollArea, ScrollBar } from "@maltor/ui/components/ui/scroll-area";
@@ -25,6 +10,20 @@ import {
   SidebarItem,
   SidebarRail,
 } from "@maltor/ui/layouts/sidebar-rail";
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconClock,
+  IconCommand,
+  IconDots,
+  IconFile,
+  IconFolder,
+  IconGitBranch,
+  IconHome,
+  IconRuler2,
+  IconSettings,
+  IconStack2,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import { useState, useSyncExternalStore } from "react";
 
@@ -78,12 +77,7 @@ const SidebarRailToolbar = () => {
       type="button"
       variant={showRedlines ? "secondary" : "outline"}
     >
-      <HugeiconsIcon
-        aria-hidden="true"
-        data-icon="inline-start"
-        icon={RulerIcon}
-        strokeWidth={1.75}
-      />
+      <IconRuler2 aria-hidden="true" data-icon="inline-start" stroke={1.75} />
       Redlines
     </Button>
   );
@@ -162,11 +156,10 @@ const SidebarRailSpecimen = ({
                       type="button"
                       variant="ghost"
                     >
-                      <HugeiconsIcon
+                      <IconSettings
                         aria-hidden="true"
                         data-icon="inline-start"
-                        icon={Settings01Icon}
-                        strokeWidth={1.75}
+                        stroke={1.75}
                       />
                       Settings
                     </Button>
@@ -182,11 +175,10 @@ const SidebarRailSpecimen = ({
                     <SidebarItem
                       active={activeId === "home"}
                       icon={
-                        <HugeiconsIcon
+                        <IconHome
                           aria-hidden="true"
                           className="size-4"
-                          icon={Home01Icon}
-                          strokeWidth={1.75}
+                          stroke={1.75}
                         />
                       }
                       onClick={() => {
@@ -199,11 +191,10 @@ const SidebarRailSpecimen = ({
                       active={activeId === "running"}
                       badge={<Badge variant="secondary">4</Badge>}
                       icon={
-                        <HugeiconsIcon
+                        <IconStack2
                           aria-hidden="true"
                           className="size-4"
-                          icon={Layers01Icon}
-                          strokeWidth={1.75}
+                          stroke={1.75}
                         />
                       }
                       onClick={() => {
@@ -223,11 +214,10 @@ const SidebarRailSpecimen = ({
                       expanded ? null : <Badge variant="secondary">+2</Badge>
                     }
                     icon={
-                      <HugeiconsIcon
+                      <IconFolder
                         aria-hidden="true"
                         className="size-4"
-                        icon={Folder01Icon}
-                        strokeWidth={1.75}
+                        stroke={1.75}
                       />
                     }
                     onClick={() => {
@@ -246,12 +236,19 @@ const SidebarRailSpecimen = ({
                           type="button"
                           variant="ghost"
                         >
-                          <HugeiconsIcon
-                            aria-hidden="true"
-                            className="size-3.5"
-                            icon={expanded ? ArrowDown01Icon : ArrowRight01Icon}
-                            strokeWidth={1.75}
-                          />
+                          {expanded ? (
+                            <IconChevronDown
+                              aria-hidden="true"
+                              className="size-3.5"
+                              stroke={1.75}
+                            />
+                          ) : (
+                            <IconChevronRight
+                              aria-hidden="true"
+                              className="size-3.5"
+                              stroke={1.75}
+                            />
+                          )}
                         </Button>
                         <Button
                           aria-label="More actions"
@@ -265,11 +262,10 @@ const SidebarRailSpecimen = ({
                           type="button"
                           variant="ghost"
                         >
-                          <HugeiconsIcon
+                          <IconDots
                             aria-hidden="true"
                             className="size-3.5"
-                            icon={MoreHorizontalIcon}
-                            strokeWidth={1.75}
+                            stroke={1.75}
                           />
                         </Button>
                       </div>
@@ -283,11 +279,10 @@ const SidebarRailSpecimen = ({
                       <SidebarChildItem
                         active={activeId === "child-1"}
                         icon={
-                          <HugeiconsIcon
+                          <IconGitBranch
                             aria-hidden="true"
                             className="size-4"
-                            icon={GitBranchIcon}
-                            strokeWidth={1.75}
+                            stroke={1.75}
                           />
                         }
                         onClick={() => {
@@ -300,11 +295,10 @@ const SidebarRailSpecimen = ({
                       <SidebarChildItem
                         active={activeId === "child-2"}
                         icon={
-                          <HugeiconsIcon
+                          <IconCommand
                             aria-hidden="true"
                             className="size-4"
-                            icon={CommandIcon}
-                            strokeWidth={1.75}
+                            stroke={1.75}
                           />
                         }
                         isLast
@@ -324,14 +318,19 @@ const SidebarRailSpecimen = ({
                     <SidebarItem
                       active={activeId === item.id}
                       icon={
-                        <HugeiconsIcon
-                          aria-hidden="true"
-                          className="size-4"
-                          icon={
-                            item.id === "recent-1" ? Clock01Icon : File01Icon
-                          }
-                          strokeWidth={1.75}
-                        />
+                        item.id === "recent-1" ? (
+                          <IconClock
+                            aria-hidden="true"
+                            className="size-4"
+                            stroke={1.75}
+                          />
+                        ) : (
+                          <IconFile
+                            aria-hidden="true"
+                            className="size-4"
+                            stroke={1.75}
+                          />
+                        )
                       }
                       key={item.id}
                       onClick={() => {
