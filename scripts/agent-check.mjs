@@ -325,10 +325,26 @@ const main = () => {
 
   for (const step of steps) {
     process.stdout.write(`check:agent: running ${step.label}...\n`);
-    const result = spawnSync(step.cmd, step.args, {
+    const npmExecPath = process.env.npm_execpath;
+    const useNodePnpm =
+      step.cmd === "pnpm" &&
+      npmExecPath !== undefined &&
+      /\.(?:c|m)?js$/iu.test(npmExecPath) &&
+      fs.existsSync(npmExecPath);
+    let executable = step.cmd;
+    let execArgs = step.args;
+    let useShell = false;
+    if (useNodePnpm) {
+      executable = process.execPath;
+      execArgs = [npmExecPath, ...step.args];
+    } else if (step.cmd === "pnpm" && process.platform === "win32") {
+      executable = "pnpm.cmd";
+      useShell = true;
+    }
+    const result = spawnSync(executable, execArgs, {
       cwd: ROOT,
       stdio: "inherit",
-      shell: false,
+      shell: useShell,
     });
     if (result.error !== undefined) {
       process.stderr.write(

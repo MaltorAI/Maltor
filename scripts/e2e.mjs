@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import {
@@ -40,6 +41,36 @@ const SUITES = {
   },
 };
 
+const requireFromScript = createRequire(import.meta.url);
+
+/**
+ * Resolve `"pnpm"` cross-platform without requiring a shell on Windows (`.cmd` shims
+ * fail with `ENOENT`/`EINVAL` under `spawnSync(..., { shell: false })` on Node 24).
+ * @param {string} cmd Logical executable name.
+ * @param {readonly string[]} args Command arguments.
+ * @returns {{ executable: string; args: string[]; shell: boolean }} Spawn parameters.
+ */
+const resolveSpawnCommand = (cmd, args) => {
+  if (cmd === "pnpm") {
+    const npmExecPath = process.env.npm_execpath;
+    if (
+      npmExecPath !== undefined &&
+      /\.(?:c|m)?js$/iu.test(npmExecPath) &&
+      fs.existsSync(npmExecPath)
+    ) {
+      return {
+        executable: process.execPath,
+        args: [npmExecPath, ...args],
+        shell: false,
+      };
+    }
+    if (process.platform === "win32") {
+      return { executable: "pnpm.cmd", args: [...args], shell: true };
+    }
+  }
+  return { executable: cmd, args: [...args], shell: false };
+};
+
 /**
  * Run a prerequisite or Playwright command with fail-fast error reporting.
  * @param {string} cmd Command executable.
@@ -49,10 +80,11 @@ const SUITES = {
  */
 const runStep = (cmd, args, label) => {
   process.stdout.write(`e2e: ${label}...\n`);
-  const result = spawnSync(cmd, [...args], {
+  const resolved = resolveSpawnCommand(cmd, args);
+  const result = spawnSync(resolved.executable, resolved.args, {
     cwd: ROOT,
     stdio: "inherit",
-    shell: false,
+    shell: resolved.shell,
   });
   if (result.error !== undefined) {
     throw new Error(`e2e failed (${label}): ${result.error.message}`);
@@ -142,14 +174,14 @@ const main = () => {
   const extraArgs = process.argv.slice(3);
   try {
     ensurePrerequisites(suiteArg);
+    const playwrightCli = requireFromScript.resolve("@playwright/test/cli");
     const args = [
-      "exec",
-      "playwright",
+      playwrightCli,
       "test",
       ...SUITES[suiteArg].specs,
       ...extraArgs,
     ];
-    runStep("pnpm", args, `running playwright (${suiteArg})`);
+    runStep(process.execPath, args, `running playwright (${suiteArg})`);
     return 0;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
