@@ -13,11 +13,7 @@ use crate::runtime::errors::RuntimeError;
 const TOKEN_RANDOM_BYTES: usize = 32;
 
 const LOOPBACK_ALIASES: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
-const TAURI_WEBVIEW_ORIGINS: [&str; 3] = [
-    "tauri://localhost",
-    "http://tauri.localhost",
-    "https://tauri.localhost",
-];
+const ELECTRON_DESKTOP_ORIGINS: [&str; 1] = ["app://maltor"];
 const DEV_ALLOWED_ORIGINS: [&str; 2] = ["http://127.0.0.1:5173", "http://localhost:5173"];
 
 pub struct TokenStore {
@@ -249,8 +245,8 @@ impl OriginHostPolicy {
         }
 
         if is_loopback {
-            for tauri_origin in TAURI_WEBVIEW_ORIGINS {
-                allowed_origins.insert(tauri_origin.to_owned());
+            for electron_origin in ELECTRON_DESKTOP_ORIGINS {
+                allowed_origins.insert(electron_origin.to_owned());
             }
             if mode == DaemonEnvMode::Development {
                 for dev_origin in DEV_ALLOWED_ORIGINS {
@@ -375,7 +371,6 @@ fn normalize_origin(raw: &str, allow_trailing_slash: bool) -> Result<String, Str
 
     let scheme_allowed = match scheme.as_str() {
         "http" | "https" => true,
-        "tauri" => host == "localhost" && parsed.port().is_none(),
         "app" => host == "maltor" && parsed.port().is_none(),
         _ => false,
     };
@@ -461,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn origin_host_policy_enforces_loopback_tauri_dev_and_rejects_hostile_headers() {
+    fn origin_host_policy_enforces_loopback_electron_dev_and_rejects_hostile_headers() {
         let dev_policy = OriginHostPolicy::for_bind(
             "127.0.0.1",
             14_310,
@@ -485,18 +480,8 @@ mod tests {
             ),
             (
                 Some("127.0.0.1:14310"),
-                Some("tauri://localhost"),
-                Some("tauri://localhost"),
-            ),
-            (
-                Some("127.0.0.1:14310"),
-                Some("http://tauri.localhost"),
-                Some("http://tauri.localhost"),
-            ),
-            (
-                Some("127.0.0.1:14310"),
-                Some("https://tauri.localhost"),
-                Some("https://tauri.localhost"),
+                Some("app://maltor"),
+                Some("app://maltor"),
             ),
             (
                 Some("127.0.0.1:14310"),
@@ -528,13 +513,28 @@ mod tests {
             (Some("localhost.evil.com:14310"), None),
             (Some("127.0.0.1:14310"), Some("null")),
             (Some("127.0.0.1:14310"), Some("NULL")),
+            (Some("127.0.0.1:14310"), Some("*")),
             (Some("127.0.0.1:14310"), Some("not-a-url")),
+            (Some("127.0.0.1:14310"), Some("not://[valid")),
+            (Some("127.0.0.1:14310"), Some("tauri://localhost")),
+            (Some("127.0.0.1:14310"), Some("http://tauri.localhost")),
+            (Some("127.0.0.1:14310"), Some("https://tauri.localhost")),
+            (Some("127.0.0.1:14310"), Some("app://evil")),
+            (Some("127.0.0.1:14310"), Some("app://maltor:8080")),
+            (Some("127.0.0.1:14310"), Some("app://maltor/")),
+            (Some("127.0.0.1:14310"), Some("app://maltor/path")),
+            (Some("127.0.0.1:14310"), Some("app://user@maltor")),
+            (Some("127.0.0.1:14310"), Some("file:///etc/passwd")),
             (
                 Some("127.0.0.1:14310"),
                 Some("http://localhost.evil.com:14310"),
             ),
             (Some("127.0.0.1:14310"), Some("http://127.0.0.1:5174")),
             (Some("127.0.0.1:14310"), Some("http://127.0.0.1:14310/evil")),
+            (
+                Some("127.0.0.1:14310"),
+                Some("http://user:pass@127.0.0.1:14310"),
+            ),
         ];
         for (host, origin) in hostile_cases {
             let err = dev_policy.validate(host, origin).expect_err(&format!(
@@ -543,7 +543,7 @@ mod tests {
             assert_eq!(err.envelope.code, ErrorCode::ForbiddenOrigin);
         }
 
-        // Production mode must NOT allow Vite dev port 5173, and port 80 allows portless Host
+        // Production mode allows app://maltor on loopback, rejects Vite dev port 5173, and port 80 allows portless Host
         let prod_port80 =
             OriginHostPolicy::for_bind("localhost", 80, DaemonEnvMode::Production, vec![]).unwrap();
         assert_eq!(
@@ -552,20 +552,42 @@ mod tests {
                 .unwrap(),
             Some("http://localhost".to_owned())
         );
+        assert_eq!(
+            prod_port80
+                .validate(Some("localhost"), Some("app://maltor"))
+                .unwrap(),
+            Some("app://maltor".to_owned())
+        );
         let vite_err = prod_port80
             .validate(Some("localhost:80"), Some("http://localhost:5173"))
             .expect_err("dev Vite origin must be rejected in production");
         assert_eq!(vite_err.envelope.code, ErrorCode::ForbiddenOrigin);
 
-        // Wildcard extra origin must be rejected at policy construction
-        assert!(
-            OriginHostPolicy::for_bind(
-                "127.0.0.1",
-                14_310,
-                DaemonEnvMode::Development,
-                vec!["*".to_owned()]
-            )
-            .is_err()
+        // Non-loopback bind must not add default app://maltor origin.
+        let non_loopback =
+            OriginHostPolicy::for_bind("192.0.2.10", 4310, DaemonEnvMode::Production, vec![])
+                .unwrap();
+        assert_eq!(
+            non_loopback
+                .validate(Some("192.0.2.10:4310"), Some("app://maltor"))
+                .expect_err("app://maltor must not be implicitly allowed on non-loopback binds")
+                .envelope
+                .code,
+            ErrorCode::ForbiddenOrigin
         );
+
+        // Wildcard and legacy tauri extra origins must be rejected at policy construction
+        for bad_extra in ["*", "tauri://localhost", "app://evil", "app://maltor:8080"] {
+            assert!(
+                OriginHostPolicy::for_bind(
+                    "127.0.0.1",
+                    14_310,
+                    DaemonEnvMode::Development,
+                    vec![bad_extra.to_owned()]
+                )
+                .is_err(),
+                "expected construction error for extra origin {bad_extra}"
+            );
+        }
     }
 }

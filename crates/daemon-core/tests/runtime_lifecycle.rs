@@ -108,42 +108,25 @@ async fn class1_rejects_hostile_host_origin_query_tokens_and_corrupt_lockfile_wi
     )
     .expect("policy builds cleanly");
 
-    // Hostile Host / Origin matrix
-    let hostile_matrix = [
-        (None, None),
-        (Some(""), None),
-        (Some("127.0.0.1:4310"), None),
+    // Smoke-check hostile Host / Origin policy wiring (full matrix lives in runtime::auth unit tests).
+    for (host, origin) in [
         (Some("localhost.attacker.example:14310"), None),
         (Some("127.0.0.1:14310"), Some("null")),
-        (Some("127.0.0.1:14310"), Some("NULL")),
-        (Some("127.0.0.1:14310"), Some("not://[valid")),
-        (
-            Some("127.0.0.1:14310"),
-            Some("http://127.0.0.1.evil.test:14310"),
-        ),
+        (Some("127.0.0.1:14310"), Some("tauri://localhost")),
         (Some("127.0.0.1:14310"), Some("http://localhost:5173")),
-        (
-            Some("127.0.0.1:14310"),
-            Some("http://127.0.0.1:14310/extra"),
-        ),
-        (
-            Some("127.0.0.1:14310"),
-            Some("http://user:pass@127.0.0.1:14310"),
-        ),
-    ];
-    for (host, origin) in hostile_matrix {
+    ] {
         let err = policy.validate(host, origin).expect_err(&format!(
             "hostile header pair must fail closed: host={host:?}, origin={origin:?}"
         ));
         assert_eq!(err.envelope.code, ErrorCode::ForbiddenOrigin);
     }
 
-    // Valid Tauri WebView and extra allowed origins succeed
+    // Valid Electron desktop origin and extra allowed origins succeed
     assert_eq!(
         policy
-            .validate(Some("127.0.0.1:14310"), Some("tauri://localhost"))
+            .validate(Some("127.0.0.1:14310"), Some("app://maltor"))
             .unwrap(),
-        Some("tauri://localhost".to_owned())
+        Some("app://maltor".to_owned())
     );
     assert_eq!(
         policy

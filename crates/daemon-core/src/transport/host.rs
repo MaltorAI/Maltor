@@ -55,6 +55,7 @@ pub struct MaltordLaunchOptions {
     pub data_dir: Option<PathBuf>,
     pub auth_token: Option<String>,
     pub extra_allowed_origins: Vec<String>,
+    pub fallback_ephemeral_port: bool,
     pub web: WebServeOption,
     pub fallback_router: Option<Router>,
     pub launch_resolver: Option<Arc<dyn AgentLaunchResolver>>,
@@ -70,6 +71,7 @@ impl fmt::Debug for MaltordLaunchOptions {
             .field("data_dir", &self.data_dir)
             .field("auth_token", &redacted_token)
             .field("extra_allowed_origins", &self.extra_allowed_origins)
+            .field("fallback_ephemeral_port", &self.fallback_ephemeral_port)
             .field("web", &self.web)
             .field("has_fallback_router", &self.fallback_router.is_some())
             .field(
@@ -718,8 +720,26 @@ async fn finish_startup_with_lock_and_storage(
     ));
 
     // Bind TCP listener before building OriginHostPolicy and runtime.json so ephemeral port `0`
-    // resolves to the exact bound port.
-    let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
+    // (or a loopback AddrInUse fallback) resolves to the exact bound port.
+    let listener = match TcpListener::bind((config.host.as_str(), config.port)).await {
+        Ok(listener) => listener,
+        Err(err)
+            if should_fallback_to_ephemeral_port(
+                &err,
+                options.fallback_ephemeral_port,
+                &config.host,
+                config.port,
+            ) =>
+        {
+            tracing::warn!(
+                host = %config.host,
+                requested_port = config.port,
+                "requested loopback port is already in use; falling back to ephemeral port 0"
+            );
+            TcpListener::bind((config.host.as_str(), 0)).await?
+        }
+        Err(err) => return Err(MaltordError::Io(err)),
+    };
     let actual_port = listener.local_addr()?.port();
 
     let origin_host_policy = Arc::new(OriginHostPolicy::for_bind(
@@ -1039,6 +1059,18 @@ pub fn resolve_default_data_dir() -> PathBuf {
     resolve_default_data_dir_with_env(&|key| std::env::var(key).ok())
 }
 
+fn should_fallback_to_ephemeral_port(
+    err: &std::io::Error,
+    fallback_enabled: bool,
+    host: &str,
+    requested_port: u16,
+) -> bool {
+    err.kind() == std::io::ErrorKind::AddrInUse
+        && fallback_enabled
+        && is_loopback_host(host)
+        && requested_port != 0
+}
+
 fn is_loopback_host(host: &str) -> bool {
     matches!(
         host.trim().to_ascii_lowercase().as_str(),
@@ -1328,5 +1360,75 @@ mod tests {
 
         let report = daemon.stop().await;
         assert!(report.all_succeeded(), "shutdown errors: {report:?}");
+    }
+
+    #[tokio::test]
+    async fn start_maltord_addr_in_use_falls_back_only_when_enabled_on_loopback() {
+        let blocker = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let occupied_port = blocker.local_addr().unwrap().port();
+
+        // Default (fallback_ephemeral_port = false) must fail closed and leave no lock/runtime.json.
+        let fail_dir = tempfile::tempdir().unwrap();
+        let fail_err = start_maltord(MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("127.0.0.1".to_owned()),
+            port: Some(occupied_port),
+            data_dir: Some(fail_dir.path().to_path_buf()),
+            ..Default::default()
+        })
+        .await
+        .expect_err("AddrInUse without fallback_ephemeral_port must fail closed");
+        assert!(
+            matches!(fail_err, MaltordError::Io(ref e) if e.kind() == std::io::ErrorKind::AddrInUse),
+            "expected AddrInUse, got {fail_err:?}"
+        );
+        assert!(!fail_dir.path().join("maltord.lock").exists());
+        assert!(!fail_dir.path().join("runtime.json").exists());
+
+        // Enabled on loopback must bind a different non-zero ephemeral port and write matching runtime.json.
+        let ok_dir = tempfile::tempdir().unwrap();
+        let daemon = start_maltord(MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("127.0.0.1".to_owned()),
+            port: Some(occupied_port),
+            data_dir: Some(ok_dir.path().to_path_buf()),
+            fallback_ephemeral_port: true,
+            ..Default::default()
+        })
+        .await
+        .expect("AddrInUse with fallback_ephemeral_port on loopback must fall back to port 0");
+        assert_ne!(daemon.port(), occupied_port);
+        assert!(daemon.port() > 0);
+        let runtime_meta: RuntimeMetadata =
+            serde_json::from_str(&std::fs::read_to_string(daemon.runtime_json_path()).unwrap())
+                .unwrap();
+        assert_eq!(runtime_meta.port, daemon.port());
+        assert_eq!(
+            runtime_meta.mcp_url,
+            numeric_loopback_mcp_url(daemon.port())
+        );
+        let report = daemon.stop().await;
+        assert!(report.all_succeeded(), "shutdown errors: {report:?}");
+
+        // Non-loopback bind must NOT fall back to port 0 even when fallback_ephemeral_port is true.
+        let non_loopback_blocker = TcpListener::bind(("0.0.0.0", 0)).await.unwrap();
+        let non_loopback_port = non_loopback_blocker.local_addr().unwrap().port();
+        let non_loopback_dir = tempfile::tempdir().unwrap();
+        let non_loopback_err = start_maltord(MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("0.0.0.0".to_owned()),
+            port: Some(non_loopback_port),
+            data_dir: Some(non_loopback_dir.path().to_path_buf()),
+            fallback_ephemeral_port: true,
+            ..Default::default()
+        })
+        .await
+        .expect_err("AddrInUse on non-loopback must fail closed even with fallback enabled");
+        assert!(
+            matches!(non_loopback_err, MaltordError::Io(ref e) if e.kind() == std::io::ErrorKind::AddrInUse),
+            "expected AddrInUse on non-loopback, got {non_loopback_err:?}"
+        );
+        assert!(!non_loopback_dir.path().join("maltord.lock").exists());
+        assert!(!non_loopback_dir.path().join("runtime.json").exists());
     }
 }

@@ -550,8 +550,8 @@ fn cli_parses_start_and_mcp_bridge_grammars_and_rejects_invalid_inputs() {
     let cmd = parse_cli_args(["maltord", "--port", "0"]).unwrap();
     match cmd {
         CliCommand::Start(opts) => {
-            assert_eq!(opts.port, Some(0));
-            assert_eq!(opts.web, WebServeOption::Disabled);
+            assert_eq!(opts.launch.port, Some(0));
+            assert_eq!(opts.launch.web, WebServeOption::Disabled);
         }
         other => panic!("expected Start, got {other:?}"),
     }
@@ -570,10 +570,13 @@ fn cli_parses_start_and_mcp_bridge_grammars_and_rejects_invalid_inputs() {
     .unwrap();
     match cmd {
         CliCommand::Start(opts) => {
-            assert_eq!(opts.host.as_deref(), Some("127.0.0.1"));
-            assert_eq!(opts.port, Some(0));
-            assert_eq!(opts.data_dir, Some(PathBuf::from("/tmp/maltor-test")));
-            assert_eq!(opts.mode, Some(DaemonEnvMode::Test));
+            assert_eq!(opts.launch.host.as_deref(), Some("127.0.0.1"));
+            assert_eq!(opts.launch.port, Some(0));
+            assert_eq!(
+                opts.launch.data_dir,
+                Some(PathBuf::from("/tmp/maltor-test"))
+            );
+            assert_eq!(opts.launch.mode, Some(DaemonEnvMode::Test));
         }
         other => panic!("expected Start, got {other:?}"),
     }
@@ -601,7 +604,7 @@ fn cli_parses_start_and_mcp_bridge_grammars_and_rejects_invalid_inputs() {
             panic!("failed to parse {argv:?}: {e}");
         });
         match parsed {
-            CliCommand::Start(opts) => assert_eq!(opts.web, expected_web, "argv={argv:?}"),
+            CliCommand::Start(opts) => assert_eq!(opts.launch.web, expected_web, "argv={argv:?}"),
             other => panic!("expected Start for {argv:?}, got {other:?}"),
         }
     }

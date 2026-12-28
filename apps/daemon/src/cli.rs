@@ -69,20 +69,34 @@ struct StartArgs {
         require_equals = false
     )]
     web: Option<String>,
+    /// Exit gracefully when the parent process closes stdin (EOF or pipe error)
+    #[arg(long = "parent-stdin-eof")]
+    parent_stdin_eof: bool,
+    /// Fall back to an ephemeral loopback port (0) if the requested non-zero port is already in use
+    #[arg(long = "fallback-ephemeral-port")]
+    fallback_ephemeral_port: bool,
+    /// Emit a single-line JSON readiness frame (without token) to stdout once runtime.json is written
+    #[arg(long = "ready-stdout")]
+    ready_stdout: bool,
 }
 
 impl StartArgs {
-    fn into_launch_options(self) -> MaltordLaunchOptions {
-        MaltordLaunchOptions {
-            mode: self.env,
-            host: self.host,
-            port: self.port,
-            data_dir: self.data_dir,
-            auth_token: None,
-            extra_allowed_origins: self.allowed_origins,
-            web: map_web_arg(self.web),
-            fallback_router: None,
-            launch_resolver: None,
+    fn into_cli_options(self) -> StartCliOptions {
+        StartCliOptions {
+            launch: MaltordLaunchOptions {
+                mode: self.env,
+                host: self.host,
+                port: self.port,
+                data_dir: self.data_dir,
+                auth_token: None,
+                extra_allowed_origins: self.allowed_origins,
+                fallback_ephemeral_port: self.fallback_ephemeral_port,
+                web: map_web_arg(self.web),
+                fallback_router: None,
+                launch_resolver: None,
+            },
+            parent_stdin_eof: self.parent_stdin_eof,
+            ready_stdout: self.ready_stdout,
         }
     }
 }
@@ -114,10 +128,18 @@ fn map_web_arg(web: Option<String>) -> WebServeOption {
     }
 }
 
+/// Parsed CLI options for `maltord start`.
+#[derive(Debug, Clone)]
+pub struct StartCliOptions {
+    pub launch: MaltordLaunchOptions,
+    pub parent_stdin_eof: bool,
+    pub ready_stdout: bool,
+}
+
 /// Parsed top-level CLI command for `maltord`.
 #[derive(Debug)]
 pub enum CliCommand {
-    Start(MaltordLaunchOptions),
+    Start(StartCliOptions),
     McpBridge { url: String, token: Option<String> },
 }
 
@@ -129,14 +151,12 @@ where
 {
     let parsed = CliArgs::try_parse_from(args)?;
     let command = match parsed.command {
-        Some(CliSubcommand::Start(start_args)) => {
-            CliCommand::Start(start_args.into_launch_options())
-        }
+        Some(CliSubcommand::Start(start_args)) => CliCommand::Start(start_args.into_cli_options()),
         Some(CliSubcommand::McpBridge(bridge_args)) => CliCommand::McpBridge {
             url: bridge_args.url,
             token: bridge_args.token,
         },
-        None => CliCommand::Start(parsed.start.into_launch_options()),
+        None => CliCommand::Start(parsed.start.into_cli_options()),
     };
     Ok(command)
 }
@@ -199,7 +219,10 @@ mod tests {
                 CliCommand::Start(opts) => {
                     let expected_vec: Vec<String> =
                         expected.iter().map(|s| (*s).to_owned()).collect();
-                    assert_eq!(opts.extra_allowed_origins, expected_vec, "argv={argv:?}");
+                    assert_eq!(
+                        opts.launch.extra_allowed_origins, expected_vec,
+                        "argv={argv:?}"
+                    );
                 }
                 other => panic!("expected Start for {argv:?}, got {other:?}"),
             }
@@ -208,5 +231,42 @@ mod tests {
         // Missing value for --allowed-origin must fail closed.
         assert!(parse_cli_args(["maltord", "--allowed-origin"]).is_err());
         assert!(parse_cli_args(["maltord", "start", "--allowed-origin"]).is_err());
+    }
+
+    #[test]
+    fn cli_parses_sidecar_lifecycle_flags_with_safe_defaults() {
+        match parse_cli_args(["maltord", "start", "--port", "0"]).expect("default start args") {
+            CliCommand::Start(opts) => {
+                assert!(!opts.parent_stdin_eof);
+                assert!(!opts.ready_stdout);
+                assert!(!opts.launch.fallback_ephemeral_port);
+            }
+            other => panic!("expected Start, got {other:?}"),
+        }
+
+        for argv in [
+            vec![
+                "maltord",
+                "--parent-stdin-eof",
+                "--fallback-ephemeral-port",
+                "--ready-stdout",
+            ],
+            vec![
+                "maltord",
+                "start",
+                "--parent-stdin-eof",
+                "--fallback-ephemeral-port",
+                "--ready-stdout",
+            ],
+        ] {
+            match parse_cli_args(argv.clone()).expect("valid sidecar args") {
+                CliCommand::Start(opts) => {
+                    assert!(opts.parent_stdin_eof, "argv={argv:?}");
+                    assert!(opts.ready_stdout, "argv={argv:?}");
+                    assert!(opts.launch.fallback_ephemeral_port, "argv={argv:?}");
+                }
+                other => panic!("expected Start for {argv:?}, got {other:?}"),
+            }
+        }
     }
 }
