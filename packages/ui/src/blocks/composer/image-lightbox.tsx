@@ -1,15 +1,6 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import {
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  Cancel01Icon,
-  Delete02Icon,
-  MinusSignIcon,
-  PlusSignIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
@@ -23,6 +14,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconMinus,
+  IconPlus,
+  IconTrash,
+  IconX,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import type {
   MouseEvent,
@@ -791,11 +790,7 @@ const LightboxTopHud = ({
               />
             }
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Delete02Icon}
-              strokeWidth={1.75}
-            />
+            <IconTrash aria-hidden="true" stroke={1.75} />
           </TooltipTrigger>
           <TooltipContent side="bottom">{labels.remove}</TooltipContent>
         </Tooltip>
@@ -816,11 +811,7 @@ const LightboxTopHud = ({
             />
           }
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Cancel01Icon}
-            strokeWidth={2}
-          />
+          <IconX aria-hidden="true" stroke={2} />
         </TooltipTrigger>
         <TooltipContent side="bottom">
           <span>{labels.close}</span>
@@ -859,11 +850,7 @@ const LightboxNavArrows = ({
             />
           }
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={ArrowLeft01Icon}
-            strokeWidth={2}
-          />
+          <IconChevronLeft aria-hidden="true" stroke={2} />
         </TooltipTrigger>
         <TooltipContent side="right">
           <span>{labels.previous}</span>
@@ -888,11 +875,7 @@ const LightboxNavArrows = ({
             />
           }
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={ArrowRight01Icon}
-            strokeWidth={2}
-          />
+          <IconChevronRight aria-hidden="true" stroke={2} />
         </TooltipTrigger>
         <TooltipContent side="left">
           <span>{labels.next}</span>
@@ -954,11 +937,7 @@ const LightboxBottomHud = ({
               />
             }
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={MinusSignIcon}
-              strokeWidth={2}
-            />
+            <IconMinus aria-hidden="true" stroke={2} />
           </TooltipTrigger>
           <TooltipContent side="top">
             <span>{labels.zoomOut}</span>
@@ -1008,11 +987,7 @@ const LightboxBottomHud = ({
               />
             }
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={PlusSignIcon}
-              strokeWidth={2}
-            />
+            <IconPlus aria-hidden="true" stroke={2} />
           </TooltipTrigger>
           <TooltipContent side="top">
             <span>{labels.zoomIn}</span>
@@ -1376,17 +1351,17 @@ export const ComposerImageLightbox = ({
       {active !== undefined && (
         <DialogPortal>
           <DialogPrimitive.Backdrop
-            className="fixed inset-0 isolate z-50"
+            className="ease-out-quint fixed inset-0 isolate z-50 opacity-100 transition-opacity duration-[var(--motion-dialog-in)] data-ending-style:opacity-0 data-ending-style:duration-[var(--motion-dialog-out)] data-starting-style:opacity-0"
             data-slot="image-lightbox-overlay"
           />
           <DialogPrimitive.Popup
             aria-label={mergedLabels.dialogLabel}
-            className="bg-scrim text-scrim-foreground data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 fixed inset-0 z-50 flex flex-col overflow-hidden duration-120 outline-none"
+            className="bg-scrim text-scrim-foreground ease-out-quint fixed inset-0 z-50 flex flex-col overflow-hidden opacity-100 transition-opacity duration-[var(--motion-dialog-in)] outline-none data-ending-style:opacity-0 data-ending-style:duration-[var(--motion-dialog-out)] data-starting-style:opacity-0"
             data-slot="image-lightbox"
             finalFocus={onCloseRestoreFocus === undefined}
             initialFocus={stageRef}
           >
-            <TooltipProvider delay={300}>
+            <TooltipProvider>
               <div
                 className={cn(
                   "relative flex size-full touch-none items-center justify-center overflow-hidden outline-none select-none",

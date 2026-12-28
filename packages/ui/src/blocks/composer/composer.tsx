@@ -1,14 +1,5 @@
 "use client";
 
-import {
-  ArrowTurnForwardIcon,
-  ArrowUp02Icon,
-  Attachment01Icon,
-  Cancel01Icon,
-  FlashIcon,
-  PencilEdit01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
@@ -29,7 +20,15 @@ import {
   prefersReducedMotion,
   useSizeMorph,
 } from "@maltor/ui/hooks/use-size-morph";
-import { MOTION_DURATIONS, MOTION_EASE_OUT } from "@maltor/ui/motion/presets";
+import { MOTION_EASE_OUT, MOTION_TIERS } from "@maltor/ui/motion/presets";
+import {
+  IconArrowUp,
+  IconBolt,
+  IconCornerDownRight,
+  IconPaperclip,
+  IconPencil,
+  IconX,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import { AnimatePresence, m } from "motion/react";
 import type { ComponentProps, ReactNode } from "react";
@@ -377,16 +376,15 @@ const GlobalDropOverlay = ({
         exit={{ opacity: 0 }}
         initial={{ opacity: 0 }}
         transition={{
-          duration: MOTION_DURATIONS.fast,
+          duration: MOTION_TIERS.popover.in,
           ease: MOTION_EASE_OUT,
         }}
       >
         <div className="border-foreground/25 bg-card/95 text-muted-foreground flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-10 py-8 text-sm shadow-lg">
-          <HugeiconsIcon
+          <IconPaperclip
             aria-hidden="true"
             className="text-foreground size-6"
-            icon={Attachment01Icon}
-            strokeWidth={1.8}
+            stroke={1.8}
           />
           {label}
         </div>
@@ -1710,15 +1708,14 @@ export const ComposerBody = ({
             exit={{ opacity: 0 }}
             initial={{ opacity: 0 }}
             transition={{
-              duration: MOTION_DURATIONS.fast,
+              duration: MOTION_TIERS.popover.in,
               ease: MOTION_EASE_OUT,
             }}
           >
-            <HugeiconsIcon
+            <IconPaperclip
               aria-hidden="true"
               className="text-foreground size-4"
-              icon={Attachment01Icon}
-              strokeWidth={1.8}
+              stroke={1.8}
             />
             {context.labels.dropFiles}
           </m.div>
@@ -1765,22 +1762,12 @@ const StopGlyph = ({ className }: { readonly className?: string }) => (
 
 const DeliveryGlyph = ({ mode }: { readonly mode: ComposerDeliveryMode }) => {
   if (mode === "steer") {
-    return (
-      <HugeiconsIcon
-        aria-hidden="true"
-        icon={ArrowTurnForwardIcon}
-        strokeWidth={2}
-      />
-    );
+    return <IconCornerDownRight aria-hidden="true" stroke={2} />;
   }
   if (mode === "interrupt") {
-    return (
-      <HugeiconsIcon aria-hidden="true" icon={FlashIcon} strokeWidth={2} />
-    );
+    return <IconBolt aria-hidden="true" stroke={2} />;
   }
-  return (
-    <HugeiconsIcon aria-hidden="true" icon={ArrowUp02Icon} strokeWidth={2} />
-  );
+  return <IconArrowUp aria-hidden="true" stroke={2} />;
 };
 
 const renderBusyTooltip = ({
@@ -2053,7 +2040,7 @@ export const ComposerQueue = ({
               initial={{ opacity: 0, y: 4 }}
               key={item.id}
               transition={{
-                duration: MOTION_DURATIONS.fast,
+                duration: MOTION_TIERS.popover.in,
                 ease: MOTION_EASE_OUT,
               }}
             >
@@ -2077,11 +2064,7 @@ export const ComposerQueue = ({
                   type="button"
                   variant="ghost"
                 >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={PencilEdit01Icon}
-                    strokeWidth={1.8}
-                  />
+                  <IconPencil aria-hidden="true" stroke={1.8} />
                 </Button>
                 <Tooltip>
                   <TooltipTrigger
@@ -2116,11 +2099,7 @@ export const ComposerQueue = ({
                   type="button"
                   variant="ghost"
                 >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={Cancel01Icon}
-                    strokeWidth={2}
-                  />
+                  <IconX aria-hidden="true" stroke={2} />
                 </Button>
               </div>
             </m.li>

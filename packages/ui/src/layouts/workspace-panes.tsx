@@ -1,7 +1,6 @@
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { IconX } from "@tabler/icons-react";
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "../components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
@@ -98,17 +97,46 @@ const useClampedPaneSize = (opts: {
 };
 
 const resolveGridCols = (
+  hasDockedInspectSlot: boolean,
   showDockedInspect: boolean,
   swapped: boolean,
   width: number
 ): string => {
-  if (!showDockedInspect) {
+  if (!hasDockedInspectSlot) {
     return "minmax(0, 1fr)";
+  }
+  if (!showDockedInspect) {
+    return swapped ? "0px 0px minmax(0, 1fr)" : "minmax(0, 1fr) 0px 0px";
   }
   return swapped
     ? `${width}px var(--hairline, 0.5px) minmax(0, 1fr)`
     : `minmax(0, 1fr) var(--hairline, 0.5px) ${width}px`;
 };
+
+const resolvePrimaryRows = (
+  hasTerminal: boolean,
+  showTerminal: boolean,
+  height: number
+): string => {
+  if (!hasTerminal) {
+    return "minmax(0, 1fr)";
+  }
+  return showTerminal
+    ? `minmax(0, 1fr) var(--hairline, 0.5px) ${height}px`
+    : "minmax(0, 1fr) 0px 0px";
+};
+
+const resolvePanelDurationClass = (open: boolean): string =>
+  open
+    ? "duration-[var(--motion-panel-in)]"
+    : "duration-[var(--motion-panel-out)]";
+
+const resolveDockedPaneClass = (open: boolean): string =>
+  cn(
+    "bg-background ease-drawer flex min-h-0 min-w-0 flex-col overflow-hidden transition-[visibility]",
+    resolvePanelDurationClass(open),
+    open ? "visible" : "pointer-events-none invisible"
+  );
 
 const resolvePaneOpts = (props: WorkspacePanesProps) => ({
   closeInspectLabel: props.closeInspectLabel ?? "Close inspector",
@@ -175,11 +203,7 @@ const CompactInspectSheet = ({
           type="button"
           variant="ghost"
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Cancel01Icon}
-            strokeWidth={1.75}
-          />
+          <IconX aria-hidden="true" stroke={1.75} />
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain">
@@ -230,26 +254,102 @@ const DockedInspectPane = ({
     />
     <div
       aria-hidden={showInspect ? undefined : "true"}
-      className={cn(
-        "bg-background flex min-h-0 min-w-0 flex-col overflow-hidden",
-        showInspect ? undefined : "hidden"
-      )}
+      className={resolveDockedPaneClass(showInspect)}
       data-slot="workspace-panes-inspect"
-      style={
-        showInspect ? { gridColumn: swapped ? 1 : 3, gridRow: 1 } : undefined
-      }
+      data-state={showInspect ? "open" : "closed"}
+      inert={showInspect ? undefined : true}
+      style={{ gridColumn: swapped ? 1 : 3, gridRow: 1 }}
     >
-      {hasInspectHeader ? (
-        <div className="shrink-0" data-slot="workspace-panes-inspect-header">
-          {inspectHeader}
+      <div
+        className="flex h-full min-h-0 shrink-0 flex-col"
+        style={{ width: `${size}px` }}
+      >
+        {hasInspectHeader ? (
+          <div className="shrink-0" data-slot="workspace-panes-inspect-header">
+            {inspectHeader}
+          </div>
+        ) : null}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {inspect}
         </div>
-      ) : null}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {inspect}
       </div>
     </div>
   </>
 );
+
+const DockedTerminalPane = ({
+  defaultHeight,
+  getMaxSize,
+  minHeight,
+  onSizeChange,
+  resizeLabel,
+  showTerminal,
+  size,
+  terminal,
+}: {
+  readonly defaultHeight: number;
+  readonly getMaxSize: () => number;
+  readonly minHeight: number;
+  readonly onSizeChange: (next: number) => void;
+  readonly resizeLabel: string;
+  readonly showTerminal: boolean;
+  readonly size: number;
+  readonly terminal: ReactNode;
+}) => (
+  <>
+    <PaneResizer
+      axis="horizontal"
+      defaultSize={defaultHeight}
+      direction={-1}
+      getMaxSize={getMaxSize}
+      label={resizeLabel}
+      minSize={minHeight}
+      onSizeChange={onSizeChange}
+      size={size}
+      slot="workspace-panes-terminal-resizer"
+      style={{ gridRow: 2 }}
+      visible={showTerminal}
+    />
+    <div
+      aria-hidden={showTerminal ? undefined : "true"}
+      className={resolveDockedPaneClass(showTerminal)}
+      data-slot="workspace-panes-terminal"
+      data-state={showTerminal ? "open" : "closed"}
+      inert={showTerminal ? undefined : true}
+      style={{ gridRow: 3 }}
+    >
+      <div
+        className="flex w-full min-w-0 shrink-0 flex-col"
+        style={{ height: `${size}px` }}
+      >
+        {terminal}
+      </div>
+    </div>
+  </>
+);
+
+const useInstantSwapFlush = (
+  rootRef: React.RefObject<HTMLDivElement | null>,
+  swapped: boolean
+): void => {
+  const lastSwappedRef = useRef<boolean | null>(null);
+
+  useLayoutEffect(() => {
+    const prev = lastSwappedRef.current;
+    lastSwappedRef.current = swapped;
+    if (prev === null || prev === swapped) {
+      return;
+    }
+    const node = rootRef.current;
+    if (node === null) {
+      return;
+    }
+    node.dataset.swapping = "true";
+    // Force one layout flush while transitions are disabled so column swaps settle at 0ms before paint.
+    void node.getBoundingClientRect();
+    delete node.dataset.swapping;
+  }, [rootRef, swapped]);
+};
 
 /**
  * Unified single-layer CSS Grid multi-pane stage for Maltor workspaces.
@@ -268,9 +368,12 @@ export const WorkspacePanes = (props: WorkspacePanesProps) => {
   const hasMainHeader = hasNode(props.mainHeader);
   const hasInspectHeader = hasNode(props.inspectHeader);
   const resolvedCompact = props.compact ?? shellControls.isCompact;
+  const hasDockedInspectSlot = hasInspect && !resolvedCompact;
   const showInspect = hasInspect && (props.inspectOpen ?? true);
   const showDockedInspect = !resolvedCompact && showInspect;
   const showTerminal = hasTerminal && opts.terminalOpen;
+  const { swapped } = opts;
+  useInstantSwapFlush(rootRef, swapped);
 
   const inspectPane = useClampedPaneSize({
     containerRef: rootRef,
@@ -327,6 +430,12 @@ export const WorkspacePanes = (props: WorkspacePanesProps) => {
     <div
       className={cn(
         "bg-background grid size-full min-h-0 min-w-0 overflow-hidden",
+        hasDockedInspectSlot
+          ? cn(
+              "ease-drawer transition-[grid-template-columns]",
+              resolvePanelDurationClass(showDockedInspect)
+            )
+          : undefined,
         props.className
       )}
       data-compact={String(resolvedCompact)}
@@ -337,6 +446,7 @@ export const WorkspacePanes = (props: WorkspacePanesProps) => {
       ref={rootRef}
       style={{
         gridTemplateColumns: resolveGridCols(
+          hasDockedInspectSlot,
           showDockedInspect,
           opts.swapped,
           inspectPane.size
@@ -345,15 +455,25 @@ export const WorkspacePanes = (props: WorkspacePanesProps) => {
     >
       {/* Keep primary and inspect at fixed React child positions so swapping only mutates CSS Grid placement. */}
       <div
-        className="grid min-h-0 min-w-0 overflow-hidden"
+        className={cn(
+          "grid min-h-0 min-w-0 overflow-hidden",
+          hasTerminal
+            ? cn(
+                "ease-drawer transition-[grid-template-rows]",
+                resolvePanelDurationClass(showTerminal)
+              )
+            : undefined
+        )}
         data-slot="workspace-panes-primary"
         ref={primaryRef}
         style={{
-          gridColumn: showDockedInspect && opts.swapped ? 3 : 1,
+          gridColumn: hasDockedInspectSlot && opts.swapped ? 3 : 1,
           gridRow: 1,
-          gridTemplateRows: showTerminal
-            ? `minmax(0, 1fr) var(--hairline, 0.5px) ${terminalPane.size}px`
-            : "minmax(0, 1fr)",
+          gridTemplateRows: resolvePrimaryRows(
+            hasTerminal,
+            showTerminal,
+            terminalPane.size
+          ),
         }}
       >
         <div
@@ -371,32 +491,16 @@ export const WorkspacePanes = (props: WorkspacePanesProps) => {
           </div>
         </div>
         {hasTerminal ? (
-          <>
-            <PaneResizer
-              axis="horizontal"
-              defaultSize={opts.defaultTerminalHeight}
-              direction={-1}
-              getMaxSize={terminalPane.getMaxSize}
-              label={opts.terminalResizeLabel}
-              minSize={opts.minTerminalHeight}
-              onSizeChange={terminalPane.handleSizeChange}
-              size={terminalPane.size}
-              slot="workspace-panes-terminal-resizer"
-              style={{ gridRow: 2 }}
-              visible={showTerminal}
-            />
-            <div
-              aria-hidden={showTerminal ? undefined : "true"}
-              className={cn(
-                "bg-background flex min-h-0 min-w-0 flex-col overflow-hidden",
-                showTerminal ? undefined : "hidden"
-              )}
-              data-slot="workspace-panes-terminal"
-              style={showTerminal ? { gridRow: 3 } : undefined}
-            >
-              {props.terminal}
-            </div>
-          </>
+          <DockedTerminalPane
+            defaultHeight={opts.defaultTerminalHeight}
+            getMaxSize={terminalPane.getMaxSize}
+            minHeight={opts.minTerminalHeight}
+            onSizeChange={terminalPane.handleSizeChange}
+            resizeLabel={opts.terminalResizeLabel}
+            showTerminal={showTerminal}
+            size={terminalPane.size}
+            terminal={props.terminal}
+          />
         ) : null}
       </div>
 

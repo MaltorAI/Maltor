@@ -1,16 +1,16 @@
-import {
-  Alert02Icon,
-  ArrowUpRight01Icon,
-  CheckmarkCircle02Icon,
-  Clock01Icon,
-  MultiplicationSignCircleIcon,
-  Robot01Icon,
-  SparklesIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Card, CardContent } from "@maltor/ui/components/ui/card";
+import {
+  IconAlertTriangle,
+  IconArrowUpRight,
+  IconCircleCheck,
+  IconCircleX,
+  IconClock,
+  IconRobot,
+  IconSparkles,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 
 import { formatChatDurationMs } from "./format";
@@ -49,30 +49,30 @@ const SUBAGENT_STATUS_CONFIG: Readonly<
     {
       readonly badgeClass: string;
       readonly iconClass: string;
-      readonly icon: typeof SparklesIcon;
+      readonly icon: TablerIcon;
     }
   >
 > = {
   running: {
     badgeClass: "border-info/25 bg-info/10 text-info-foreground",
     iconClass: "text-info",
-    icon: SparklesIcon,
+    icon: IconSparkles,
   },
   completed: {
     badgeClass: "border-success/25 bg-success/10 text-success-foreground",
     iconClass: "text-success",
-    icon: CheckmarkCircle02Icon,
+    icon: IconCircleCheck,
   },
   blocked: {
     badgeClass: "border-warning/25 bg-warning/10 text-warning-foreground",
     iconClass: "text-warning",
-    icon: Alert02Icon,
+    icon: IconAlertTriangle,
   },
   failed: {
     badgeClass:
       "border-destructive/25 bg-destructive/10 text-destructive-foreground",
     iconClass: "text-destructive",
-    icon: MultiplicationSignCircleIcon,
+    icon: IconCircleX,
   },
 };
 
@@ -108,6 +108,7 @@ export const SubagentCard = ({
     ...customLabels,
   };
   const statusConfig = SUBAGENT_STATUS_CONFIG[item.status];
+  const StatusIcon = statusConfig.icon;
   const statusLabel = getStatusLabel(item.status, labels);
   const isRunning = item.status === "running";
 
@@ -126,11 +127,10 @@ export const SubagentCard = ({
               aria-hidden="true"
               className="bg-muted text-foreground flex size-6 shrink-0 items-center justify-center rounded-md"
             >
-              <HugeiconsIcon
+              <IconRobot
                 aria-hidden="true"
                 className="size-3.5"
-                icon={Robot01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
             </span>
 
@@ -158,11 +158,10 @@ export const SubagentCard = ({
             )}
             data-slot="subagent-status"
           >
-            <HugeiconsIcon
+            <StatusIcon
               aria-hidden="true"
               className={cn("size-3.5 shrink-0", statusConfig.iconClass)}
-              icon={statusConfig.icon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             <span className={cn(isRunning && "text-shimmer")}>
               {statusLabel}
@@ -195,11 +194,10 @@ export const SubagentCard = ({
                 className="text-muted-foreground inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums"
                 data-slot="subagent-duration"
               >
-                <HugeiconsIcon
+                <IconClock
                   aria-hidden="true"
                   className="size-3 shrink-0"
-                  icon={Clock01Icon}
-                  strokeWidth={1.75}
+                  stroke={1.75}
                 />
                 {formatChatDurationMs(item.durationMs)}
               </span>
@@ -216,11 +214,10 @@ export const SubagentCard = ({
                 variant="ghost"
               >
                 {labels.openThread}
-                <HugeiconsIcon
+                <IconArrowUpRight
                   aria-hidden="true"
                   className="size-3.5"
-                  icon={ArrowUpRight01Icon}
-                  strokeWidth={1.75}
+                  stroke={1.75}
                 />
               </Button>
             )}

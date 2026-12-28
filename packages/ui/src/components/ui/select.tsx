@@ -2,12 +2,11 @@
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import {
-  UnfoldMoreIcon,
-  Tick02Icon,
-  ArrowUp01Icon,
-  ArrowDown01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+  IconCheck,
+  IconChevronDown,
+  IconChevronUp,
+  IconSelector,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -54,10 +53,10 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon
         render={
-          <HugeiconsIcon
-            icon={UnfoldMoreIcon}
-            strokeWidth={2}
+          <IconSelector
+            aria-hidden="true"
             className="text-muted-foreground pointer-events-none size-4"
+            stroke={2}
           />
         }
       />
@@ -93,7 +92,7 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl shadow-md ring-1 duration-100 data-[align-trigger=true]:animate-none",
+            "bg-popover text-popover-foreground ring-foreground/10 ease-out-quint relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) scale-100 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl opacity-100 shadow-md ring-1 transition-[opacity,scale] duration-[var(--motion-popover-in)] data-ending-style:scale-[0.95] data-ending-style:opacity-0 data-ending-style:duration-[var(--motion-popover-out)] data-starting-style:scale-[0.95] data-starting-style:opacity-0 data-[align-trigger=true]:transition-none",
             className
           )}
           {...props}
@@ -142,10 +141,10 @@ function SelectItem({
           <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
         }
       >
-        <HugeiconsIcon
-          icon={Tick02Icon}
-          strokeWidth={2}
+        <IconCheck
+          aria-hidden="true"
           className="pointer-events-none"
+          stroke={2}
         />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
@@ -178,7 +177,7 @@ function SelectScrollUpButton({
       )}
       {...props}
     >
-      <HugeiconsIcon icon={ArrowUp01Icon} strokeWidth={2} />
+      <IconChevronUp aria-hidden="true" stroke={2} />
     </SelectPrimitive.ScrollUpArrow>
   );
 }
@@ -196,7 +195,7 @@ function SelectScrollDownButton({
       )}
       {...props}
     >
-      <HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2} />
+      <IconChevronDown aria-hidden="true" stroke={2} />
     </SelectPrimitive.ScrollDownArrow>
   );
 }

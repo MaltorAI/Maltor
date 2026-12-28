@@ -1,5 +1,8 @@
-import { Menu01Icon, SidebarLeftIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  IconLayoutSidebar,
+  IconLayoutSidebarFilled,
+  IconMenu2,
+} from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import {
   createContext,
@@ -13,7 +16,6 @@ import {
 
 import { Button } from "../components/ui/button";
 import { Kbd } from "../components/ui/kbd";
-import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
 import {
   Tooltip,
   TooltipContent,
@@ -83,11 +85,11 @@ export interface WorkspaceTitlebarProps {
   readonly leadingEdge?: boolean;
   /** True on whichever stage column is currently rightmost (injects right titlebar inset + compact actions). */
   readonly trailingEdge?: boolean;
-  /** Interactive controls placed after collapsed sidebar controls (`data-tauri-drag-region="false"`). */
+  /** Interactive controls placed after collapsed sidebar controls (`data-window-drag="false"`). */
   readonly leading?: ReactNode;
   /** Display title content (stays inside the draggable region). */
   readonly title?: ReactNode;
-  /** Right-aligned interactive actions (`data-tauri-drag-region="false"`). */
+  /** Right-aligned interactive actions (`data-window-drag="false"`). */
   readonly actions?: ReactNode;
   readonly className?: string;
   readonly "data-slot"?: string;
@@ -97,7 +99,7 @@ export interface WorkspaceTitlebarProps {
 export interface WorkspaceShellProps {
   /** Semantic window-control inset side; omits root attribute when undefined so CSS inherits from `html[data-titlebar-inset]`. */
   titlebarInset?: TitlebarInset;
-  /** Enables Tauri v2 `data-tauri-drag-region="deep"` / `"false"` stamping on titlebar surfaces when not fullscreen. */
+  /** Enables semantic `data-window-drag="true"` / `"false"` stamping on titlebar surfaces when not fullscreen. */
   draggableTitlebar?: boolean;
   /** Releases native titlebar inset reservations and disables drag regions when fullscreen. */
   isFullscreen?: boolean;
@@ -149,6 +151,20 @@ const clampWidth = (value: number, min: number, max: number): number =>
 const hasNode = (node: ReactNode): boolean =>
   node !== undefined && node !== null && node !== false;
 
+/** Reserves space for the stationary z-40 pinned sidebar toggle so headers never shift or overlap it. */
+const PinnedToggleSpacer = ({
+  noDragAttr,
+}: {
+  readonly noDragAttr: "false" | undefined;
+}) => (
+  <span
+    aria-hidden="true"
+    className="inline-block size-[calc(28px/var(--desktop-zoom,1))] shrink-0"
+    data-slot="workspace-shell-pinned-spacer"
+    data-window-drag={noDragAttr}
+  />
+);
+
 const resolveLayoutModeFromWidth = (
   width: number,
   allowCompact: boolean
@@ -197,7 +213,7 @@ const getInitialLayoutMode = (allowCompact: boolean): ShellLayoutMode => {
 };
 
 /**
- * Flush, single-row titlebar using CSS inset tokens and Tauri v2 `data-tauri-drag-region="deep"`/`"false"`.
+ * Flush, single-row titlebar using CSS inset tokens and semantic `data-window-drag="true"`/`"false"`.
  * Middle `flex-1` title space stays draggable; interactive slot wrappers explicitly opt out.
  */
 export const WorkspaceTitlebar = ({
@@ -213,7 +229,7 @@ export const WorkspaceTitlebar = ({
   const controls = useWorkspaceShellControls();
   const Root = as;
   const isDragEnabled = controls.draggableTitlebar && !controls.isFullscreen;
-  const dragAttr = isDragEnabled ? "deep" : undefined;
+  const dragAttr = isDragEnabled ? "true" : undefined;
   const noDragAttr = isDragEnabled ? "false" : undefined;
 
   let leftPadding = "pl-3";
@@ -232,21 +248,24 @@ export const WorkspaceTitlebar = ({
   return (
     <Root
       className={cn(
-        "flex h-[var(--shell-titlebar-height)] w-full min-w-0 shrink-0 items-center gap-2 select-none",
+        "ease-drawer flex h-[var(--shell-titlebar-height)] w-full min-w-0 shrink-0 items-center gap-2 transition-[padding-left] select-none",
+        controls.isSidebarDockedOpen
+          ? "duration-[var(--motion-panel-in)]"
+          : "duration-[var(--motion-panel-out)]",
         controls.isCompact ? "shell-safe-top" : undefined,
         leftPadding,
         rightPadding,
         className
       )}
       data-slot={dataSlot}
-      data-tauri-drag-region={dragAttr}
+      data-window-drag={dragAttr}
     >
       {leadingEdge ? controls.collapsedControls : null}
       {hasNode(leading) ? (
         <div
           className="flex shrink-0 items-center gap-1"
           data-slot="workspace-shell-header-leading"
-          data-tauri-drag-region={noDragAttr}
+          data-window-drag={noDragAttr}
         >
           {leading}
         </div>
@@ -261,7 +280,7 @@ export const WorkspaceTitlebar = ({
         <div
           className="flex shrink-0 items-center gap-1"
           data-slot="workspace-shell-header-actions"
-          data-tauri-drag-region={noDragAttr}
+          data-window-drag={noDragAttr}
         >
           {showCompactActions ? controls.compactHeaderActions : null}
           {actions}
@@ -371,7 +390,7 @@ const useSidebarState = (
   };
 };
 
-const WorkspaceSidebarSheet = ({
+const WorkspaceSidebarDrawer = ({
   collapsedSidebarActions,
   dragAttr,
   noDragAttr,
@@ -381,10 +400,10 @@ const WorkspaceSidebarSheet = ({
   sidebarHeader,
   sidebarHeaderActions,
   sidebarLabel,
-  toggleButton,
+  width,
 }: {
   readonly collapsedSidebarActions: ReactNode;
-  readonly dragAttr: "deep" | undefined;
+  readonly dragAttr: "true" | undefined;
   readonly noDragAttr: "false" | undefined;
   readonly onOpenChange: (open: boolean) => void;
   readonly open: boolean;
@@ -392,39 +411,65 @@ const WorkspaceSidebarSheet = ({
   readonly sidebarHeader: ReactNode;
   readonly sidebarHeaderActions: ReactNode;
   readonly sidebarLabel: string;
-  readonly toggleButton: ReactNode;
+  readonly width: number;
 }) => (
-  <Sheet onOpenChange={onOpenChange} open={open}>
-    <SheetContent
-      className="bg-sidebar text-sidebar-foreground flex h-full w-64 max-w-[85vw] flex-col gap-0 border-0 p-0"
+  <>
+    <div
+      aria-hidden="true"
+      className={cn(
+        "ease-out-quint absolute inset-0 z-30 bg-black/10 transition-[opacity,visibility]",
+        open
+          ? "visible opacity-100 duration-[var(--motion-dialog-in)]"
+          : "pointer-events-none invisible opacity-0 duration-[var(--motion-dialog-out)]"
+      )}
+      data-slot="workspace-shell-drawer-backdrop"
+      data-state={open ? "open" : "closed"}
+      data-window-drag={open ? noDragAttr : undefined}
+      onClick={() => {
+        onOpenChange(false);
+      }}
+    />
+    <aside
+      aria-hidden={open ? undefined : "true"}
+      aria-label={sidebarLabel}
+      className={cn(
+        "bg-sidebar text-sidebar-foreground border-border ease-drawer absolute inset-y-0 left-0 z-30 flex h-full max-w-[85vw] flex-col border-r shadow-lg transition-[translate,visibility]",
+        open
+          ? "visible translate-x-0 duration-[var(--motion-sheet-in)]"
+          : "pointer-events-none invisible -translate-x-full duration-[var(--motion-sheet-out)]"
+      )}
       data-slot="workspace-shell-drawer"
-      showCloseButton={false}
-      side="left"
+      data-state={open ? "open" : "closed"}
+      inert={open ? undefined : true}
+      style={{ width: `${width}px` }}
     >
-      <SheetTitle className="sr-only">{sidebarLabel}</SheetTitle>
       <div
         className="shell-titlebar-inset-left flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 select-none"
         data-slot="workspace-shell-drawer-header"
-        data-tauri-drag-region={dragAttr}
+        data-window-drag={open ? dragAttr : undefined}
       >
+        {/* Reserve space for the stationary z-40 pinned sidebar toggle so it never moves when the drawer slides. */}
+        <PinnedToggleSpacer noDragAttr={noDragAttr} />
         <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
           {sidebarHeader}
         </div>
-        <div
-          className="flex shrink-0 items-center gap-1"
-          data-slot="workspace-shell-drawer-header-actions"
-          data-tauri-drag-region={noDragAttr}
-        >
-          {collapsedSidebarActions}
-          {sidebarHeaderActions}
-          {toggleButton}
-        </div>
+        {open &&
+        (hasNode(collapsedSidebarActions) || hasNode(sidebarHeaderActions)) ? (
+          <div
+            className="flex shrink-0 items-center gap-1"
+            data-slot="workspace-shell-drawer-header-actions"
+            data-window-drag={noDragAttr}
+          >
+            {collapsedSidebarActions}
+            {sidebarHeaderActions}
+          </div>
+        ) : null}
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {sidebar}
       </div>
-    </SheetContent>
-  </Sheet>
+    </aside>
+  </>
 );
 
 const WorkspaceDockedSidebar = ({
@@ -435,58 +480,81 @@ const WorkspaceDockedSidebar = ({
   minWidth,
   noDragAttr,
   onWidthChange,
+  open,
   resizeSidebarLabel,
   sidebar,
   sidebarHeader,
   sidebarHeaderActions,
   sidebarLabel,
-  toggleButton,
   width,
 }: {
   readonly collapsedSidebarActions: ReactNode;
   readonly defaultWidth: number;
-  readonly dragAttr: "deep" | undefined;
+  readonly dragAttr: "true" | undefined;
   readonly maxWidth: number;
   readonly minWidth: number;
   readonly noDragAttr: "false" | undefined;
   readonly onWidthChange: (next: number) => void;
+  readonly open: boolean;
   readonly resizeSidebarLabel: string;
   readonly sidebar: ReactNode;
   readonly sidebarHeader: ReactNode;
   readonly sidebarHeaderActions: ReactNode;
   readonly sidebarLabel: string;
-  readonly toggleButton: ReactNode;
   readonly width: number;
 }) => (
   <aside
+    aria-hidden={open ? undefined : "true"}
     aria-label={sidebarLabel}
-    className="bg-sidebar text-sidebar-foreground relative flex h-full min-h-0 shrink-0 flex-col"
+    className={cn(
+      "bg-sidebar text-sidebar-foreground ease-drawer relative flex h-full min-h-0 shrink-0 flex-col transition-[width,visibility]",
+      open
+        ? "visible duration-[var(--motion-panel-in)]"
+        : "pointer-events-none invisible duration-[var(--motion-panel-out)]"
+    )}
     data-slot="workspace-shell-sidebar"
-    style={{ width: `${width}px` }}
+    data-state={open ? "open" : "closed"}
+    inert={open ? undefined : true}
+    style={{ width: open ? `${width}px` : "0px" }}
   >
     <div
-      className="shell-titlebar-inset-left flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 select-none"
-      data-slot="workspace-shell-sidebar-header"
-      data-tauri-drag-region={dragAttr}
+      className="flex size-full min-h-0 flex-col overflow-hidden"
+      data-slot="workspace-shell-sidebar-clip"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
-        {sidebarHeader}
-      </div>
       <div
-        className="flex shrink-0 items-center gap-1"
-        data-slot="workspace-shell-sidebar-header-actions"
-        data-tauri-drag-region={noDragAttr}
+        className="flex h-full min-h-0 shrink-0 flex-col"
+        style={{ width: `${width}px` }}
       >
-        {collapsedSidebarActions}
-        {sidebarHeaderActions}
-        {toggleButton}
+        <div
+          className="shell-titlebar-inset-left flex h-[var(--shell-titlebar-height)] shrink-0 items-center gap-2 pr-2 select-none"
+          data-slot="workspace-shell-sidebar-header"
+          data-window-drag={open ? dragAttr : undefined}
+        >
+          {/* Reserve space for the pinned leading sidebar toggle so header content never overlaps it. */}
+          <PinnedToggleSpacer noDragAttr={noDragAttr} />
+          <div className="flex min-w-0 flex-1 items-center gap-2 leading-none">
+            {sidebarHeader}
+          </div>
+          {open &&
+          (hasNode(collapsedSidebarActions) ||
+            hasNode(sidebarHeaderActions)) ? (
+            <div
+              className="flex shrink-0 items-center gap-1"
+              data-slot="workspace-shell-sidebar-header-actions"
+              data-window-drag={noDragAttr}
+            >
+              {collapsedSidebarActions}
+              {sidebarHeaderActions}
+            </div>
+          ) : null}
+        </div>
+        <div
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          data-slot="workspace-shell-sidebar-body"
+        >
+          {sidebar}
+        </div>
       </div>
-    </div>
-    <div
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      data-slot="workspace-shell-sidebar-body"
-    >
-      {sidebar}
     </div>
     <PaneResizer
       axis="vertical"
@@ -499,6 +567,7 @@ const WorkspaceDockedSidebar = ({
       size={width}
       slot="workspace-shell-resizer"
       variant="sidebar"
+      visible={open}
     />
   </aside>
 );
@@ -515,36 +584,46 @@ const WorkspaceSidebarToggle = ({
   readonly label: string;
   readonly onToggle: () => void;
   readonly shortcut: string | undefined;
-}) => (
-  <Tooltip>
-    <TooltipTrigger
-      data-slot="workspace-shell-sidebar-trigger"
-      render={
-        <Button
-          aria-expanded={isOpen}
-          aria-label={label}
-          className="text-muted-foreground hover:text-foreground shrink-0"
-          onClick={onToggle}
-          size="icon-sm"
-          type="button"
-          variant="ghost"
-        >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={isCompact ? Menu01Icon : SidebarLeftIcon}
-            strokeWidth={1.75}
-          />
-        </Button>
-      }
-    />
-    <TooltipContent side="bottom">
-      <span>{label}</span>
-      {shortcut !== undefined && shortcut.length > 0 ? (
-        <Kbd>{shortcut}</Kbd>
-      ) : null}
-    </TooltipContent>
-  </Tooltip>
-);
+}) => {
+  let icon = <IconLayoutSidebar aria-hidden="true" stroke={1.75} />;
+  if (isCompact) {
+    icon = <IconMenu2 aria-hidden="true" stroke={1.75} />;
+  } else if (isOpen) {
+    icon = <IconLayoutSidebarFilled aria-hidden="true" />;
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        data-slot="workspace-shell-sidebar-trigger"
+        render={
+          <Button
+            aria-expanded={isOpen}
+            aria-label={label}
+            className={cn(
+              "shrink-0",
+              isOpen
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+            onClick={onToggle}
+            size="icon-sm"
+            type="button"
+            variant="ghost"
+          >
+            {icon}
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>{label}</span>
+        {shortcut !== undefined && shortcut.length > 0 ? (
+          <Kbd>{shortcut}</Kbd>
+        ) : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+};
 
 const resolveShellDefaults = (props: WorkspaceShellProps) => ({
   allowCompact: props.allowCompact ?? true,
@@ -602,7 +681,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
   const isOpen = hasSidebar && state.open;
   const isDockedOpen = isOpen && !isOverlay;
   const isDragEnabled = defaults.draggableTitlebar && !defaults.isFullscreen;
-  const dragAttr = isDragEnabled ? "deep" : undefined;
+  const dragAttr = isDragEnabled ? "true" : undefined;
   const noDragAttr = isDragEnabled ? "false" : undefined;
   const hasBottomBar = isCompact && hasNode(bottomBar);
   const { handleOpenChange } = state;
@@ -632,8 +711,34 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
     ]
   );
 
+  useEffect(() => {
+    if (!isOverlay || !isOpen) {
+      return () => {
+        // No active overlay drawer to dismiss.
+      };
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || event.defaultPrevented) {
+        return;
+      }
+      // Keep Escape scoped to any top-level modal dialog before closing the shell drawer.
+      if (
+        document.querySelector(
+          '[data-slot="dialog-content"], [data-slot="alert-dialog-content"]'
+        ) !== null
+      ) {
+        return;
+      }
+      handleOpenChange(false);
+    };
+    globalThis.window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      globalThis.window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [handleOpenChange, isOpen, isOverlay]);
+
   const showCollapsedActionsInStage =
-    !isDockedOpen && !isOpen && hasNode(collapsedSidebarActions);
+    !isOpen && hasNode(collapsedSidebarActions);
 
   const collapsedControls = useMemo(() => {
     if (isDockedOpen || (!hasSidebar && !showCollapsedActionsInStage)) {
@@ -643,9 +748,9 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
       <div
         className="flex shrink-0 items-center gap-1"
         data-slot="workspace-shell-collapsed-controls"
-        data-tauri-drag-region={noDragAttr}
+        data-window-drag={noDragAttr}
       >
-        {toggleButton}
+        {hasSidebar ? <PinnedToggleSpacer noDragAttr={noDragAttr} /> : null}
         {showCollapsedActionsInStage ? collapsedSidebarActions : null}
       </div>
     );
@@ -655,7 +760,6 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
     isDockedOpen,
     noDragAttr,
     showCollapsedActionsInStage,
-    toggleButton,
   ]);
 
   const controlsValue = useMemo<WorkspaceShellControls>(
@@ -698,7 +802,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
     <WorkspaceShellControlsContext value={controlsValue}>
       <div
         className={cn(
-          "bg-background text-foreground flex h-dvh min-h-0 w-full overflow-hidden",
+          "bg-background text-foreground relative flex h-dvh min-h-0 w-full overflow-hidden",
           isCompact && !hasBottomBar ? "shell-safe-bottom" : undefined,
           className
         )}
@@ -712,7 +816,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
         data-titlebar-inset={resolvedTitlebarInsetAttr}
         ref={rootRef}
       >
-        {isDockedOpen ? (
+        {hasSidebar && !isOverlay ? (
           <WorkspaceDockedSidebar
             collapsedSidebarActions={collapsedSidebarActions}
             defaultWidth={state.defaultWidth}
@@ -721,18 +825,18 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
             minWidth={state.minWidth}
             noDragAttr={noDragAttr}
             onWidthChange={state.handleWidthChange}
+            open={isDockedOpen}
             resizeSidebarLabel={defaults.resizeSidebarLabel}
             sidebar={sidebar}
             sidebarHeader={sidebarHeader}
             sidebarHeaderActions={sidebarHeaderActions}
             sidebarLabel={defaults.sidebarLabel}
-            toggleButton={toggleButton}
             width={state.width}
           />
         ) : null}
 
         {hasSidebar && isOverlay ? (
-          <WorkspaceSidebarSheet
+          <WorkspaceSidebarDrawer
             collapsedSidebarActions={collapsedSidebarActions}
             dragAttr={dragAttr}
             noDragAttr={noDragAttr}
@@ -742,7 +846,7 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
             sidebarHeader={sidebarHeader}
             sidebarHeaderActions={sidebarHeaderActions}
             sidebarLabel={defaults.sidebarLabel}
-            toggleButton={toggleButton}
+            width={state.width}
           />
         ) : null}
 
@@ -779,6 +883,25 @@ export const WorkspaceShell = (props: WorkspaceShellProps) => {
             </div>
           ) : null}
         </div>
+
+        {/* Keep after titlebar containers so Blink's DOM-order drag-region accumulator subtracts no-drag last. */}
+        {hasSidebar ? (
+          <section
+            aria-label={defaults.toggleSidebarLabel}
+            className={cn(
+              "shell-titlebar-inset-left pointer-events-none absolute top-0 left-0 z-40 flex h-[var(--shell-titlebar-height)] items-center",
+              isCompact ? "shell-safe-top" : undefined
+            )}
+            data-slot="workspace-shell-pinned-controls"
+          >
+            <div
+              className="pointer-events-auto flex shrink-0 items-center gap-1"
+              data-window-drag={noDragAttr}
+            >
+              {toggleButton}
+            </div>
+          </section>
+        ) : null}
 
         {overlays}
       </div>

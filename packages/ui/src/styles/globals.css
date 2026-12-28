@@ -233,6 +233,20 @@
 
   --radius: 0.375rem;
 
+  /* Asymmetric desktop motion durations (emil-design-eng aligned: faster exit than enter) */
+  --motion-instant-in: 120ms;
+  --motion-instant-out: 100ms;
+  --motion-tooltip-in: 125ms;
+  --motion-tooltip-out: 100ms;
+  --motion-popover-in: 200ms;
+  --motion-popover-out: 150ms;
+  --motion-dialog-in: 250ms;
+  --motion-dialog-out: 190ms;
+  --motion-panel-in: 240ms;
+  --motion-panel-out: 210ms;
+  --motion-sheet-in: 360ms;
+  --motion-sheet-out: 260ms;
+
   /* Active shell layout variables read by layouts/* */
   --desktop-zoom: 1;
   --shell-titlebar-inset-left: 0px;
@@ -314,12 +328,30 @@ html[data-platform="linux"] {
   --ui-text-lg: 1.0625rem;
 }
 
-/* Disable software-readback backdrop blur on Linux WebKitGTK (WQ-02). */
-html[data-platform="linux"] *,
-html[data-platform="linux"] *::before,
-html[data-platform="linux"] *::after {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+/* Electron/Chromium frameless titlebar drag regions driven by semantic `data-window-drag`. */
+[data-window-drag="true"] {
+  -webkit-app-region: drag;
+}
+
+[data-window-drag="false"],
+[data-window-drag="true"]
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    label,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role="combobox"],
+    [role="radio"],
+    [role="switch"],
+    [role="menuitem"],
+    [contenteditable="true"]
+  ) {
+  -webkit-app-region: no-drag;
 }
 
 /* Reset sidebar active accent back to neutral 0%-tint gray when the desktop window loses focus (DN-18).
@@ -441,7 +473,7 @@ a[href] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Prevent iOS Safari tap auto-zoom on coarse-pointer touch devices without inflating inputs in Tauri desktop windows (DD-06). */
+/* Prevent iOS Safari tap auto-zoom on coarse-pointer touch devices without inflating inputs in desktop windows (DD-06). */
 @media (pointer: coarse) {
   html:not([data-host="desktop"])
     :is(
@@ -689,7 +721,7 @@ html {
 ) {
   translate: none !important;
   transition-property: color, background-color, border-color, opacity;
-  transition-duration: 100ms;
+  transition-duration: var(--motion-instant-out);
   transition-timing-function: var(--ease-out-quint);
 }
 
@@ -705,7 +737,7 @@ html {
     select
   ):not([data-focus-tier="ambient"]):not([data-focus-tier="ambient"] *) {
   transition-property: color, background-color, border-color, box-shadow;
-  transition-duration: 120ms;
+  transition-duration: var(--motion-instant-in);
   transition-timing-function: var(--ease-out-quint);
 }
 
@@ -894,19 +926,6 @@ html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover {
   background-color: oklch(0 0 0 / 50%);
 }
 
-/* Restrained desktop overlay enter/exit timing on pure upstream Dialog, Popover, Select, Tooltip, Toast. */
-:where(
-  [data-slot="dialog-overlay"],
-  [data-slot="dialog-content"],
-  [data-slot="popover-content"],
-  [data-slot="select-content"],
-  [data-slot="tooltip-content"]
-) {
-  --tw-duration: 120ms;
-  animation-duration: 120ms;
-  transition-duration: 120ms;
-}
-
 /* Global 0.5px hairline mapping across border, ring-1, inset-ring-1, separators, and upstream popup rings. */
 [data-slot="separator"][data-orientation="horizontal"],
 [data-slot$="-separator"] {
@@ -1024,6 +1043,7 @@ html[data-window-focused="false"]
   :where(
     [data-slot="workspace-shell-header"],
     [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-pinned-controls"],
     [data-slot="workspace-titlebar"],
     [data-slot="workspace-panes-main-header"],
     [data-slot="workspace-panes-inspect-header"]
@@ -1207,14 +1227,48 @@ html[data-theme-switching="true"] *::after {
   animation-duration: 0ms !important;
 }
 
+/* Gentler, not zero: drop spatial movement under reduced motion while preserving subtle opacity fades. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  :where(
+    [data-slot="workspace-shell-sidebar"],
+    [data-slot="workspace-shell-drawer"],
+    [data-slot="workspace-shell-drawer-backdrop"],
+    [data-slot="workspace-panes"],
+    [data-slot="workspace-panes-primary"],
+    [data-slot="workspace-panes-inspect"],
+    [data-slot="workspace-panes-terminal"],
+    [data-slot="workspace-shell-header"],
+    [data-slot="workspace-titlebar"]
+  ) {
+    transition-duration: 0.01ms !important;
+  }
+
+  :where(
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="tooltip-content"]
+  ):is([data-starting-style], [data-ending-style]) {
+    scale: 1 !important;
+  }
+
+  :where(
+    [data-slot="sheet-content"],
+    [data-slot="workspace-panes-inspect-sheet"]
+  ):is([data-starting-style], [data-ending-style]) {
+    translate: 0 0 !important;
+    opacity: 0 !important;
   }
 }
 
@@ -1286,6 +1340,7 @@ html[data-host="desktop"]
 html[data-host="desktop"]
   :where(
     [data-slot="workspace-shell-sidebar-header-actions"],
+    [data-slot="workspace-shell-drawer-header-actions"],
     [data-slot="workspace-shell-collapsed-controls"],
     [data-slot="workspace-shell-header-leading"],
     [data-slot="workspace-shell-header-actions"]
@@ -1297,6 +1352,7 @@ html[data-host="desktop"]
   :where(
     [data-slot="workspace-shell-sidebar-header"],
     [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-shell-pinned-controls"],
     [data-slot="workspace-titlebar"]
   )
   [data-slot="button"] {
@@ -1308,6 +1364,7 @@ html[data-host="desktop"]
   :where(
     [data-slot="workspace-shell-sidebar-header"],
     [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-shell-pinned-controls"],
     [data-slot="workspace-titlebar"]
   )
   [data-slot="button"][data-size^="icon"] {
@@ -1318,6 +1375,7 @@ html[data-host="desktop"]
   :where(
     [data-slot="workspace-shell-sidebar-header"],
     [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-shell-pinned-controls"],
     [data-slot="workspace-titlebar"]
   )
   [data-slot="button"]
@@ -1342,4 +1400,25 @@ html[data-resizing="true"],
 html[data-resizing="true"] * {
   user-select: none !important;
   -webkit-user-select: none !important;
+}
+
+/* Suppress layout transitions while actively dragging a sidebar/pane resizer so panes track the pointer 1:1. */
+html[data-resizing="true"]
+  :is(
+    [data-slot="workspace-shell-sidebar"],
+    [data-slot="workspace-panes"],
+    [data-slot="workspace-panes-primary"],
+    [data-slot="workspace-panes-inspect"],
+    [data-slot="workspace-panes-terminal"],
+    [data-slot="workspace-shell-header"],
+    [data-slot="workspace-titlebar"]
+  ) {
+  transition-duration: 0ms !important;
+}
+
+/* Snap WorkspacePanes column swaps instantaneously at 0ms without interpolating grid tracks. */
+[data-slot="workspace-panes"][data-swapping="true"],
+[data-slot="workspace-panes"][data-swapping="true"]
+  :is([data-slot="workspace-panes-inspect"], [data-slot="workspace-titlebar"]) {
+  transition-duration: 0ms !important;
 }

@@ -360,4 +360,159 @@ describe("workspace-panes", () => {
       terminalCallbacks: [280, 140, 234],
     });
   });
+
+  it("transitions 3-track grid templates and inert/data-state on inspect and terminal toggle without unmounting", () => {
+    const mainMounts = vi.fn<() => void>();
+    const inspectMounts = vi.fn<() => void>();
+    const terminalMounts = vi.fn<() => void>();
+
+    const renderState = (
+      inspectOpen: boolean,
+      terminalOpen: boolean,
+      swapped = false
+    ) => {
+      act(() => {
+        root.render(
+          <WorkspacePanes
+            compact={false}
+            inspect={
+              <StatefulProbe id="inspect-probe" onMount={inspectMounts} />
+            }
+            inspectOpen={inspectOpen}
+            main={<StatefulProbe id="main-probe" onMount={mainMounts} />}
+            swapped={swapped}
+            terminal={
+              <StatefulProbe id="terminal-probe" onMount={terminalMounts} />
+            }
+            terminalOpen={terminalOpen}
+          />
+        );
+      });
+    };
+
+    renderState(true, true, false);
+    const grid = requireEl(container, '[data-slot="workspace-panes"]');
+    const primary = requireEl(
+      container,
+      '[data-slot="workspace-panes-primary"]'
+    );
+    const inspect = requireEl(
+      container,
+      '[data-slot="workspace-panes-inspect"]'
+    );
+    const terminal = requireEl(
+      container,
+      '[data-slot="workspace-panes-terminal"]'
+    );
+    const mainBtn = requireEl(container, '[data-testid="main-probe"]');
+    const inspectBtn = requireEl(container, '[data-testid="inspect-probe"]');
+    const terminalBtn = requireEl(container, '[data-testid="terminal-probe"]');
+
+    act(() => {
+      mainBtn.click();
+      inspectBtn.click();
+      terminalBtn.click();
+    });
+
+    const bothOpen = {
+      cols: grid.style.gridTemplateColumns,
+      inspectAriaHidden: inspect.getAttribute("aria-hidden"),
+      inspectInert: inspect.hasAttribute("inert"),
+      inspectState: inspect.dataset.state,
+      rows: primary.style.gridTemplateRows,
+      terminalAriaHidden: terminal.getAttribute("aria-hidden"),
+      terminalInert: terminal.hasAttribute("inert"),
+      terminalState: terminal.dataset.state,
+    };
+
+    renderState(false, false, false);
+    const bothClosed = {
+      cols: grid.style.gridTemplateColumns,
+      inspectAriaHidden: inspect.getAttribute("aria-hidden"),
+      inspectInert: inspect.hasAttribute("inert"),
+      inspectState: inspect.dataset.state,
+      rows: primary.style.gridTemplateRows,
+      terminalAriaHidden: terminal.getAttribute("aria-hidden"),
+      terminalInert: terminal.hasAttribute("inert"),
+      terminalState: terminal.dataset.state,
+    };
+
+    let sawSwappingDuringFlush = false;
+    const origGetRect = grid.getBoundingClientRect.bind(grid);
+    vi.spyOn(grid, "getBoundingClientRect").mockImplementation(() => {
+      if (grid.dataset.swapping === "true") {
+        sawSwappingDuringFlush = true;
+      }
+      return origGetRect();
+    });
+
+    renderState(false, false, true);
+    const closedSwappedCols = grid.style.gridTemplateColumns;
+    const swappingClearedAfterFlush = grid.dataset.swapping === undefined;
+
+    renderState(true, true, true);
+    const reopenedSwapped = {
+      cols: grid.style.gridTemplateColumns,
+      inspectState: inspect.dataset.state,
+      mountCounts: [
+        mainMounts.mock.calls.length,
+        inspectMounts.mock.calls.length,
+        terminalMounts.mock.calls.length,
+      ],
+      preservedTicks: [
+        mainBtn.textContent,
+        inspectBtn.textContent,
+        terminalBtn.textContent,
+      ],
+      rows: primary.style.gridTemplateRows,
+      sameNodes: [
+        requireEl(container, '[data-testid="main-probe"]') === mainBtn,
+        requireEl(container, '[data-testid="inspect-probe"]') === inspectBtn,
+        requireEl(container, '[data-testid="terminal-probe"]') === terminalBtn,
+      ],
+      sawSwappingDuringFlush,
+      swappingClearedAfterFlush,
+      terminalState: terminal.dataset.state,
+    };
+
+    expect({
+      bothClosed,
+      bothOpen,
+      closedSwappedCols,
+      reopenedSwapped,
+    }).toStrictEqual({
+      bothClosed: {
+        cols: "minmax(0, 1fr) 0px 0px",
+        inspectAriaHidden: "true",
+        inspectInert: true,
+        inspectState: "closed",
+        rows: "minmax(0, 1fr) 0px 0px",
+        terminalAriaHidden: "true",
+        terminalInert: true,
+        terminalState: "closed",
+      },
+      bothOpen: {
+        cols: "minmax(0, 1fr) var(--hairline, 0.5px) 320px",
+        inspectAriaHidden: null,
+        inspectInert: false,
+        inspectState: "open",
+        rows: "minmax(0, 1fr) var(--hairline, 0.5px) 234px",
+        terminalAriaHidden: null,
+        terminalInert: false,
+        terminalState: "open",
+      },
+      closedSwappedCols: "0px 0px minmax(0, 1fr)",
+      reopenedSwapped: {
+        cols: "320px var(--hairline, 0.5px) minmax(0, 1fr)",
+        inspectState: "open",
+        mountCounts: [1, 1, 1],
+        preservedTicks: ["1", "1", "1"],
+        rows: "minmax(0, 1fr) var(--hairline, 0.5px) 234px",
+        sameNodes: [true, true, true],
+        sawSwappingDuringFlush: true,
+        swappingClearedAfterFlush: true,
+        terminalState: "open",
+      },
+    });
+  });
 });

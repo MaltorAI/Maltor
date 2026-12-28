@@ -1,9 +1,3 @@
-import {
-  CheckmarkCircle02Icon,
-  HelpCircleIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -13,6 +7,11 @@ import {
   CardHeader,
 } from "@maltor/ui/components/ui/card";
 import { Input } from "@maltor/ui/components/ui/input";
+import {
+  IconCheck,
+  IconCircleCheck,
+  IconHelpCircle,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import type { KeyboardEventHandler } from "react";
 import { useId, useRef, useState } from "react";
@@ -176,12 +175,7 @@ const QuestionOptionRow = ({
       )}
     >
       {isSelected ? (
-        <HugeiconsIcon
-          aria-hidden="true"
-          className="size-2.5"
-          icon={Tick02Icon}
-          strokeWidth={2.5}
-        />
+        <IconCheck aria-hidden="true" className="size-2.5" stroke={2.5} />
       ) : null}
     </span>
 
@@ -435,11 +429,10 @@ export const QuestionCard = ({
       <CardHeader className="gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-info-foreground inline-flex shrink-0 items-center gap-1 text-xs font-medium">
-            <HugeiconsIcon
+            <IconHelpCircle
               aria-hidden="true"
               className="text-info size-3.5 shrink-0"
-              icon={HelpCircleIcon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             {labels.heading}
           </span>
@@ -455,11 +448,10 @@ export const QuestionCard = ({
               className="border-success/25 bg-success/10 text-success-foreground ms-auto inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
               data-slot="question-answered-badge"
             >
-              <HugeiconsIcon
+              <IconCircleCheck
                 aria-hidden="true"
                 className="text-success size-3.5 shrink-0"
-                icon={CheckmarkCircle02Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
               {labels.answered}
             </span>

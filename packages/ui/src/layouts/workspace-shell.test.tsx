@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
 
-import {
-  FilterHorizontalIcon,
-  PencilEdit02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { IconAdjustmentsHorizontal, IconEdit } from "@tabler/icons-react";
 import { act, useEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -78,6 +74,28 @@ const emitResize = (target: Element, width: number, height: number): void => {
     };
     record.notify([entry], record.observer);
   }
+};
+
+const StatefulSidebarProbe = ({
+  onMount,
+}: {
+  readonly onMount: () => void;
+}) => {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    onMount();
+  }, [onMount]);
+  return (
+    <button
+      data-testid="sidebar-counter"
+      onClick={() => {
+        setCount((prev) => prev + 1);
+      }}
+      type="button"
+    >
+      {count}
+    </button>
+  );
 };
 
 describe("workspace-shell", () => {
@@ -226,7 +244,7 @@ describe("workspace-shell", () => {
     });
   });
 
-  it("stamps Tauri v2 data-tauri-drag-region deep/false when draggableTitlebar is enabled and strips them in fullscreen", () => {
+  it("stamps semantic data-window-drag true/false when draggableTitlebar is enabled and omits them when disabled or fullscreen", () => {
     act(() => {
       root.render(
         <TooltipProvider delay={0}>
@@ -239,7 +257,7 @@ describe("workspace-shell", () => {
                 type="button"
                 variant="ghost"
               >
-                <HugeiconsIcon aria-hidden="true" icon={PencilEdit02Icon} />
+                <IconEdit aria-hidden="true" />
               </Button>
             }
             draggableTitlebar
@@ -256,7 +274,7 @@ describe("workspace-shell", () => {
                 type="button"
                 variant="ghost"
               >
-                <HugeiconsIcon aria-hidden="true" icon={FilterHorizontalIcon} />
+                <IconAdjustmentsHorizontal aria-hidden="true" />
               </Button>
             }
             toggleSidebarShortcut="⌘B"
@@ -295,12 +313,17 @@ describe("workspace-shell", () => {
     const expandedDrag = {
       filterInSidebar:
         sidebarHeader.querySelector('[data-testid="filter-action"]') !== null,
-      headerActionsDrag: headerActions.dataset.tauriDragRegion,
-      headerLeadingDrag: headerLeading.dataset.tauriDragRegion,
-      mainHeaderDrag: mainHeader.dataset.tauriDragRegion,
-      sidebarActionsDrag: sidebarHeaderActions.dataset.tauriDragRegion,
-      sidebarHeaderDrag: sidebarHeader.dataset.tauriDragRegion,
-      titleDrag: titleSlot.dataset.tauriDragRegion,
+      headerActionsDrag: headerActions.dataset.windowDrag,
+      headerLeadingDrag: headerLeading.dataset.windowDrag,
+      mainHeaderDrag: mainHeader.dataset.windowDrag,
+      resizerDrag: requireEl(container, '[data-slot="workspace-shell-resizer"]')
+        .dataset.windowDrag,
+      sidebarActionsDrag: sidebarHeaderActions.dataset.windowDrag,
+      sidebarHeaderDrag: sidebarHeader.dataset.windowDrag,
+      tauriDragNodes: [...document.querySelectorAll("*")].filter((el) =>
+        el.getAttributeNames().some((attr) => attr.includes("tauri-drag"))
+      ).length,
+      titleDrag: titleSlot.dataset.windowDrag,
     };
 
     // Collapse sidebar: collapsed controls opt out of drag.
@@ -315,7 +338,7 @@ describe("workspace-shell", () => {
       '[data-slot="workspace-shell-collapsed-controls"]'
     );
     const collapsedDrag = {
-      collapsedControlsDrag: collapsedControls.dataset.tauriDragRegion,
+      collapsedControlsDrag: collapsedControls.dataset.windowDrag,
       filterHidden:
         container.querySelector('[data-testid="filter-action"]') === null,
       newThreadInCollapsed:
@@ -323,7 +346,7 @@ describe("workspace-shell", () => {
         null,
     };
 
-    // Drawer header keeps inset-left and drag region when open below 1024px (WC-04).
+    // Drawer header keeps inset-left, drag region, and synced sidebar width when open below 1024px (WC-04).
     act(() => {
       root.render(
         <TooltipProvider delay={0}>
@@ -332,6 +355,11 @@ describe("workspace-shell", () => {
             layoutMode="drawer"
             sidebar={<div>Nav</div>}
             sidebarHeader={<span>Maltor</span>}
+            sidebarHeaderActions={
+              <button data-testid="drawer-filter" type="button">
+                Filter
+              </button>
+            }
             sidebarOpen
             titlebarInset="leading"
           >
@@ -340,6 +368,7 @@ describe("workspace-shell", () => {
         </TooltipProvider>
       );
     });
+    const drawer = requireEl(document, '[data-slot="workspace-shell-drawer"]');
     const drawerHeader = requireEl(
       document,
       '[data-slot="workspace-shell-drawer-header"]'
@@ -349,11 +378,15 @@ describe("workspace-shell", () => {
       '[data-slot="workspace-shell-drawer-header-actions"]'
     );
     const drawerDrag = {
-      actionsDrag: drawerHeaderActions.dataset.tauriDragRegion,
+      actionsDrag: drawerHeaderActions.dataset.windowDrag,
+      drawerWidth: drawer.style.width,
       hasInsetLeft: drawerHeader.classList.contains(
         "shell-titlebar-inset-left"
       ),
-      headerDrag: drawerHeader.dataset.tauriDragRegion,
+      headerDrag: drawerHeader.dataset.windowDrag,
+      triggerCount: document.querySelectorAll(
+        '[data-slot="workspace-shell-sidebar-trigger"]'
+      ).length,
     };
 
     // Fullscreen strips drag attributes from headers.
@@ -372,37 +405,92 @@ describe("workspace-shell", () => {
         </TooltipProvider>
       );
     });
+    const fullscreenMainHeaderDrag = requireEl(
+      container,
+      '[data-slot="workspace-shell-header"]'
+    ).dataset.windowDrag;
+    const fullscreenSidebarHeaderDrag = requireEl(
+      container,
+      '[data-slot="workspace-shell-sidebar-header"]'
+    ).dataset.windowDrag;
+
+    // Disabling draggableTitlebar omits data-window-drag on headers and action wrappers.
+    act(() => {
+      root.render(
+        <TooltipProvider delay={0}>
+          <WorkspaceShell
+            draggableTitlebar={false}
+            headerActions={<button type="button">Inspect</button>}
+            headerLeading={<button type="button">Back</button>}
+            sidebar={<div>Nav</div>}
+            sidebarHeader={<span>Maltor</span>}
+            sidebarHeaderActions={<button type="button">Filter</button>}
+            sidebarOpen
+          >
+            <div>Canvas</div>
+          </WorkspaceShell>
+        </TooltipProvider>
+      );
+    });
+    const disabledDrag = {
+      headerActionsDrag: requireEl(
+        container,
+        '[data-slot="workspace-shell-header-actions"]'
+      ).dataset.windowDrag,
+      headerLeadingDrag: requireEl(
+        container,
+        '[data-slot="workspace-shell-header-leading"]'
+      ).dataset.windowDrag,
+      mainHeaderDrag: requireEl(
+        container,
+        '[data-slot="workspace-shell-header"]'
+      ).dataset.windowDrag,
+      sidebarActionsDrag: requireEl(
+        container,
+        '[data-slot="workspace-shell-sidebar-header-actions"]'
+      ).dataset.windowDrag,
+      sidebarHeaderDrag: requireEl(
+        container,
+        '[data-slot="workspace-shell-sidebar-header"]'
+      ).dataset.windowDrag,
+    };
 
     expect({
       collapsedDrag,
+      disabledDrag,
       drawerDrag,
       expandedDrag,
-      fullscreenMainHeaderDrag: requireEl(
-        container,
-        '[data-slot="workspace-shell-header"]'
-      ).dataset.tauriDragRegion,
-      fullscreenSidebarHeaderDrag: requireEl(
-        container,
-        '[data-slot="workspace-shell-sidebar-header"]'
-      ).dataset.tauriDragRegion,
+      fullscreenMainHeaderDrag,
+      fullscreenSidebarHeaderDrag,
     }).toStrictEqual({
       collapsedDrag: {
         collapsedControlsDrag: "false",
         filterHidden: true,
         newThreadInCollapsed: true,
       },
+      disabledDrag: {
+        headerActionsDrag: undefined,
+        headerLeadingDrag: undefined,
+        mainHeaderDrag: undefined,
+        sidebarActionsDrag: undefined,
+        sidebarHeaderDrag: undefined,
+      },
       drawerDrag: {
         actionsDrag: "false",
+        drawerWidth: "248px",
         hasInsetLeft: true,
-        headerDrag: "deep",
+        headerDrag: "true",
+        triggerCount: 1,
       },
       expandedDrag: {
         filterInSidebar: true,
         headerActionsDrag: "false",
         headerLeadingDrag: "false",
-        mainHeaderDrag: "deep",
+        mainHeaderDrag: "true",
+        resizerDrag: "false",
         sidebarActionsDrag: "false",
-        sidebarHeaderDrag: "deep",
+        sidebarHeaderDrag: "true",
+        tauriDragNodes: 0,
         titleDrag: undefined,
       },
       fullscreenMainHeaderDrag: undefined,
@@ -423,7 +511,7 @@ describe("workspace-shell", () => {
                 type="button"
                 variant="ghost"
               >
-                <HugeiconsIcon aria-hidden="true" icon={PencilEdit02Icon} />
+                <IconEdit aria-hidden="true" />
               </Button>
             }
             compactHeaderActions={
@@ -467,8 +555,8 @@ describe("workspace-shell", () => {
         "shell-titlebar-inset-left"
       ),
       leftBarHasToggle:
-        leftBar.querySelector(
-          '[data-slot="workspace-shell-sidebar-trigger"]'
+        container.querySelector(
+          '[data-slot="workspace-shell-pinned-controls"] [data-slot="workspace-shell-sidebar-trigger"]'
         ) !== null,
       leftBarHasNewThread:
         leftBar.querySelector('[data-testid="headless-new-thread"]') !== null,
@@ -750,5 +838,341 @@ describe("workspace-shell", () => {
       hasBareAriaExpandedBg: false,
       hasPopupScopedAriaExpandedBg: true,
     });
+  });
+
+  it("keeps docked sidebar mounted across collapse/re-open with inert closed state and unmounted header actions", () => {
+    const sidebarMounts = vi.fn<() => void>();
+
+    const renderDocked = (sidebarOpen: boolean) => {
+      act(() => {
+        root.render(
+          <TooltipProvider delay={0}>
+            <WorkspaceShell
+              collapsedSidebarActions={
+                <Button
+                  aria-label="New thread"
+                  data-testid="docked-new-thread"
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <IconEdit aria-hidden="true" />
+                </Button>
+              }
+              draggableTitlebar
+              layoutMode="docked"
+              sidebar={<StatefulSidebarProbe onMount={sidebarMounts} />}
+              sidebarHeader={<span>Maltor</span>}
+              sidebarHeaderActions={
+                <Button
+                  aria-label="Filter threads"
+                  data-testid="docked-filter"
+                  size="icon-sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <IconAdjustmentsHorizontal aria-hidden="true" />
+                </Button>
+              }
+              sidebarOpen={sidebarOpen}
+              titlebarInset="leading"
+            >
+              <div>Canvas</div>
+            </WorkspaceShell>
+          </TooltipProvider>
+        );
+      });
+    };
+
+    renderDocked(true);
+    const sidebar = requireEl(
+      container,
+      '[data-slot="workspace-shell-sidebar"]'
+    );
+    const sidebarCounter = requireEl(
+      container,
+      '[data-testid="sidebar-counter"]'
+    );
+    act(() => {
+      sidebarCounter.click();
+    });
+
+    const openState = {
+      ariaHidden: sidebar.getAttribute("aria-hidden"),
+      dataState: sidebar.dataset.state,
+      hasHeaderActions:
+        sidebar.querySelector(
+          '[data-slot="workspace-shell-sidebar-header-actions"]'
+        ) !== null,
+      inert: sidebar.hasAttribute("inert"),
+      resizerHidden: requireEl(
+        container,
+        '[data-slot="workspace-shell-resizer"]'
+      ).classList.contains("hidden"),
+      triggerCount: container.querySelectorAll(
+        '[data-slot="workspace-shell-sidebar-trigger"]'
+      ).length,
+      width: sidebar.style.width,
+    };
+
+    renderDocked(false);
+    const closedState = {
+      ariaHidden: sidebar.getAttribute("aria-hidden"),
+      dataState: sidebar.dataset.state,
+      filterPresent:
+        container.querySelector('[data-testid="docked-filter"]') !== null,
+      hasHeaderActions:
+        sidebar.querySelector(
+          '[data-slot="workspace-shell-sidebar-header-actions"]'
+        ) !== null,
+      inert: sidebar.hasAttribute("inert"),
+      resizerHidden: requireEl(
+        container,
+        '[data-slot="workspace-shell-resizer"]'
+      ).classList.contains("hidden"),
+      sameSidebarNode:
+        requireEl(container, '[data-slot="workspace-shell-sidebar"]') ===
+        sidebar,
+      sidebarHeaderDrag: requireEl(
+        container,
+        '[data-slot="workspace-shell-sidebar-header"]'
+      ).dataset.windowDrag,
+      triggerCount: container.querySelectorAll(
+        '[data-slot="workspace-shell-sidebar-trigger"]'
+      ).length,
+      width: sidebar.style.width,
+    };
+
+    renderDocked(true);
+    const reopenedState = {
+      ariaHidden: sidebar.getAttribute("aria-hidden"),
+      count: sidebarCounter.textContent,
+      dataState: sidebar.dataset.state,
+      inert: sidebar.hasAttribute("inert"),
+      mountCount: sidebarMounts.mock.calls.length,
+      sameCounterNode:
+        requireEl(container, '[data-testid="sidebar-counter"]') ===
+        sidebarCounter,
+      width: sidebar.style.width,
+    };
+
+    expect({ closedState, openState, reopenedState }).toStrictEqual({
+      closedState: {
+        ariaHidden: "true",
+        dataState: "closed",
+        filterPresent: false,
+        hasHeaderActions: false,
+        inert: true,
+        resizerHidden: true,
+        sameSidebarNode: true,
+        sidebarHeaderDrag: undefined,
+        triggerCount: 1,
+        width: "0px",
+      },
+      openState: {
+        ariaHidden: null,
+        dataState: "open",
+        hasHeaderActions: true,
+        inert: false,
+        resizerHidden: false,
+        triggerCount: 1,
+        width: "248px",
+      },
+      reopenedState: {
+        ariaHidden: null,
+        count: "1",
+        dataState: "open",
+        inert: false,
+        mountCount: 1,
+        sameCounterNode: true,
+        width: "248px",
+      },
+    });
+  });
+
+  it("keeps pinned toggle after titlebar containers in DOM order and stamps pinned spacers no-drag when draggable", () => {
+    const cases: readonly {
+      readonly name: string;
+      readonly layoutMode: "docked" | "drawer";
+      readonly sidebarOpen: boolean;
+      readonly draggableTitlebar: boolean;
+      readonly isFullscreen: boolean;
+      readonly headlessStage: boolean;
+      readonly expectedSpacerDrag: "false" | undefined;
+    }[] = [
+      {
+        draggableTitlebar: true,
+        expectedSpacerDrag: "false",
+        headlessStage: false,
+        isFullscreen: false,
+        layoutMode: "docked",
+        name: "docked-open",
+        sidebarOpen: true,
+      },
+      {
+        draggableTitlebar: true,
+        expectedSpacerDrag: "false",
+        headlessStage: false,
+        isFullscreen: false,
+        layoutMode: "docked",
+        name: "docked-collapsed",
+        sidebarOpen: false,
+      },
+      {
+        draggableTitlebar: true,
+        expectedSpacerDrag: "false",
+        headlessStage: false,
+        isFullscreen: false,
+        layoutMode: "drawer",
+        name: "drawer-open",
+        sidebarOpen: true,
+      },
+      {
+        draggableTitlebar: true,
+        expectedSpacerDrag: "false",
+        headlessStage: true,
+        isFullscreen: false,
+        layoutMode: "docked",
+        name: "headless-stage",
+        sidebarOpen: true,
+      },
+      {
+        draggableTitlebar: true,
+        expectedSpacerDrag: undefined,
+        headlessStage: false,
+        isFullscreen: true,
+        layoutMode: "docked",
+        name: "fullscreen",
+        sidebarOpen: true,
+      },
+      {
+        draggableTitlebar: false,
+        expectedSpacerDrag: undefined,
+        headlessStage: false,
+        isFullscreen: false,
+        layoutMode: "docked",
+        name: "drag-disabled",
+        sidebarOpen: true,
+      },
+    ];
+
+    const results = cases.map((testCase) => {
+      act(() => {
+        root.render(
+          <TooltipProvider delay={0}>
+            <WorkspaceShell
+              draggableTitlebar={testCase.draggableTitlebar}
+              headlessStage={testCase.headlessStage}
+              isFullscreen={testCase.isFullscreen}
+              layoutMode={testCase.layoutMode}
+              sidebar={<div>Nav</div>}
+              sidebarHeader={<span>Maltor</span>}
+              sidebarOpen={testCase.sidebarOpen}
+              titlebarInset="leading"
+            >
+              <div>Canvas</div>
+            </WorkspaceShell>
+          </TooltipProvider>
+        );
+      });
+
+      const pinnedControls = requireEl(
+        container,
+        '[data-slot="workspace-shell-pinned-controls"]'
+      );
+      const spacers = [
+        ...container.querySelectorAll(
+          '[data-slot="workspace-shell-pinned-spacer"]'
+        ),
+      ].filter((el): el is HTMLElement => el instanceof HTMLElement);
+      const precededBy = (selector: string): boolean | null => {
+        const target = container.querySelector(selector);
+        if (!(target instanceof HTMLElement)) {
+          return null;
+        }
+        return (
+          target.compareDocumentPosition(pinnedControls) ===
+          Node.DOCUMENT_POSITION_FOLLOWING
+        );
+      };
+
+      const drawerBackdrop = container.querySelector(
+        '[data-slot="workspace-shell-drawer-backdrop"]'
+      );
+
+      return {
+        afterDrawer: precededBy('[data-slot="workspace-shell-drawer"]'),
+        afterMain: precededBy('[data-slot="workspace-shell-main"]'),
+        afterSidebar: precededBy('[data-slot="workspace-shell-sidebar"]'),
+        drawerBackdropDrag:
+          drawerBackdrop instanceof HTMLElement
+            ? drawerBackdrop.dataset.windowDrag
+            : null,
+        name: testCase.name,
+        spacerCountPositive: spacers.length > 0,
+        spacerDragMatches: spacers.every((spacer) =>
+          testCase.expectedSpacerDrag === undefined
+            ? !Object.hasOwn(spacer.dataset, "windowDrag")
+            : spacer.dataset.windowDrag === testCase.expectedSpacerDrag
+        ),
+      };
+    });
+
+    expect(results).toStrictEqual([
+      {
+        afterDrawer: null,
+        afterMain: true,
+        afterSidebar: true,
+        drawerBackdropDrag: null,
+        name: "docked-open",
+        spacerCountPositive: true,
+        spacerDragMatches: true,
+      },
+      {
+        afterDrawer: null,
+        afterMain: true,
+        afterSidebar: true,
+        drawerBackdropDrag: null,
+        name: "docked-collapsed",
+        spacerCountPositive: true,
+        spacerDragMatches: true,
+      },
+      {
+        afterDrawer: true,
+        afterMain: true,
+        afterSidebar: null,
+        drawerBackdropDrag: "false",
+        name: "drawer-open",
+        spacerCountPositive: true,
+        spacerDragMatches: true,
+      },
+      {
+        afterDrawer: null,
+        afterMain: true,
+        afterSidebar: true,
+        drawerBackdropDrag: null,
+        name: "headless-stage",
+        spacerCountPositive: true,
+        spacerDragMatches: true,
+      },
+      {
+        afterDrawer: null,
+        afterMain: true,
+        afterSidebar: true,
+        drawerBackdropDrag: null,
+        name: "fullscreen",
+        spacerCountPositive: true,
+        spacerDragMatches: true,
+      },
+      {
+        afterDrawer: null,
+        afterMain: true,
+        afterSidebar: true,
+        drawerBackdropDrag: null,
+        name: "drag-disabled",
+        spacerCountPositive: true,
+        spacerDragMatches: true,
+      },
+    ]);
   });
 });

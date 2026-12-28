@@ -1,20 +1,6 @@
 import "streamdown/styles.css";
 import "katex/dist/katex.min.css";
 import "./streamdown-sources.css";
-import {
-  ArrowUpRight01Icon,
-  Cancel01Icon,
-  Copy01Icon,
-  Download01Icon,
-  File01Icon,
-  Loading03Icon,
-  Maximize02Icon,
-  Rotate01Icon,
-  Tick02Icon,
-  ZoomInIcon,
-  ZoomOutIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Dialog,
@@ -27,6 +13,20 @@ import {
 } from "@maltor/ui/components/ui/dialog";
 import { cjk } from "@streamdown/cjk";
 import { createMathPlugin } from "@streamdown/math";
+import {
+  IconArrowUpRight,
+  IconArrowsMaximize,
+  IconCheck,
+  IconCopy,
+  IconDownload,
+  IconFile,
+  IconLoader2,
+  IconRotateClockwise,
+  IconX,
+  IconZoomIn,
+  IconZoomOut,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 import type { ReactElement, SVGProps } from "react";
 import {
@@ -148,45 +148,47 @@ type StreamdownIconProps = SVGProps<SVGSVGElement> & {
   size?: number | undefined;
 };
 
-const createHugeiconAdapter = (
+const createTablerIconAdapter = (
   displayName: string,
-  icon: typeof Copy01Icon,
+  IconComponent: TablerIcon,
   extraClassName?: string
 ): ((props: StreamdownIconProps) => React.JSX.Element) => {
   const IconAdapter = ({ size = 14, className }: StreamdownIconProps) => (
-    <HugeiconsIcon
+    <IconComponent
       aria-hidden="true"
       className={cn(extraClassName, className)}
-      icon={icon}
       size={size}
-      strokeWidth={1.75}
+      stroke={1.75}
     />
   );
   IconAdapter.displayName = displayName;
   return IconAdapter;
 };
 
-const STREAMDOWN_HUGEICONS: IconMap = {
-  CheckIcon: createHugeiconAdapter("StreamdownCheckIcon", Tick02Icon),
-  CopyIcon: createHugeiconAdapter("StreamdownCopyIcon", Copy01Icon),
-  DownloadIcon: createHugeiconAdapter("StreamdownDownloadIcon", Download01Icon),
-  ExternalLinkIcon: createHugeiconAdapter(
+const STREAMDOWN_ICONS: IconMap = {
+  CheckIcon: createTablerIconAdapter("StreamdownCheckIcon", IconCheck),
+  CopyIcon: createTablerIconAdapter("StreamdownCopyIcon", IconCopy),
+  DownloadIcon: createTablerIconAdapter("StreamdownDownloadIcon", IconDownload),
+  ExternalLinkIcon: createTablerIconAdapter(
     "StreamdownExternalLinkIcon",
-    ArrowUpRight01Icon
+    IconArrowUpRight
   ),
-  Loader2Icon: createHugeiconAdapter(
+  Loader2Icon: createTablerIconAdapter(
     "StreamdownLoaderIcon",
-    Loading03Icon,
+    IconLoader2,
     "animate-spin"
   ),
-  Maximize2Icon: createHugeiconAdapter(
+  Maximize2Icon: createTablerIconAdapter(
     "StreamdownMaximizeIcon",
-    Maximize02Icon
+    IconArrowsMaximize
   ),
-  RotateCcwIcon: createHugeiconAdapter("StreamdownRotateIcon", Rotate01Icon),
-  XIcon: createHugeiconAdapter("StreamdownCloseIcon", Cancel01Icon),
-  ZoomInIcon: createHugeiconAdapter("StreamdownZoomInIcon", ZoomInIcon),
-  ZoomOutIcon: createHugeiconAdapter("StreamdownZoomOutIcon", ZoomOutIcon),
+  RotateCcwIcon: createTablerIconAdapter(
+    "StreamdownRotateIcon",
+    IconRotateClockwise
+  ),
+  XIcon: createTablerIconAdapter("StreamdownCloseIcon", IconX),
+  ZoomInIcon: createTablerIconAdapter("StreamdownZoomInIcon", IconZoomIn),
+  ZoomOutIcon: createTablerIconAdapter("StreamdownZoomOutIcon", IconZoomOut),
 };
 
 // Static math plugin initialized once inside the lazy `streamdown-view` chunk so
@@ -382,11 +384,10 @@ const MermaidCodeRenderer = ({
           <>
             {renderState.loading && renderState.svg.length === 0 ? (
               <div className="text-muted-foreground flex items-center justify-center gap-2 py-6 text-xs">
-                <HugeiconsIcon
+                <IconLoader2
                   aria-hidden="true"
                   className="size-4 animate-spin"
-                  icon={Loading03Icon}
-                  strokeWidth={1.75}
+                  stroke={1.75}
                 />
                 <span>{labels.loading}</span>
               </div>
@@ -510,11 +511,10 @@ const FileLinkBadge = (props: Record<string, unknown> & ExtraProps) => {
       type="button"
       variant="secondary"
     >
-      <HugeiconsIcon
+      <IconFile
         aria-hidden="true"
         className="text-muted-foreground size-3.5 shrink-0"
-        icon={File01Icon}
-        strokeWidth={1.75}
+        stroke={1.75}
       />
       <span className="truncate">{displayLabel}</span>
       {showLocation ? (
@@ -747,7 +747,7 @@ export const useStreamdownViewConfig = ({
     caret: caretOption,
     components: hasFileOpenHandler ? FILE_LINK_COMPONENTS : undefined,
     controls: DEFAULT_MARKDOWN_CONTROLS,
-    icons: STREAMDOWN_HUGEICONS,
+    icons: STREAMDOWN_ICONS,
     isAnimating: mode === "streaming" && isAnimating,
     linkSafety,
     mermaid: mermaidOptions,
@@ -819,7 +819,7 @@ const acquireScrollableRegionSync = (): (() => void) => {
 
 /**
  * Lazy-loaded Streamdown renderer wiring curated 28-language Shiki highlighting,
- * static KaTeX/CJK plugins, lazy closed-fence Mermaid rendering, Hugeicons,
+ * static KaTeX/CJK plugins, lazy closed-fence Mermaid rendering, Tabler,
  * Base UI link-safety dialog, and strict `rehype-harden` defaults.
  */
 export const StreamdownView = ({

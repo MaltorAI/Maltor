@@ -3849,21 +3849,25 @@ describe("Composer block", () => {
     });
   });
 
-  it("omits blur filter keyframes on Linux WebKitGTK while preserving them on macOS", async () => {
-    const recordedByPlatform: Record<string, Keyframe[][]> = {};
+  it("runs blur filter keyframes on Linux, darwin, and macos while skipping animation under prefers-reduced-motion", async () => {
+    const recordedByKey: Record<string, Keyframe[][]> = {};
     const originalDescriptor = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,
       "animate"
     );
-    let activePlatform = "";
+    const originalMatchMediaDescriptor = Object.getOwnPropertyDescriptor(
+      window,
+      "matchMedia"
+    );
+    let activeKey = "";
 
     Object.defineProperty(HTMLElement.prototype, "animate", {
       configurable: true,
       writable: true,
       value(keyframes: Keyframe[]) {
-        const list = recordedByPlatform[activePlatform] ?? [];
+        const list = recordedByKey[activeKey] ?? [];
         list.push(keyframes);
-        recordedByPlatform[activePlatform] = list;
+        recordedByKey[activeKey] = list;
         return {
           finished: Promise.resolve(),
           cancel: noopStub,
@@ -3872,10 +3876,21 @@ describe("Composer block", () => {
     });
 
     const captureEffortAnimation = async (
-      platform: "linux" | "darwin" | "macos"
+      platform: "linux" | "darwin" | "macos",
+      reducedMotion = false
     ) => {
-      activePlatform = platform;
+      activeKey = reducedMotion ? `${platform}-reduced` : platform;
       document.documentElement.dataset.platform = platform;
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        writable: true,
+        value: (query: string) => ({
+          matches: reducedMotion && query.includes("prefers-reduced-motion"),
+          media: query,
+          addEventListener: noopStub,
+          removeEventListener: noopStub,
+        }),
+      });
 
       const renderEffort = (value: string) => {
         act(() => {
@@ -3929,28 +3944,40 @@ describe("Composer block", () => {
       await captureEffortAnimation("linux");
       await captureEffortAnimation("darwin");
       await captureEffortAnimation("macos");
+      await captureEffortAnimation("linux", true);
 
-      const hasFilter = (platform: string) =>
-        (recordedByPlatform[platform] ?? []).some((frames) =>
+      const hasFilter = (key: string) =>
+        (recordedByKey[key] ?? []).some((frames) =>
           frames.some((frame) => "filter" in frame)
         );
 
       expect({
-        linuxAnimated: (recordedByPlatform.linux ?? []).length > 0,
+        linuxAnimated: (recordedByKey.linux ?? []).length > 0,
         linuxHasFilter: hasFilter("linux"),
-        darwinAnimated: (recordedByPlatform.darwin ?? []).length > 0,
+        darwinAnimated: (recordedByKey.darwin ?? []).length > 0,
         darwinHasFilter: hasFilter("darwin"),
-        macosAnimated: (recordedByPlatform.macos ?? []).length > 0,
+        macosAnimated: (recordedByKey.macos ?? []).length > 0,
         macosHasFilter: hasFilter("macos"),
+        reducedAnimated: (recordedByKey["linux-reduced"] ?? []).length > 0,
       }).toStrictEqual({
         linuxAnimated: true,
-        linuxHasFilter: false,
+        linuxHasFilter: true,
         darwinAnimated: true,
         darwinHasFilter: true,
         macosAnimated: true,
         macosHasFilter: true,
+        reducedAnimated: false,
       });
     } finally {
+      if (originalMatchMediaDescriptor === undefined) {
+        Reflect.deleteProperty(window, "matchMedia");
+      } else {
+        Object.defineProperty(
+          window,
+          "matchMedia",
+          originalMatchMediaDescriptor
+        );
+      }
       if (originalDescriptor === undefined) {
         Reflect.deleteProperty(HTMLElement.prototype, "animate");
       } else {

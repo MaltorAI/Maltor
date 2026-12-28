@@ -1,11 +1,3 @@
-import {
-  Alert02Icon,
-  CancelCircleIcon,
-  CheckmarkCircle02Icon,
-  Shield01Icon,
-  Shield02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Card,
@@ -13,6 +5,14 @@ import {
   CardFooter,
   CardHeader,
 } from "@maltor/ui/components/ui/card";
+import {
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconCircleX,
+  IconShield,
+  IconShieldHalf,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 
 import type { CodeThemeId } from "../../theme/code-themes";
@@ -83,7 +83,7 @@ const RISK_STYLES: Readonly<
       readonly badgeClass: string;
       readonly iconClass: string;
       readonly pendingBorderClass: string;
-      readonly icon: typeof Shield01Icon;
+      readonly icon: TablerIcon;
     }
   >
 > = {
@@ -91,20 +91,20 @@ const RISK_STYLES: Readonly<
     badgeClass: "border-info/25 bg-info/10 text-info-foreground",
     iconClass: "text-info",
     pendingBorderClass: "border-border",
-    icon: Shield01Icon,
+    icon: IconShield,
   },
   medium: {
     badgeClass: "border-warning/25 bg-warning/10 text-warning-foreground",
     iconClass: "text-warning",
     pendingBorderClass: "border-warning/30",
-    icon: Alert02Icon,
+    icon: IconAlertTriangle,
   },
   high: {
     badgeClass:
       "border-destructive/25 bg-destructive/10 text-destructive-foreground",
     iconClass: "text-destructive",
     pendingBorderClass: "border-destructive/30",
-    icon: Shield02Icon,
+    icon: IconShieldHalf,
   },
 };
 
@@ -131,7 +131,7 @@ const getResolvedBadge = (
       badgeClass:
         "border-destructive/25 bg-destructive/10 text-destructive-foreground",
       iconClass: "text-destructive",
-      icon: CancelCircleIcon,
+      icon: IconCircleX,
     };
   }
   return {
@@ -141,7 +141,7 @@ const getResolvedBadge = (
         : labels.approvedOnce,
     badgeClass: "border-success/25 bg-success/10 text-success-foreground",
     iconClass: "text-success",
-    icon: CheckmarkCircle02Icon,
+    icon: IconCircleCheck,
   };
 };
 
@@ -238,6 +238,7 @@ export const ApprovalCard = ({
   const isPending = item.status === "pending";
   const controlsDisabled = disabled || isSubmitting;
   const riskStyle = RISK_STYLES[item.risk];
+  const RiskIcon = riskStyle.icon;
   const resolved = isPending ? null : getResolvedBadge(item.status, labels);
   const hasPayload = item.payload !== undefined && item.payload.length > 0;
   const hasReason =
@@ -273,11 +274,10 @@ export const ApprovalCard = ({
             )}
             data-slot="approval-risk"
           >
-            <HugeiconsIcon
+            <RiskIcon
               aria-hidden="true"
               className={cn("size-3.5 shrink-0", riskStyle.iconClass)}
-              icon={riskStyle.icon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             {getRiskLabel(item.risk, labels)}
           </span>
@@ -297,11 +297,10 @@ export const ApprovalCard = ({
               )}
               data-slot="approval-resolution"
             >
-              <HugeiconsIcon
+              <resolved.icon
                 aria-hidden="true"
                 className={cn("size-3.5 shrink-0", resolved.iconClass)}
-                icon={resolved.icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
               {resolved.label}
             </span>

@@ -1,19 +1,3 @@
-import {
-  AlertCircleIcon,
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  Brain02Icon,
-  CheckmarkCircle02Icon,
-  CircleIcon,
-  Clock01Icon,
-  ComputerTerminal01Icon,
-  File01Icon,
-  Loading03Icon,
-  Search01Icon,
-  SparklesIcon,
-  Wrench01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
@@ -32,6 +16,22 @@ import {
   TraceLine,
   TraceTitle,
 } from "@maltor/ui/components/ui/trace";
+import {
+  IconAlertCircle,
+  IconBrain,
+  IconChevronDown,
+  IconChevronRight,
+  IconCircle,
+  IconCircleCheck,
+  IconClock,
+  IconFile,
+  IconLoader2,
+  IconSearch,
+  IconSparkles,
+  IconTerminal2,
+  IconTool,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
@@ -239,7 +239,16 @@ type TraceLineStatus = "running" | "error" | "pending";
 const COARSE_TOUCH_TRIGGER_CLASS =
   "relative pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:-translate-1/2";
 
-const resolveToolIcon = (toolName: string) => {
+type ToolIconKind = "terminal" | "search" | "file" | "generic";
+
+const TOOL_ICONS: Readonly<Record<ToolIconKind, TablerIcon>> = {
+  terminal: IconTerminal2,
+  search: IconSearch,
+  file: IconFile,
+  generic: IconTool,
+};
+
+const resolveToolIconKind = (toolName: string): ToolIconKind => {
   const normalized = toolName.toLowerCase();
   if (
     normalized.includes("bash") ||
@@ -248,7 +257,7 @@ const resolveToolIcon = (toolName: string) => {
     normalized.includes("exec") ||
     normalized.includes("command")
   ) {
-    return ComputerTerminal01Icon;
+    return "terminal";
   }
   if (
     normalized.includes("search") ||
@@ -256,7 +265,7 @@ const resolveToolIcon = (toolName: string) => {
     normalized.includes("glob") ||
     normalized.includes("find")
   ) {
-    return Search01Icon;
+    return "search";
   }
   if (
     normalized.includes("read") ||
@@ -264,9 +273,9 @@ const resolveToolIcon = (toolName: string) => {
     normalized.includes("edit") ||
     normalized.includes("file")
   ) {
-    return File01Icon;
+    return "file";
   }
-  return Wrench01Icon;
+  return "generic";
 };
 
 const isToolStepError = (step: ChatToolStep): boolean =>
@@ -372,7 +381,7 @@ const getStepStatusMeta = (
       label: labels.statusError,
       badgeClass:
         "border-destructive/25 bg-destructive/10 text-destructive-foreground",
-      icon: AlertCircleIcon,
+      icon: IconAlertCircle,
       iconClass: "text-destructive",
     };
   }
@@ -380,7 +389,7 @@ const getStepStatusMeta = (
     return {
       label: labels.statusRunning,
       badgeClass: "border-info/25 bg-info/10 text-info-foreground",
-      icon: Loading03Icon,
+      icon: IconLoader2,
       iconClass: "text-info",
     };
   }
@@ -388,14 +397,14 @@ const getStepStatusMeta = (
     return {
       label: labels.statusPending,
       badgeClass: "border-border bg-muted text-muted-foreground",
-      icon: CircleIcon,
+      icon: IconCircle,
       iconClass: "text-muted-foreground",
     };
   }
   return {
     label: labels.statusCompleted,
     badgeClass: "border-success/25 bg-success/10 text-success-foreground",
-    icon: CheckmarkCircle02Icon,
+    icon: IconCircleCheck,
     iconClass: "text-success",
   };
 };
@@ -441,11 +450,7 @@ const ThinkingTraceSection = ({
             {...(thinking.isStreaming === true ? { status: "running" } : {})}
           >
             <TraceIcon>
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Brain02Icon}
-                strokeWidth={1.75}
-              />
+              <IconBrain aria-hidden="true" stroke={1.75} />
             </TraceIcon>
             <TraceTitle
               className={cn(
@@ -486,6 +491,7 @@ const ToolStepPayload = ({
   labels,
 }: ToolStepPayloadProps) => {
   const statusMeta = getStepStatusMeta(step.status, isError, labels);
+  const StatusIcon = statusMeta.icon;
   const hasInput = step.input !== undefined && step.input.length > 0;
   const hasOutput = step.output !== undefined && step.output.length > 0;
 
@@ -505,11 +511,10 @@ const ToolStepPayload = ({
               statusMeta.badgeClass
             )}
           >
-            <HugeiconsIcon
+            <StatusIcon
               aria-hidden="true"
               className={cn("size-3 shrink-0", statusMeta.iconClass)}
-              icon={statusMeta.icon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             {statusMeta.label}
           </span>
@@ -588,7 +593,7 @@ const ToolStepRow = ({
       ? override.open
       : defaultOpen;
 
-  const toolIcon = resolveToolIcon(step.toolName);
+  const ToolIcon = TOOL_ICONS[resolveToolIconKind(step.toolName)];
   const lineStatus = resolveStepLineStatus(step, isError);
   const statusProps = lineStatus === undefined ? {} : { status: lineStatus };
   const titleText =
@@ -599,7 +604,7 @@ const ToolStepRow = ({
   const lineContent = (
     <>
       <TraceIcon>
-        <HugeiconsIcon aria-hidden="true" icon={toolIcon} strokeWidth={1.75} />
+        <ToolIcon aria-hidden="true" stroke={1.75} />
       </TraceIcon>
       <TraceTitle className={cn(step.status === "running" && "text-shimmer")}>
         {titleText}
@@ -681,6 +686,7 @@ const ToolTraceSection = ({
   const totalDurationMs = sumStepDurations(steps);
   const summaryTitle = formatToolGroupSummary(steps, labels);
   const lineStatus = resolveGroupLineStatus(hasRunning, hasError);
+  const TraceHeaderIcon = hasError ? IconAlertCircle : IconTool;
 
   return (
     <Trace data-slot="tool-trace">
@@ -698,11 +704,7 @@ const ToolTraceSection = ({
             {...(lineStatus === undefined ? {} : { status: lineStatus })}
           >
             <TraceIcon>
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={hasError ? AlertCircleIcon : Wrench01Icon}
-                strokeWidth={1.75}
-              />
+              <TraceHeaderIcon aria-hidden="true" stroke={1.75} />
             </TraceIcon>
             <TraceTitle className={cn(hasRunning && "text-shimmer")}>
               {summaryTitle}
@@ -790,11 +792,10 @@ const TurnHeader = ({ turn, agentIcon, labels }: TurnHeaderProps) => {
     <MessageHeader className="min-w-0 flex-wrap gap-x-2 gap-y-1 px-0">
       <span className="flex min-w-0 items-center gap-1.5">
         {agentIcon === undefined ? (
-          <HugeiconsIcon
+          <IconSparkles
             aria-hidden="true"
             className="text-muted-foreground size-3.5 shrink-0"
-            icon={SparklesIcon}
-            strokeWidth={1.75}
+            stroke={1.75}
           />
         ) : (
           <span
@@ -832,11 +833,10 @@ const TurnHeader = ({ turn, agentIcon, labels }: TurnHeaderProps) => {
         <span className="text-muted-foreground/80 ms-auto flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
           {hasDuration ? (
             <span className="inline-flex items-center gap-1">
-              <HugeiconsIcon
+              <IconClock
                 aria-hidden="true"
                 className="size-3 shrink-0"
-                icon={Clock01Icon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
               {formatChatDurationMs(turn.durationMs ?? 0)}
             </span>
@@ -934,11 +934,10 @@ const TurnArtifactsRow = ({
             type="button"
             variant="secondary"
           >
-            <HugeiconsIcon
+            <IconFile
               aria-hidden="true"
               className="text-muted-foreground size-3.5 shrink-0"
-              icon={File01Icon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             <span className="min-w-0 truncate">{artifact.name}</span>
             {lineSuffix.length > 0 ? (
@@ -1203,6 +1202,9 @@ export const AssistantTurn = ({
     compactOverride.scope === "compact" &&
     compactOverride.open;
   const showDetailSections = !isCompactMode || isCompactExpanded;
+  const CompactToggleIcon = isCompactExpanded
+    ? IconChevronDown
+    : IconChevronRight;
 
   const approvals = turn.approvals ?? [];
   const questions = turn.questions ?? [];
@@ -1243,11 +1245,10 @@ export const AssistantTurn = ({
               type="button"
               variant="ghost"
             >
-              <HugeiconsIcon
+              <CompactToggleIcon
                 aria-hidden="true"
                 className="size-3"
-                icon={isCompactExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-                strokeWidth={2}
+                stroke={2}
               />
               {formatCompactPillLabel(
                 isCompactExpanded,

@@ -1,8 +1,7 @@
 "use client";
 
-import { Tick02Icon, Copy01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
+import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
@@ -122,9 +121,9 @@ function CodeBlockCopyButton({
         {...props}
       >
         {copied ? (
-          <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} />
+          <IconCheck aria-hidden="true" stroke={2} />
         ) : (
-          <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} />
+          <IconCopy aria-hidden="true" stroke={2} />
         )}
       </Button>
       <span aria-live="polite" className="sr-only">

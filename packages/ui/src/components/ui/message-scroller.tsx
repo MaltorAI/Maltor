@@ -1,5 +1,3 @@
-import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   MessageScroller as MessageScrollerPrimitive,
@@ -7,6 +5,7 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller";
+import { IconArrowDown } from "@tabler/icons-react";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -105,7 +104,7 @@ function MessageScrollerButton({
     >
       {children ?? (
         <>
-          <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={2} />
+          <IconArrowDown aria-hidden="true" stroke={2} />
           <span className="sr-only">
             {direction === "end" ? "Scroll to end" : "Scroll to start"}
           </span>

@@ -1,5 +1,3 @@
-import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   CodeBlock as CodeBlockPrimitive,
@@ -10,6 +8,7 @@ import {
   CodeBlockTitle,
 } from "@maltor/ui/components/ui/code-block";
 import { useHighlightedCode } from "@maltor/ui/hooks/use-highlighted-code";
+import { IconCheck, IconCopy } from "@tabler/icons-react";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
@@ -162,6 +161,8 @@ const LocalizedCodeCopyButton = ({
     }
   };
 
+  const CopyIcon = copied ? IconCheck : IconCopy;
+
   return (
     <>
       <Button
@@ -175,11 +176,7 @@ const LocalizedCodeCopyButton = ({
         type="button"
         variant="ghost"
       >
-        <HugeiconsIcon
-          aria-hidden="true"
-          icon={copied ? Tick02Icon : Copy01Icon}
-          strokeWidth={2}
-        />
+        <CopyIcon aria-hidden="true" stroke={2} />
       </Button>
       <span aria-live="polite" className="sr-only">
         {copied ? copiedLabel : ""}

@@ -142,7 +142,7 @@ export const PaneResizer = ({
       data-dragging={String(dragging)}
       data-orientation={axis}
       data-slot={slot}
-      data-tauri-drag-region="false"
+      data-window-drag="false"
       data-value={size}
       onDoubleClick={() => {
         onSizeChange(defaultSize);

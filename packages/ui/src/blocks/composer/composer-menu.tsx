@@ -1,14 +1,13 @@
 "use client";
 
-import {
-  AiSparklesIcon,
-  CodeIcon,
-  Folder01Icon,
-  Message01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { FileIcon } from "@maltor/ui/components/file-icon";
 import { Kbd, KbdGroup } from "@maltor/ui/components/ui/kbd";
+import {
+  IconCode,
+  IconFolder,
+  IconMessageCircle,
+  IconSparkles,
+} from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import {
   useCallback,
@@ -601,31 +600,28 @@ const renderMenuItemIcon = (item: ComposerMenuItem): ReactNode => {
   }
   if (item.kind === "symbol") {
     return (
-      <HugeiconsIcon
+      <IconCode
         aria-hidden="true"
         className="text-primary size-4 shrink-0"
-        icon={CodeIcon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
   if (item.kind === "agent") {
     return (
-      <HugeiconsIcon
+      <IconSparkles
         aria-hidden="true"
         className="text-primary size-4 shrink-0"
-        icon={AiSparklesIcon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
   if (item.kind === "thread") {
     return (
-      <HugeiconsIcon
+      <IconMessageCircle
         aria-hidden="true"
         className="text-muted-foreground size-4 shrink-0"
-        icon={Message01Icon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
@@ -718,11 +714,10 @@ const ComposerMenuRootSwitch = ({
         title={`${label} · Alt+←/→ to switch directory`}
         type="button"
       >
-        <HugeiconsIcon
+        <IconFolder
           aria-hidden="true"
           className="size-3 shrink-0"
-          icon={Folder01Icon}
-          strokeWidth={1.8}
+          stroke={1.8}
         />
         <span className="max-w-28 truncate">{label}</span>
       </button>

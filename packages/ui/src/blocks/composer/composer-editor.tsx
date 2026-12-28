@@ -1,16 +1,15 @@
 "use client";
 
-import {
-  AiSparklesIcon,
-  AlertCircleIcon,
-  Cancel01Icon,
-  CodeIcon,
-  File02Icon,
-  Image01Icon,
-  Message01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { FileIcon } from "@maltor/ui/components/file-icon";
+import {
+  IconAlertCircle,
+  IconCode,
+  IconFileText,
+  IconMessageCircle,
+  IconPhoto,
+  IconSparkles,
+  IconX,
+} from "@tabler/icons-react";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { Document } from "@tiptap/extension-document";
@@ -423,11 +422,10 @@ const MentionKindIcon = ({
   }
   if (liveFile?.state === "error") {
     return (
-      <HugeiconsIcon
+      <IconAlertCircle
         aria-hidden="true"
         className="text-destructive size-3.5 shrink-0"
-        icon={AlertCircleIcon}
-        strokeWidth={1.9}
+        stroke={1.9}
       />
     );
   }
@@ -443,22 +441,20 @@ const MentionKindIcon = ({
       );
     }
     return (
-      <HugeiconsIcon
+      <IconPhoto
         aria-hidden="true"
         className="text-muted-foreground size-3.5 shrink-0"
-        icon={Image01Icon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
   if (kind === "attachment") {
     if (liveFile?.pasted !== undefined) {
       return (
-        <HugeiconsIcon
+        <IconFileText
           aria-hidden="true"
           className="text-muted-foreground size-3.5 shrink-0"
-          icon={File02Icon}
-          strokeWidth={1.8}
+          stroke={1.8}
         />
       );
     }
@@ -466,11 +462,10 @@ const MentionKindIcon = ({
   }
   if (kind === "agent") {
     return (
-      <HugeiconsIcon
+      <IconSparkles
         aria-hidden="true"
         className="text-primary size-3.5 shrink-0"
-        icon={AiSparklesIcon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
@@ -485,21 +480,19 @@ const MentionKindIcon = ({
   }
   if (kind === "symbol") {
     return (
-      <HugeiconsIcon
+      <IconCode
         aria-hidden="true"
         className="text-primary size-3.5 shrink-0"
-        icon={CodeIcon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
   if (kind === "thread") {
     return (
-      <HugeiconsIcon
+      <IconMessageCircle
         aria-hidden="true"
         className="text-muted-foreground size-3.5 shrink-0"
-        icon={Message01Icon}
-        strokeWidth={1.8}
+        stroke={1.8}
       />
     );
   }
@@ -1145,12 +1138,7 @@ const ComposerMentionChipView = ({
             )}
             data-slot="composer-mention-remove"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              className="size-3"
-              icon={Cancel01Icon}
-              strokeWidth={2.2}
-            />
+            <IconX aria-hidden="true" className="size-3" stroke={2.2} />
           </span>
         ) : (
           <MentionKindIcon

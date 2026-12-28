@@ -1,10 +1,9 @@
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@maltor/ui/components/ui/collapsible";
+import { IconChevronRight } from "@tabler/icons-react";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -119,7 +118,7 @@ function TraceCollapsibleTrigger({
     >
       {children}
       <TraceIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90">
-        <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} />
+        <IconChevronRight aria-hidden="true" stroke={2} />
       </TraceIcon>
     </CollapsibleTrigger>
   );

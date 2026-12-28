@@ -1,18 +1,18 @@
 import {
-  ArrowRight01Icon,
-  CheckListIcon,
-  CheckmarkCircle02Icon,
-  CircleIcon,
-  Loading03Icon,
-  MinusSignCircleIcon,
-  MultiplicationSignCircleIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@maltor/ui/components/ui/collapsible";
+import {
+  IconChecklist,
+  IconChevronRight,
+  IconCircle,
+  IconCircleCheck,
+  IconCircleMinus,
+  IconCircleX,
+  IconLoader2,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 import { useState } from "react";
 
@@ -63,34 +63,34 @@ const STEP_STYLE_MAP: Readonly<
   Record<
     ChatTaskStepStatus,
     {
-      readonly icon: typeof CircleIcon;
+      readonly icon: TablerIcon;
       readonly iconClass: string;
       readonly textClass: string;
     }
   >
 > = {
   pending: {
-    icon: CircleIcon,
+    icon: IconCircle,
     iconClass: "text-muted-foreground/60",
     textClass: "text-muted-foreground",
   },
   in_progress: {
-    icon: Loading03Icon,
+    icon: IconLoader2,
     iconClass: "text-info",
     textClass: "text-foreground font-medium",
   },
   done: {
-    icon: CheckmarkCircle02Icon,
+    icon: IconCircleCheck,
     iconClass: "text-success",
     textClass: "text-muted-foreground",
   },
   failed: {
-    icon: MultiplicationSignCircleIcon,
+    icon: IconCircleX,
     iconClass: "text-destructive",
     textClass: "text-destructive-foreground font-medium",
   },
   skipped: {
-    icon: MinusSignCircleIcon,
+    icon: IconCircleMinus,
     iconClass: "text-muted-foreground/60",
     textClass: "text-muted-foreground/70 line-through",
   },
@@ -117,6 +117,7 @@ const getStepStatusLabel = (
 
 const renderStepRow = (step: ChatTaskStep, labels: TaskPlanLabels) => {
   const style = STEP_STYLE_MAP[step.status];
+  const StepIcon = style.icon;
   const statusLabel = getStepStatusLabel(step.status, labels);
   const hasNote = step.note !== undefined && step.note.length > 0;
 
@@ -128,11 +129,10 @@ const renderStepRow = (step: ChatTaskStep, labels: TaskPlanLabels) => {
       data-step-id={step.id}
       key={step.id}
     >
-      <HugeiconsIcon
+      <StepIcon
         aria-hidden="true"
         className={cn("mt-0.5 size-3.5 shrink-0", style.iconClass)}
-        icon={style.icon}
-        strokeWidth={1.75}
+        stroke={1.75}
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -166,7 +166,7 @@ const renderStepRow = (step: ChatTaskStep, labels: TaskPlanLabels) => {
 
 /**
  * Collapsible execution plan checklist displaying title, `m/n` `tabular-nums`
- * ratio, thin completion progress bar, and step statuses with Hugeicons glyphs.
+ * ratio, thin completion progress bar, and step statuses with Tabler glyphs.
  */
 export const TaskPlan = ({
   plan,
@@ -221,11 +221,10 @@ export const TaskPlan = ({
         data-slot="task-plan-trigger"
       >
         <div className="flex w-full min-w-0 items-center gap-2">
-          <HugeiconsIcon
+          <IconChecklist
             aria-hidden="true"
             className="text-muted-foreground size-4 shrink-0"
-            icon={CheckListIcon}
-            strokeWidth={1.75}
+            stroke={1.75}
           />
           <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
             {plan.title !== undefined && plan.title.length > 0
@@ -238,14 +237,13 @@ export const TaskPlan = ({
           >
             {completedCount}/{totalCount}
           </span>
-          <HugeiconsIcon
+          <IconChevronRight
             aria-hidden="true"
             className={cn(
               "text-muted-foreground size-3.5 shrink-0 transition-transform duration-200",
               isOpen && "rotate-90"
             )}
-            icon={ArrowRight01Icon}
-            strokeWidth={2}
+            stroke={2}
           />
         </div>
 

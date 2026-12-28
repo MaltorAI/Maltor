@@ -1,18 +1,18 @@
-import {
-  AlertCircleIcon,
-  CpuIcon,
-  InformationCircleIcon,
-  Layers01Icon,
-  RefreshIcon,
-  StopCircleIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   Marker,
   MarkerContent,
   MarkerIcon,
 } from "@maltor/ui/components/ui/marker";
+import {
+  IconAlertCircle,
+  IconCpu,
+  IconInfoCircle,
+  IconPlayerStop,
+  IconRefresh,
+  IconStack2,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 
 import type { ChatTimelineEventKind, ChatTimelineItem } from "./types";
@@ -40,33 +40,33 @@ const KIND_CONFIG: Readonly<
   Record<
     ChatTimelineEventKind,
     {
-      readonly icon: typeof InformationCircleIcon;
+      readonly icon: TablerIcon;
       readonly iconClass: string;
     }
   >
 > = {
   compacted: {
-    icon: Layers01Icon,
+    icon: IconStack2,
     iconClass: "text-muted-foreground",
   },
   model_changed: {
-    icon: CpuIcon,
+    icon: IconCpu,
     iconClass: "text-muted-foreground",
   },
   interrupted: {
-    icon: StopCircleIcon,
+    icon: IconPlayerStop,
     iconClass: "text-warning",
   },
   retrying: {
-    icon: RefreshIcon,
+    icon: IconRefresh,
     iconClass: "text-info",
   },
   error: {
-    icon: AlertCircleIcon,
+    icon: IconAlertCircle,
     iconClass: "text-destructive",
   },
   info: {
-    icon: InformationCircleIcon,
+    icon: IconInfoCircle,
     iconClass: "text-muted-foreground",
   },
 };
@@ -87,6 +87,7 @@ export const TimelineEvent = ({
     ...customLabels,
   };
   const config = KIND_CONFIG[item.kind];
+  const KindIcon = config.icon;
   const showRetry =
     onRetry !== undefined && (item.retryable ?? item.kind === "error");
   const hasDetail = item.detail !== undefined && item.detail.length > 0;
@@ -106,11 +107,10 @@ export const TimelineEvent = ({
         role="alert"
       >
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          <HugeiconsIcon
+          <KindIcon
             aria-hidden="true"
             className={cn("mt-0.5 size-3.5 shrink-0", config.iconClass)}
-            icon={config.icon}
-            strokeWidth={1.75}
+            stroke={1.75}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="min-w-0 leading-snug font-medium wrap-break-word">
@@ -143,11 +143,10 @@ export const TimelineEvent = ({
               type="button"
               variant="outline"
             >
-              <HugeiconsIcon
+              <IconRefresh
                 aria-hidden="true"
                 className="size-3"
-                icon={RefreshIcon}
-                strokeWidth={1.75}
+                stroke={1.75}
               />
               {labels.retry}
             </Button>
@@ -165,11 +164,10 @@ export const TimelineEvent = ({
       data-slot="timeline-event"
     >
       <MarkerIcon className="flex size-3.5 items-center justify-center">
-        <HugeiconsIcon
+        <KindIcon
           aria-hidden="true"
           className={cn("size-3.5 shrink-0", config.iconClass)}
-          icon={config.icon}
-          strokeWidth={1.75}
+          stroke={1.75}
         />
       </MarkerIcon>
 
@@ -208,12 +206,7 @@ export const TimelineEvent = ({
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              className="size-3"
-              icon={RefreshIcon}
-              strokeWidth={1.75}
-            />
+            <IconRefresh aria-hidden="true" className="size-3" stroke={1.75} />
             {labels.retry}
           </Button>
         ) : null}

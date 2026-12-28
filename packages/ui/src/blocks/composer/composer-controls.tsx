@@ -1,17 +1,5 @@
 "use client";
 
-import {
-  Add01Icon,
-  ArrowUp02Icon,
-  Attachment01Icon,
-  Cancel01Icon,
-  HelpCircleIcon,
-  ImageOffIcon,
-  Mic01Icon,
-  StopIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
   DropdownMenu,
@@ -43,6 +31,17 @@ import {
   SIZE_MORPH_EASE_OUT,
   useSizeMorph,
 } from "@maltor/ui/hooks/use-size-morph";
+import {
+  IconArrowUp,
+  IconCheck,
+  IconHelpCircle,
+  IconMicrophone,
+  IconPaperclip,
+  IconPhotoOff,
+  IconPlayerStopFilled,
+  IconPlus,
+  IconX,
+} from "@tabler/icons-react";
 import { cn } from "cn";
 import type { ComponentProps, ReactNode, Ref, RefObject } from "react";
 import {
@@ -160,7 +159,7 @@ export const ComposerAddMenu = ({
             />
           }
         >
-          <HugeiconsIcon aria-hidden="true" icon={Add01Icon} strokeWidth={2} />
+          <IconPlus aria-hidden="true" stroke={2} />
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>
       </Tooltip>
@@ -177,11 +176,7 @@ export const ComposerAddMenu = ({
             context.openFileDialog();
           }}
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Attachment01Icon}
-            strokeWidth={1.8}
-          />
+          <IconPaperclip aria-hidden="true" stroke={1.8} />
           {imagesSupported ? fileLabel : fileOnlyLabel}
         </DropdownMenuItem>
         {imagesSupported ? null : (
@@ -190,11 +185,10 @@ export const ComposerAddMenu = ({
             data-slot="composer-images-unsupported"
             disabled
           >
-            <HugeiconsIcon
+            <IconPhotoOff
               aria-hidden="true"
               className="text-muted-foreground"
-              icon={ImageOffIcon}
-              strokeWidth={1.8}
+              stroke={1.8}
             />
             {context.labels.imagesUnsupported}
           </DropdownMenuItem>
@@ -260,11 +254,10 @@ export const ComposerTool = ({
         <span className="flex group-hover/tool:invisible group-focus-visible/tool:invisible">
           {icon}
         </span>
-        <HugeiconsIcon
+        <IconX
           aria-hidden="true"
           className="invisible group-hover/tool:visible group-focus-visible/tool:visible"
-          icon={Cancel01Icon}
-          strokeWidth={2}
+          stroke={2}
         />
       </span>
       <span className="max-sm:sr-only">{children}</span>
@@ -608,22 +601,13 @@ const FlowText = ({
     const shift = `${state.direction * 100}%`;
     const back = `${state.direction * -100}%`;
     const transitionId = `flow-${state.key}`;
-    // Skip blur filter animations on Linux WebKitGTK to avoid software readback stalls (WQ-02).
-    const disableBlurFilter =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.platform === "linux";
     const animations = [
       ...outgoing.map((char, index) =>
         char.animate(
-          disableBlurFilter
-            ? [
-                { translate: "0 0", opacity: 1 },
-                { translate: `0 ${back}`, opacity: 0 },
-              ]
-            : [
-                { translate: "0 0", opacity: 1, filter: "blur(0)" },
-                { translate: `0 ${back}`, opacity: 0, filter: "blur(2px)" },
-              ],
+          [
+            { translate: "0 0", opacity: 1, filter: "blur(0)" },
+            { translate: `0 ${back}`, opacity: 0, filter: "blur(2px)" },
+          ],
           {
             id: `${transitionId}-out-${index}`,
             duration: 220,
@@ -635,15 +619,10 @@ const FlowText = ({
       ),
       ...incoming.map((char, index) =>
         char.animate(
-          disableBlurFilter
-            ? [
-                { translate: `0 ${shift}`, opacity: 0 },
-                { translate: "0 0", opacity: 1 },
-              ]
-            : [
-                { translate: `0 ${shift}`, opacity: 0, filter: "blur(2px)" },
-                { translate: "0 0", opacity: 1, filter: "blur(0)" },
-              ],
+          [
+            { translate: `0 ${shift}`, opacity: 0, filter: "blur(2px)" },
+            { translate: "0 0", opacity: 1, filter: "blur(0)" },
+          ],
           {
             id: `${transitionId}-in-${index}`,
             duration: 360,
@@ -812,11 +791,7 @@ const EffortPanel = ({
               />
             }
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={HelpCircleIcon}
-              strokeWidth={1.8}
-            />
+            <IconHelpCircle aria-hidden="true" stroke={1.8} />
           </TooltipTrigger>
           <TooltipContent>{description}</TooltipContent>
         </Tooltip>
@@ -961,12 +936,7 @@ export const ComposerEffort = (props: EffortProps) => {
 const renderModelBadge = (selected: boolean, index: number): ReactNode => {
   if (selected) {
     return (
-      <HugeiconsIcon
-        aria-hidden="true"
-        className="size-4 shrink-0"
-        icon={Tick02Icon}
-        strokeWidth={2}
-      />
+      <IconCheck aria-hidden="true" className="size-4 shrink-0" stroke={2} />
     );
   }
   if (index < 9) {
@@ -2193,7 +2163,7 @@ const DictationActiveBar = ({
           />
         }
       >
-        <HugeiconsIcon aria-hidden="true" icon={Cancel01Icon} strokeWidth={2} />
+        <IconX aria-hidden="true" stroke={2} />
       </TooltipTrigger>
       <TooltipContent>
         Cancel <HotkeyKbd keys="escape" />
@@ -2231,7 +2201,7 @@ const DictationActiveBar = ({
             className="border-foreground/15 absolute -inset-1 rounded-full border motion-safe:animate-pulse"
           />
         ) : null}
-        <HugeiconsIcon aria-hidden="true" icon={StopIcon} strokeWidth={2} />
+        <IconPlayerStopFilled aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent>
         Stop <HotkeyKbd keys={shortcut === false ? "alt+d" : shortcut} />
@@ -2252,11 +2222,7 @@ const DictationActiveBar = ({
           />
         }
       >
-        <HugeiconsIcon
-          aria-hidden="true"
-          icon={ArrowUp02Icon}
-          strokeWidth={2}
-        />
+        <IconArrowUp aria-hidden="true" stroke={2} />
       </TooltipTrigger>
       <TooltipContent>Send</TooltipContent>
     </Tooltip>
@@ -2661,11 +2627,7 @@ export const ComposerDictation = ({
               />
             }
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Mic01Icon}
-              strokeWidth={1.8}
-            />
+            <IconMicrophone aria-hidden="true" stroke={1.8} />
           </TooltipTrigger>
           <TooltipContent>{unavailableLabel}</TooltipContent>
         </Tooltip>
@@ -2692,11 +2654,7 @@ export const ComposerDictation = ({
             />
           }
         >
-          <HugeiconsIcon
-            aria-hidden="true"
-            icon={Mic01Icon}
-            strokeWidth={1.8}
-          />
+          <IconMicrophone aria-hidden="true" stroke={1.8} />
         </TooltipTrigger>
         <TooltipContent>
           {label} {shortcut === false ? null : <HotkeyKbd keys={shortcut} />}

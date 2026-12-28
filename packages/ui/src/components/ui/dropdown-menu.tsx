@@ -1,8 +1,7 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -43,7 +42,7 @@ function DropdownMenuContent({
           data-slot="dropdown-menu-content"
           // Size to item labels instead of clamping to `--anchor-width` so icon-triggered menus do not wrap.
           className={cn(
-            "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 z-50 max-h-(--available-height) w-auto min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl p-1 shadow-md ring-1 duration-100 outline-none data-closed:overflow-hidden",
+            "bg-popover text-popover-foreground ring-foreground/10 ease-out-quint z-50 max-h-(--available-height) w-auto min-w-36 origin-(--transform-origin) scale-100 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl p-1 opacity-100 shadow-md ring-1 transition-[opacity,scale] duration-[var(--motion-popover-in)] outline-none data-closed:overflow-hidden data-ending-style:scale-[0.95] data-ending-style:opacity-0 data-ending-style:duration-[var(--motion-popover-out)] data-starting-style:scale-[0.95] data-starting-style:opacity-0 data-[instant]:transition-none",
             className
           )}
           {...props}
@@ -123,12 +122,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <HugeiconsIcon
-        aria-hidden="true"
-        className="ml-auto"
-        icon={ArrowRight01Icon}
-        strokeWidth={2}
-      />
+      <IconChevronRight aria-hidden="true" className="ml-auto" stroke={2} />
     </MenuPrimitive.SubmenuTrigger>
   );
 }
@@ -145,7 +139,7 @@ function DropdownMenuSubContent({
     <DropdownMenuContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        "bg-popover text-popover-foreground ring-foreground/10 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 w-auto min-w-[96px] rounded-xl p-1 shadow-lg ring-1 duration-100",
+        "bg-popover text-popover-foreground ring-foreground/10 w-auto min-w-[96px] rounded-xl p-1 shadow-lg ring-1",
         className
       )}
       align={align}
@@ -182,7 +176,7 @@ function DropdownMenuCheckboxItem({
         data-slot="dropdown-menu-checkbox-item-indicator"
       >
         <MenuPrimitive.CheckboxItemIndicator>
-          <HugeiconsIcon aria-hidden="true" icon={Tick02Icon} strokeWidth={2} />
+          <IconCheck aria-hidden="true" stroke={2} />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}
@@ -222,7 +216,7 @@ function DropdownMenuRadioItem({
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <MenuPrimitive.RadioItemIndicator>
-          <HugeiconsIcon aria-hidden="true" icon={Tick02Icon} strokeWidth={2} />
+          <IconCheck aria-hidden="true" stroke={2} />
         </MenuPrimitive.RadioItemIndicator>
       </span>
       {children}

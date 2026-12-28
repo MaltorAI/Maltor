@@ -1,16 +1,15 @@
 import { Toast as ToastPrimitive } from "@base-ui/react/toast";
-import {
-  Cancel01Icon,
-  CheckmarkCircle02Icon,
-  InformationCircleIcon,
-  Alert02Icon,
-  MultiplicationSignCircleIcon,
-  Loading03Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@maltor/ui/components/ui/button";
+import {
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconCircleX,
+  IconInfoCircle,
+  IconLoader2,
+  IconX,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
-import * as React from "react";
 
 const toast = ToastPrimitive.createToastManager();
 
@@ -130,81 +129,48 @@ function ToastClose({
       )}
       {...props}
     >
-      {children ?? (
-        <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} aria-hidden="true" />
-      )}
+      {children ?? <IconX aria-hidden="true" stroke={2} />}
     </ToastPrimitive.Close>
   );
 }
 
+const TOAST_ICON_CONFIG: Readonly<
+  Record<
+    string,
+    {
+      readonly Icon: TablerIcon;
+      readonly toneClass?: string;
+      readonly spin?: boolean;
+    }
+  >
+> = {
+  success: { Icon: IconCircleCheck, toneClass: "text-success" },
+  info: { Icon: IconInfoCircle, toneClass: "text-info" },
+  warning: { Icon: IconAlertTriangle, toneClass: "text-warning" },
+  error: { Icon: IconCircleX, toneClass: "text-destructive" },
+  loading: { Icon: IconLoader2, spin: true },
+};
+
 function ToastIcon({ type }: { type: string | undefined }) {
-  let icon: React.ReactNode = null;
-  let toneClass = "";
-
-  if (type === "success") {
-    toneClass = "text-success";
-    icon = (
-      <HugeiconsIcon
-        icon={CheckmarkCircle02Icon}
-        strokeWidth={2}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (type === "info") {
-    toneClass = "text-info";
-    icon = (
-      <HugeiconsIcon
-        icon={InformationCircleIcon}
-        strokeWidth={2}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (type === "warning") {
-    toneClass = "text-warning";
-    icon = (
-      <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} aria-hidden="true" />
-    );
-  }
-
-  if (type === "error") {
-    toneClass = "text-destructive";
-    icon = (
-      <HugeiconsIcon
-        icon={MultiplicationSignCircleIcon}
-        strokeWidth={2}
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (type === "loading") {
-    icon = (
-      <HugeiconsIcon
-        icon={Loading03Icon}
-        strokeWidth={2}
-        className="animate-spin"
-        aria-hidden="true"
-      />
-    );
-  }
-
-  if (!icon) {
+  const config = type === undefined ? undefined : TOAST_ICON_CONFIG[type];
+  if (config === undefined) {
     return null;
   }
 
+  const { Icon } = config;
   return (
     <span
       data-slot="toast-icon"
       className={cn(
         "shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4",
-        toneClass
+        config.toneClass
       )}
     >
-      {icon}
+      <Icon
+        aria-hidden="true"
+        className={config.spin === true ? "animate-spin" : undefined}
+        stroke={2}
+      />
     </span>
   );
 }
