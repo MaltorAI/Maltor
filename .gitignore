@@ -9,7 +9,7 @@ out/
 packaged/
 *.tsbuildinfo
 /target/
-apps/desktop/gen/
+apps/desktop/staged/
 
 # Environment overrides
 .env

@@ -15,11 +15,12 @@
     "knip": "knip",
     "build": "pnpm --filter \"!@maltor/design-system\" -r --if-present build",
     "build:design": "pnpm --filter @maltor/design-system build",
-    "test": "pnpm build && vitest run",
+    "test": "pnpm build && pnpm test:unit",
     "test:unit": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:web": "playwright test e2e/web-multi-host.spec.ts e2e/mobile-shell.spec.ts",
+    "test:e2e:electron": "playwright test e2e/electron-smoke.spec.ts",
     "test:e2e:design": "playwright test e2e/design-system-audit.spec.ts",
     "contract:gen": "cargo run --quiet -p maltor-contract --bin export_contract -- target/contract && openapi-ts && pnpm --filter @maltor/contract build",
     "contract:check": "cargo run --quiet -p maltor-contract --bin export_contract -- target/contract && openapi-ts -s -o target/contract/generated && git diff --no-index --exit-code target/contract/generated packages/contract/src/generated",
@@ -88,6 +89,14 @@
         "project": [
           "src/**/*.{ts,tsx,css}",
           "src/**/*.test.{ts,tsx}"
+        ]
+      },
+      "apps/desktop": {
+        "project": [
+          "src/**/*.ts",
+          "scripts/**/*.mjs",
+          "scripts/**/*.test.ts",
+          "*.config.ts"
         ]
       },
       "apps/web": {

@@ -1,0 +1,31 @@
+{
+  "name": "@maltor/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./out/main/index.mjs",
+  "scripts": {
+    "build": "electron-vite build",
+    "dev": "electron-vite dev",
+    "test": "vitest run",
+    "stage:prod": "node scripts/stage-prod.mjs",
+    "smoke:packaged": "node scripts/smoke-packaged.mjs",
+    "package:dir": "pnpm stage:prod && electron-builder --dir"
+  },
+  "dependencies": {
+    "@maltor/contract": "workspace:*",
+    "electron-log": "catalog:",
+    "electron-updater": "catalog:"
+  },
+  "devDependencies": {
+    "@electron/fuses": "catalog:",
+    "@types/node": "catalog:",
+    "electron": "catalog:",
+    "electron-builder": "catalog:",
+    "electron-vite": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

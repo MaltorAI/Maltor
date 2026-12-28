@@ -104,9 +104,9 @@ const ban = (
 });
 
 const BAN_CROSS_APPS = ban(
-  ["@maltor/web", "@maltor/design-system", "@maltor/mobile"],
+  ["@maltor/desktop", "@maltor/web", "@maltor/design-system", "@maltor/mobile"],
   words(
-    "**/apps/web/** **/apps/design-system/** **/apps/mobile/** @maltor/web/* @maltor/design-system/* @maltor/mobile/*"
+    "**/apps/desktop/** **/apps/web/** **/apps/design-system/** **/apps/mobile/** @maltor/desktop/* @maltor/web/* @maltor/design-system/* @maltor/mobile/*"
   ),
   "Cross-app imports are forbidden."
 );
@@ -170,8 +170,8 @@ const BAN_UI_BOUNDARY: Spec = {
 };
 const BAN_UI_PRIMITIVES = ban(
   words("lucide-react cmdk sonner clsx tailwind-merge"),
-  words("@radix-ui/* lucide-react/* @ai-sdk/*"),
-  "packages/ui/src/components/ui/** must use Base UI, Hugeicons, and cn."
+  words("@radix-ui/* lucide-react/* @hugeicons/* @ai-sdk/*"),
+  "packages/ui/src/components/ui/** must use Base UI, Tabler icons, and cn."
 );
 const BAN_WEB_FEATURE_PRIVATE = ban(
   [],
@@ -217,7 +217,7 @@ export default defineConfig({
   ignorePatterns: [
     ...(core.ignorePatterns ?? []),
     ...words(
-      ".agents/** .claude/** target/** crates/** **/dist/** packages/contract/src/generated/**"
+      ".agents/** .claude/** target/** crates/** **/dist/** apps/desktop/out/** apps/desktop/packaged/** packages/contract/src/generated/**"
     ),
   ],
   options: { typeAware: true, typeCheck: true },
@@ -293,6 +293,7 @@ export default defineConfig({
       ),
       rules: { "oxc/no-barrel-file": "off" },
     },
+    restrictOverride(["apps/desktop/**"], BAN_UI_PACKAGE),
     restrictOverride(["apps/web/**"], BAN_RAW_UI_SRC, BAN_NODE_BUILTINS),
     reactOverride(["apps/web/**/*.{ts,tsx,js,jsx}"], {
       "outtrue/semantic-tokens-only": "error",
