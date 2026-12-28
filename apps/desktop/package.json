@@ -3,8 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "description": "Maltor local-first multi-agent product and engineering orchestrator desktop shell",
+  "homepage": "https://github.com/MaltorAI/Maltor",
   "license": "AGPL-3.0-only",
-  "author": "MaltorAI",
+  "author": {
+    "name": "MaltorAI",
+    "email": "opensource@maltorai.com"
+  },
   "type": "module",
   "main": "./out/main/index.mjs",
   "scripts": {

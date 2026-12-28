@@ -660,20 +660,17 @@ describe("desktop packaging", () => {
         entitlementsInherit: "build/entitlements.mac.plist",
         binaries: ["Contents/Resources/bin/maltord"],
         artifactName: `Maltor_${ebVar("version")}_${ebVar("arch")}.${ebVar("ext")}`,
-        target: [
-          { target: "dmg", arch: ["arm64", "x64"] },
-          { target: "zip", arch: ["arm64", "x64"] },
-        ],
+        target: ["dmg", "zip"],
       });
     });
 
-    it("configures Windows NSIS and Linux AppImage/deb 6-target matrices", async () => {
+    it("configures Windows NSIS and Linux AppImage/deb targets without hardcoded multi-arch overrides", async () => {
       const { cfg } = await loadValidatedBuilderConfig();
 
       expect(cfg.win).toStrictEqual({
         icon: "icons/icon.ico",
         artifactName: `Maltor_${ebVar("version")}_${ebVar("arch")}-setup.${ebVar("ext")}`,
-        target: [{ target: "nsis", arch: ["x64", "arm64"] }],
+        target: ["nsis"],
       });
       expect(cfg.nsis).toStrictEqual({
         oneClick: false,
@@ -684,11 +681,47 @@ describe("desktop packaging", () => {
         category: "Development",
         executableName: "maltor",
         artifactName: `Maltor_${ebVar("version")}_${ebVar("arch")}.${ebVar("ext")}`,
-        target: [
-          { target: "AppImage", arch: ["x64", "arm64"] },
-          { target: "deb", arch: ["x64", "arm64"] },
-        ],
+        target: ["AppImage", "deb"],
       });
+    });
+
+    it("embeds a 256x256 icon entry in icon.ico and declares Linux deb metadata in package.json", () => {
+      const ico = fs.readFileSync(path.join(DESKTOP_ROOT, "icons/icon.ico"));
+      const count = ico.readUInt16LE(4);
+      let has256 = false;
+      for (let i = 0; i < count; i += 1) {
+        const width = ico.readUInt8(6 + i * 16);
+        const height = ico.readUInt8(6 + i * 16 + 1);
+        if (width === 0 && height === 0) {
+          has256 = true;
+        }
+      }
+      expect(has256).toBeTruthy();
+
+      const pkg: unknown = JSON.parse(
+        fs.readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf-8")
+      );
+      const homepage =
+        typeof pkg === "object" &&
+        pkg !== null &&
+        "homepage" in pkg &&
+        typeof pkg.homepage === "string"
+          ? pkg.homepage
+          : "";
+      const author =
+        typeof pkg === "object" &&
+        pkg !== null &&
+        "author" in pkg &&
+        typeof pkg.author === "object" &&
+        pkg.author !== null
+          ? pkg.author
+          : null;
+      const authorEmail =
+        author !== null && "email" in author && typeof author.email === "string"
+          ? author.email
+          : "";
+      expect(homepage).toMatch(/^https:\/\//u);
+      expect(authorEmail).toMatch(/@/u);
     });
 
     it("references existing icons, entitlements plist, and lifecycle hooks", () => {

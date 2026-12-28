@@ -46,24 +46,16 @@ mac:
     - Contents/Resources/bin/maltord
   # electron-updater MacUpdater matches Apple Silicon bundles via literal "arm64" in filenames.
   artifactName: "Maltor_${version}_${arch}.${ext}"
+  # Arch is passed explicitly per staged sidecar (--arm64 / --x64) so CI never cross-bundles mismatched maltord binaries.
   target:
-    - target: dmg
-      arch:
-        - arm64
-        - x64
-    - target: zip
-      arch:
-        - arm64
-        - x64
+    - dmg
+    - zip
 
 win:
   icon: icons/icon.ico
   artifactName: "Maltor_${version}_${arch}-setup.${ext}"
   target:
-    - target: nsis
-      arch:
-        - x64
-        - arm64
+    - nsis
 
 nsis:
   oneClick: false
@@ -75,11 +67,5 @@ linux:
   executableName: maltor
   artifactName: "Maltor_${version}_${arch}.${ext}"
   target:
-    - target: AppImage
-      arch:
-        - x64
-        - arm64
-    - target: deb
-      arch:
-        - x64
-        - arm64
+    - AppImage
+    - deb
