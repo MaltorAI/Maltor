@@ -1,0 +1,27 @@
+# HARDEN-1: CI / Release 安全止血、假绿灯根治与工作流门禁
+
+- Status: Verified <!-- Spec Ready | In Progress | In Audit | Verified -->
+- Tier: T2 <!-- T2 | T3 -->
+- Packages: `.github/workflows/{ci,release}.yml`, `scripts/{release,verify-spec,rust-binary-freshness}.mjs`, `apps/daemon/build.rs`, `rust-toolchain.toml`, `packages/contract/test/conformance/generated-parity.test.ts`, `e2e/helpers/daemon-process.ts`, `docs/notes/release-and-signing.md`
+- Out of Scope: Phase 2 胶水代码清理（`packages/contract`、`crates/daemon-core`、`apps/desktop` 5 个未用 IPC 归档）与 Phase 3 CI Artifact Handoff / `cargo-nextest` / Playwright 并行分片。
+
+## Acceptance Criteria
+
+- [x] **AC-1（发布密钥隔离与防误发）**：`release.yml` 将 `pull_request` / `dry_run` 构建与正式签名构建彻底隔离（PR 构建不绑定 `environment`、不注入任何 Apple/Windows 签名 secrets、强制 `CSC_IDENTITY_AUTO_DISCOVERY=false`）；正式签名与发布作业绑定受保护 `environment: release`；非 `dry_run` 仅允许 `v*` tag 或 `main` 且强制 `version == Cargo.toml == apps/desktop/package.json`；非 `dry_run` 下 Cloudflare Pages / R2 缺失凭据默认 fail-closed（仅显式设置 `vars.RELEASE_SKIP_PAGES=true` / `vars.RELEASE_SKIP_R2=true` 时允许跳过）；`wrangler` 锁定精确版本且 `publish` checkout 设置 `persist-credentials: false`。
+- [x] **AC-2（发布原子顺序、产物完整与确定性清单）**：`release.yml` 按“上传 R2 版本化对象 → 切换根 `latest*.yml`/`SHA256SUMS` → 校验后将 GitHub Draft Release 转正”执行，补齐 `actions/attest-build-provenance` 构建溯源、以 tag commit 时间传 `--pub-date`、并设 `cache-targets: false`；`scripts/release.mjs` 使用流式单趟 SHA-256/SHA-512 哈希，`--expect-platforms` 同时强制校验 6 份桌面更新包与 6 份独立 `maltord` 归档，Windows `latest.yml` 顶层 `path`/`sha512` 确定性优先指向 `windows-x64`。
+- [x] **AC-3（CI `embed-web` 真实校验与防卡死/防踩踏）**：`apps/daemon/build.rs` 支持 `MALTOR_VERIFY_EMBED_WEB=1` 在非 release profile 下强制执行 `apps/web/dist/index.html` 防空壳校验（缺失/占位必报错）；`ci.yml` 以 `MALTOR_VERIFY_EMBED_WEB=1` 校验 `maltord --features embed-web`（去掉二次全仓 `--workspace` clippy）、`cancel-in-progress` 仅作用于 `pull_request`、按 job 拆分 `rust-cache` `shared-key`、为全部 CI/Release job 设置 `timeout-minutes`，并将 `rust-toolchain.toml` 锁定为具体版本 `1.101.0`。
+- [x] **AC-4（跨语言契约与 E2E 杜绝陈旧 Rust 二进制假绿灯）**：抽取共享新鲜度校验模块 `scripts/rust-binary-freshness.mjs`，当 `MALTOR_SKIP_CARGO_BUILD=1`（非 `MALTOR_CI_PREBUILT=1`）且 Rust 源码/清单 mtime 新于 `target/debug/{export_contract,maltord}` 时 fail-closed 报错拒绝陈旧产物；接入 `packages/contract/test/conformance/generated-parity.test.ts` 与 `e2e/helpers/daemon-process.ts`。
+- [x] **AC-5（工作流安全与卫生红线自动化门禁）**：扩展 `scripts/verify-spec.mjs` 静态校验 `.github/workflows/{ci,release}.yml` 与 `rust-toolchain.toml`（PR 路径零签名 secret 注入、全 job 设 `timeout-minutes`、非 dry-run 禁无条件静默跳过、`wrangler` 禁浮动版本、`ci.yml` `cancel-in-progress` 不取消 `main`、Rust 工具链锁定具体版本），并由 `pnpm spec:check` 与 `scripts/verify-spec.test.ts` 覆盖验证。
+
+## Verification Evidence
+
+- **AC-1**: `.github/workflows/release.yml` 拆分为 `build-artifacts-pr`（无 `environment`、零签名 secret、强制 `CSC_IDENTITY_AUTO_DISCOVERY=false`）、`build-artifacts-release`（`environment: release` + 显式排除 `pull_request`）、`verify-manifests`（零特权全触发校验）与 `publish`（`environment: release`、`persist-credentials: false`、锁定 `wrangler@4.177.0`、缺 R2/Pages 凭据默认 `exit 1` 仅 `RELEASE_SKIP_R2`/`RELEASE_SKIP_PAGES` 显式放行）；`preflight-web` 非 `dry_run` 锁定 `refs/heads/main` 或 `v*` tag 且三处版本一致；`actionlint` + `bash -n scripts/ci-package-release.sh` 零错误。
+- **AC-2**: `release.yml` 按 R2 → Pages → `actions/attest-build-provenance@4d101475...` → GitHub Draft 核验资产数后转正执行，传入 `git show -s --format=%cI HEAD` 作为 `--pub-date` 并设 `cache-targets: "false"`；`scripts/release.mjs` 改用 64 KiB 单趟流式哈希、`--expect-daemons` 强校验 6 份独立 daemon 归档、Windows `latest.yml` 顶层 `path`/`sha512` 确定性指向 `windows-x64`（`scripts/release.test.ts` 41/41 通过）。
+- **AC-3**: `apps/daemon/build.rs` 新增 `MALTOR_VERIFY_EMBED_WEB=1` 校验分支；反向爆破实测移走 `apps/web/dist/index.html` 时 `MALTOR_VERIFY_EMBED_WEB=1 cargo check -p maltord --features embed-web` 稳定 panic（exit 101），恢复后 `cargo clippy -p maltord --features embed-web --all-targets -- -D warnings` 3.69s 绿灯；`ci.yml` 修复 `cancel-in-progress`、拆离 `shared-key`、全 job 设 `timeout-minutes`；`rust-toolchain.toml` 与 CI/Release 统一锁定 `1.101.0`。
+- **AC-4**: 新增 `scripts/rust-binary-freshness.mjs` 并在 `packages/contract/test/conformance/generated-parity.test.ts` 与 `e2e/helpers/daemon-process.ts` 接入；`scripts/rust-binary-freshness.test.ts` 4/4 通过（覆盖新鲜、陈旧源码拦截、缺失二进制拦截、`MALTOR_CI_PREBUILT=1` 与 CLI 入口）。
+- **AC-5**: `scripts/verify-spec.mjs` 新增 `checkWorkflowSecurity` 静态门禁；修前对活仓库 `pnpm spec:check` 实测拦截全部 26 项违规（exit 1）；首轮独立跨模型 Verifier 揪出 4 处绕过向量（浮动 `wrangler@latest`/`4.177`、顶层 `env` 与公证密钥、多行静默 `exit 0`、反转 `cancel-in-progress`），补齐收紧后二轮独立复审针对活工作流临时副本逐项变异实测全部拦截并返回 `[VERIFIED]`；`scripts/verify-spec.test.ts` 26/26 通过，`pnpm spec:check`、`actionlint` 与全仓 `pnpm check` 全绿。
+- **TDD Receipt**:
+  1. **Seam & failures covered**: `generateReleaseArtifacts`（大文件流式分块、缺 daemon 归档、重复 daemon 键、Windows x64 确定性主路径）、`assertRustBinariesFreshForSkip`（陈旧源码、缺失二进制、CI 预编、忽略 `target/`、CLI 退出码）、`checkWorkflowSecurity`（10 类工作流/工具链违规注入）、`apps/daemon/build.rs`（缺失 `index.html` 反向爆破）。
+  2. **Red**: `scripts/release.test.ts` 3 failed（`latest.yml` 指向 `arm64` + 缺 `expectDaemons`）；`scripts/rust-binary-freshness.test.ts` 模块不存在失败；`scripts/verify-spec.test.ts` 11 failed（`checkWorkflowSecurity` 未导出）且 `pnpm spec:check` 对旧工作流报 26 项错误 exit 1；`MALTOR_VERIFY_EMBED_WEB=1 cargo check` 缺 `index.html` 时 panic exit 101。
+  3. **Green**: `pnpm check`（880/880 TS 单测 + Rust 全仓 + `spec:check` + `lint` + `knip`，20s）与 `actionlint .github/workflows/ci.yml .github/workflows/release.yml` 全部 exit 0。
+- **Compromises / Uncovered**: GitHub 仓库后台需手工创建 `release` Environment 并将签名/Cloudflare 密钥迁入（限定 `main` + `v*` 标签）；真实线上证书签名与 R2/Pages 网络上传仅能在真实 tag 发版时实测。

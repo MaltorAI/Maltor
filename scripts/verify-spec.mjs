@@ -15,6 +15,22 @@ const MATRIX_RE =
 const TOML_LIC_RE = /^\s*license\s*=\s*"(?<val>[^"]+)"\s*(?:#.*)?$/mu;
 const TOML_WS_RE =
   /^\s*(?:license\.workspace\s*=\s*true|license\s*=\s*\{\s*workspace\s*=\s*true\s*\})\s*(?:#.*)?$/mu;
+const RUST_CHANNEL_RE = /^\s*channel\s*=\s*"(?<val>[^"]+)"/mu;
+const PINNED_RUST_RE = /^\d+\.\d+\.\d+$/u;
+const JOB_HEADER_RE = /^ {2}(?<name>[A-Za-z0-9_-]+):\s*(?:#.*)?$/u;
+const SIGNING_SECRET_RE =
+  /secrets\.(?:APPLE_[A-Z0-9_]+|WINDOWS_CERTIFICATE(?:_PASSWORD)?|CSC_[A-Z0-9_]+|WIN_CSC_[A-Z0-9_]+)/u;
+const CANCEL_IN_PROGRESS_RE =
+  /^\s*cancel-in-progress:\s*(?<val>[^#\n]+?)\s*(?:#.*)?$/mu;
+const PR_ONLY_CANCEL_RE =
+  /^\$\{\{\s*github\.event_name\s*==\s*['"]pull_request['"]\s*\}\}$/u;
+const WRANGLER_INVOCATION_RE = /\bwrangler(?:@(?<ver>[^\s"'`]+))?/gu;
+const EXACT_SEMVER_RE = /^\d+\.\d+\.\d+$/u;
+const RUST_CACHE_STEP_RE = /Swatinem\/rust-cache@/u;
+const CACHE_KEY_RE =
+  /^\s*(?:shared-key|prefix-key):\s*["']?(?<key>[^"'\n#]+?)["']?\s*(?:#.*)?$/mu;
+const CACHE_TARGETS_FALSE_RE =
+  /^\s*cache-targets:\s*["']?false["']?\s*(?:#.*)?$/mu;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRec = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 /** @param {string} f @returns {string | null} */
@@ -189,6 +205,246 @@ export const checkLedgerLinks = (content, root = ROOT) =>
     const ok = file === "" || fs.existsSync(path.resolve(root, "specs", file));
     return ok ? [] : [`Broken local link: ${target}`];
   });
+/**
+ * Split a GitHub Actions workflow YAML `jobs:` block into `[jobName, blockText]` pairs.
+ * @param {string} yml Raw workflow YAML text.
+ * @returns {Array<[string, string]>} Top-level job name and body slices.
+ */
+const parseWorkflowJobs = (yml) => {
+  const lines = yml.split(/\r?\n/u);
+  const start = lines.findIndex((l) => /^jobs:\s*(?:#.*)?$/u.test(l));
+  if (start === -1) {
+    return [];
+  }
+  /** @type {Array<[string, string[]]>} */
+  const jobs = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (/^\S/u.test(line) && !line.startsWith("#")) {
+      break;
+    }
+    const match = JOB_HEADER_RE.exec(line);
+    if (match?.groups?.name !== undefined) {
+      jobs.push([match.groups.name, [line]]);
+    } else if (jobs.length > 0) {
+      jobs.at(-1)?.[1].push(line);
+    }
+  }
+  return jobs.map(([name, body]) => [name, body.join("\n")]);
+};
+
+/**
+ * Extract `Swatinem/rust-cache` step blocks from a job body.
+ * @param {string} body Workflow job YAML text.
+ * @returns {string[]} Matching rust-cache step snippets.
+ */
+const extractRustCacheSteps = (body) =>
+  body
+    .split(/^\s*-\s+/mu)
+    .slice(1)
+    .filter((step) => RUST_CACHE_STEP_RE.test(step));
+
+/** @param {string} root @returns {string[]} */
+const checkCiWorkflow = (root) => {
+  const ci = read(path.join(root, ".github/workflows/ci.yml"));
+  if (ci === null) {
+    return ["Missing .github/workflows/ci.yml."];
+  }
+  /** @type {string[]} */
+  const errors = [];
+  const cancelVal = CANCEL_IN_PROGRESS_RE.exec(ci)?.groups?.val?.trim() ?? "";
+  if (
+    cancelVal !== "" &&
+    cancelVal !== "false" &&
+    !PR_ONLY_CANCEL_RE.test(cancelVal)
+  ) {
+    errors.push(
+      `ci.yml cancel-in-progress ("${cancelVal}") must be false or scoped strictly to github.event_name == 'pull_request' so main pushes are never cancelled.`
+    );
+  }
+  const jobs = parseWorkflowJobs(ci);
+  if (jobs.length === 0) {
+    errors.push("ci.yml declares no jobs.");
+  }
+  /** @type {Map<string, string>} */
+  const seenKeys = new Map();
+  for (const [name, body] of jobs) {
+    if (!/^\s+timeout-minutes:\s*\d+/mu.test(body)) {
+      errors.push(`ci.yml job "${name}" is missing timeout-minutes.`);
+    }
+    for (const step of extractRustCacheSteps(body)) {
+      const key = CACHE_KEY_RE.exec(step)?.groups?.key?.trim();
+      if (key === undefined || key === "") {
+        errors.push(`ci.yml job "${name}" rust-cache step missing shared-key.`);
+      } else if (seenKeys.has(key)) {
+        errors.push(
+          `ci.yml duplicate rust-cache key "${key}" in jobs "${seenKeys.get(key)}" and "${name}".`
+        );
+      } else {
+        seenKeys.set(key, name);
+      }
+    }
+  }
+  if (!ci.includes("MALTOR_VERIFY_EMBED_WEB")) {
+    errors.push(
+      "ci.yml must verify maltord embed-web with MALTOR_VERIFY_EMBED_WEB enabled."
+    );
+  }
+  return errors;
+};
+
+/**
+ * Verify a Cloudflare delivery step in `publish` requires explicit opt-in skip and fails closed on missing credentials.
+ * @param {string[]} steps Step bodies inside `publish`.
+ * @param {string} skipVar Opt-in repository variable name (`RELEASE_SKIP_R2` or `RELEASE_SKIP_PAGES`).
+ * @param {string} label Human-readable delivery target label.
+ * @returns {string[]} Validation errors.
+ */
+const checkCloudflareDeliveryStep = (steps, skipVar, label) => {
+  const step = steps.find((s) => s.includes(skipVar));
+  if (step === undefined) {
+    return [
+      `release.yml job "publish" must require explicit ${skipVar} opt-in before skipping ${label} delivery.`,
+    ];
+  }
+  const hasSkipOptIn = new RegExp(
+    `\\$\\{${skipVar}[^}]*\\}"?\\s*=\\s*"true"`,
+    "u"
+  ).test(step);
+  const missingBlock = /if\s+\[\s+-z\s+[\s\S]*?\bfi\b/u.exec(step)?.[0] ?? "";
+  const failsClosedOnMissing =
+    /\bexit\s+1\b/u.test(missingBlock) && !/\bexit\s+0\b/u.test(missingBlock);
+  if (!hasSkipOptIn || !failsClosedOnMissing) {
+    return [
+      `release.yml ${label} step must require ${skipVar}=true to skip and fail closed (exit 1) on missing credentials.`,
+    ];
+  }
+  return [];
+};
+
+/**
+ * Verify publish-job-specific release security and provenance invariants.
+ * @param {string} body Publish job YAML body.
+ * @param {boolean} hasReleaseEnv Whether the job declares `environment: release`.
+ * @returns {string[]} Validation errors.
+ */
+const checkPublishJob = (body, hasReleaseEnv) => {
+  /** @type {string[]} */
+  const errors = [];
+  if (!hasReleaseEnv) {
+    errors.push(
+      'release.yml job "publish" must declare "environment: release".'
+    );
+  }
+  if (!/^\s+persist-credentials:\s*false\b/mu.test(body)) {
+    errors.push(
+      'release.yml job "publish" checkout must set persist-credentials: false.'
+    );
+  }
+  if (!body.includes("actions/attest-build-provenance@")) {
+    errors.push(
+      'release.yml job "publish" must attest artifacts with actions/attest-build-provenance@<sha>.'
+    );
+  }
+  for (const match of body.matchAll(WRANGLER_INVOCATION_RE)) {
+    const ver = match.groups?.ver ?? "";
+    if (!EXACT_SEMVER_RE.test(ver)) {
+      errors.push(
+        `release.yml job "publish" must pin an exact wrangler@X.Y.Z version (found "${match[0]}").`
+      );
+    }
+  }
+  const steps = body.split(/^\s*-\s+/mu).slice(1);
+  errors.push(
+    ...checkCloudflareDeliveryStep(steps, "RELEASE_SKIP_R2", "Cloudflare R2"),
+    ...checkCloudflareDeliveryStep(
+      steps,
+      "RELEASE_SKIP_PAGES",
+      "Cloudflare Pages"
+    )
+  );
+  return errors;
+};
+
+/** @param {string} root @returns {string[]} */
+const checkReleaseWorkflow = (root) => {
+  const rel = read(path.join(root, ".github/workflows/release.yml"));
+  if (rel === null) {
+    return ["Missing .github/workflows/release.yml."];
+  }
+  /** @type {string[]} */
+  const errors = [];
+  const workflowHeader = rel.split(/^jobs:\s*(?:#.*)?$/mu, 1)[0] ?? "";
+  if (SIGNING_SECRET_RE.test(workflowHeader)) {
+    errors.push(
+      "release.yml must not reference signing secrets in workflow-level env (keep them strictly inside environment: release jobs)."
+    );
+  }
+  const jobs = parseWorkflowJobs(rel);
+  if (jobs.length === 0) {
+    errors.push("release.yml declares no jobs.");
+  }
+  if (!rel.includes("--expect-daemons")) {
+    errors.push(
+      "release.yml must pass --expect-daemons to scripts/release.mjs."
+    );
+  }
+  if (!rel.includes("--pub-date")) {
+    errors.push(
+      "release.yml must pass deterministic --pub-date to scripts/release.mjs."
+    );
+  }
+  for (const [name, body] of jobs) {
+    if (!/^\s+timeout-minutes:\s*\d+/mu.test(body)) {
+      errors.push(`release.yml job "${name}" is missing timeout-minutes.`);
+    }
+    const hasReleaseEnv = /^\s+environment:\s*release\b/mu.test(body);
+    if (SIGNING_SECRET_RE.test(body) && !hasReleaseEnv) {
+      errors.push(
+        `release.yml job "${name}" references signing secrets without "environment: release".`
+      );
+    }
+    if (
+      SIGNING_SECRET_RE.test(body) &&
+      !/pull_request/u.test(body) &&
+      name !== "publish"
+    ) {
+      errors.push(
+        `release.yml signed job "${name}" must explicitly exclude pull_request events.`
+      );
+    }
+    for (const step of extractRustCacheSteps(body)) {
+      if (!CACHE_TARGETS_FALSE_RE.test(step)) {
+        errors.push(
+          `release.yml job "${name}" rust-cache must set cache-targets: false to protect the 10 GB repo cache budget.`
+        );
+      }
+    }
+    if (name === "publish") {
+      errors.push(...checkPublishJob(body, hasReleaseEnv));
+    }
+  }
+  return errors;
+};
+
+/** @param {string} [root] @returns {string[]} */
+export const checkWorkflowSecurity = (root = ROOT) => {
+  /** @type {string[]} */
+  const errors = [];
+  const toolchain = read(path.join(root, "rust-toolchain.toml"));
+  if (toolchain === null) {
+    errors.push("Missing rust-toolchain.toml.");
+  } else {
+    const channel = RUST_CHANNEL_RE.exec(toolchain)?.groups?.val ?? "";
+    if (!PINNED_RUST_RE.test(channel)) {
+      errors.push(
+        `rust-toolchain.toml channel "${channel || "(missing)"}" must be a pinned X.Y.Z version.`
+      );
+    }
+  }
+  return [...errors, ...checkCiWorkflow(root), ...checkReleaseWorkflow(root)];
+};
+
 /** @param {string} [root] @returns {{ ok: boolean; errors: string[] }} */
 export const runVerifySpec = (root = ROOT) => {
   const p = path.join(root, "package.json");
@@ -201,7 +457,13 @@ export const runVerifySpec = (root = ROOT) => {
     ox === null ? ["Missing oxlint.config.ts."] : checkPackageBoundaries(ox);
   const e3 =
     ld === null ? ["Missing specs/LEDGER.md."] : checkLedgerLinks(ld, root);
-  const errors = [...e1, ...e2, ...e3, ...checkLicenses(root)];
+  const errors = [
+    ...e1,
+    ...e2,
+    ...e3,
+    ...checkLicenses(root),
+    ...checkWorkflowSecurity(root),
+  ];
   return { ok: errors.length === 0, errors };
 };
 if (import.meta.main) {

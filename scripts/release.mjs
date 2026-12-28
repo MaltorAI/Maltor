@@ -44,9 +44,46 @@ const PLATFORMS = [
   return { key, os, arch, dArch, suffixes: sfx.split(",") };
 });
 const FLAGS =
-  "version artifacts-dir out-dir primary-base-url feed-url-prefix pub-date expect-platforms";
+  "version artifacts-dir out-dir primary-base-url feed-url-prefix pub-date expect-platforms expect-daemons";
 const USAGE =
-  "Usage: node scripts/release.mjs --version <semver> --artifacts-dir <dir> --out-dir <dir> --primary-base-url <https://...> [--feed-url-prefix <prefix>] [--pub-date <iso>] [--expect-platforms <keys>]";
+  "Usage: node scripts/release.mjs --version <semver> --artifacts-dir <dir> --out-dir <dir> --primary-base-url <https://...> [--feed-url-prefix <prefix>] [--pub-date <iso>] [--expect-platforms <keys>] [--expect-daemons <keys>]";
+const STREAM_CHUNK_BYTES = 65_536;
+
+/**
+ * Stream a file in bounded 64 KiB chunks to compute SHA-256 and optional SHA-512
+ * in a single pass without loading multi-hundred-MB installers into RAM.
+ * @param {string} absPath Absolute path to the artifact file.
+ * @param {boolean} withSha512 Whether to compute base64 SHA-512 alongside SHA-256.
+ * @returns {{ sha256: string; sha512: string | undefined; size: number }} Computed digests and byte length.
+ */
+const hashFileStreaming = (absPath, withSha512) => {
+  const sha256 = createHash("sha256");
+  const sha512 = withSha512 ? createHash("sha512") : null;
+  const chunk = Buffer.allocUnsafe(STREAM_CHUNK_BYTES);
+  let size = 0;
+  const fd = fs.openSync(absPath, "r");
+  try {
+    for (;;) {
+      const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (bytesRead === 0) {
+        break;
+      }
+      const slice = chunk.subarray(0, bytesRead);
+      sha256.update(slice);
+      if (sha512 !== null) {
+        sha512.update(slice);
+      }
+      size += bytesRead;
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return {
+    sha256: sha256.digest("hex"),
+    sha512: sha512 === null ? undefined : sha512.digest("base64"),
+    size,
+  };
+};
 
 /** @typedef {"daemon" | "updater" | "installer" | "meta"} ArtifactKind */
 /** @typedef {{ name: string; kind: ArtifactKind; key: string; url: string }} Artifact */
@@ -254,10 +291,58 @@ const renderNotes = (ver, list, baseUrl) => {
 };
 
 /**
+ * Validate and index a single classified daemon or updater artifact.
+ * @param {{ rel: string; encodedRel: string; kind: ArtifactKind; platform: string; arch: string; key: string; feedPrefix: string; hashed: { sha512: string | undefined; size: number }; updaterMap: Map<string, FeedFile>; daemonKeys: Set<string> }} entry Classified artifact details.
+ */
+const indexReleaseArtifact = (entry) => {
+  const {
+    rel,
+    encodedRel,
+    kind,
+    platform,
+    arch,
+    key,
+    feedPrefix,
+    hashed,
+    updaterMap,
+    daemonKeys,
+  } = entry;
+  if (kind === "daemon") {
+    if (platform !== "unknown" && arch !== "unknown") {
+      if (daemonKeys.has(key)) {
+        throw new Error(`Duplicate daemon platform "${key}" for: ${rel}`);
+      }
+      daemonKeys.add(key);
+    }
+    return;
+  }
+  if (kind !== "updater") {
+    return;
+  }
+  if (platform === "unknown" || arch === "unknown") {
+    throw new Error(`Cannot determine updater platform/arch for: ${rel}`);
+  }
+  // `electron-updater` MacUpdater.js:31 checks lowercase substring "arm64" to pick Apple Silicon builds.
+  if (key === "darwin-arm64" && !path.posix.basename(rel).includes("arm64")) {
+    throw new Error(
+      `macOS arm64 updater filename must include "arm64": ${rel}`
+    );
+  }
+  if (updaterMap.has(key)) {
+    throw new Error(`Duplicate updater platform "${key}" for: ${rel}`);
+  }
+  updaterMap.set(key, {
+    url: `${feedPrefix}${encodedRel}`,
+    sha512: hashed.sha512 ?? "",
+    size: hashed.size,
+  });
+};
+
+/**
  * Generate deterministic `SHA256SUMS`, `electron-updater` channel YAML manifests
  * (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`, `latest-linux-arm64.yml`),
  * and user-facing `release-notes.md`.
- * @param {{ version: string; artifactsDir: string; outDir: string; primaryBaseUrl: string; feedUrlPrefix?: string | undefined; pubDate?: string | undefined; expectPlatforms?: readonly string[] | undefined }} opts Release options.
+ * @param {{ version: string; artifactsDir: string; outDir: string; primaryBaseUrl: string; feedUrlPrefix?: string | undefined; pubDate?: string | undefined; expectPlatforms?: readonly string[] | undefined; expectDaemons?: readonly string[] | undefined }} opts Release options.
  * @returns {{ sha256sumsPath: string; releaseNotesPath: string; feedPaths: Record<string, string>; sha256sums: string; feeds: Record<string, UpdaterFeed>; releaseNotes: string }} Written paths and contents.
  */
 export const generateReleaseArtifacts = (opts) => {
@@ -282,50 +367,50 @@ export const generateReleaseArtifacts = (opts) => {
   const sumLines = [];
   /** @type {Map<string, FeedFile>} */
   const updaterMap = new Map();
+  /** @type {Set<string>} */
+  const daemonKeys = new Set();
   for (const rel of hashable) {
     const encodedRel = encodeRelPath(rel);
     const url = `${baseUrl}/${encodedRel}`;
     const { kind, platform, arch } = classify(rel);
     const key = `${platform}-${arch}`;
-    const buf = fs.readFileSync(path.join(dir, rel));
-    sumLines.push(`${createHash("sha256").update(buf).digest("hex")}  ${rel}`);
+    const hashed = hashFileStreaming(path.join(dir, rel), kind === "updater");
+    sumLines.push(`${hashed.sha256}  ${rel}`);
     artifacts.push({ name: rel, kind, key, url });
-    if (kind === "updater") {
-      if (platform === "unknown" || arch === "unknown") {
-        throw new Error(`Cannot determine updater platform/arch for: ${rel}`);
-      }
-      // `electron-updater` MacUpdater.js:31 checks lowercase substring "arm64" to pick Apple Silicon builds.
-      if (
-        key === "darwin-arm64" &&
-        !path.posix.basename(rel).includes("arm64")
-      ) {
-        throw new Error(
-          `macOS arm64 updater filename must include "arm64": ${rel}`
-        );
-      }
-      if (updaterMap.has(key)) {
-        throw new Error(`Duplicate updater platform "${key}" for: ${rel}`);
-      }
-      updaterMap.set(key, {
-        url: `${feedPrefix}${encodedRel}`,
-        sha512: createHash("sha512").update(buf).digest("base64"),
-        size: buf.byteLength,
-      });
-    }
+    indexReleaseArtifact({
+      rel,
+      encodedRel,
+      kind,
+      platform,
+      arch,
+      key,
+      feedPrefix,
+      hashed,
+      updaterMap,
+      daemonKeys,
+    });
   }
   const miss = (opts.expectPlatforms ?? []).filter((k) => !updaterMap.has(k));
   if (miss.length > 0) {
     throw new Error(`Missing required updater platform(s): ${miss.join(", ")}`);
   }
+  const missDaemons = (opts.expectDaemons ?? []).filter(
+    (k) => !daemonKeys.has(k)
+  );
+  if (missDaemons.length > 0) {
+    throw new Error(
+      `Missing required daemon archive(s): ${missDaemons.join(", ")}`
+    );
+  }
   /** @type {Record<string, UpdaterFeed>} */
   const feeds = {};
   for (const group of FEED_GROUPS) {
-    const files = group.keys
-      .flatMap((k) => {
-        const entry = updaterMap.get(k);
-        return entry === undefined ? [] : [entry];
-      })
-      .toSorted((a, b) => cmp(a.url, b.url));
+    // Preserve FEED_GROUPS priority order so latest-mac.yml defaults to darwin-arm64
+    // and latest.yml deterministically defaults to windows-x64 as the fallback primary path.
+    const files = group.keys.flatMap((k) => {
+      const entry = updaterMap.get(k);
+      return entry === undefined ? [] : [entry];
+    });
     const [primary] = files;
     if (primary === undefined) {
       continue;
@@ -389,6 +474,10 @@ if (import.meta.main) {
       feedUrlPrefix: opt("feed-url-prefix"),
       pubDate: opt("pub-date"),
       expectPlatforms: opt("expect-platforms")
+        ?.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      expectDaemons: opt("expect-daemons")
         ?.split(",")
         .map((s) => s.trim())
         .filter(Boolean),

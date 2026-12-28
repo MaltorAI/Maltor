@@ -5,10 +5,11 @@ use std::path::Path;
 fn main() {
     println!("cargo:rerun-if-changed=../../apps/web/dist/index.html");
     println!("cargo:rerun-if-env-changed=PROFILE");
+    println!("cargo:rerun-if-env-changed=MALTOR_VERIFY_EMBED_WEB");
 
-    if env::var_os("CARGO_FEATURE_EMBED_WEB").is_none()
-        || env::var("PROFILE").as_deref() != Ok("release")
-    {
+    let verify_embed_web = env::var("PROFILE").as_deref() == Ok("release")
+        || env::var("MALTOR_VERIFY_EMBED_WEB").as_deref() == Ok("1");
+    if env::var_os("CARGO_FEATURE_EMBED_WEB").is_none() || !verify_embed_web {
         return;
     }
 

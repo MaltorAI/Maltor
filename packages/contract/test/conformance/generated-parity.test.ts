@@ -73,13 +73,31 @@ const MALTORD_BINARY = path.join(
 
 let didEnsureRustBinaries = false;
 
+const FRESHNESS_SCRIPT = path.resolve(
+  REPO_ROOT,
+  "scripts",
+  "rust-binary-freshness.mjs"
+);
+
 const ensureRustBinaries = (): void => {
   const binariesExist =
     fs.existsSync(EXPORT_BINARY) && fs.existsSync(MALTORD_BINARY);
   if (didEnsureRustBinaries && binariesExist) {
     return;
   }
-  if (process.env.MALTOR_SKIP_CARGO_BUILD === "1" && binariesExist) {
+  if (process.env.MALTOR_SKIP_CARGO_BUILD === "1") {
+    // Fail closed if Rust sources are newer than prebuilt binaries (unless CI explicitly sets MALTOR_CI_PREBUILT=1).
+    execFileSync(
+      process.execPath,
+      [
+        FRESHNESS_SCRIPT,
+        "--repo-root",
+        REPO_ROOT,
+        EXPORT_BINARY,
+        MALTORD_BINARY,
+      ],
+      { cwd: REPO_ROOT, stdio: "pipe" }
+    );
     didEnsureRustBinaries = true;
     return;
   }

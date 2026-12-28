@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { assertRustBinariesFreshForSkip } from "../../scripts/rust-binary-freshness.mjs";
+
 export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
 export const MALTORD_BIN_PATH = path.join(
   REPO_ROOT,
@@ -204,10 +206,11 @@ export const ensureMaltordBinary = (): void => {
   if (didEnsureMaltordBuild && fs.existsSync(MALTORD_BIN_PATH)) {
     return;
   }
-  if (
-    process.env.MALTOR_SKIP_CARGO_BUILD === "1" &&
-    fs.existsSync(MALTORD_BIN_PATH)
-  ) {
+  if (process.env.MALTOR_SKIP_CARGO_BUILD === "1") {
+    assertRustBinariesFreshForSkip({
+      repoRoot: REPO_ROOT,
+      binaries: [MALTORD_BIN_PATH],
+    });
     didEnsureMaltordBuild = true;
     return;
   }

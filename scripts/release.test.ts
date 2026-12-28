@@ -83,6 +83,7 @@ const runGen = (
   files: Record<string, string>,
   opts?: {
     expectPlatforms?: string[] | undefined;
+    expectDaemons?: string[] | undefined;
     feedUrlPrefix?: string | undefined;
   }
 ) =>
@@ -94,6 +95,7 @@ const runGen = (
     feedUrlPrefix: opts?.feedUrlPrefix,
     pubDate: PUB_DATE,
     expectPlatforms: opts?.expectPlatforms,
+    expectDaemons: opts?.expectDaemons,
   });
 
 const isSymlinkPermissionError = (error: unknown): boolean => {
@@ -205,18 +207,24 @@ describe("release artifact generator", () => {
       sha512: KNOWN_ABC_SHA512_B64,
       releaseDate: PUB_DATE,
     });
-    expect(res.feeds["latest.yml"]?.files).toStrictEqual([
-      {
-        url: "Maltor_1.0.0_arm64-setup.exe",
-        sha512: sha512B64("win-arm64-exe"),
-        size: Buffer.byteLength("win-arm64-exe"),
-      },
-      {
-        url: "Maltor_1.0.0_x64-setup.exe",
-        sha512: sha512B64("win-x64-exe"),
-        size: Buffer.byteLength("win-x64-exe"),
-      },
-    ]);
+    expect(res.feeds["latest.yml"]).toStrictEqual({
+      version: "1.0.0",
+      files: [
+        {
+          url: "Maltor_1.0.0_x64-setup.exe",
+          sha512: sha512B64("win-x64-exe"),
+          size: Buffer.byteLength("win-x64-exe"),
+        },
+        {
+          url: "Maltor_1.0.0_arm64-setup.exe",
+          sha512: sha512B64("win-arm64-exe"),
+          size: Buffer.byteLength("win-arm64-exe"),
+        },
+      ],
+      path: "Maltor_1.0.0_x64-setup.exe",
+      sha512: sha512B64("win-x64-exe"),
+      releaseDate: PUB_DATE,
+    });
     expect({
       x64: res.feeds["latest-linux.yml"]?.files,
       arm64: res.feeds["latest-linux-arm64.yml"]?.files,
@@ -274,7 +282,7 @@ describe("release artifact generator", () => {
       linuxArm64: res.feeds["latest-linux-arm64.yml"]?.path,
     }).toStrictEqual({
       mac: "v1.0.0/Maltor_1.0.0_arm64.zip",
-      win: "v1.0.0/Maltor_1.0.0_arm64-setup.exe",
+      win: "v1.0.0/Maltor_1.0.0_x64-setup.exe",
       linuxX64: "v1.0.0/Maltor_1.0.0_x64.AppImage",
       linuxArm64: "v1.0.0/Maltor_1.0.0_arm64.AppImage",
     });
@@ -340,6 +348,50 @@ describe("release artifact generator", () => {
     ],
   ])("fails closed on %s", (_label, files, expectPlatforms, expected) => {
     expect(() => runGen(files, { expectPlatforms })).toThrow(expected);
+  });
+
+  it("hashes multi-chunk payloads accurately and validates expectDaemons completeness", () => {
+    // 192 KiB > 64 KiB streaming chunk size to exercise multi-chunk hashing.
+    const largePayload = "0123456789abcdef".repeat(12_000);
+    const files = {
+      ...SIX_TARGET_FILES,
+      "Maltor_1.0.0_x64-setup.exe": largePayload,
+    };
+    const res = runGen(files, {
+      expectPlatforms: ALL_SIX,
+      expectDaemons: ALL_SIX,
+    });
+    const expectedSha256 = createHash("sha256")
+      .update(largePayload)
+      .digest("hex");
+    expect(res.sha256sums).toContain(
+      `${expectedSha256}  Maltor_1.0.0_x64-setup.exe\n`
+    );
+    expect(res.feeds["latest.yml"]?.files[0]).toStrictEqual({
+      url: "Maltor_1.0.0_x64-setup.exe",
+      sha512: sha512B64(largePayload),
+      size: Buffer.byteLength(largePayload),
+    });
+
+    const missingDaemon = { ...SIX_TARGET_FILES };
+    delete missingDaemon["maltord-1.0.0-aarch64-unknown-linux-gnu.tar.gz"];
+    expect(() =>
+      runGen(missingDaemon, {
+        expectPlatforms: ALL_SIX,
+        expectDaemons: ALL_SIX,
+      })
+    ).toThrow(/missing required daemon.*linux-arm64/iu);
+
+    const dupDaemon = {
+      ...SIX_TARGET_FILES,
+      "maltord-1.0.0-arm64-unknown-linux-gnu.tar.gz": "dup",
+    };
+    expect(() =>
+      runGen(dupDaemon, {
+        expectPlatforms: ALL_SIX,
+        expectDaemons: ALL_SIX,
+      })
+    ).toThrow(/duplicate daemon platform.*linux-arm64/iu);
   });
 
   it("rejects symlinks inside artifacts directory", () => {

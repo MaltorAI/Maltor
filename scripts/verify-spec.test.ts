@@ -9,6 +9,7 @@ import {
   checkLedgerLinks,
   checkLicenses,
   checkPackageBoundaries,
+  checkWorkflowSecurity,
   runVerifySpec,
 } from "./verify-spec.mjs";
 
@@ -76,6 +77,91 @@ const validLicenseFiles: Record<string, string> = {
     license: "AGPL-3.0-only",
     dependencies: { "@maltor/ui": "workspace:*" },
   }),
+};
+
+const gha = (expr: string): string => ["$", "{{ ", expr, " }}"].join("");
+const shVar = (name: string): string => ["$", "{", name, "}"].join("");
+
+const validRustToolchain =
+  '[toolchain]\nchannel = "1.101.0"\ncomponents = ["rustfmt", "clippy"]\n';
+
+const validCiYml = [
+  "name: CI",
+  "concurrency:",
+  `  group: ci-${gha("github.ref")}`,
+  `  cancel-in-progress: ${gha("github.event_name == 'pull_request'")}`,
+  "jobs:",
+  "  static:",
+  "    timeout-minutes: 20",
+  "    steps:",
+  "      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+  "        with:",
+  '          shared-key: "v2-static"',
+  "  rust:",
+  "    timeout-minutes: 30",
+  "    steps:",
+  "      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+  "        with:",
+  `          shared-key: "v2-rust-${gha("matrix.os")}"`,
+  "      - env:",
+  '          MALTOR_VERIFY_EMBED_WEB: "1"',
+  "        run: cargo clippy -p maltord --features embed-web",
+].join("\n");
+
+const validReleaseYml = [
+  "name: Release",
+  "jobs:",
+  "  preflight-web:",
+  "    timeout-minutes: 15",
+  "    steps:",
+  "      - run: echo ok",
+  "  build-artifacts-pr:",
+  "    if: github.event_name == 'pull_request'",
+  "    timeout-minutes: 45",
+  "    steps:",
+  "      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+  "        with:",
+  '          cache-targets: "false"',
+  "      - env:",
+  '          CSC_IDENTITY_AUTO_DISCOVERY: "false"',
+  "        run: echo unsigned",
+  "  build-artifacts-release:",
+  "    if: github.event_name != 'pull_request'",
+  "    environment: release",
+  "    timeout-minutes: 45",
+  "    steps:",
+  "      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+  "        with:",
+  '          cache-targets: "false"',
+  "      - env:",
+  `          APPLE_CERTIFICATE: ${gha("secrets.APPLE_CERTIFICATE")}`,
+  "        run: echo signed",
+  "  publish:",
+  "    environment: release",
+  "    timeout-minutes: 15",
+  "    steps:",
+  "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+  "        with:",
+  "          persist-credentials: false",
+  "      - run: node scripts/release.mjs --expect-platforms all --expect-daemons all --pub-date 2026-12-28T00:00:00Z",
+  "      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8",
+  "      - env:",
+  `          RELEASE_SKIP_R2: ${gha("vars.RELEASE_SKIP_R2")}`,
+  "        run: |",
+  `          if [ "${shVar("RELEASE_SKIP_R2:-")}" = "true" ]; then exit 0; fi`,
+  `          if [ -z "${shVar("R2_BUCKET")}" ]; then exit 1; fi`,
+  "      - env:",
+  `          RELEASE_SKIP_PAGES: ${gha("vars.RELEASE_SKIP_PAGES")}`,
+  "        run: |",
+  `          if [ "${shVar("RELEASE_SKIP_PAGES:-")}" = "true" ]; then exit 0; fi`,
+  `          if [ -z "${shVar("CLOUDFLARE_API_TOKEN")}" ]; then exit 1; fi`,
+  "          pnpm dlx wrangler@4.177.0 pages deploy apps/web/dist",
+].join("\n");
+
+const validWorkflowFiles: Record<string, string> = {
+  "rust-toolchain.toml": validRustToolchain,
+  ".github/workflows/ci.yml": validCiYml,
+  ".github/workflows/release.yml": validReleaseYml,
 };
 
 describe("verify-spec governance guard", () => {
@@ -235,9 +321,170 @@ describe("verify-spec governance guard", () => {
     expect(errors.join("\n")).toMatch(expected);
   });
 
+  it("enforces CI/release workflow security and toolchain hygiene guardrails", () => {
+    expect(checkWorkflowSecurity(makeRepo(validWorkflowFiles))).toStrictEqual(
+      []
+    );
+  });
+
+  it.each([
+    {
+      label: "floating rust-toolchain.toml channel",
+      mutate: (files: Record<string, string>) => {
+        files["rust-toolchain.toml"] = '[toolchain]\nchannel = "stable"\n';
+      },
+      expected: /rust-toolchain\.toml.*pinned/iu,
+    },
+    {
+      label: "ci.yml cancel-in-progress unconditionally true",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          `cancel-in-progress: ${gha("github.event_name == 'pull_request'")}`,
+          "cancel-in-progress: true"
+        );
+      },
+      expected: /cancel-in-progress/iu,
+    },
+    {
+      label:
+        "ci.yml cancel-in-progress inverted to cancel main (!= pull_request)",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          `cancel-in-progress: ${gha("github.event_name == 'pull_request'")}`,
+          `cancel-in-progress: ${gha("github.event_name != 'pull_request'")}`
+        );
+      },
+      expected: /cancel-in-progress/iu,
+    },
+    {
+      label: "ci.yml job missing timeout-minutes",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          "    timeout-minutes: 30\n",
+          ""
+        );
+      },
+      expected: /ci\.yml.*rust.*timeout-minutes/iu,
+    },
+    {
+      label: "ci.yml duplicate rust-cache key across jobs",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          `shared-key: "v2-rust-${gha("matrix.os")}"`,
+          'shared-key: "v2-static"'
+        );
+      },
+      expected: /duplicate rust-cache key/iu,
+    },
+    {
+      label: "ci.yml missing MALTOR_VERIFY_EMBED_WEB",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          'MALTOR_VERIFY_EMBED_WEB: "1"',
+          'OTHER_VAR: "1"'
+        );
+      },
+      expected: /embed-web/iu,
+    },
+    {
+      label: "release.yml signing secret injected into non-release-env PR job",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml.replace(
+          'CSC_IDENTITY_AUTO_DISCOVERY: "false"',
+          `APPLE_CERTIFICATE: ${gha("secrets.APPLE_CERTIFICATE")}`
+        );
+      },
+      expected: /build-artifacts-pr.*environment: release/iu,
+    },
+    {
+      label:
+        "release.yml APPLE_ID notarization secret in PR job or workflow-level env",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = [
+          "name: Release",
+          "env:",
+          `  APPLE_TEAM_ID: ${gha("secrets.APPLE_TEAM_ID")}`,
+          validReleaseYml.replace(
+            'CSC_IDENTITY_AUTO_DISCOVERY: "false"',
+            `APPLE_ID: ${gha("secrets.APPLE_ID")}`
+          ),
+        ].join("\n");
+      },
+      expected: /workflow-level[\s\S]*build-artifacts-pr/iu,
+    },
+    {
+      label: "release.yml publish missing persist-credentials: false",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml.replace(
+          "          persist-credentials: false\n",
+          ""
+        );
+      },
+      expected: /persist-credentials: false/iu,
+    },
+    {
+      label: "release.yml floating wrangler@4 version",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml.replace(
+          "wrangler@4.177.0",
+          "wrangler@4"
+        );
+      },
+      expected: /wrangler/iu,
+    },
+    {
+      label: "release.yml floating wrangler@latest or wrangler@4.177",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml.replace(
+          "wrangler@4.177.0",
+          "wrangler@latest"
+        );
+      },
+      expected: /wrangler/iu,
+    },
+    {
+      label: "release.yml silent exit 0 on missing Cloudflare credentials",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml.replace(
+          `if [ -z "${shVar("R2_BUCKET")}" ]; then exit 1; fi`,
+          `if [ -z "${shVar("R2_BUCKET")}" ]; then exit 0; fi`
+        );
+      },
+      expected: /fail closed.*exit 1/iu,
+    },
+    {
+      label: "release.yml rust-cache missing cache-targets: false",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml.replace(
+          '          cache-targets: "false"\n',
+          ""
+        );
+      },
+      expected: /cache-targets/iu,
+    },
+    {
+      label: "release.yml missing attest-build-provenance or --expect-daemons",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/release.yml"] = validReleaseYml
+          .replace("actions/attest-build-provenance@", "actions/noop@")
+          .replace("--expect-daemons all", "");
+      },
+      expected: /--expect-daemons[\s\S]*attest-build-provenance/iu,
+    },
+  ])(
+    "workflow security guard fails closed on $label",
+    ({ mutate, expected }) => {
+      const files = { ...validWorkflowFiles };
+      mutate(files);
+      const errors = checkWorkflowSecurity(makeRepo(files));
+      expect(errors.join("\n")).toMatch(expected);
+    }
+  );
+
   it("passes for a valid repository and reports missing ledger or oxlint config", () => {
     const root = makeRepo({
       ...validLicenseFiles,
+      ...validWorkflowFiles,
       "package.json": validPackageJson,
       "oxlint.config.ts": validOxlint,
       "specs/LEDGER.md": "[Demo](./FEAT-01-demo.md)\n",

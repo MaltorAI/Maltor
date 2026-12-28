@@ -12,12 +12,13 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     name: Detect Changed Paths
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       runtime_native: ${{ steps.filter.outputs.runtime_native }}
       rust_os_matrix: ${{ steps.filter.outputs.rust_os_matrix }}
@@ -44,7 +45,7 @@ jobs:
             printf 'Changed files:\n%s\n' "${changed_files}"
             while IFS= read -r file; do
               case "${file}" in
-                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-spec.mjs|scripts/release.mjs|LICENSE|package.json|pnpm-lock.yaml|.github/workflows/*)
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-spec.mjs|scripts/rust-binary-freshness.mjs|LICENSE|package.json|pnpm-lock.yaml|.github/workflows/*)
                   runtime_native="true"
                   break
                   ;;
@@ -61,19 +62,21 @@ jobs:
   static:
     name: Static Checks (Rust/TS Format, Contract Drift, Build, Design, Lint, Spec/License, Knip)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Rust stable toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Setup Rust pinned toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: "1.101.0"
           components: rustfmt
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v1-rust"
+          shared-key: "v2-ci-static"
           cache-on-failure: "true"
 
       - name: Setup pnpm
@@ -106,7 +109,7 @@ jobs:
       - name: Type-aware lint and typecheck
         run: pnpm lint
 
-      - name: Check spec, license, and package governance invariants
+      - name: Check spec, license, workflow, and package governance invariants
         run: pnpm spec:check
 
       - name: Check dead code and unused dependencies
@@ -120,6 +123,7 @@ jobs:
       matrix:
         os: ${{ fromJson(needs.changes.outputs.rust_os_matrix) }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
@@ -131,9 +135,10 @@ jobs:
         with:
           node-version-file: ".nvmrc"
 
-      - name: Setup Rust stable toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Setup Rust pinned toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: "1.101.0"
           components: rustfmt, clippy
 
       - name: Install mold fast linker
@@ -145,11 +150,11 @@ jobs:
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v1-rust"
+          shared-key: "v2-ci-rust-${{ matrix.os }}"
           cache-on-failure: "true"
 
       - name: Lint Rust workspace with Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings && cargo clippy --workspace --all-targets --features maltord/embed-web -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Run Rust workspace unit & OS integration tests
         run: cargo test --workspace -- --nocapture
@@ -157,6 +162,7 @@ jobs:
   unit-integration:
     name: TS Unit & Integration
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     env:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
@@ -168,13 +174,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mold
 
-      - name: Setup Rust stable toolchain (for contract & maltord parity binaries)
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Setup Rust pinned toolchain (for contract & maltord parity binaries)
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.101.0"
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v1-rust"
+          shared-key: "v2-ci-unit-integration"
           cache-on-failure: "true"
 
       - name: Setup pnpm
@@ -195,11 +203,13 @@ jobs:
       - name: Build and run unit/integration tests
         env:
           MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
         run: pnpm test
 
   e2e-web:
-    name: E2E Web (Chromium)
+    name: E2E Web (Chromium) & Embed-Web Guard
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     env:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
@@ -211,13 +221,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mold
 
-      - name: Setup Rust stable toolchain (for real Rust maltord binary)
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Setup Rust pinned toolchain (for real Rust maltord binary & embed-web check)
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.101.0"
+          components: clippy
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v1-rust"
+          shared-key: "v2-ci-e2e-web"
           cache-on-failure: "true"
 
       - name: Setup pnpm
@@ -237,6 +250,11 @@ jobs:
 
       - name: Build workspace
         run: pnpm build
+
+      - name: Verify maltord embed-web dist guard & Clippy against real apps/web/dist
+        env:
+          MALTOR_VERIFY_EMBED_WEB: "1"
+        run: cargo clippy -p maltord --features embed-web --all-targets -- -D warnings
 
       - name: Build design system workbench
         run: pnpm build:design
@@ -265,6 +283,7 @@ jobs:
       - name: Run Web & Mobile E2E tests
         env:
           MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
         run: pnpm test:e2e:web
 
       - name: Run Design System Mechanical Audit E2E
@@ -285,6 +304,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
     env:
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
     steps:
@@ -297,13 +317,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mold xvfb
 
-      - name: Setup Rust stable toolchain (for real Rust maltord binary)
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Setup Rust pinned toolchain (for real Rust maltord binary)
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.101.0"
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v1-rust"
+          shared-key: "v2-ci-e2e-electron-${{ matrix.os }}"
           cache-on-failure: "true"
 
       - name: Setup pnpm
@@ -332,12 +354,14 @@ jobs:
         if: runner.os == 'Linux'
         env:
           MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
         run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" pnpm test:e2e:electron
 
       - name: Run Electron Desktop E2E tests
         if: runner.os != 'Linux'
         env:
           MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
         run: pnpm test:e2e:electron
 
       - name: Upload Playwright report on failure
