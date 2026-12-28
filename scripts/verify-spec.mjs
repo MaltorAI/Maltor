@@ -270,6 +270,30 @@ const extractRustCacheSteps = (body) =>
     .slice(1)
     .filter((step) => RUST_CACHE_STEP_RE.test(step));
 
+const JOB_LEVEL_IF_ALWAYS_RE =
+  /^ {4}if:\s*(?:\$\{\{\s*)?always\(\)(?:\s*\}\})?\s*(?:#.*)?$/mu;
+
+/**
+ * Verify that `ci.yml` defines a stable `ci-gate` aggregator job with job-level `if: always()`.
+ * @param {Array<[string, string]>} jobs Parsed workflow `[name, body]` entries.
+ * @returns {string[]} Governance errors, if any.
+ */
+const checkCiGateJob = (jobs) => {
+  const ciGate = jobs.find(([name]) => name === "ci-gate");
+  if (ciGate === undefined) {
+    return [
+      'ci.yml must define a stable "ci-gate" aggregator job for branch protection.',
+    ];
+  }
+  const jobHeader = ciGate[1].split(/^ {4}steps:\s*(?:#.*)?$/mu)[0] ?? "";
+  if (!JOB_LEVEL_IF_ALWAYS_RE.test(jobHeader)) {
+    return [
+      'ci.yml "ci-gate" job must declare job-level "if: always()" so upstream failures are never masked.',
+    ];
+  }
+  return [];
+};
+
 /** @param {string} root @returns {string[]} */
 const checkCiWorkflow = (root) => {
   const ci = read(path.join(root, ".github/workflows/ci.yml"));
@@ -316,6 +340,7 @@ const checkCiWorkflow = (root) => {
       "ci.yml must verify maltord embed-web with MALTOR_VERIFY_EMBED_WEB enabled."
     );
   }
+  errors.push(...checkCiGateJob(jobs));
   return errors;
 };
 

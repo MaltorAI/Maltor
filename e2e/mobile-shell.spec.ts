@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { assertNoSeriousA11yViolations } from "./helpers/a11y";
 import type { DaemonProcessHandle } from "./helpers/daemon-process";
 import {
   isPidAlive,
@@ -74,12 +75,14 @@ test.describe("Mobile Responsive Web Shell Real E2E", () => {
     await expect(shell).toHaveAttribute("data-layout-mode", "compact");
     await expect(shell).toHaveAttribute("data-compact", "true");
     await assertNoHorizontalOverflow(page);
+    await assertNoSeriousA11yViolations(page, "mobile compact workspace shell");
 
     // Open responsive Settings modal on mobile and verify filter input is >= 16px.
     await page.getByTestId("mobile-settings-trigger").click();
     await expect(page.getByTestId("settings-dialog")).toBeVisible();
     await assertVisibleInputsPreventIosZoom(page);
     await assertNoHorizontalOverflow(page);
+    await assertNoSeriousA11yViolations(page, "mobile Settings dialog");
 
     // Toggle Appearance + EN <-> zh-CN language inside Appearance category.
     await page.getByTestId("settings-theme-dark").click();

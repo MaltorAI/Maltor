@@ -107,6 +107,11 @@ const validCiYml = [
   "      - env:",
   '          MALTOR_VERIFY_EMBED_WEB: "1"',
   "        run: cargo clippy -p maltord --features embed-web",
+  "  ci-gate:",
+  "    if: always()",
+  "    timeout-minutes: 5",
+  "    steps:",
+  "      - run: echo ok",
 ].join("\n");
 
 const validReleaseYml = [
@@ -335,6 +340,48 @@ describe("verify-spec governance guard", () => {
         files["rust-toolchain.toml"] = '[toolchain]\nchannel = "stable"\n';
       },
       expected: /rust-toolchain\.toml.*pinned/iu,
+    },
+    {
+      label: "ci.yml missing ci-gate aggregator job",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          /\n {2}ci-gate:[\s\S]*$/u,
+          ""
+        );
+      },
+      expected: /ci-gate.*aggregator/iu,
+    },
+    {
+      label: "ci.yml ci-gate missing if: always()",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          "    if: always()\n",
+          ""
+        );
+      },
+      expected: /ci-gate.*if: always\(\)/iu,
+    },
+    {
+      label: "ci.yml ci-gate bypassed with if: always() && false",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml.replace(
+          "    if: always()",
+          "    if: always() && false"
+        );
+      },
+      expected: /ci-gate.*if: always\(\)/iu,
+    },
+    {
+      label: "ci.yml ci-gate with step-level if: always() only",
+      mutate: (files: Record<string, string>) => {
+        files[".github/workflows/ci.yml"] = validCiYml
+          .replace("    if: always()\n", "")
+          .replace(
+            "      - run: echo ok",
+            "      - if: always()\n        run: echo ok"
+          );
+      },
+      expected: /ci-gate.*if: always\(\)/iu,
     },
     {
       label: "ci.yml cancel-in-progress unconditionally true",

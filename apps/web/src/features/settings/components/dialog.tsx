@@ -423,6 +423,7 @@ const AppearanceSection = () => {
           value={theme.activePackId}
         >
           <SelectTrigger
+            aria-label={t("settings.themePack")}
             className="w-48"
             data-testid="settings-theme-pack-trigger"
           >
@@ -457,6 +458,7 @@ const AppearanceSection = () => {
           value={theme.codeThemeId}
         >
           <SelectTrigger
+            aria-label={t("settings.codeTheme")}
             className="w-48"
             data-testid="settings-code-theme-trigger"
           >
@@ -544,6 +546,7 @@ const TypographySection = () => {
           value={fonts.preferences.sansPresetId}
         >
           <SelectTrigger
+            aria-label={t("settings.sansFont")}
             className="w-44"
             data-testid="settings-sans-font-trigger"
           >
@@ -574,6 +577,7 @@ const TypographySection = () => {
           value={fonts.preferences.monoPresetId}
         >
           <SelectTrigger
+            aria-label={t("settings.monoFont")}
             className="w-44"
             data-testid="settings-mono-font-trigger"
           >

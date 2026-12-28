@@ -12,7 +12,65 @@ import { expect, test } from "@playwright/test";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const DESIGN_DIST_DIR = path.join(REPO_ROOT, "apps", "design-system", "dist");
+const DESIGN_FIXTURES_DIR = path.join(
+  REPO_ROOT,
+  "apps",
+  "design-system",
+  "src",
+  "fixtures"
+);
 const DESIGN_INDEX_PATH = path.join(DESIGN_DIST_DIR, "index.html");
+
+const KNOWN_FIXTURE_GROUP_RANK = new Map<string, number>([
+  ["foundations", 0],
+  ["primitives", 1],
+  ["components", 2],
+  ["blocks", 3],
+  ["layouts", 4],
+]);
+
+interface DiscoveredFixtureGroupSpec {
+  readonly group: string;
+  readonly fixtureIds: readonly string[];
+}
+
+const discoverFixtureGroupSpecs = (): readonly DiscoveredFixtureGroupSpec[] => {
+  const entries = fs.readdirSync(DESIGN_FIXTURES_DIR, { withFileTypes: true });
+  const groups: DiscoveredFixtureGroupSpec[] = [];
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const groupDir = path.join(DESIGN_FIXTURES_DIR, entry.name);
+    const fixtureIds = fs
+      .readdirSync(groupDir, { withFileTypes: true })
+      .filter((child) => child.isFile() && child.name.endsWith(".fixture.tsx"))
+      .map(
+        (child) =>
+          `${entry.name}/${child.name.slice(0, -".fixture.tsx".length)}`
+      )
+      .toSorted((left, right) => left.localeCompare(right));
+    if (fixtureIds.length > 0) {
+      groups.push({ group: entry.name, fixtureIds });
+    }
+  }
+
+  return groups.toSorted((left, right) => {
+    const rankDiff =
+      (KNOWN_FIXTURE_GROUP_RANK.get(left.group) ??
+        KNOWN_FIXTURE_GROUP_RANK.size) -
+      (KNOWN_FIXTURE_GROUP_RANK.get(right.group) ??
+        KNOWN_FIXTURE_GROUP_RANK.size);
+    return rankDiff === 0 ? left.group.localeCompare(right.group) : rankDiff;
+  });
+};
+
+const DISCOVERED_FIXTURE_GROUPS = discoverFixtureGroupSpecs();
+const TOTAL_DISCOVERED_FIXTURES = DISCOVERED_FIXTURE_GROUPS.reduce(
+  (sum, item) => sum + item.fixtureIds.length,
+  0
+);
 
 const TOPBAR_GROUP_SELECTORS = [
   '[data-testid="view-mode-toggle"]',
@@ -739,159 +797,184 @@ const runStructuralAxeAudit = async (
   return await builder.analyze();
 };
 
+const attachAuditListeners = (
+  page: Page
+): {
+  readonly consoleErrors: string[];
+  readonly pageErrors: string[];
+  readonly networkActivity: NetworkActivity;
+} => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  const networkActivity: NetworkActivity = {
+    lastActivityAt: Date.now(),
+    pendingRequests: new Set<Request>(),
+  };
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on("pageerror", (error) => {
+    pageErrors.push(error.stack ?? error.message);
+  });
+  page.on("request", (request) => {
+    networkActivity.pendingRequests.add(request);
+    networkActivity.lastActivityAt = Date.now();
+  });
+  page.on("requestfinished", (request) => {
+    networkActivity.pendingRequests.delete(request);
+    networkActivity.lastActivityAt = Date.now();
+  });
+  page.on("requestfailed", (request) => {
+    networkActivity.pendingRequests.delete(request);
+    networkActivity.lastActivityAt = Date.now();
+  });
+  return { consoleErrors, pageErrors, networkActivity };
+};
+
+const auditSingleFixtureRoute = async (
+  page: Page,
+  baseUrl: string,
+  fixtureId: string,
+  state: ReturnType<typeof attachAuditListeners>,
+  failures: string[]
+): Promise<void> => {
+  state.consoleErrors.length = 0;
+  state.pageErrors.length = 0;
+
+  await page.goto(`${baseUrl}/${fixtureId}`);
+  const workbenchSidebar = page.locator('[data-slot="sidebar-rail"]').first();
+  await expect(workbenchSidebar).toBeVisible();
+  await expect(
+    workbenchSidebar.locator(
+      '[data-slot="sidebar-item-trigger"][data-active="true"]'
+    )
+  ).toHaveCount(1);
+  await expect(page.getByTestId("grid-stage")).toBeVisible();
+  await expect(page.getByTestId("mode-grid")).toHaveAttribute(
+    "data-active",
+    "true"
+  );
+  await expect(page.locator("[data-case-card]").first()).toBeVisible();
+
+  const resolvedPath = decodeURIComponent(
+    new URL(page.url()).pathname.replace(/^\/+/u, "")
+  );
+  expect(resolvedPath).toBe(fixtureId);
+
+  await waitForDomQuiet(page);
+  await waitForNetworkQuiet(state.networkActivity);
+  await waitForDomQuiet(page);
+  await page.mouse.move(0, 0);
+
+  await Promise.all(
+    TOPBAR_GROUP_SELECTORS.map(async (selector) => {
+      await expect(
+        page.locator(selector),
+        `Fixture "${fixtureId}" is missing workbench topbar group ${selector}`
+      ).toBeVisible();
+    })
+  );
+
+  if (state.consoleErrors.length > 0 || state.pageErrors.length > 0) {
+    failures.push(
+      formatRuntimeErrors(fixtureId, state.consoleErrors, state.pageErrors)
+    );
+  }
+
+  const nestedFocusables = await findNestedFocusables(page);
+  if (nestedFocusables.length > 0) {
+    failures.push(formatNestedFocusables(fixtureId, nestedFocusables));
+  }
+
+  const hasNestedShell =
+    (await page
+      .locator(
+        '[data-slot="workspace-shell-canvas"] [data-slot="workspace-shell"]'
+      )
+      .count()) > 0;
+  const axeResults = await runStructuralAxeAudit(page, hasNestedShell);
+  if (axeResults.violations.length > 0) {
+    failures.push(formatAxeViolations(fixtureId, axeResults.violations));
+  }
+
+  const selectedStateViolations = await findSelectedStateViolations(page);
+  if (selectedStateViolations.length > 0) {
+    failures.push(
+      formatSelectedStateViolations(fixtureId, selectedStateViolations)
+    );
+  }
+};
+
 test.describe("Design System Mechanical Compliance Audit E2E", () => {
   // Keep full-shell fixtures above `WorkspaceShell`'s 1024px overlay breakpoint so
   // they render docked instead of opening a modal Sheet that marks `#root` inert.
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  let baseUrl = "";
-  let staticServer: StaticServerHandle | null = null;
+  const serverState: {
+    baseUrl: string;
+    staticServer: StaticServerHandle | null;
+  } = {
+    baseUrl: "",
+    staticServer: null,
+  };
 
   test.beforeAll(async () => {
     const server = await startStaticServer();
-    const { baseUrl: serverBaseUrl } = server;
-    staticServer = server;
-    baseUrl = serverBaseUrl;
+    serverState.staticServer = server;
+    serverState.baseUrl = server.baseUrl;
   });
 
   test.afterAll(async () => {
-    if (staticServer !== null) {
-      await staticServer.close();
-      staticServer = null;
+    if (serverState.staticServer !== null) {
+      await serverState.staticServer.close();
+      serverState.staticServer = null;
     }
   });
 
-  test("audits every discovered fixture in Grid view for runtime errors, nested focusables, structural a11y, and visible selected states", async ({
+  test("renders every discovered filesystem fixture in the workbench sidebar", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
-
-    const consoleErrors: string[] = [];
-    const pageErrors: string[] = [];
-    const networkActivity: NetworkActivity = {
-      lastActivityAt: Date.now(),
-      pendingRequests: new Set<Request>(),
-    };
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        consoleErrors.push(message.text());
-      }
-    });
-    page.on("pageerror", (error) => {
-      pageErrors.push(error.stack ?? error.message);
-    });
-    page.on("request", (request) => {
-      networkActivity.pendingRequests.add(request);
-      networkActivity.lastActivityAt = Date.now();
-    });
-    page.on("requestfinished", (request) => {
-      networkActivity.pendingRequests.delete(request);
-      networkActivity.lastActivityAt = Date.now();
-    });
-    page.on("requestfailed", (request) => {
-      networkActivity.pendingRequests.delete(request);
-      networkActivity.lastActivityAt = Date.now();
-    });
-
-    await page.goto(baseUrl);
+    expect(TOTAL_DISCOVERED_FIXTURES).toBeGreaterThan(0);
+    await page.goto(serverState.baseUrl);
     await expect(page.locator('[data-slot="sidebar-rail"]')).toBeVisible();
-
     const fixtureButtons = page.locator(
       '[data-slot="sidebar-rail"] [data-slot="sidebar-item-trigger"]'
     );
-    await expect(fixtureButtons.first()).toBeVisible();
-
-    const fixtureCount = await fixtureButtons.count();
-    expect(fixtureCount).toBeGreaterThan(0);
-
-    const rawFixtureLabels = await page
-      .locator('[data-slot="sidebar-rail"] [data-slot="sidebar-item-label"]')
-      .allTextContents();
-    const fixtureLabels = rawFixtureLabels.map((label) => label.trim());
-    expect(fixtureLabels).toHaveLength(fixtureCount);
-
-    const failures: string[] = [];
-
-    const auditFixtureAt = async (index: number): Promise<void> => {
-      if (index >= fixtureCount) {
-        return;
-      }
-      if (index > 0) {
-        consoleErrors.length = 0;
-        pageErrors.length = 0;
-      }
-
-      const label = fixtureLabels[index] ?? `fixture-${index}`;
-      await fixtureButtons.nth(index).click();
-      await expect(fixtureButtons.nth(index)).toHaveAttribute(
-        "data-active",
-        "true"
-      );
-      await expect(page.getByTestId("grid-stage")).toBeVisible();
-      await expect(page.getByTestId("mode-grid")).toHaveAttribute(
-        "data-active",
-        "true"
-      );
-      await expect(page.locator("[data-case-card]").first()).toBeVisible();
-
-      const fixturePath = decodeURIComponent(
-        new URL(page.url()).pathname.replace(/^\/+/u, "")
-      );
-      const fixtureId = fixturePath.length > 0 ? fixturePath : label;
-
-      await waitForDomQuiet(page);
-      await waitForNetworkQuiet(networkActivity);
-      await waitForDomQuiet(page);
-      await page.mouse.move(0, 0);
-
-      await Promise.all(
-        TOPBAR_GROUP_SELECTORS.map(async (selector) => {
-          await expect(
-            page.locator(selector),
-            `Fixture "${fixtureId}" is missing workbench topbar group ${selector}`
-          ).toBeVisible();
-        })
-      );
-
-      if (consoleErrors.length > 0 || pageErrors.length > 0) {
-        failures.push(
-          formatRuntimeErrors(fixtureId, consoleErrors, pageErrors)
-        );
-      }
-
-      const nestedFocusables = await findNestedFocusables(page);
-      if (nestedFocusables.length > 0) {
-        failures.push(formatNestedFocusables(fixtureId, nestedFocusables));
-      }
-
-      const hasNestedShell =
-        (await page
-          .locator(
-            '[data-slot="workspace-shell-canvas"] [data-slot="workspace-shell"]'
-          )
-          .count()) > 0;
-      const axeResults = await runStructuralAxeAudit(page, hasNestedShell);
-      if (axeResults.violations.length > 0) {
-        failures.push(formatAxeViolations(fixtureId, axeResults.violations));
-      }
-
-      const selectedStateViolations = await findSelectedStateViolations(page);
-      if (selectedStateViolations.length > 0) {
-        failures.push(
-          formatSelectedStateViolations(fixtureId, selectedStateViolations)
-        );
-      }
-
-      await auditFixtureAt(index + 1);
-    };
-
-    await auditFixtureAt(0);
-
-    expect(
-      failures,
-      `Design System mechanical audit failed for ${fixtureCount} fixtures:\n\n${failures.join("\n\n")}`
-    ).toEqual([]);
+    await expect(fixtureButtons).toHaveCount(TOTAL_DISCOVERED_FIXTURES);
   });
+
+  for (const { group, fixtureIds } of DISCOVERED_FIXTURE_GROUPS) {
+    test(`audits ${group} fixtures (${fixtureIds.length}) in Grid view for runtime errors, nested focusables, structural a11y, and visible selected states`, async ({
+      page,
+    }) => {
+      const state = attachAuditListeners(page);
+      const failures: string[] = [];
+
+      const runNext = async (index: number): Promise<void> => {
+        const fixtureId = fixtureIds[index];
+        if (fixtureId === undefined) {
+          return;
+        }
+        await auditSingleFixtureRoute(
+          page,
+          serverState.baseUrl,
+          fixtureId,
+          state,
+          failures
+        );
+        await runNext(index + 1);
+      };
+
+      await runNext(0);
+
+      expect(
+        failures,
+        `Design System mechanical audit failed for group "${group}" (${fixtureIds.length} fixtures):\n\n${failures.join("\n\n")}`
+      ).toEqual([]);
+    });
+  }
 
   test("audits Composer long-filename containment, pill hover cards, transparent remove icon, and Lightbox HUD hover/alignment", async ({
     page,
@@ -954,7 +1037,7 @@ test.describe("Design System Mechanical Compliance Audit E2E", () => {
     const longZipIconSelector = `${longZipSelector} [data-slot="composer-pill-icon"]`;
     const longZipRemoveSelector = `${longZipSelector} [data-slot="composer-mention-remove"]`;
 
-    await page.goto(baseUrl);
+    await page.goto(serverState.baseUrl);
     const sidebar = page.locator('[data-slot="sidebar-rail"]');
     await expect(sidebar).toBeVisible();
 

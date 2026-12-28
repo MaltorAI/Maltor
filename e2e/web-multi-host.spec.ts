@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { assertNoSeriousA11yViolations } from "./helpers/a11y";
 import type { DaemonProcessHandle } from "./helpers/daemon-process";
 import {
   isPidAlive,
@@ -225,10 +226,12 @@ test.describe("Web Multi-Host & 4-Pane Workspace Skeleton Real E2E", () => {
     await expect(page.getByTestId("workspace-page")).toBeVisible();
     await expect(page.getByTestId("workspace-sidebar-pane")).toBeVisible();
     await expect(page.getByTestId("workspace-main-pane")).toBeVisible();
+    await assertNoSeriousA11yViolations(page, "desktop 4-pane workspace shell");
 
     // Open left-right split Settings modal from sidebar gear button.
     await page.getByTestId("settings-trigger").click();
     await expect(page.getByTestId("settings-dialog")).toBeVisible();
+    await assertNoSeriousA11yViolations(page, "desktop Settings dialog");
 
     // Switch Appearance mode and verify html dark class.
     await page.getByTestId("settings-theme-dark").click();
