@@ -89,7 +89,7 @@ const createMockBridge = (
 };
 
 describe("desktop-theme-sync", () => {
-  it("defers system background sync until nativeTheme hydrates on Linux dark cold boot", async () => {
+  it("hydrates system polarity from nativeTheme before syncing background hex", async () => {
     const nativeDarkQuery = Promise.withResolvers<boolean>();
     const harness = createMockBridge(async () => await nativeDarkQuery.promise);
     const store = createThemeStore({
@@ -104,7 +104,6 @@ describe("desktop-theme-sync", () => {
       bridge: harness.bridge,
     });
 
-    // Before nativeTheme resolves, must never send #ffffff under "system" polarity.
     expect(harness.setThemeSource).not.toHaveBeenCalled();
 
     nativeDarkQuery.resolve(true);
@@ -119,7 +118,7 @@ describe("desktop-theme-sync", () => {
     handle.dispose();
   });
 
-  it("lets a live onNativeThemeChange event win over a slower initial getNativeThemeShouldUseDark reply", async () => {
+  it("lets a live onNativeThemeChange event win over a slower initial query", async () => {
     const staleInitialQuery = Promise.withResolvers<boolean>();
     const harness = createMockBridge(
       async () => await staleInitialQuery.promise
@@ -136,7 +135,6 @@ describe("desktop-theme-sync", () => {
       bridge: harness.bridge,
     });
 
-    // Live OS flip arrives before slow initial query resolves.
     harness.emitNativeThemeChange(false);
     await flushMicrotasks();
 
@@ -147,7 +145,6 @@ describe("desktop-theme-sync", () => {
       DESKTOP_WINDOW_BACKGROUND.light
     );
 
-    // Stale initial query resolves with outdated dark polarity and must be ignored.
     staleInitialQuery.resolve(true);
     await flushMicrotasks();
 
@@ -157,80 +154,50 @@ describe("desktop-theme-sync", () => {
     handle.dispose();
   });
 
-  it("ignores forced-theme nativeTheme echoes and rehydrates true Light OS polarity when returning to system", async () => {
-    let mainThemeSource: DesktopThemeSource = "system";
-    const osIsDark = false;
-    const listeners = new Set<(shouldUseDark: boolean) => void>();
-
-    const computeNativeShouldUseDark = (): boolean => {
-      if (mainThemeSource === "dark") {
-        return true;
-      }
-      if (mainThemeSource === "light") {
-        return false;
-      }
-      return osIsDark;
-    };
-
-    const setThemeSource = vi.fn<
-      (theme: DesktopThemeSource, backgroundColor?: string) => Promise<void>
-    >(async (theme) => {
-      const previousDark = computeNativeShouldUseDark();
-      mainThemeSource = theme;
-      const nextDark = computeNativeShouldUseDark();
-      await Promise.resolve();
-      if (nextDark !== previousDark) {
-        for (const listener of listeners) {
-          listener(nextDark);
-        }
-      }
-    });
-
-    const bridge: DesktopThemeSyncBridge = {
-      setThemeSource,
-      getNativeThemeShouldUseDark: async () =>
-        await Promise.resolve(computeNativeShouldUseDark()),
-      onNativeThemeChange: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
-
+  it("ignores OS flips when forced light/dark and skips native chrome mutation during transient previews", async () => {
+    const harness = createMockBridge(async () => await Promise.resolve(false));
     const store = createThemeStore({
-      storage: createMemoryStorage({ "maltor.web.theme": "system" }),
-      matchMedia: createStaticMatchMedia(osIsDark),
+      storage: createMemoryStorage({ "maltor.web.theme": "dark" }),
+      matchMedia: createStaticMatchMedia(false),
       rootElement: null,
       scheduleFrame: runFrameImmediately,
     });
 
-    const handle = createDesktopThemeSync({ store, bridge });
+    const handle = createDesktopThemeSync({
+      store,
+      bridge: harness.bridge,
+    });
     await flushMicrotasks();
 
-    // Switch to forced dark on a Light OS -> Electron echoes onNativeThemeChange(true).
-    store.setTheme("dark");
+    expect(harness.setThemeSource).toHaveBeenCalledExactlyOnceWith(
+      "dark",
+      DESKTOP_WINDOW_BACKGROUND.dark
+    );
+
+    harness.setThemeSource.mockClear();
+    harness.emitNativeThemeChange(false);
     await flushMicrotasks();
+    const afterOsFlip = store.getSnapshot().resolvedTheme;
 
-    expect(store.getSnapshot().resolvedTheme).toBe("dark");
+    store.applyTransientThemeState({ theme: "light" });
+    await flushMicrotasks();
+    const duringPreview = store.getSnapshot().resolvedTheme;
 
-    // Transient preview of "system" while persisted is "dark" must not be poisoned to dark.
-    store.applyTransientThemeState({ theme: "system" });
-    expect(store.getSnapshot().resolvedTheme).toBe("light");
     store.clearTransientThemeState();
-
-    setThemeSource.mockClear();
-
-    // Return to "system": must first reset main themeSource without a stale backgroundColor,
-    // then sync Light OS background (#ffffff) and never write #121215 under "system".
-    store.setTheme("system");
     await flushMicrotasks();
+    const afterPreview = store.getSnapshot().resolvedTheme;
 
-    expect(store.getSnapshot().resolvedTheme).toBe("light");
-    expect(setThemeSource.mock.calls).toStrictEqual([
-      ["system"],
-      ["system", DESKTOP_WINDOW_BACKGROUND.light],
-    ]);
+    expect({
+      afterOsFlip,
+      duringPreview,
+      afterPreview,
+      callsAfterInitial: harness.setThemeSource.mock.calls.length,
+    }).toStrictEqual({
+      afterOsFlip: "dark",
+      duringPreview: "light",
+      afterPreview: "dark",
+      callsAfterInitial: 0,
+    });
 
     handle.dispose();
   });
@@ -262,11 +229,9 @@ describe("desktop-theme-sync", () => {
     const handle = createDesktopThemeSync({ store, bridge });
     await flushMicrotasks();
 
-    // First dark sync rejects.
     store.setTheme("dark");
     await flushMicrotasks();
 
-    // Retrying dark must not be suppressed by a stale dedupe key.
     store.setTheme("dark");
     await flushMicrotasks();
 

@@ -8,15 +8,14 @@ import { toast } from "@maltor/ui/components/ui/toast";
 import { i18n } from "@/i18n";
 import { getDesktopBridge } from "@/lib/platform";
 
-const DESKTOP_ZOOM_STORAGE_KEY = "maltor.desktop.zoomFactor";
 const DESKTOP_ZOOM_CSS_VAR = "--desktop-zoom";
 const DESKTOP_ZOOM_TOAST_ID = "maltor-desktop-zoom";
 const DESKTOP_ZOOM_TOAST_TIMEOUT_MS = 1800;
 
-export const DESKTOP_ZOOM_STEP = 0.1;
 export {
   DESKTOP_ZOOM_FACTOR_MAX as DESKTOP_ZOOM_MAX,
   DESKTOP_ZOOM_FACTOR_MIN as DESKTOP_ZOOM_MIN,
+  DESKTOP_ZOOM_STEP,
 } from "@maltor/contract";
 
 let currentZoomFactor = DESKTOP_ZOOM_FACTOR_DEFAULT;
@@ -30,33 +29,6 @@ const syncCssZoomVariable = (factor: number): void => {
       DESKTOP_ZOOM_CSS_VAR,
       String(factor)
     );
-  }
-};
-
-const readStoredZoomFactor = (): number | null => {
-  if (globalThis.localStorage === undefined) {
-    return null;
-  }
-  try {
-    const raw = globalThis.localStorage.getItem(DESKTOP_ZOOM_STORAGE_KEY);
-    if (raw === null) {
-      return null;
-    }
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? clampDesktopZoomFactor(parsed) : null;
-  } catch {
-    return null;
-  }
-};
-
-const writeStoredZoomFactor = (factor: number): void => {
-  if (globalThis.localStorage === undefined) {
-    return;
-  }
-  try {
-    globalThis.localStorage.setItem(DESKTOP_ZOOM_STORAGE_KEY, String(factor));
-  } catch {
-    // Ignore storage quota or private-mode errors.
   }
 };
 
@@ -78,15 +50,12 @@ const showZoomToast = (factor: number): void => {
 
 const commitZoomState = (
   nextFactor: number,
-  options: { readonly persist: boolean; readonly announce: boolean }
+  options: { readonly announce: boolean }
 ): number => {
   const clamped = clampDesktopZoomFactor(nextFactor);
   const changed = clamped !== currentZoomFactor;
   currentZoomFactor = clamped;
   syncCssZoomVariable(clamped);
-  if (options.persist) {
-    writeStoredZoomFactor(clamped);
-  }
   if (changed) {
     notifyListeners();
   }
@@ -114,7 +83,7 @@ export const initDesktopZoomSync = (): void => {
   unsubscribeBridgeZoom?.();
   boundBridge = bridge;
   unsubscribeBridgeZoom = bridge.onZoomChange((nextFactor) => {
-    commitZoomState(nextFactor, { persist: true, announce: true });
+    commitZoomState(nextFactor, { announce: true });
   });
 };
 
@@ -134,39 +103,26 @@ export const getDesktopZoomSnapshot = (): number => currentZoomFactor;
 export const hasDesktopZoomBridge = (): boolean =>
   getDesktopBridge() !== undefined;
 
-/** Applies, persists, and announces a clamped desktop zoom factor via the desktop bridge. */
+/** Requests a clamped desktop zoom factor from main process (single zoom authority). */
 export const applyDesktopZoomFactor = (factor: number): number => {
   const clamped = clampDesktopZoomFactor(factor);
   const bridge = getDesktopBridge();
   if (bridge === undefined) {
-    return commitZoomState(clamped, { persist: false, announce: false });
+    return commitZoomState(clamped, { announce: false });
   }
   initDesktopZoomSync();
   const applied = bridge.setZoomFactor(clamped);
-  return commitZoomState(applied, { persist: true, announce: true });
+  return commitZoomState(applied, { announce: true });
 };
 
 /**
- * Restores any persisted desktop zoom factor into the native webview and `--desktop-zoom` on startup
- * silently (without firing a toast), and binds the live desktop zoom listener.
+ * Reads the current main-process-owned zoom factor into `--desktop-zoom` silently
+ * (no toast, no `localStorage`, no startup push) and binds the live zoom listener.
  */
 export const restoreDesktopZoomFactor = (): void => {
   initDesktopZoomSync();
   const bridge = getDesktopBridge();
-  if (bridge === undefined) {
-    commitZoomState(DESKTOP_ZOOM_FACTOR_DEFAULT, {
-      persist: false,
-      announce: false,
-    });
-    return;
-  }
-  const stored = readStoredZoomFactor();
-  if (stored !== null) {
-    // Commit before calling setZoomFactor so the async shell echo matches currentZoomFactor (no startup toast).
-    commitZoomState(stored, { persist: false, announce: false });
-    const applied = bridge.setZoomFactor(stored);
-    commitZoomState(applied, { persist: false, announce: false });
-    return;
-  }
-  commitZoomState(bridge.getZoomFactor(), { persist: false, announce: false });
+  const initialFactor =
+    bridge === undefined ? DESKTOP_ZOOM_FACTOR_DEFAULT : bridge.getZoomFactor();
+  commitZoomState(initialFactor, { announce: false });
 };

@@ -1,40 +1,29 @@
 import path from "node:path";
 
-import type { DesktopThemeSource } from "@maltor/contract/desktop-bridge";
 import {
   clampDesktopZoomFactor,
-  DESKTOP_WINDOW_BACKGROUND,
   DESKTOP_ZOOM_FACTOR_DEFAULT,
-  DesktopHexColorSchema,
-  DesktopThemeSourceSchema,
 } from "@maltor/contract/desktop-bridge";
+import { z } from "zod";
 
 import { readBoundedJsonFile, writeAtomicJsonFile } from "./atomic-json";
 import type { DesktopLogger } from "./logger";
-import { isDarkHexColor } from "./window-chrome";
 
 export const SHELL_PREFS_FILENAME = "shell-prefs.json";
 export const MAX_SHELL_PREFS_BYTES = 64 * 1024;
 
-export interface ShellPrefs {
-  readonly themeSource: DesktopThemeSource;
-  readonly backgroundColor?: string;
-  readonly zoomFactor?: number;
-}
+const ShellPrefsSchema = z.object({
+  zoomFactor: z.number().optional(),
+});
 
-const DEFAULT_SHELL_PREFS: ShellPrefs = {
-  themeSource: "system",
-};
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export type ShellPrefs = z.infer<typeof ShellPrefsSchema>;
 
 export const resolveShellPrefsPath = (userDataPath: string): string =>
   path.join(userDataPath, SHELL_PREFS_FILENAME);
 
 /**
  * Synchronously loads persisted shell preferences (`shell-prefs.json`)
- * before creating the main `BrowserWindow` so startup matches saved theme, background, and zoom.
+ * before creating the main `BrowserWindow` so startup matches saved zoom.
  */
 export const loadShellPrefs = (
   userDataPath: string,
@@ -59,43 +48,20 @@ export const loadShellPrefs = (
         { error: result.error }
       );
     }
-    return DEFAULT_SHELL_PREFS;
+    return {};
   }
 
-  const rawJson = result.data;
-
-  if (!isRecord(rawJson)) {
+  const parsed = ShellPrefsSchema.safeParse(result.data);
+  if (!parsed.success) {
     logger?.warn(
       "Ignoring invalid shell-prefs.json payload; falling back to default shell preferences"
     );
-    return DEFAULT_SHELL_PREFS;
+    return {};
   }
 
-  const parsedTheme = DesktopThemeSourceSchema.safeParse(rawJson.themeSource);
-  if (!parsedTheme.success) {
-    logger?.warn(
-      "Ignoring invalid themeSource in shell-prefs.json; falling back to default shell preferences"
-    );
-    return DEFAULT_SHELL_PREFS;
-  }
-
-  const parsedBackground =
-    rawJson.backgroundColor === undefined
-      ? null
-      : DesktopHexColorSchema.safeParse(rawJson.backgroundColor);
-  const zoomFactor =
-    typeof rawJson.zoomFactor === "number" &&
-    Number.isFinite(rawJson.zoomFactor)
-      ? clampDesktopZoomFactor(rawJson.zoomFactor)
-      : undefined;
-
-  return {
-    themeSource: parsedTheme.data,
-    ...(parsedBackground?.success === true
-      ? { backgroundColor: parsedBackground.data }
-      : {}),
-    ...(zoomFactor === undefined ? {} : { zoomFactor }),
-  };
+  return parsed.data.zoomFactor === undefined
+    ? {}
+    : { zoomFactor: clampDesktopZoomFactor(parsed.data.zoomFactor) };
 };
 
 /** Atomically persists validated shell preferences with 0700 dir and 0600 file permissions. */
@@ -104,21 +70,11 @@ export const saveShellPrefs = (
   prefs: ShellPrefs,
   logger?: Pick<DesktopLogger, "warn">
 ): void => {
-  const themeSource = DesktopThemeSourceSchema.parse(prefs.themeSource);
-  const backgroundColor =
-    prefs.backgroundColor === undefined
-      ? undefined
-      : DesktopHexColorSchema.parse(prefs.backgroundColor);
-  const zoomFactor =
-    prefs.zoomFactor === undefined
-      ? undefined
-      : clampDesktopZoomFactor(prefs.zoomFactor);
-
-  const normalized: ShellPrefs = {
-    themeSource,
-    ...(backgroundColor === undefined ? {} : { backgroundColor }),
-    ...(zoomFactor === undefined ? {} : { zoomFactor }),
-  };
+  const parsed = ShellPrefsSchema.parse(prefs);
+  const normalized: ShellPrefs =
+    parsed.zoomFactor === undefined
+      ? {}
+      : { zoomFactor: clampDesktopZoomFactor(parsed.zoomFactor) };
 
   try {
     writeAtomicJsonFile(
@@ -129,30 +85,6 @@ export const saveShellPrefs = (
   } catch (error) {
     logger?.warn("Failed to persist desktop shell preferences", { error });
   }
-};
-
-/**
- * Returns the persisted custom backgroundColor when compatible with current polarity.
- * Under `themeSource === "system"`, falls back to the OS polarity default when a stored
- * backgroundColor has the opposite luminance polarity (e.g. after an OS light/dark flip).
- */
-export const resolveShellBackgroundColor = (
-  prefs: ShellPrefs,
-  shouldUseDarkColors: boolean
-): string => {
-  const fallback = shouldUseDarkColors
-    ? DESKTOP_WINDOW_BACKGROUND.dark
-    : DESKTOP_WINDOW_BACKGROUND.light;
-  if (prefs.backgroundColor === undefined) {
-    return fallback;
-  }
-  if (
-    prefs.themeSource === "system" &&
-    isDarkHexColor(prefs.backgroundColor) !== shouldUseDarkColors
-  ) {
-    return fallback;
-  }
-  return prefs.backgroundColor;
 };
 
 /** Returns the persisted zoomFactor clamped to `0.75..1.75`, or `1` when unset. */

@@ -33,7 +33,7 @@ const resolveActiveBackgroundHex = (snapshot: ThemeSnapshotLike): string => {
   return oklchToHex(background) ?? DESKTOP_WINDOW_BACKGROUND[resolvedTheme];
 };
 
-const resolveEffectiveDesktopThemeSource = (
+const resolveEffectiveSource = (
   snapshot: ThemeSnapshotLike
 ): DesktopThemeSource => {
   const colorScheme = snapshot.activePack.colorScheme ?? "light dark";
@@ -43,9 +43,8 @@ const resolveEffectiveDesktopThemeSource = (
 };
 
 /**
- * Coordinates renderer `ThemeStore` state with the native desktop theme bridge and
- * browser `<meta name="theme-color">` chrome without white boot flashes (WQ-13)
- * or forced-theme echo poisoning.
+ * Coordinates renderer `ThemeStore` (sole persisted theme authority) with
+ * native desktop window chrome and browser `<meta name="theme-color">`.
  */
 export const createDesktopThemeSync = ({
   store,
@@ -54,185 +53,103 @@ export const createDesktopThemeSync = ({
 }: DesktopThemeSyncOptions): DesktopThemeSyncHandle => {
   const supportsNativeDarkQuery =
     typeof bridge?.getNativeThemeShouldUseDark === "function";
-
   let disposed = false;
   let lastSyncedKey: string | null = null;
-  let inFlightKey: string | null = null;
-  let syncRequestSeq = 0;
+  let hydratedSystem = !supportsNativeDarkQuery;
+  let hydrationSeq = 0;
 
-  let activePersistedSource = resolveEffectiveDesktopThemeSource(
-    store.getSnapshot()
-  );
-  let isNativeSystemDarkHydrated = !supportsNativeDarkQuery;
-  let isSystemHydrationInFlight = false;
-  // Ignore onNativeThemeChange echoes while a forced -> "system" reset IPC is still in flight.
-  let isAwaitingSystemSourceAck = false;
-  let needsBareSystemSourceReset = activePersistedSource !== "system";
-  let systemHydrationSeq = 0;
-
-  const syncDesktopTheme = async (
-    theme: DesktopThemeSource,
-    backgroundHex?: string
-  ): Promise<boolean> => {
+  const pushTheme = (theme: DesktopThemeSource, bgHex: string): void => {
     if (bridge === undefined) {
-      return true;
-    }
-    const nextKey =
-      backgroundHex === undefined ? theme : `${theme}:${backgroundHex}`;
-    if (nextKey === lastSyncedKey || nextKey === inFlightKey) {
-      return true;
-    }
-    lastSyncedKey = null;
-    inFlightKey = nextKey;
-    syncRequestSeq += 1;
-    const requestSeq = syncRequestSeq;
-    try {
-      await (backgroundHex === undefined
-        ? bridge.setThemeSource(theme)
-        : bridge.setThemeSource(theme, backgroundHex));
-      if (requestSeq === syncRequestSeq) {
-        lastSyncedKey = nextKey;
-        inFlightKey = null;
-      }
-      return true;
-    } catch {
-      if (requestSeq === syncRequestSeq) {
-        inFlightKey = null;
-      }
-      return false;
-    }
-  };
-
-  const hydrateSystemDarkState = async (): Promise<void> => {
-    if (
-      bridge === undefined ||
-      typeof bridge.getNativeThemeShouldUseDark !== "function" ||
-      isSystemHydrationInFlight ||
-      isNativeSystemDarkHydrated
-    ) {
       return;
     }
-    isSystemHydrationInFlight = true;
-    systemHydrationSeq += 1;
-    const hydrationSeq = systemHydrationSeq;
+    const key = `${theme}:${bgHex}`;
+    if (key === lastSyncedKey) {
+      return;
+    }
+    lastSyncedKey = key;
+    void bridge.setThemeSource(theme, bgHex).catch(() => {
+      if (lastSyncedKey === key) {
+        lastSyncedKey = null;
+      }
+    });
+  };
 
-    try {
-      if (needsBareSystemSourceReset) {
-        // Reset native theme source to "system" without a stale backgroundColor first
-        // so the desktop shell reports true OS polarity before prefs persist the background hex.
-        isAwaitingSystemSourceAck = true;
-        const acked = await syncDesktopTheme("system");
+  const hydrateSystemDark = (): void => {
+    const query = bridge?.getNativeThemeShouldUseDark;
+    if (query === undefined || hydratedSystem) {
+      return;
+    }
+    hydrationSeq += 1;
+    const seq = hydrationSeq;
+    const run = async (): Promise<void> => {
+      try {
+        const shouldUseDark = await query();
         if (
           disposed ||
-          hydrationSeq !== systemHydrationSeq ||
-          activePersistedSource !== "system"
+          seq !== hydrationSeq ||
+          resolveEffectiveSource(store.getSnapshot()) !== "system"
         ) {
           return;
         }
-        isAwaitingSystemSourceAck = false;
-        if (!acked) {
-          isSystemHydrationInFlight = false;
-          return;
-        }
-        needsBareSystemSourceReset = false;
+        hydratedSystem = true;
+        store.setSystemDarkOverride(shouldUseDark);
+        sync();
+      } catch {
+        // Leave hydratedSystem false so the next sync retries.
       }
-
-      const shouldUseDark = await bridge.getNativeThemeShouldUseDark();
-      if (
-        disposed ||
-        hydrationSeq !== systemHydrationSeq ||
-        activePersistedSource !== "system"
-      ) {
-        return;
-      }
-      isSystemHydrationInFlight = false;
-      isNativeSystemDarkHydrated = true;
-      store.setSystemDarkOverride(shouldUseDark);
-      syncThemeChrome();
-    } catch {
-      if (hydrationSeq === systemHydrationSeq) {
-        isAwaitingSystemSourceAck = false;
-        isSystemHydrationInFlight = false;
-      }
-    }
+    };
+    void run();
   };
 
-  const syncThemeChrome = (): void => {
+  const sync = (): void => {
     if (disposed) {
       return;
     }
     const snapshot = store.getSnapshot();
-    const backgroundHex = resolveActiveBackgroundHex(snapshot);
-    onBackgroundHexChange?.(backgroundHex);
-
-    // Transient customizer previews must never mutate native window chrome.
-    if (snapshot.hasTransientOverride) {
+    const bgHex = resolveActiveBackgroundHex(snapshot);
+    onBackgroundHexChange?.(bgHex);
+    if (snapshot.hasTransientOverride || bridge === undefined) {
       return;
     }
-
-    const effectiveSource = resolveEffectiveDesktopThemeSource(snapshot);
-    activePersistedSource = effectiveSource;
-
-    if (bridge === undefined) {
-      return;
-    }
-
-    if (effectiveSource !== "system") {
-      // Leaving "system": invalidate pending hydration and clear any OS override so forced
-      // nativeTheme echoes never poison transient "system" previews or subsequent returns.
-      if (
-        isNativeSystemDarkHydrated ||
-        isSystemHydrationInFlight ||
-        !needsBareSystemSourceReset
-      ) {
-        systemHydrationSeq += 1;
-        isSystemHydrationInFlight = false;
-        isAwaitingSystemSourceAck = false;
-        isNativeSystemDarkHydrated = !supportsNativeDarkQuery;
-        needsBareSystemSourceReset = true;
-      }
+    const source = resolveEffectiveSource(snapshot);
+    if (source !== "system") {
+      hydrationSeq += 1;
+      hydratedSystem = !supportsNativeDarkQuery;
       store.setSystemDarkOverride(null);
-      void syncDesktopTheme(effectiveSource, backgroundHex);
+      pushTheme(source, bgHex);
       return;
     }
-
-    if (!isNativeSystemDarkHydrated) {
-      void hydrateSystemDarkState();
+    if (!hydratedSystem) {
+      hydrateSystemDark();
       return;
     }
-
-    void syncDesktopTheme("system", backgroundHex);
+    pushTheme("system", bgHex);
   };
 
-  // Subscribe before initialize() so a live OS flip never loses to a slower boot query (WQ-13).
-  const unsubscribeNativeTheme =
-    bridge !== undefined && typeof bridge.onNativeThemeChange === "function"
-      ? bridge.onNativeThemeChange((shouldUseDarkColors) => {
-          if (
-            disposed ||
-            isAwaitingSystemSourceAck ||
-            activePersistedSource !== "system"
-          ) {
-            return;
-          }
-          systemHydrationSeq += 1;
-          isSystemHydrationInFlight = false;
-          isNativeSystemDarkHydrated = true;
-          store.setSystemDarkOverride(shouldUseDarkColors);
-          syncThemeChrome();
-        })
-      : null;
+  const unsubscribeNative =
+    bridge?.onNativeThemeChange?.((shouldUseDark) => {
+      if (
+        disposed ||
+        resolveEffectiveSource(store.getSnapshot()) !== "system"
+      ) {
+        return;
+      }
+      hydrationSeq += 1;
+      hydratedSystem = true;
+      store.setSystemDarkOverride(shouldUseDark);
+      sync();
+    }) ?? null;
 
   store.initialize({});
-  const unsubscribeStore = store.subscribe(syncThemeChrome);
-  syncThemeChrome();
+  const unsubscribeStore = store.subscribe(sync);
+  sync();
 
   return {
     dispose: (): void => {
       disposed = true;
-      systemHydrationSeq += 1;
+      hydrationSeq += 1;
       unsubscribeStore();
-      unsubscribeNativeTheme?.();
+      unsubscribeNative?.();
     },
   };
 };

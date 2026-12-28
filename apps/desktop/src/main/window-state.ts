@@ -1,11 +1,21 @@
 import path from "node:path";
 
-import type { DesktopWindowState } from "@maltor/contract/desktop-bridge";
-import { DesktopWindowStateSchema } from "@maltor/contract/desktop-bridge";
 import type { BrowserWindow } from "electron";
+import { z } from "zod";
 
 import { readBoundedJsonFile, writeAtomicJsonFile } from "./atomic-json";
 import type { DesktopLogger } from "./logger";
+
+export const DesktopWindowStateSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  isMaximized: z.boolean(),
+  isFullScreen: z.boolean().optional(),
+});
+
+export type DesktopWindowState = z.infer<typeof DesktopWindowStateSchema>;
 
 export const DEFAULT_WINDOW_WIDTH = 1280;
 export const DEFAULT_WINDOW_HEIGHT = 820;

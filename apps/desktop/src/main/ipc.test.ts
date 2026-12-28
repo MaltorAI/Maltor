@@ -11,19 +11,6 @@ vi.mock("electron", () => ({
       openAtLogin: false,
     })),
     setLoginItemSettings: vi.fn<(options: { openAtLogin: boolean }) => void>(),
-    setBadgeCount: vi.fn<(count: number) => void>(),
-  },
-  dialog: {
-    showOpenDialog: vi.fn<
-      () => Promise<{ canceled: boolean; filePaths: string[] }>
-    >(async () => {
-      await Promise.resolve();
-      return { canceled: true, filePaths: [] };
-    }),
-    showMessageBox: vi.fn<() => Promise<{ response: number }>>(async () => {
-      await Promise.resolve();
-      return { response: 0 };
-    }),
   },
   ipcMain: {
     handle: vi.fn<
@@ -46,13 +33,6 @@ vi.mock("electron", () => ({
   nativeTheme: {
     shouldUseDarkColors: true,
   },
-  Notification: Object.assign(
-    vi.fn<() => { once: () => void; show: () => void }>(() => ({
-      once: vi.fn<() => void>(),
-      show: vi.fn<() => void>(),
-    })),
-    { isSupported: vi.fn<() => boolean>(() => false) }
-  ),
   shell: {
     openExternal: vi.fn<(url: string) => Promise<void>>(async () => {
       await Promise.resolve();
@@ -67,7 +47,6 @@ const {
   formatMacDocumentTitle,
   formatNonMacDocumentTitle,
   registerDesktopIpcHandlers,
-  resolveElectronProgressBarArgs,
 } = await import("./ipc");
 
 const FORBIDDEN_BUSINESS_VERB_PATTERN =
@@ -146,11 +125,14 @@ describe("ipc zero-business contract and thin shell helpers", () => {
 
   it("rejects unauthorized IPC sender origins fail-closed", async () => {
     const onWindowReady = vi.fn<() => void>();
+    const onSyncZoomFactor = vi.fn<() => void>();
+    const onReportBeforeQuitStatus = vi.fn<() => void>();
     dispose = registerDesktopIpcHandlers({
       getCredentials: stubGetCredentials,
       getMainWindow: () => null,
       onSetThemeSource: vi.fn<() => void>(),
-      onSyncZoomFactor: vi.fn<() => void>(),
+      onSyncZoomFactor,
+      onReportBeforeQuitStatus,
       onWindowReady,
       logger: makeLogger(),
     });
@@ -165,11 +147,21 @@ describe("ipc zero-business contract and thin shell helpers", () => {
       credsHandler?.({ senderFrame: { url: "about:blank" } })
     ).rejects.toThrow(/unauthorized/iu);
 
-    const readyListener = registeredListeners.get(
-      SHELL_IPC_CHANNELS.send.windowReady
+    registeredListeners.get(SHELL_IPC_CHANNELS.send.windowReady)?.({
+      senderFrame: { url: "https://evil.example/" },
+    });
+    registeredListeners.get(SHELL_IPC_CHANNELS.send.syncZoomFactor)?.(
+      { senderFrame: { url: "https://evil.example/" } },
+      1.2
     );
-    readyListener?.({ senderFrame: { url: "https://evil.example/" } });
+    registeredListeners.get(SHELL_IPC_CHANNELS.send.reportBeforeQuitStatus)?.(
+      { senderFrame: { url: "https://evil.example/" } },
+      { hasBlockingWork: true }
+    );
+
     expect(onWindowReady).not.toHaveBeenCalled();
+    expect(onSyncZoomFactor).not.toHaveBeenCalled();
+    expect(onReportBeforeQuitStatus).not.toHaveBeenCalled();
   });
 
   it("formats macOS and non-macOS document titles with edited state cleanly", () => {
@@ -233,25 +225,6 @@ describe("ipc zero-business contract and thin shell helpers", () => {
       darwin: { buttons: ["Quit", "Cancel"], confirmIndex: 0, defaultId: 1 },
       win32: { buttons: ["Quit", "Cancel"], confirmIndex: 0, defaultId: 1 },
       linux: { buttons: ["Cancel", "Quit"], confirmIndex: 1, defaultId: 0 },
-    });
-  });
-
-  it("translates progress bar contract states to Electron arguments", () => {
-    expect(resolveElectronProgressBarArgs({ mode: "none" })).toStrictEqual({
-      value: -1,
-      options: { mode: "none" },
-    });
-    expect(
-      resolveElectronProgressBarArgs({ mode: "indeterminate" })
-    ).toStrictEqual({
-      value: 2,
-      options: { mode: "indeterminate" },
-    });
-    expect(
-      resolveElectronProgressBarArgs({ mode: "normal", progress: 1.5 })
-    ).toStrictEqual({
-      value: 1,
-      options: { mode: "normal" },
     });
   });
 });

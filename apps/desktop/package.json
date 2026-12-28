@@ -16,7 +16,8 @@
   "dependencies": {
     "@maltor/contract": "workspace:*",
     "electron-log": "catalog:",
-    "electron-updater": "catalog:"
+    "electron-updater": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@electron/fuses": "catalog:",

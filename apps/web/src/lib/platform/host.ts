@@ -1,6 +1,5 @@
 import type {
   DesktopLoginItemState,
-  DesktopNotificationClickPayload,
   DesktopOpenTarget,
   DesktopShellCommand,
   DesktopTitlebarInset,
@@ -35,14 +34,11 @@ export interface SyncHostDocumentTitleOptions {
 
 export interface DesktopShellBindings {
   readonly onShellCommand?: (command: DesktopShellCommand) => void;
-  readonly onNotificationClick?: (
-    payload: DesktopNotificationClickPayload
-  ) => void;
   readonly onOpenTarget?: (target: DesktopOpenTarget) => void;
   readonly hasBlockingWork?: boolean;
 }
 
-const extractTargetBasename = (filePath: string): string =>
+export const extractTargetBasename = (filePath: string): string =>
   filePath.split(/[/\\]/u).findLast((segment) => segment.length > 0) ??
   filePath;
 
@@ -286,9 +282,6 @@ export const subscribeDesktopShellBindings = (
   const cleanups: (() => void)[] = [];
   if (bindings.onShellCommand !== undefined) {
     cleanups.push(bridge.onShellCommand(bindings.onShellCommand));
-  }
-  if (bindings.onNotificationClick !== undefined) {
-    cleanups.push(bridge.onNotificationClick(bindings.onNotificationClick));
   }
   if (bindings.onOpenTarget !== undefined) {
     cleanups.push(bridge.onOpenTarget(bindings.onOpenTarget));

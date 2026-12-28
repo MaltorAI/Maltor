@@ -2,12 +2,10 @@ import type { DesktopOpenTarget } from "@maltor/contract";
 import { describe, expect, it } from "vitest";
 
 import {
-  formatAppWindowTitle,
   parseNotificationRoute,
   parseOpenTargetAction,
-  shouldEnableWebShortcut,
 } from "@/lib/desktop-shell-routing";
-import type { AnyDesktopPlatform } from "@/lib/platform";
+import { formatAppWindowTitle } from "@/lib/platform";
 
 describe("desktop-shell-routing", () => {
   it.each([
@@ -88,20 +86,6 @@ describe("desktop-shell-routing", () => {
     "parses deep-link URLs and file open targets cleanly ($target.kind)",
     ({ target, expected }) => {
       expect(parseOpenTargetAction(target)).toStrictEqual(expected);
-    }
-  );
-
-  it.each<{ platform: AnyDesktopPlatform | undefined; expected: boolean }>([
-    { platform: "darwin", expected: false },
-    { platform: "macos", expected: false },
-    { platform: undefined, expected: true },
-    { platform: "win32", expected: true },
-    { platform: "windows", expected: true },
-    { platform: "linux", expected: true },
-  ])(
-    "enables web shortcuts everywhere except macOS Electron ($platform)",
-    ({ platform, expected }) => {
-      expect(shouldEnableWebShortcut(platform)).toBe(expected);
     }
   );
 

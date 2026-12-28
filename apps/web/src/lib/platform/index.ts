@@ -1,4 +1,5 @@
 export {
+  extractTargetBasename,
   formatAppWindowTitle,
   getDesktopBridge,
   getHostLoginItemSettings,

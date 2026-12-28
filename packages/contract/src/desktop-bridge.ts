@@ -26,6 +26,7 @@ export type DesktopPlatform = z.infer<typeof DesktopPlatformSchema>;
 export const DESKTOP_ZOOM_FACTOR_MIN = 0.75;
 export const DESKTOP_ZOOM_FACTOR_MAX = 1.75;
 export const DESKTOP_ZOOM_FACTOR_DEFAULT = 1;
+export const DESKTOP_ZOOM_STEP = 0.1;
 
 /** Clamps a desktop renderer zoom factor into the safe `0.75..1.75` window range. */
 export const clampDesktopZoomFactor = (factor: number): number => {
@@ -38,24 +39,6 @@ export const clampDesktopZoomFactor = (factor: number): number => {
   );
   return Math.round(clamped * 100) / 100;
 };
-
-export const DesktopNotificationPayloadSchema = z.object({
-  title: z.string().trim().min(1).max(120),
-  body: z.string().trim().max(500),
-  route: z.string().trim().min(1).max(512).optional(),
-});
-
-export type DesktopNotificationPayload = z.infer<
-  typeof DesktopNotificationPayloadSchema
->;
-
-export const DesktopNotificationClickPayloadSchema = z.object({
-  route: z.string().trim().min(1).max(512).optional(),
-});
-
-export type DesktopNotificationClickPayload = z.infer<
-  typeof DesktopNotificationClickPayloadSchema
->;
 
 export const LocalDaemonCredentialsSchema = z.object({
   baseUrl: z.url(),
@@ -85,40 +68,6 @@ export const DesktopShellCommandSchema = z.enum([
 ]);
 
 export type DesktopShellCommand = z.infer<typeof DesktopShellCommandSchema>;
-
-export const DesktopWindowStateSchema = z.object({
-  x: z.number(),
-  y: z.number(),
-  width: z.number().positive(),
-  height: z.number().positive(),
-  isMaximized: z.boolean(),
-  isFullScreen: z.boolean().optional(),
-});
-
-export type DesktopWindowState = z.infer<typeof DesktopWindowStateSchema>;
-
-export const DesktopConfirmDialogOptionsSchema = z.object({
-  type: z.enum(["none", "info", "warning", "error", "question"]).optional(),
-  title: z.string().trim().min(1).max(120),
-  message: z.string().trim().min(1).max(300),
-  detail: z.string().trim().max(1000).optional(),
-  confirmLabel: z.string().trim().min(1).max(60),
-  cancelLabel: z.string().trim().min(1).max(60),
-  destructive: z.boolean().optional(),
-});
-
-export type DesktopConfirmDialogOptions = z.infer<
-  typeof DesktopConfirmDialogOptionsSchema
->;
-
-export const DesktopProgressBarStateSchema = z.object({
-  mode: z.enum(["none", "normal", "indeterminate", "error", "paused"]),
-  progress: z.number().min(0).max(1).optional(),
-});
-
-export type DesktopProgressBarState = z.infer<
-  typeof DesktopProgressBarStateSchema
->;
 
 export const DesktopLoginItemStateSchema = z.object({
   supported: z.boolean(),
@@ -167,7 +116,6 @@ export interface MaltorDesktopBridge {
   /** Signals to the native shell that the renderer has completed its first paint so a hidden window can reveal cleanly (DN-13). */
   notifyReady?: () => void;
   getLocalDaemonCredentials: () => Promise<LocalDaemonCredentials>;
-  pickDirectory: () => Promise<string | null>;
   openExternal: (url: string) => Promise<void>;
   setThemeSource: (
     theme: DesktopThemeSource,
@@ -185,14 +133,7 @@ export interface MaltorDesktopBridge {
     listener: (command: DesktopShellCommand) => void
   ) => () => void;
   onZoomChange: (listener: (factor: number) => void) => () => void;
-  onNotificationClick: (
-    listener: (payload: DesktopNotificationClickPayload) => void
-  ) => () => void;
   onOpenTarget: (listener: (target: DesktopOpenTarget) => void) => () => void;
-  showNotification: (payload: DesktopNotificationPayload) => Promise<void>;
-  setBadgeCount: (count: number) => Promise<void>;
-  setProgressBar: (state: DesktopProgressBarState) => Promise<void>;
-  confirmDialog: (options: DesktopConfirmDialogOptions) => Promise<boolean>;
   getLoginItemSettings: () => Promise<DesktopLoginItemState>;
   setLoginItemSettings: (
     openAtLogin: boolean

@@ -36,7 +36,6 @@ const createFullMockBridge = (overrides?: Partial<MaltorDesktopBridge>) => {
   const reportBeforeQuitStatus =
     vi.fn<MaltorDesktopBridge["reportBeforeQuitStatus"]>();
   const unsubShell = vi.fn<() => void>();
-  const unsubNotify = vi.fn<() => void>();
   const unsubOpen = vi.fn<() => void>();
 
   const bridge: MaltorDesktopBridge = {
@@ -53,7 +52,6 @@ const createFullMockBridge = (overrides?: Partial<MaltorDesktopBridge>) => {
         baseUrl: "http://127.0.0.1:14310",
         token: "tok",
       }),
-    pickDirectory: async () => await Promise.resolve(null),
     openExternal,
     setThemeSource: async () => {
       await Promise.resolve();
@@ -74,18 +72,7 @@ const createFullMockBridge = (overrides?: Partial<MaltorDesktopBridge>) => {
     onZoomChange: () => () => {
       // No-op stub.
     },
-    onNotificationClick: () => unsubNotify,
     onOpenTarget: () => unsubOpen,
-    showNotification: async () => {
-      await Promise.resolve();
-    },
-    setBadgeCount: async () => {
-      await Promise.resolve();
-    },
-    setProgressBar: async () => {
-      await Promise.resolve();
-    },
-    confirmDialog: async () => await Promise.resolve(false),
     getLoginItemSettings,
     setLoginItemSettings,
     setDocumentState,
@@ -104,7 +91,6 @@ const createFullMockBridge = (overrides?: Partial<MaltorDesktopBridge>) => {
     setLoginItemSettings,
     reportBeforeQuitStatus,
     unsubShell,
-    unsubNotify,
     unsubOpen,
   };
 };
@@ -327,9 +313,6 @@ describe("platform host facade", () => {
       onShellCommand: () => {
         // Handler stub.
       },
-      onNotificationClick: () => {
-        // Handler stub.
-      },
       onOpenTarget: () => {
         // Handler stub.
       },
@@ -342,14 +325,13 @@ describe("platform host facade", () => {
       quitReports: mock.reportBeforeQuitStatus.mock.calls,
       unsubCalls: [
         mock.unsubShell.mock.calls.length,
-        mock.unsubNotify.mock.calls.length,
         mock.unsubOpen.mock.calls.length,
       ],
     }).toStrictEqual({
       loaded: { supported: true, openAtLogin: false },
       updated: { supported: true, openAtLogin: true },
       quitReports: [[{ hasBlockingWork: true }], [{ hasBlockingWork: false }]],
-      unsubCalls: [1, 1, 1],
+      unsubCalls: [1, 1],
     });
   });
 });

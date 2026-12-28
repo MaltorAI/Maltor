@@ -1,9 +1,11 @@
 import type {
-  DesktopNotificationClickPayload,
   DesktopOpenTarget,
   DesktopShellCommand,
 } from "@maltor/contract/desktop-bridge";
-import { clampDesktopZoomFactor } from "@maltor/contract/desktop-bridge";
+import {
+  clampDesktopZoomFactor,
+  DESKTOP_ZOOM_STEP,
+} from "@maltor/contract/desktop-bridge";
 import type {
   ContextMenuParams,
   Event as ElectronEvent,
@@ -18,15 +20,7 @@ import {
   shell,
 } from "electron";
 
-import {
-  IPC_FULLSCREEN_CHANGE,
-  IPC_NATIVE_THEME_CHANGE,
-  IPC_NOTIFICATION_CLICK,
-  IPC_OPEN_TARGET,
-  IPC_SHELL_COMMAND,
-  IPC_WINDOW_FOCUS_CHANGE,
-  IPC_ZOOM_CHANGE,
-} from "./ipc";
+import { SHELL_IPC_CHANNELS } from "../shared/ipc-channels";
 import type { DesktopLogger } from "./logger";
 import {
   APP_ORIGIN,
@@ -52,7 +46,6 @@ import {
   MIN_WINDOW_WIDTH,
 } from "./window-state";
 
-export const DESKTOP_ZOOM_STEP = 0.1;
 export const WINDOW_REVEAL_FALLBACK_MS = 2000;
 
 const EXTERNAL_OPEN_DEDUPE_MS = 250;
@@ -246,7 +239,7 @@ export const applyWindowZoom = (
   }
   window.webContents.setZoomFactor(clamped);
   syncTrafficLights(window);
-  window.webContents.send(IPC_ZOOM_CHANGE, clamped);
+  window.webContents.send(SHELL_IPC_CHANNELS.event.zoomChange, clamped);
   return clamped;
 };
 
@@ -262,22 +255,7 @@ export const sendShellCommand = (
   ) {
     return;
   }
-  window.webContents.send(IPC_SHELL_COMMAND, command);
-};
-
-/** Emits a notification click route payload to the renderer window when available. */
-export const sendNotificationClick = (
-  window: BrowserWindow | null,
-  payload: DesktopNotificationClickPayload
-): void => {
-  if (
-    window === null ||
-    window.isDestroyed() ||
-    window.webContents.isDestroyed()
-  ) {
-    return;
-  }
-  window.webContents.send(IPC_NOTIFICATION_CLICK, payload);
+  window.webContents.send(SHELL_IPC_CHANNELS.event.shellCommand, command);
 };
 
 /** Emits a validated deep-link or file open target to the renderer window when available. */
@@ -292,7 +270,7 @@ export const sendOpenTarget = (
   ) {
     return;
   }
-  window.webContents.send(IPC_OPEN_TARGET, target);
+  window.webContents.send(SHELL_IPC_CHANNELS.event.openTarget, target);
 };
 
 /** Builds the native context menu template (DN-06). */
@@ -413,6 +391,7 @@ export interface CreateMainWindowOptions {
     event: ElectronEvent,
     window: BrowserWindow
   ) => void;
+  readonly onRendererLoaded?: () => void;
   readonly onRendererReset?: () => void;
   readonly logger: DesktopLogger;
 }
@@ -570,7 +549,10 @@ export const createMainWindow = (
     const nextBg = options.resolveBackgroundColor?.(nextDark);
     syncWindowAppearance(window, nextDark, process.platform, nextBg);
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send(IPC_NATIVE_THEME_CHANGE, nextDark);
+      window.webContents.send(
+        SHELL_IPC_CHANNELS.event.nativeThemeChange,
+        nextDark
+      );
     }
   };
   nativeTheme.on("updated", handleThemeUpdated);
@@ -591,12 +573,18 @@ export const createMainWindow = (
 
   const emitFullscreenState = (isFullscreen: boolean): void => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send(IPC_FULLSCREEN_CHANGE, isFullscreen);
+      window.webContents.send(
+        SHELL_IPC_CHANNELS.event.fullscreenChange,
+        isFullscreen
+      );
     }
   };
   const emitWindowFocusState = (isFocused: boolean): void => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.send(IPC_WINDOW_FOCUS_CHANGE, isFocused);
+      window.webContents.send(
+        SHELL_IPC_CHANNELS.event.windowFocusChange,
+        isFocused
+      );
     }
   };
 
@@ -614,6 +602,7 @@ export const createMainWindow = (
     } else {
       applyWindowZoom(window, options.resolveZoomFactor());
     }
+    options.onRendererLoaded?.();
   });
   window.on("focus", () => {
     emitWindowFocusState(true);

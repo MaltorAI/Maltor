@@ -27,10 +27,7 @@ import {
   useWorkspaceLayoutStore,
   WorkspaceSidebarSkeleton,
 } from "@/features/workspace";
-import {
-  parseNotificationRoute,
-  parseOpenTargetAction,
-} from "@/lib/desktop-shell-routing";
+import { parseOpenTargetAction } from "@/lib/desktop-shell-routing";
 import {
   getHostShellCapabilities,
   subscribeDesktopShellBindings,
@@ -202,21 +199,6 @@ export const AppLayout = () => {
     focusWorkspaceSurface();
   }, [navigate]);
 
-  const handleInternalRoute = useCallback(
-    (rawRoute: string): void => {
-      const action = parseNotificationRoute(rawRoute);
-      if (action === null) {
-        return;
-      }
-      if (action.kind === "settings") {
-        openSettings(action.tab);
-        return;
-      }
-      focusWorkspaceRoute();
-    },
-    [focusWorkspaceRoute, openSettings]
-  );
-
   const handleOpenTarget = useCallback(
     (target: DesktopOpenTarget): void => {
       const action = parseOpenTargetAction(target);
@@ -260,14 +242,9 @@ export const AppLayout = () => {
     () =>
       subscribeDesktopShellBindings({
         hasBlockingWork: false,
-        onNotificationClick: (payload) => {
-          if (payload.route !== undefined) {
-            handleInternalRoute(payload.route);
-          }
-        },
         onOpenTarget: handleOpenTarget,
       }),
-    [handleInternalRoute, handleOpenTarget]
+    [handleOpenTarget]
   );
 
   const activeHostLabel = activeLive?.label ?? null;

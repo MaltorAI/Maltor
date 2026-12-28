@@ -1,13 +1,9 @@
 import type {
   DesktopBeforeQuitStatus,
-  DesktopConfirmDialogOptions,
   DesktopDocumentState,
   DesktopLoginItemState,
-  DesktopNotificationClickPayload,
-  DesktopNotificationPayload,
   DesktopOpenTarget,
   DesktopPlatform,
-  DesktopProgressBarState,
   DesktopShellCommand,
   DesktopThemeSource,
   DesktopTitlebarInset,
@@ -16,17 +12,9 @@ import type {
 } from "@maltor/contract/desktop-bridge";
 import {
   clampDesktopZoomFactor,
-  DesktopBeforeQuitStatusSchema,
-  DesktopConfirmDialogOptionsSchema,
-  DesktopDocumentStateSchema,
-  DesktopHexColorSchema,
   DesktopLoginItemStateSchema,
-  DesktopNotificationClickPayloadSchema,
-  DesktopNotificationPayloadSchema,
   DesktopOpenTargetSchema,
-  DesktopProgressBarStateSchema,
   DesktopShellCommandSchema,
-  DesktopThemeSourceSchema,
   DesktopTitlebarInsetSchema,
   LocalDaemonCredentialsSchema,
 } from "@maltor/contract/desktop-bridge";
@@ -42,6 +30,7 @@ const {
 } = SHELL_IPC_CHANNELS;
 
 const INIT_ARG_PREFIX = "--maltor-init=";
+const MAX_BUFFERED_OPEN_TARGETS = 32;
 
 interface PreloadInitPayload {
   readonly isPackaged: boolean;
@@ -223,7 +212,82 @@ if (preloadDocument !== undefined) {
   }
 }
 
-let activeOpenTargetListenerCount = 0;
+const invoke = async <T>(
+  channel: string,
+  parse: (raw: unknown) => T,
+  ...args: unknown[]
+): Promise<T> => {
+  const raw: unknown = await ipcRenderer.invoke(channel, ...args);
+  return parse(raw);
+};
+
+const expectBoolean = (raw: unknown, label: string): boolean => {
+  if (typeof raw === "boolean") {
+    return raw;
+  }
+  throw new Error(`Unexpected response from ${label} IPC handler`);
+};
+
+const subscribe = <T>(
+  channel: string,
+  parse: (raw: unknown) => { readonly ok: true; readonly value: T } | null,
+  listener: (value: T) => void
+): (() => void) => {
+  const handler = (_event: IpcRendererEvent, raw: unknown): void => {
+    const parsed = parse(raw);
+    if (parsed !== null) {
+      listener(parsed.value);
+    }
+  };
+  ipcRenderer.on(channel, handler);
+  return () => {
+    ipcRenderer.removeListener(channel, handler);
+  };
+};
+
+const parseBooleanEvent = (
+  raw: unknown
+): { readonly ok: true; readonly value: boolean } | null =>
+  typeof raw === "boolean" ? { ok: true, value: raw } : null;
+
+const parseShellCommandEvent = (
+  raw: unknown
+): { readonly ok: true; readonly value: DesktopShellCommand } | null => {
+  const parsed = DesktopShellCommandSchema.safeParse(raw);
+  return parsed.success ? { ok: true, value: parsed.data } : null;
+};
+
+const parseZoomEvent = (
+  raw: unknown
+): { readonly ok: true; readonly value: number } | null =>
+  typeof raw === "number" && Number.isFinite(raw)
+    ? { ok: true, value: clampDesktopZoomFactor(raw) }
+    : null;
+
+// Buffer open targets arriving before React mounts (and across StrictMode double-mounts) without handshake IPC.
+const openTargetBuffer: DesktopOpenTarget[] = [];
+const openTargetListeners = new Set<(target: DesktopOpenTarget) => void>();
+
+ipcRenderer.on(
+  IPC_EVENT.openTarget,
+  (_event: IpcRendererEvent, rawTarget: unknown): void => {
+    const parsed = DesktopOpenTargetSchema.safeParse(rawTarget);
+    if (!parsed.success) {
+      return;
+    }
+    if (openTargetListeners.size === 0) {
+      if (openTargetBuffer.length >= MAX_BUFFERED_OPEN_TARGETS) {
+        openTargetBuffer.shift();
+      }
+      openTargetBuffer.push(parsed.data);
+      return;
+    }
+    for (const listener of openTargetListeners) {
+      listener(parsed.data);
+    }
+  }
+);
+
 let readyNotified = false;
 
 const desktopBridge: MaltorDesktopBridge = {
@@ -241,22 +305,10 @@ const desktopBridge: MaltorDesktopBridge = {
     readyNotified = true;
     ipcRenderer.send(IPC_SEND.windowReady);
   },
-  getLocalDaemonCredentials: async (): Promise<LocalDaemonCredentials> => {
-    const raw: unknown = await ipcRenderer.invoke(
-      IPC_INVOKE.getLocalDaemonCredentials
-    );
-    return LocalDaemonCredentialsSchema.parse(raw);
-  },
-  pickDirectory: async (): Promise<string | null> => {
-    const raw: unknown = await ipcRenderer.invoke(IPC_INVOKE.pickDirectory);
-    if (raw === null) {
-      return null;
-    }
-    if (typeof raw === "string") {
-      return raw;
-    }
-    throw new Error("Unexpected response from pickDirectory IPC handler");
-  },
+  getLocalDaemonCredentials: async (): Promise<LocalDaemonCredentials> =>
+    await invoke(IPC_INVOKE.getLocalDaemonCredentials, (raw) =>
+      LocalDaemonCredentialsSchema.parse(raw)
+    ),
   openExternal: async (url: string): Promise<void> => {
     await ipcRenderer.invoke(IPC_INVOKE.openExternal, url);
   },
@@ -264,250 +316,64 @@ const desktopBridge: MaltorDesktopBridge = {
     theme: DesktopThemeSource,
     backgroundColor?: string
   ): Promise<void> => {
-    const validatedTheme = DesktopThemeSourceSchema.parse(theme);
-    const validatedBackground =
-      backgroundColor === undefined
-        ? undefined
-        : DesktopHexColorSchema.parse(backgroundColor);
-    await ipcRenderer.invoke(
-      IPC_INVOKE.setThemeSource,
-      validatedTheme,
-      validatedBackground
-    );
+    await ipcRenderer.invoke(IPC_INVOKE.setThemeSource, theme, backgroundColor);
   },
-  getNativeThemeShouldUseDark: async (): Promise<boolean> => {
-    const raw: unknown = await ipcRenderer.invoke(
-      IPC_INVOKE.getNativeThemeShouldUseDark
-    );
-    if (typeof raw === "boolean") {
-      return raw;
-    }
-    throw new Error(
-      "Unexpected response from getNativeThemeShouldUseDark IPC handler"
-    );
-  },
-  onNativeThemeChange: (
-    listener: (shouldUseDarkColors: boolean) => void
-  ): (() => void) => {
-    const handleNativeThemeChange = (
-      _event: IpcRendererEvent,
-      shouldUseDarkColors: unknown
-    ): void => {
-      if (typeof shouldUseDarkColors === "boolean") {
-        listener(shouldUseDarkColors);
+  getNativeThemeShouldUseDark: async (): Promise<boolean> =>
+    await invoke(IPC_INVOKE.getNativeThemeShouldUseDark, (raw) =>
+      expectBoolean(raw, "getNativeThemeShouldUseDark")
+    ),
+  onNativeThemeChange: (listener) =>
+    subscribe(IPC_EVENT.nativeThemeChange, parseBooleanEvent, listener),
+  getFullscreenState: async (): Promise<boolean> =>
+    await invoke(IPC_INVOKE.getFullscreenState, (raw) =>
+      expectBoolean(raw, "getFullscreenState")
+    ),
+  onFullscreenChange: (listener) =>
+    subscribe(IPC_EVENT.fullscreenChange, parseBooleanEvent, listener),
+  isWindowFocused: async (): Promise<boolean> =>
+    await invoke(IPC_INVOKE.getWindowFocusState, (raw) =>
+      expectBoolean(raw, "isWindowFocused")
+    ),
+  onWindowFocusChange: (listener) =>
+    subscribe(IPC_EVENT.windowFocusChange, parseBooleanEvent, listener),
+  onShellCommand: (listener) =>
+    subscribe(IPC_EVENT.shellCommand, parseShellCommandEvent, listener),
+  onZoomChange: (listener) =>
+    subscribe(IPC_EVENT.zoomChange, parseZoomEvent, listener),
+  onOpenTarget: (listener) => {
+    openTargetListeners.add(listener);
+    while (openTargetBuffer.length > 0) {
+      const next = openTargetBuffer.shift();
+      if (next !== undefined) {
+        listener(next);
       }
-    };
-    ipcRenderer.on(IPC_EVENT.nativeThemeChange, handleNativeThemeChange);
-    return () => {
-      ipcRenderer.removeListener(
-        IPC_EVENT.nativeThemeChange,
-        handleNativeThemeChange
-      );
-    };
-  },
-  getFullscreenState: async (): Promise<boolean> => {
-    const raw: unknown = await ipcRenderer.invoke(
-      IPC_INVOKE.getFullscreenState
-    );
-    if (typeof raw === "boolean") {
-      return raw;
-    }
-    throw new Error("Unexpected response from getFullscreenState IPC handler");
-  },
-  onFullscreenChange: (
-    listener: (isFullscreen: boolean) => void
-  ): (() => void) => {
-    const handleFullscreenChange = (
-      _event: IpcRendererEvent,
-      isFullscreen: unknown
-    ): void => {
-      if (typeof isFullscreen === "boolean") {
-        listener(isFullscreen);
-      }
-    };
-    ipcRenderer.on(IPC_EVENT.fullscreenChange, handleFullscreenChange);
-    return () => {
-      ipcRenderer.removeListener(
-        IPC_EVENT.fullscreenChange,
-        handleFullscreenChange
-      );
-    };
-  },
-  isWindowFocused: async (): Promise<boolean> => {
-    const raw: unknown = await ipcRenderer.invoke(
-      IPC_INVOKE.getWindowFocusState
-    );
-    if (typeof raw === "boolean") {
-      return raw;
-    }
-    throw new Error("Unexpected response from isWindowFocused IPC handler");
-  },
-  onWindowFocusChange: (
-    listener: (isFocused: boolean) => void
-  ): (() => void) => {
-    const handleFocusChange = (
-      _event: IpcRendererEvent,
-      isFocused: unknown
-    ): void => {
-      if (typeof isFocused === "boolean") {
-        listener(isFocused);
-      }
-    };
-    ipcRenderer.on(IPC_EVENT.windowFocusChange, handleFocusChange);
-    return () => {
-      ipcRenderer.removeListener(
-        IPC_EVENT.windowFocusChange,
-        handleFocusChange
-      );
-    };
-  },
-  onShellCommand: (
-    listener: (command: DesktopShellCommand) => void
-  ): (() => void) => {
-    const handleShellCommand = (
-      _event: IpcRendererEvent,
-      rawCommand: unknown
-    ): void => {
-      const parsed = DesktopShellCommandSchema.safeParse(rawCommand);
-      if (parsed.success) {
-        listener(parsed.data);
-      }
-    };
-    ipcRenderer.on(IPC_EVENT.shellCommand, handleShellCommand);
-    return () => {
-      ipcRenderer.removeListener(IPC_EVENT.shellCommand, handleShellCommand);
-    };
-  },
-  onZoomChange: (listener: (factor: number) => void): (() => void) => {
-    const handleZoomChange = (
-      _event: IpcRendererEvent,
-      rawFactor: unknown
-    ): void => {
-      if (typeof rawFactor === "number" && Number.isFinite(rawFactor)) {
-        listener(clampDesktopZoomFactor(rawFactor));
-      }
-    };
-    ipcRenderer.on(IPC_EVENT.zoomChange, handleZoomChange);
-    return () => {
-      ipcRenderer.removeListener(IPC_EVENT.zoomChange, handleZoomChange);
-    };
-  },
-  onNotificationClick: (
-    listener: (payload: DesktopNotificationClickPayload) => void
-  ): (() => void) => {
-    const handleNotificationClick = (
-      _event: IpcRendererEvent,
-      rawPayload: unknown
-    ): void => {
-      const parsed =
-        DesktopNotificationClickPayloadSchema.safeParse(rawPayload);
-      if (parsed.success) {
-        listener(parsed.data);
-      }
-    };
-    ipcRenderer.on(IPC_EVENT.notificationClick, handleNotificationClick);
-    return () => {
-      ipcRenderer.removeListener(
-        IPC_EVENT.notificationClick,
-        handleNotificationClick
-      );
-    };
-  },
-  onOpenTarget: (
-    listener: (target: DesktopOpenTarget) => void
-  ): (() => void) => {
-    const handleOpenTarget = (
-      _event: IpcRendererEvent,
-      rawTarget: unknown
-    ): void => {
-      const parsed = DesktopOpenTargetSchema.safeParse(rawTarget);
-      if (parsed.success) {
-        listener(parsed.data);
-      }
-    };
-    let disposed = false;
-    ipcRenderer.on(IPC_EVENT.openTarget, handleOpenTarget);
-    activeOpenTargetListenerCount += 1;
-    if (activeOpenTargetListenerCount === 1) {
-      // Notify main on 0 -> 1 transition so cold-launch deep links/files flush immediately.
-      ipcRenderer.send(IPC_SEND.openTargetReady);
     }
     return () => {
-      if (disposed) {
-        return;
-      }
-      disposed = true;
-      ipcRenderer.removeListener(IPC_EVENT.openTarget, handleOpenTarget);
-      activeOpenTargetListenerCount = Math.max(
-        0,
-        activeOpenTargetListenerCount - 1
-      );
-      if (activeOpenTargetListenerCount === 0) {
-        // Re-buffer targets on 1 -> 0 transition so StrictMode or route unmounts never drop open events.
-        ipcRenderer.send(IPC_SEND.openTargetNotReady);
-      }
+      openTargetListeners.delete(listener);
     };
   },
-  showNotification: async (
-    payload: DesktopNotificationPayload
-  ): Promise<void> => {
-    const validated = DesktopNotificationPayloadSchema.parse(payload);
-    await ipcRenderer.invoke(IPC_INVOKE.showNotification, validated);
-  },
-  setBadgeCount: async (count: number): Promise<void> => {
-    if (!Number.isFinite(count) || count < 0) {
-      throw new Error("Badge count must be a non-negative finite number");
-    }
-    await ipcRenderer.invoke(IPC_INVOKE.setBadgeCount, Math.floor(count));
-  },
-  setProgressBar: async (state: DesktopProgressBarState): Promise<void> => {
-    const validated = DesktopProgressBarStateSchema.parse(state);
-    await ipcRenderer.invoke(IPC_INVOKE.setProgressBar, validated);
-  },
-  confirmDialog: async (
-    options: DesktopConfirmDialogOptions
-  ): Promise<boolean> => {
-    const validated = DesktopConfirmDialogOptionsSchema.parse(options);
-    const raw: unknown = await ipcRenderer.invoke(
-      IPC_INVOKE.confirmDialog,
-      validated
-    );
-    if (typeof raw === "boolean") {
-      return raw;
-    }
-    throw new Error("Unexpected response from confirmDialog IPC handler");
-  },
-  getLoginItemSettings: async (): Promise<DesktopLoginItemState> => {
-    const raw: unknown = await ipcRenderer.invoke(
-      IPC_INVOKE.getLoginItemSettings
-    );
-    return DesktopLoginItemStateSchema.parse(raw);
-  },
+  getLoginItemSettings: async (): Promise<DesktopLoginItemState> =>
+    await invoke(IPC_INVOKE.getLoginItemSettings, (raw) =>
+      DesktopLoginItemStateSchema.parse(raw)
+    ),
   setLoginItemSettings: async (
     openAtLogin: boolean
-  ): Promise<DesktopLoginItemState> => {
-    if (typeof openAtLogin !== "boolean") {
-      throw new TypeError("openAtLogin must be a boolean");
-    }
-    const raw: unknown = await ipcRenderer.invoke(
+  ): Promise<DesktopLoginItemState> =>
+    await invoke(
       IPC_INVOKE.setLoginItemSettings,
+      (raw) => DesktopLoginItemStateSchema.parse(raw),
       openAtLogin
-    );
-    return DesktopLoginItemStateSchema.parse(raw);
-  },
+    ),
   setDocumentState: async (state: DesktopDocumentState): Promise<void> => {
-    const validated = DesktopDocumentStateSchema.parse(state);
-    await ipcRenderer.invoke(IPC_INVOKE.setDocumentState, validated);
+    await ipcRenderer.invoke(IPC_INVOKE.setDocumentState, state);
   },
   reportBeforeQuitStatus: (status: DesktopBeforeQuitStatus): void => {
-    const validated = DesktopBeforeQuitStatusSchema.parse(status);
-    ipcRenderer.send(IPC_SEND.reportBeforeQuitStatus, validated);
+    ipcRenderer.send(IPC_SEND.reportBeforeQuitStatus, status);
   },
   getZoomFactor: (): number => clampDesktopZoomFactor(webFrame.getZoomFactor()),
   setZoomFactor: (factor: number): number => {
     const clamped = clampDesktopZoomFactor(factor);
-    webFrame.setZoomFactor(clamped);
-    // Notify main process so it stays the single zoom authority (re-syncs traffic lights + broadcasts).
+    // Main process is the single zoom authority (sets webContents zoom, traffic lights, and broadcasts).
     ipcRenderer.send(IPC_SEND.syncZoomFactor, clamped);
     return clamped;
   },

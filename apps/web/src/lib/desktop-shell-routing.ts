@@ -1,18 +1,10 @@
 import type { DesktopOpenTarget } from "@maltor/contract";
 
-import type { AnyDesktopPlatform } from "@/lib/platform";
-import { isMacPlatform } from "@/lib/platform";
-
-export { formatAppWindowTitle } from "@/lib/platform";
-
-export type ShellSettingsTab =
-  | "appearance"
-  | "typography"
-  | "hosts"
-  | "keybindings";
+import type { SettingsTab } from "@/features/settings";
+import { extractTargetBasename } from "@/lib/platform";
 
 export type NotificationRouteAction =
-  | { readonly kind: "settings"; readonly tab: ShellSettingsTab }
+  | { readonly kind: "settings"; readonly tab: SettingsTab }
   | { readonly kind: "workspace" };
 
 export type OpenTargetAction =
@@ -21,7 +13,7 @@ export type OpenTargetAction =
       readonly filePath: string;
       readonly basename: string;
     }
-  | { readonly kind: "settings"; readonly tab: ShellSettingsTab }
+  | { readonly kind: "settings"; readonly tab: SettingsTab }
   | { readonly kind: "workspace"; readonly toastTitle?: string };
 
 const hasControlChar = (value: string): boolean => {
@@ -34,7 +26,7 @@ const hasControlChar = (value: string): boolean => {
   return false;
 };
 
-const resolveSettingsTab = (segment: string | undefined): ShellSettingsTab => {
+const resolveSettingsTab = (segment: string | undefined): SettingsTab => {
   if (
     segment === "appearance" ||
     segment === "typography" ||
@@ -45,10 +37,6 @@ const resolveSettingsTab = (segment: string | undefined): ShellSettingsTab => {
   }
   return "appearance";
 };
-
-const extractTargetBasename = (filePath: string): string =>
-  filePath.split(/[/\\]/u).findLast((segment) => segment.length > 0) ??
-  filePath;
 
 /** Validates and classifies an internal route delivered by an OS notification click. */
 export const parseNotificationRoute = (
@@ -121,15 +109,3 @@ export const parseOpenTargetAction = (
     return null;
   }
 };
-
-/**
- * Returns whether web-layer workspace shortcuts should be enabled.
- * On macOS Desktop, native menu bar accelerators own `Cmd+*` shortcuts (NM-05).
- */
-export const shouldEnableWebShortcut = (
-  desktopPlatform: AnyDesktopPlatform | undefined,
-  menuOwnsWorkspaceShortcuts?: boolean
-): boolean =>
-  menuOwnsWorkspaceShortcuts === undefined
-    ? !isMacPlatform(desktopPlatform)
-    : !menuOwnsWorkspaceShortcuts;

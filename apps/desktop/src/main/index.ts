@@ -2,10 +2,13 @@ import path from "node:path";
 
 import type {
   DesktopBeforeQuitStatus,
-  DesktopNotificationClickPayload,
   DesktopShellCommand,
 } from "@maltor/contract/desktop-bridge";
-import { DESKTOP_ZOOM_FACTOR_DEFAULT } from "@maltor/contract/desktop-bridge";
+import {
+  DESKTOP_WINDOW_BACKGROUND,
+  DESKTOP_ZOOM_FACTOR_DEFAULT,
+  DESKTOP_ZOOM_STEP,
+} from "@maltor/contract/desktop-bridge";
 import type { BrowserWindow } from "electron";
 import { app, dialog, Menu, nativeTheme, shell } from "electron";
 
@@ -37,20 +40,17 @@ import {
 import type { ShellPrefs } from "./shell-prefs";
 import {
   loadShellPrefs,
-  resolveShellBackgroundColor,
   resolveShellZoomFactor,
   saveShellPrefs,
 } from "./shell-prefs";
 import type { DesktopTrayHandle } from "./tray";
-import { createBadgeOverlayImage, createDesktopTray } from "./tray";
+import { createDesktopTray } from "./tray";
 import { createDesktopUpdater } from "./updater";
 import {
   applyWindowZoom,
   createMainWindow,
-  DESKTOP_ZOOM_STEP,
   flushWindowState,
   revealMainWindow,
-  sendNotificationClick,
   sendOpenTarget,
   sendShellCommand,
   syncWindowAppearance,
@@ -136,7 +136,7 @@ const daemonManager = createDaemonManager({
 let mainWindow: BrowserWindow | null = null;
 let trayHandle: DesktopTrayHandle | null = null;
 let isAppReady = false;
-let currentShellPrefs: ShellPrefs = { themeSource: "system" };
+let currentShellPrefs: ShellPrefs = {};
 
 const focusMainWindow = (window: BrowserWindow): void => {
   if (window.isDestroyed()) {
@@ -255,14 +255,18 @@ const updater = createDesktopUpdater({
   },
 });
 
+const resolveDefaultWindowBackground = (shouldUseDarkColors: boolean): string =>
+  shouldUseDarkColors
+    ? DESKTOP_WINDOW_BACKGROUND.dark
+    : DESKTOP_WINDOW_BACKGROUND.light;
+
 const showOrCreateMainWindow = (): void => {
   if (mainWindow !== null && !mainWindow.isDestroyed()) {
     focusMainWindow(mainWindow);
     return;
   }
 
-  const initialBackgroundColor = resolveShellBackgroundColor(
-    currentShellPrefs,
+  const initialBackgroundColor = resolveDefaultWindowBackground(
     nativeTheme.shouldUseDarkColors
   );
 
@@ -272,12 +276,16 @@ const showOrCreateMainWindow = (): void => {
     userDataPath,
     initialBackgroundColor,
     resolveZoomFactor: () => resolveShellZoomFactor(currentShellPrefs),
-    resolveBackgroundColor: (shouldUseDarkColors) =>
-      resolveShellBackgroundColor(currentShellPrefs, shouldUseDarkColors),
+    resolveBackgroundColor: resolveDefaultWindowBackground,
     onZoomChanged: persistZoomFactor,
     onBeforeClose: (event, window) => {
       // Unified Close-to-tray on all platforms (macOS, Windows, Linux); explicit Quit exits via QuitCoordinator.
       handleMainWindowClose(event, window, quitCoordinator);
+    },
+    onRendererLoaded: () => {
+      openTargetQueue.markRendererReady((target) => {
+        sendOpenTarget(mainWindow, target);
+      });
     },
     onRendererReset: () => {
       openTargetQueue.markRendererNotReady();
@@ -312,26 +320,6 @@ const dispatchShellCommandToMainWindow = (
     return;
   }
   sendShellCommand(target, command);
-};
-
-const dispatchNotificationClickToMainWindow = (
-  payload: DesktopNotificationClickPayload
-): void => {
-  const target = mainWindow;
-  if (
-    target === null ||
-    target.isDestroyed() ||
-    target.webContents.isDestroyed()
-  ) {
-    return;
-  }
-  if (target.webContents.isLoading()) {
-    target.webContents.once("did-finish-load", () => {
-      sendNotificationClick(target, payload);
-    });
-    return;
-  }
-  sendNotificationClick(target, payload);
 };
 
 const adjustMainWindowZoom = (delta: number): void => {
@@ -369,29 +357,6 @@ const checkForUpdatesInteractive = (): void => {
       logger.warn("Interactive update check failed", { error });
     }
   })();
-};
-
-const updateBadgeCount = (count: number): void => {
-  if (process.platform === "win32") {
-    if (mainWindow === null || mainWindow.isDestroyed()) {
-      return;
-    }
-    if (count === 0) {
-      mainWindow.setOverlayIcon(null, "");
-      return;
-    }
-    mainWindow.setOverlayIcon(
-      createBadgeOverlayImage(count),
-      `${count} pending`
-    );
-    return;
-  }
-
-  try {
-    app.setBadgeCount(count);
-  } catch (error) {
-    logger.warn("Failed to update OS dock/taskbar badge count", { error });
-  }
 };
 
 const enqueueTargetsFromArgv = (
@@ -467,9 +432,9 @@ const bootstrap = async (): Promise<void> => {
   await app.whenReady();
   isAppReady = true;
 
-  // Load persisted theme source + background + zoom synchronously BEFORE creating BrowserWindow (DN-13, WC-12).
+  // Load persisted zoom synchronously BEFORE creating BrowserWindow (DN-13, WC-12).
+  // Theme source and background are owned solely by the renderer `themeStore`.
   currentShellPrefs = loadShellPrefs(userDataPath, logger);
-  nativeTheme.themeSource = currentShellPrefs.themeSource;
 
   app.setAboutPanelOptions({
     applicationName: "Maltor",
@@ -538,21 +503,12 @@ const bootstrap = async (): Promise<void> => {
     onSetThemeSource: (theme, backgroundColor) => {
       nativeTheme.themeSource = theme;
       const shouldUseDark = nativeTheme.shouldUseDarkColors;
-      currentShellPrefs = {
-        themeSource: theme,
-        ...(currentShellPrefs.zoomFactor === undefined
-          ? {}
-          : { zoomFactor: currentShellPrefs.zoomFactor }),
-        ...(backgroundColor === undefined ? {} : { backgroundColor }),
-      };
-      saveShellPrefs(userDataPath, currentShellPrefs, logger);
-
       if (mainWindow !== null) {
         syncWindowAppearance(
           mainWindow,
           shouldUseDark,
           process.platform,
-          resolveShellBackgroundColor(currentShellPrefs, shouldUseDark)
+          backgroundColor ?? resolveDefaultWindowBackground(shouldUseDark)
         );
       }
     },
@@ -565,17 +521,6 @@ const bootstrap = async (): Promise<void> => {
     onWindowReady: () => {
       revealMainWindow(mainWindow);
     },
-    onFocusMainWindow: showOrCreateMainWindow,
-    onNotificationClick: dispatchNotificationClickToMainWindow,
-    onOpenTargetReady: () => {
-      openTargetQueue.markRendererReady((target) => {
-        sendOpenTarget(mainWindow, target);
-      });
-    },
-    onOpenTargetNotReady: () => {
-      openTargetQueue.markRendererNotReady();
-    },
-    onSetBadgeCount: updateBadgeCount,
     onReportBeforeQuitStatus: (status) => {
       quitCoordinator.setBeforeQuitStatus(status);
     },
