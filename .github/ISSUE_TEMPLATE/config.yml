@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/MaltorAI/Maltor/tree/main/docs
+    about: Read Maltor architecture docs, ADRs, and setup guides.
+  - name: Security Vulnerability (Private)
+    url: https://github.com/MaltorAI/Maltor/security/advisories/new
+    about: Report security vulnerabilities privately instead of opening a public issue.
