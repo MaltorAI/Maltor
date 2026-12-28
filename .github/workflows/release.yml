@@ -10,10 +10,10 @@ on:
       - ".github/workflows/release.yml"
       - "scripts/release.mjs"
       - "apps/daemon/build.rs"
-      - "apps/desktop/tauri.conf.json"
-      - "apps/desktop/build.rs"
-      - "apps/desktop/src/updater.rs"
-      - "apps/desktop/Cargo.toml"
+      - "apps/desktop/electron-builder.yml"
+      - "apps/desktop/scripts/**"
+      - "apps/desktop/src/main/updater.ts"
+      - "apps/desktop/package.json"
   workflow_dispatch:
     inputs:
       version:
@@ -27,7 +27,7 @@ on:
         type: boolean
         default: true
       primary_base_url:
-        description: "Optional HTTPS base URL override for latest.json"
+        description: "Optional HTTPS base URL override for R2/release-notes manifests"
         required: false
         type: string
         default: ""
@@ -67,12 +67,21 @@ jobs:
             echo "::error::Failed to read [workspace.package].version from Cargo.toml"
             exit 1
           fi
+          desktop_version="$(node -p "require('./apps/desktop/package.json').version")"
+          if [ -z "${desktop_version}" ]; then
+            echo "::error::Failed to read version from apps/desktop/package.json"
+            exit 1
+          fi
 
           if [ "${EVENT_NAME}" = "push" ] && [ "${REF_TYPE}" = "tag" ]; then
             version="${REF_NAME#v}"
             dry_run="false"
             if [ "${version}" != "${cargo_version}" ]; then
               echo "::error::Tag version (${version}) does not match Cargo.toml workspace version (${cargo_version})"
+              exit 1
+            fi
+            if [ "${version}" != "${desktop_version}" ]; then
+              echo "::error::Tag version (${version}) does not match apps/desktop/package.json version (${desktop_version})"
               exit 1
             fi
           elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -93,9 +102,11 @@ jobs:
             exit 1
           fi
 
-          echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          echo "tag=v${version}" >> "${GITHUB_OUTPUT}"
-          echo "dry_run=${dry_run}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "version=${version}"
+            echo "tag=v${version}"
+            echo "dry_run=${dry_run}"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -118,10 +129,7 @@ jobs:
           set -euo pipefail
           pnpm --filter @maltor/contract build
           pnpm --filter @maltor/web build
-          test -f apps/web/dist/index.html
-          grep -q '<script' apps/web/dist/index.html
-          ! grep -qE 'data-maltor-placeholder|<body>[[:space:]]*</body>' apps/web/dist/index.html
-          compgen -G 'apps/web/dist/assets/*.js' >/dev/null
+          node apps/desktop/scripts/stage-prod.mjs --verify-web --web-dist apps/web/dist
 
       - name: Upload built web-dist artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -140,23 +148,18 @@ jobs:
           - name: linux-x86_64
             os: ubuntu-24.04
             targets: x86_64-unknown-linux-gnu
-            bundles: appimage,deb
           - name: linux-aarch64
             os: ubuntu-24.04-arm
             targets: aarch64-unknown-linux-gnu
-            bundles: appimage,deb
           - name: macos-arm64-x64
             os: macos-15
             targets: aarch64-apple-darwin,x86_64-apple-darwin
-            bundles: app,dmg
           - name: windows-x86_64
             os: windows-2025
             targets: x86_64-pc-windows-msvc
-            bundles: nsis
           - name: windows-aarch64
             os: windows-11-arm
             targets: aarch64-pc-windows-msvc
-            bundles: nsis
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -169,29 +172,38 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
+          cache: "pnpm"
 
       - name: Setup Rust stable toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.targets }}
 
-      - name: Install Linux Tauri system libraries
+      - name: Install Linux packaging and smoke-test dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            libfuse2t64
+            libfuse2t64 \
+            rpm \
+            mold \
+            xvfb
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: "v3-release-${{ matrix.name }}"
+          prefix-key: "v4-electron-release-${{ matrix.name }}"
           cache-on-failure: "true"
+
+      - name: Install JS dependencies and build desktop main/preload
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @maltor/contract build
+          pnpm --filter @maltor/desktop build
+
+      - name: Install Linux Chromium/Electron runtime dependencies
+        if: runner.os == 'Linux'
+        run: pnpm exec playwright install-deps chromium
 
       - name: Download built web-dist
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -199,7 +211,7 @@ jobs:
           name: web-dist
           path: apps/web/dist
 
-      - name: Build and smoke-test release maltord with embed-web
+      - name: Build and smoke-test standalone maltord with embed-web
         shell: bash
         env:
           VERSION: ${{ needs.preflight-web.outputs.version }}
@@ -240,71 +252,33 @@ jobs:
             Compress-Archive -Path "target/$target/release/maltord.exe" -DestinationPath "release-out/maltord-$env:VERSION-$target.zip" -Force
           }
 
-      - name: Prepare updater signing configuration
-        id: updater-config
+      - name: Build sidecar maltord and package Electron installers
         shell: bash
         env:
-          DRY_RUN: ${{ needs.preflight-web.outputs.dry_run }}
-          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
-        run: |
-          set -euo pipefail
-          temp_dir="${RUNNER_TEMP//\\//}"
-          overlay_path="${temp_dir}/tauri-updater-overlay.json"
-          ephemeral_key_path=""
-          if [ -n "${SIGNING_KEY}" ] && [ -n "${UPDATER_PUBKEY}" ]; then
-            pubkey="${UPDATER_PUBKEY}"
-          elif [ "${DRY_RUN}" = "true" ]; then
-            echo "TAURI_SIGNING_PRIVATE_KEY/TAURI_UPDATER_PUBKEY not configured; generating ephemeral minisign keypair for dry-run verification."
-            ephemeral_key_path="${temp_dir}/maltor-dryrun.key"
-            pnpm dlx @tauri-apps/cli@2 signer generate --ci -w "${ephemeral_key_path}" --force
-            pubkey="$(cat "${ephemeral_key_path}.pub")"
-          else
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY and TAURI_UPDATER_PUBKEY secrets are required for non-dry-run signed releases."
-            exit 1
-          fi
-          UPDATER_PUBKEY="${pubkey}" node -e '
-            const fs = require("node:fs");
-            const cfg = { plugins: { updater: { pubkey: process.env.UPDATER_PUBKEY } } };
-            fs.writeFileSync(process.argv[1], JSON.stringify(cfg), "utf8");
-          ' "${overlay_path}"
-          echo "config_path=${overlay_path}" >> "${GITHUB_OUTPUT}"
-          echo "ephemeral_key_path=${ephemeral_key_path}" >> "${GITHUB_OUTPUT}"
-
-      - name: Build Tauri desktop installers and updater artifacts
-        shell: bash
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGETS: ${{ matrix.targets }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+          RUNNER_ARCH_NAME: ${{ runner.arch }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          EPHEMERAL_KEY_PATH: ${{ steps.updater-config.outputs.ephemeral_key_path }}
-          UPDATER_CONFIG_PATH: ${{ steps.updater-config.outputs.config_path }}
-          TARGETS: ${{ matrix.targets }}
-          BUNDLES: ${{ matrix.bundles }}
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-          NO_STRIP: "true"
         run: |
           set -euo pipefail
-          # GitHub Actions exports unset secrets as empty strings, which tricks tauri-bundler
-          # into treating empty APPLE_CERTIFICATE / signing env vars as present.
+          # GitHub Actions exports unset secrets as empty strings; unset them so electron-builder
+          # never treats empty signing secrets as configured credentials.
           for var in \
-            TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
             APPLE_CERTIFICATE \
             APPLE_CERTIFICATE_PASSWORD \
-            APPLE_SIGNING_IDENTITY \
             APPLE_API_KEY \
-            APPLE_API_ISSUER \
             APPLE_API_KEY_ID \
+            APPLE_API_ISSUER \
             APPLE_ID \
             APPLE_PASSWORD \
             APPLE_TEAM_ID \
@@ -314,88 +288,183 @@ jobs:
               unset "${var}"
             fi
           done
-          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && [ -n "${EPHEMERAL_KEY_PATH}" ]; then
-            TAURI_SIGNING_PRIVATE_KEY="$(cat "${EPHEMERAL_KEY_PATH}")"
-            export TAURI_SIGNING_PRIVATE_KEY
-          fi
-          IFS=',' read -r -a targets <<< "${TARGETS}"
-          for target in "${targets[@]}"; do
-            target="${target//[[:space:]]/}"
-            [ -n "${target}" ] || continue
-            (
-              cd apps/desktop
-              pnpm dlx @tauri-apps/cli@2 build \
-                --target "${target}" \
-                --bundles "${BUNDLES}" \
-                --config "${UPDATER_CONFIG_PATH}"
-            )
-          done
 
-      - name: Collect desktop installers and updater signatures
-        shell: bash
-        env:
-          VERSION: ${{ needs.preflight-web.outputs.version }}
-          TARGETS: ${{ matrix.targets }}
-          RUNNER_OS_NAME: ${{ runner.os }}
-        run: |
-          set -euo pipefail
+          if [ -n "${APPLE_CERTIFICATE:-}" ]; then
+            export CSC_LINK="${APPLE_CERTIFICATE}"
+          fi
+          if [ -n "${APPLE_CERTIFICATE_PASSWORD:-}" ]; then
+            export CSC_KEY_PASSWORD="${APPLE_CERTIFICATE_PASSWORD}"
+          fi
+          if [ -n "${APPLE_PASSWORD:-}" ]; then
+            export APPLE_APP_SPECIFIC_PASSWORD="${APPLE_PASSWORD}"
+          fi
+          if [ -n "${WINDOWS_CERTIFICATE:-}" ]; then
+            export WIN_CSC_LINK="${WINDOWS_CERTIFICATE}"
+          fi
+          if [ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]; then
+            export WIN_CSC_KEY_PASSWORD="${WINDOWS_CERTIFICATE_PASSWORD}"
+          fi
+          if [ "${RUNNER_OS_NAME}" = "macOS" ] && [ -z "${CSC_LINK:-}" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY="false"
+          fi
+
+          # @electron/notarize passes APPLE_API_KEY to `xcrun notarytool --key`, which expects a .p8 file path.
+          api_key_dir=""
+          api_key_p8_path=""
+          cleanup_api_key() {
+            if [ -n "${api_key_p8_path}" ]; then
+              rm -f "${api_key_p8_path}"
+            fi
+            if [ -n "${api_key_dir}" ]; then
+              rmdir "${api_key_dir}" 2>/dev/null || true
+            fi
+          }
+          trap cleanup_api_key EXIT
+
+          if [ "${RUNNER_OS_NAME}" = "macOS" ] && [ -n "${APPLE_API_KEY:-}" ]; then
+            # BSD mktemp only randomizes trailing XXXXXX, so isolate AuthKey.p8 in a 0700 temp directory.
+            api_key_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/maltor-asc-key.XXXXXX")"
+            chmod 700 "${api_key_dir}"
+            api_key_p8_path="${api_key_dir}/AuthKey.p8"
+            (
+              umask 077
+              case "${APPLE_API_KEY}" in
+                *"BEGIN PRIVATE KEY"*)
+                  printf '%s\n' "${APPLE_API_KEY}" > "${api_key_p8_path}"
+                  ;;
+                *)
+                  # Decode base64-encoded .p8 secrets via Node so GNU/BSD base64 flags never diverge.
+                  API_KEY_P8_PATH="${api_key_p8_path}" node -e '
+                    const fs = require("node:fs");
+                    const raw = (process.env.APPLE_API_KEY ?? "").replaceAll(/\s+/gu, "");
+                    const decoded = Buffer.from(raw, "base64").toString("utf8");
+                    if (!decoded.includes("BEGIN PRIVATE KEY")) {
+                      process.exit(1);
+                    }
+                    fs.writeFileSync(
+                      process.env.API_KEY_P8_PATH,
+                      decoded.endsWith("\n") ? decoded : decoded + "\n",
+                      { mode: 0o600 }
+                    );
+                  '
+                  ;;
+              esac
+            )
+            chmod 600 "${api_key_p8_path}"
+            if [ ! -s "${api_key_p8_path}" ] || ! grep -q 'BEGIN PRIVATE KEY' "${api_key_p8_path}"; then
+              echo "::error::Failed to materialize APPLE_API_KEY into a valid .p8 private key file"
+              exit 1
+            fi
+            export APPLE_API_KEY="${api_key_p8_path}"
+          fi
+
           mkdir -p release-out
           IFS=',' read -r -a targets <<< "${TARGETS}"
-          expected_sigs=0
           for target in "${targets[@]}"; do
             target="${target//[[:space:]]/}"
             [ -n "${target}" ] || continue
-            expected_sigs=$((expected_sigs + 1))
             case "${target}" in
-              aarch64-*) arch="aarch64" ;;
-              x86_64-*) arch="x86_64" ;;
+              aarch64-*) eb_arch="arm64" ;;
+              x86_64-*) eb_arch="x64" ;;
               *)
                 echo "::error::Unsupported target architecture: ${target}"
                 exit 1
                 ;;
             esac
-            bundle_root="target/${target}/release/bundle"
+
+            # Build slim sidecar maltord (without embed-web) after archiving the standalone embed-web binary.
+            cargo build --release -p maltord --target "${target}"
+            daemon_bin="target/${target}/release/maltord"
+            if [ "${RUNNER_OS_NAME}" = "Windows" ]; then
+              daemon_bin="${daemon_bin}.exe"
+            fi
+            node apps/desktop/scripts/stage-prod.mjs \
+              --web-dist apps/web/dist \
+              --daemon-bin "${daemon_bin}"
+
+            out_rel="dist/${eb_arch}"
+            out_dir="apps/desktop/${out_rel}"
+            rm -rf "${out_dir}"
+
+            host_arch="x64"
+            if [ "${RUNNER_ARCH_NAME}" = "ARM64" ]; then
+              host_arch="arm64"
+            fi
 
             if [ "${RUNNER_OS_NAME}" = "macOS" ]; then
-              for dmg in "${bundle_root}"/dmg/*.dmg; do
-                [ -f "${dmg}" ] || continue
-                cp "${dmg}" "release-out/Maltor_${VERSION}_${arch}.dmg"
-              done
-              for tarball in "${bundle_root}"/macos/*.app.tar.gz; do
-                [ -f "${tarball}" ] || continue
-                cp "${tarball}" "release-out/Maltor_${VERSION}_${arch}.app.tar.gz"
-                cp "${tarball}.sig" "release-out/Maltor_${VERSION}_${arch}.app.tar.gz.sig"
-              done
+              plat_flag="--mac"
+              if [ "${eb_arch}" = "arm64" ]; then
+                unpacked_subdir="mac-arm64"
+              else
+                unpacked_subdir="mac"
+              fi
             elif [ "${RUNNER_OS_NAME}" = "Windows" ]; then
-              for exe in "${bundle_root}"/nsis/*-setup.exe; do
-                [ -f "${exe}" ] || continue
-                cp "${exe}" "release-out/Maltor_${VERSION}_${arch}-setup.exe"
-                cp "${exe}.sig" "release-out/Maltor_${VERSION}_${arch}-setup.exe.sig"
-              done
+              plat_flag="--win"
+              if [ "${eb_arch}" = "arm64" ]; then
+                unpacked_subdir="win-arm64-unpacked"
+              else
+                unpacked_subdir="win-unpacked"
+              fi
             else
-              for appimage in "${bundle_root}"/appimage/*.AppImage; do
-                [ -f "${appimage}" ] || continue
-                cp "${appimage}" "release-out/Maltor_${VERSION}_${arch}.AppImage"
-                cp "${appimage}.sig" "release-out/Maltor_${VERSION}_${arch}.AppImage.sig"
-              done
-              deb_arch="${arch}"
-              if [ "${arch}" = "x86_64" ]; then
-                deb_arch="amd64"
-              elif [ "${arch}" = "aarch64" ]; then
+              plat_flag="--linux"
+              if [ "${eb_arch}" = "arm64" ]; then
+                unpacked_subdir="linux-arm64-unpacked"
+              else
+                unpacked_subdir="linux-unpacked"
+              fi
+            fi
+
+            pnpm --filter @maltor/desktop exec electron-builder \
+              "${plat_flag}" "--${eb_arch}" \
+              --publish never \
+              -c.directories.output="${out_rel}" \
+              -c.extraMetadata.version="${VERSION}"
+
+            if [ "${eb_arch}" = "${host_arch}" ]; then
+              unpacked_dir="${out_dir}/${unpacked_subdir}"
+              if [ "${RUNNER_OS_NAME}" = "Linux" ]; then
+                xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" \
+                  node apps/desktop/scripts/smoke-packaged.mjs --unpacked-dir "${unpacked_dir}"
+              else
+                node apps/desktop/scripts/smoke-packaged.mjs --unpacked-dir "${unpacked_dir}"
+              fi
+            else
+              echo "Skipping packaged binary smoke for cross-compiled target ${target} on ${RUNNER_OS_NAME}/${RUNNER_ARCH_NAME}"
+            fi
+
+            if [ "${RUNNER_OS_NAME}" = "macOS" ]; then
+              dmg="$(find "${out_dir}" -maxdepth 1 -type f -name '*.dmg' | head -n 1)"
+              zip="$(find "${out_dir}" -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+              [ -n "${dmg}" ] || { echo "::error::Missing .dmg output in ${out_dir}"; exit 1; }
+              [ -n "${zip}" ] || { echo "::error::Missing .zip updater output in ${out_dir}"; exit 1; }
+              cp "${dmg}" "release-out/Maltor_${VERSION}_${eb_arch}.dmg"
+              if [ -f "${dmg}.blockmap" ]; then
+                cp "${dmg}.blockmap" "release-out/Maltor_${VERSION}_${eb_arch}.dmg.blockmap"
+              fi
+              cp "${zip}" "release-out/Maltor_${VERSION}_${eb_arch}.zip"
+              if [ -f "${zip}.blockmap" ]; then
+                cp "${zip}.blockmap" "release-out/Maltor_${VERSION}_${eb_arch}.zip.blockmap"
+              fi
+            elif [ "${RUNNER_OS_NAME}" = "Windows" ]; then
+              exe="$(find "${out_dir}" -maxdepth 1 -type f -name '*.exe' | head -n 1)"
+              [ -n "${exe}" ] || { echo "::error::Missing NSIS .exe output in ${out_dir}"; exit 1; }
+              cp "${exe}" "release-out/Maltor_${VERSION}_${eb_arch}-setup.exe"
+              if [ -f "${exe}.blockmap" ]; then
+                cp "${exe}.blockmap" "release-out/Maltor_${VERSION}_${eb_arch}-setup.exe.blockmap"
+              fi
+            else
+              appimage="$(find "${out_dir}" -maxdepth 1 -type f -name '*.AppImage' | head -n 1)"
+              deb="$(find "${out_dir}" -maxdepth 1 -type f -name '*.deb' | head -n 1)"
+              [ -n "${appimage}" ] || { echo "::error::Missing .AppImage output in ${out_dir}"; exit 1; }
+              [ -n "${deb}" ] || { echo "::error::Missing .deb output in ${out_dir}"; exit 1; }
+              deb_arch="amd64"
+              if [ "${eb_arch}" = "arm64" ]; then
                 deb_arch="arm64"
               fi
-              for deb in "${bundle_root}"/deb/*.deb; do
-                [ -f "${deb}" ] || continue
-                cp "${deb}" "release-out/Maltor_${VERSION}_${deb_arch}.deb"
-              done
+              cp "${appimage}" "release-out/Maltor_${VERSION}_${eb_arch}.AppImage"
+              cp "${deb}" "release-out/Maltor_${VERSION}_${deb_arch}.deb"
             fi
           done
-
-          sig_count="$(find release-out -maxdepth 1 -name '*.sig' | wc -l | tr -d ' ')"
-          if [ "${sig_count}" -ne "${expected_sigs}" ]; then
-            echo "::error::Expected ${expected_sigs} signed Tauri updater .sig artifact(s) in release-out, found ${sig_count}"
-            exit 1
-          fi
 
           ls -la release-out
 
@@ -437,7 +506,7 @@ jobs:
           path: release-staging
           merge-multiple: true
 
-      - name: Generate and verify SHA256SUMS and latest.json
+      - name: Generate and verify SHA256SUMS and electron-updater YAML feeds
         shell: bash
         env:
           VERSION: ${{ needs.preflight-web.outputs.version }}
@@ -447,48 +516,52 @@ jobs:
           VAR_R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
         run: |
           set -euo pipefail
+          expect_platforms="darwin-arm64,darwin-x64,linux-arm64,linux-x64,windows-arm64,windows-x64"
           gh_download_base="https://github.com/${REPO}/releases/download/${TAG}"
           if [ -n "${INPUT_PRIMARY_BASE_URL}" ]; then
-            primary_base_url="${INPUT_PRIMARY_BASE_URL%/}"
+            r2_version_base="${INPUT_PRIMARY_BASE_URL%/}"
           elif [ -n "${VAR_R2_PUBLIC_BASE_URL}" ]; then
-            primary_base_url="${VAR_R2_PUBLIC_BASE_URL%/}/${TAG}"
+            r2_version_base="${VAR_R2_PUBLIC_BASE_URL%/}/${TAG}"
           else
-            primary_base_url="${gh_download_base}"
+            r2_version_base="${gh_download_base}"
           fi
 
+          # GitHub Releases serves assets flat under /releases/latest/download/<filename>.
           node scripts/release.mjs \
             --version "${VERSION}" \
             --artifacts-dir release-staging \
-            --out-dir release-manifests \
-            --primary-base-url "${primary_base_url}" \
-            --notes "Maltor ${TAG}" \
-            --expect-platforms "darwin-aarch64,darwin-x86_64,linux-aarch64,linux-x86_64,windows-aarch64,windows-x86_64"
+            --out-dir release-manifests-gh \
+            --primary-base-url "${gh_download_base}" \
+            --expect-platforms "${expect_platforms}"
 
-          # Signatures are now embedded inside latest.json; strip raw .sig files so GitHub Releases
-          # and R2 only publish clean user/updater assets (18 files total).
-          rm -f release-staging/*.sig
-          if find release-staging -maxdepth 1 -name '*.sig' | grep -q .; then
-            echo "::error::Unexpected .sig files remaining in release-staging"
-            exit 1
-          fi
+          # Cloudflare R2 serves root latest*.yml pointing at versioned <tag>/<filename> objects.
+          node scripts/release.mjs \
+            --version "${VERSION}" \
+            --artifacts-dir release-staging \
+            --out-dir release-manifests-r2 \
+            --primary-base-url "${r2_version_base}" \
+            --feed-url-prefix "${TAG}/" \
+            --expect-platforms "${expect_platforms}"
 
-          cp release-manifests/SHA256SUMS release-manifests/latest.json release-staging/
-          (cd release-staging && sha256sum -c SHA256SUMS)
-          asset_count="$(find release-staging -maxdepth 1 -type f | wc -l | tr -d ' ')"
-          if [ "${asset_count}" -ne 18 ]; then
-            echo "::error::Expected 18 publishable assets in release-staging, found ${asset_count}"
-            exit 1
-          fi
+          for manifest in SHA256SUMS latest-mac.yml latest.yml latest-linux.yml latest-linux-arm64.yml; do
+            test -f "release-manifests-gh/${manifest}"
+            test -f "release-manifests-r2/${manifest}"
+          done
+          cmp -s release-manifests-gh/SHA256SUMS release-manifests-r2/SHA256SUMS
+          (cd release-staging && sha256sum -c ../release-manifests-gh/SHA256SUMS)
+
           echo "=== Release Notes Preview ==="
-          cat release-manifests/release-notes.md
-          echo "=== Publishable Assets (${asset_count}) ==="
+          cat release-manifests-gh/release-notes.md
+          echo "=== Publishable Assets ==="
           ls -la release-staging
 
       - name: Upload generated release manifests
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-manifests
-          path: release-manifests/*
+          path: |
+            release-manifests-gh/*
+            release-manifests-r2/*
           if-no-files-found: error
 
       - name: Publish authoritative release assets atomically to GitHub Releases
@@ -500,19 +573,27 @@ jobs:
           TAG: ${{ needs.preflight-web.outputs.tag }}
         run: |
           set -euo pipefail
-          cp release-manifests/release-notes.md release-manifests/release-body.md
+          cp release-manifests-gh/release-notes.md release-manifests-gh/release-body.md
           auto_notes="$(gh api "repos/${REPO}/releases/generate-notes" -f tag_name="${TAG}" --jq .body 2>/dev/null || true)"
           if [ -n "${auto_notes}" ]; then
-            printf '\n---\n\n%s\n' "${auto_notes}" >> release-manifests/release-body.md
+            printf '\n---\n\n%s\n' "${auto_notes}" >> release-manifests-gh/release-body.md
           fi
+          gh_assets=(
+            release-staging/*
+            release-manifests-gh/SHA256SUMS
+            release-manifests-gh/latest-mac.yml
+            release-manifests-gh/latest.yml
+            release-manifests-gh/latest-linux.yml
+            release-manifests-gh/latest-linux-arm64.yml
+          )
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" release-staging/* --clobber
-            gh release edit "${TAG}" --notes-file release-manifests/release-body.md
+            gh release upload "${TAG}" "${gh_assets[@]}" --clobber
+            gh release edit "${TAG}" --notes-file release-manifests-gh/release-body.md
           else
-            gh release create "${TAG}" release-staging/* \
+            gh release create "${TAG}" "${gh_assets[@]}" \
               --draft \
               --title "Maltor ${TAG}" \
-              --notes-file release-manifests/release-body.md
+              --notes-file release-manifests-gh/release-body.md
             gh release edit "${TAG}" --draft=false
           fi
 
@@ -561,8 +642,11 @@ jobs:
               --endpoint-url "${R2_ENDPOINT}" \
               --cache-control "public, max-age=31536000, immutable"
           done
-          for manifest in SHA256SUMS latest.json; do
-            aws s3 cp "release-manifests/${manifest}" "s3://${R2_BUCKET}/${manifest}" \
+          aws s3 cp "release-manifests-r2/SHA256SUMS" "s3://${R2_BUCKET}/${TAG}/SHA256SUMS" \
+            --endpoint-url "${R2_ENDPOINT}" \
+            --cache-control "public, max-age=31536000, immutable"
+          for manifest in SHA256SUMS latest-mac.yml latest.yml latest-linux.yml latest-linux-arm64.yml; do
+            aws s3 cp "release-manifests-r2/${manifest}" "s3://${R2_BUCKET}/${manifest}" \
               --endpoint-url "${R2_ENDPOINT}" \
               --cache-control "public, max-age=60, must-revalidate"
           done

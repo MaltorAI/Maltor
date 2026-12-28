@@ -23,7 +23,7 @@ const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf-8") : null);
 const readJson = (f) => {
   try {
     /** @type {unknown} */
-    const v = JSON.parse(read(f) ?? "");
+    const v = JSON.parse(fs.readFileSync(f, "utf-8"));
     return isRec(v) ? v : null;
   } catch {
     return null;
@@ -37,7 +37,8 @@ const glob = (cwd, p) =>
     .map((f) => f.replaceAll("\\", "/"));
 /** @param {string} text @param {string} sec @returns {string | null} */
 const tomlLic = (text, sec) => {
-  const re = new RegExp(`^\\[${sec.replace(".", "\\.")}\\]\\s*(?:#.*)?$`, "mu");
+  const head = sec.replaceAll(".", "\\.");
+  const re = new RegExp(`^\\[${head}\\]\\s*(?:#.*)?$`, "mu");
   const b = text
     .split(/^(?=\[)/mu)
     .find((s) => re.test(s.split("\n", 1)[0] ?? ""));
@@ -73,6 +74,9 @@ const parseMatrix = (doc) => {
   const empty = map.size === 0 && errors.length === 0;
   return { map, errors: empty ? ["LICENSE matrix table is empty."] : errors };
 };
+/** @param {Map<string, string>} map @param {string} dir @returns {string | undefined} */
+const expectedFor = (map, dir) =>
+  map.get(dir) ?? map.get(`${dir.split("/")[0] ?? ""}/*`);
 /** @param {string} root @param {Map<string, string>} map @returns {string[]} */
 const checkJsLicenses = (root, map) => {
   /** @type {string[]} */
@@ -86,7 +90,7 @@ const checkJsLicenses = (root, map) => {
       errors.push(`Invalid JSON in ${file}.`);
       continue;
     }
-    const exp = map.get(dir) ?? map.get(`${dir.split("/")[0] ?? ""}/*`);
+    const exp = expectedFor(map, dir);
     const lic = typeof data.license === "string" ? data.license : "";
     if (exp === undefined) {
       errors.push(`Unmapped package: ${dir}`);
@@ -109,14 +113,13 @@ const checkJsLicenses = (root, map) => {
 };
 /** @param {string} [root] @returns {string[]} */
 export const checkLicenses = (root = ROOT) => {
-  const errs = ["LICENSE", "LICENSE-APACHE", "LICENSE-AGPL-3.0"].flatMap(
-    (f) => {
-      const t = read(path.join(root, f));
-      return t === null || t.trim() === "" ? [`Missing or empty ${f}.`] : [];
-    }
+  const files = ["LICENSE", "LICENSE-APACHE", "LICENSE-AGPL-3.0"];
+  const docs = files.map((f) => read(path.join(root, f)));
+  const errs = files.flatMap((f, i) =>
+    (docs[i]?.trim() ?? "") === "" ? [`Missing or empty ${f}.`] : []
   );
-  const doc = read(path.join(root, "LICENSE"));
-  if (doc === null || doc.trim() === "") {
+  const doc = docs[0] ?? "";
+  if (doc.trim() === "") {
     return errs;
   }
   const { map, errors } = parseMatrix(doc);
@@ -128,7 +131,7 @@ export const checkLicenses = (root = ROOT) => {
   const wsLic = ws === "@workspace" ? null : ws;
   const rs = glob(root, RS_PATS).flatMap((file) => {
     const dir = path.posix.dirname(file);
-    const exp = map.get(dir) ?? map.get(`${dir.split("/")[0] ?? ""}/*`);
+    const exp = expectedFor(map, dir);
     if (exp === undefined) {
       return [`Unmapped crate: ${dir}`];
     }
@@ -160,9 +163,10 @@ export const checkGateScripts = (json) => {
   }
   return GATES.split(" ").flatMap((n) => {
     const ok = typeof s[n] === "string" && s[n].trim() !== "";
-    const a = ok ? [] : [`Missing gate script "${n}".`];
-    const b = gates.has(n) ? [] : [`skips "pnpm ${n}".`];
-    return [...a, ...b];
+    return [
+      ...(ok ? [] : [`Missing gate script "${n}".`]),
+      ...(gates.has(n) ? [] : [`skips "pnpm ${n}".`]),
+    ];
   });
 };
 /** @param {string} src @returns {string[]} */
@@ -181,7 +185,7 @@ export const checkLedgerLinks = (content, root = ROOT) =>
     if (target === undefined || target === "" || EXTERNAL.test(target)) {
       return [];
     }
-    const file = target.split("#")[0]?.split("?")[0] ?? "";
+    const file = target.split(/[#?]/u)[0] ?? "";
     const ok = file === "" || fs.existsSync(path.resolve(root, "specs", file));
     return ok ? [] : [`Broken local link: ${target}`];
   });

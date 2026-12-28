@@ -5,46 +5,65 @@ import { parseArgs } from "node:util";
 
 const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
-const EXCLUDED = new Set(["SHA256SUMS", "latest.json", "release-notes.md"]);
+const EXCLUDED_FILES = new Set(["SHA256SUMS", "release-notes.md"]);
+const LATEST_YML_RE = /^latest(?:-[a-z0-9-]+)?\.ya?ml$/iu;
 const DAEMON_RE = /^maltord[-_.]/iu;
-const UPDATER_RE =
-  /\.(?:app\.tar\.gz|nsis\.zip|msi\.zip|msi|exe|appimage(?:\.tar\.gz)?)$/iu;
+const BLOCKMAP_RE = /\.blockmap$/iu;
+const ZIP_RE = /\.zip$/iu;
+const EXE_RE = /\.exe$/iu;
+const APPIMAGE_RE = /\.appimage$/iu;
 /** @type {readonly [string, RegExp][]} */
-const PLAT_RE = [
-  ["darwin", /(?:\.app\.tar\.gz|\.dmg|darwin|macos)/iu],
-  ["windows", /(?:\.nsis\.zip|\.msi(?:\.zip)?|\.exe|windows|win32)/iu],
-  ["linux", /(?:\.appimage(?:\.tar\.gz)?|\.deb|\.rpm|linux)/iu],
+const EXPLICIT_PLAT_RE = [
+  ["darwin", /(?:\.dmg|darwin|macos)/iu],
+  ["windows", /(?:\.msi|windows|win32)/iu],
+  ["linux", /(?:\.appimage|\.deb|\.rpm|linux)/iu],
 ];
 /** @type {readonly [string, RegExp][]} */
 const ARCH_RE = [
-  ["aarch64", /aarch64|arm64/iu],
-  ["x86_64", /x86_64|x64|amd64/iu],
+  ["arm64", /aarch64|arm64/iu],
+  ["x64", /x86_64|x64|amd64/iu],
+];
+/** @type {readonly { file: string; keys: readonly string[] }[]} */
+const FEED_GROUPS = [
+  { file: "latest-mac.yml", keys: ["darwin-arm64", "darwin-x64"] },
+  { file: "latest.yml", keys: ["windows-x64", "windows-arm64"] },
+  { file: "latest-linux.yml", keys: ["linux-x64"] },
+  { file: "latest-linux-arm64.yml", keys: ["linux-arm64"] },
 ];
 /** @type {Record<string, string>} */
 const LBL = { ".appimage": ".AppImage", ".exe": ".exe installer" };
 const PLATFORMS = [
-  "darwin-aarch64|macOS|Apple Silicon (aarch64)|Apple Silicon (aarch64)|.dmg",
-  "darwin-x86_64|macOS|Intel Mac (x86_64)|Intel (x86_64)|.dmg",
-  "windows-x86_64|Windows|x64 (x86_64)|x64 (x86_64)|-setup.exe,.exe,.msi",
-  "windows-aarch64|Windows|ARM64 (aarch64)|ARM64 (aarch64)|-setup.exe,.exe,.msi",
-  "linux-x86_64|Linux|x64 (amd64 / x86_64)|x64 (x86_64)|.deb,.AppImage",
-  "linux-aarch64|Linux|ARM64 (arm64 / aarch64)|ARM64 (aarch64)|.deb,.AppImage",
+  "darwin-arm64|macOS|Apple Silicon (arm64)|Apple Silicon (arm64)|.dmg",
+  "darwin-x64|macOS|Intel Mac (x64)|Intel (x64)|.dmg",
+  "windows-x64|Windows|x64|x64|-setup.exe,.exe",
+  "windows-arm64|Windows|ARM64 (arm64)|ARM64 (arm64)|-setup.exe,.exe",
+  "linux-x64|Linux|x64 (amd64)|x64|.deb,.AppImage",
+  "linux-arm64|Linux|ARM64 (arm64)|ARM64 (arm64)|.deb,.AppImage",
 ].map((row) => {
   const [key = "", os = "", arch = "", dArch = "", sfx = ""] = row.split("|");
   return { key, os, arch, dArch, suffixes: sfx.split(",") };
 });
 const FLAGS =
-  "version artifacts-dir out-dir primary-base-url notes pub-date expect-platforms";
+  "version artifacts-dir out-dir primary-base-url feed-url-prefix pub-date expect-platforms";
 const USAGE =
-  "Usage: node scripts/release.mjs --version <semver> --artifacts-dir <dir> --out-dir <dir> --primary-base-url <https://...> [--notes <text>] [--pub-date <iso>] [--expect-platforms <keys>]";
+  "Usage: node scripts/release.mjs --version <semver> --artifacts-dir <dir> --out-dir <dir> --primary-base-url <https://...> [--feed-url-prefix <prefix>] [--pub-date <iso>] [--expect-platforms <keys>]";
 
-/** @typedef {{ name: string; kind: "daemon" | "updater" | "installer"; key: string; url: string }} Artifact */
+/** @typedef {"daemon" | "updater" | "installer" | "meta"} ArtifactKind */
+/** @typedef {{ name: string; kind: ArtifactKind; key: string; url: string }} Artifact */
+/** @typedef {{ url: string; sha512: string; size: number }} FeedFile */
+/** @typedef {{ version: string; files: FeedFile[]; path: string; sha512: string; releaseDate: string }} UpdaterFeed */
 
 /** @param {string} a @param {string} b @returns {number} */
 const cmp = (a, b) => (a < b ? -1 : Number(a > b));
 /** @param {string} s @returns {boolean} */
 const hasUnsafe = (s) =>
   /\s/u.test(s) || Buffer.from(s).some((b) => b <= 0x1f || b === 0x7f);
+/** @param {string} rel @returns {string} */
+const encodeRelPath = (rel) => rel.split("/").map(encodeURIComponent).join("/");
+/** @param {string} base @returns {boolean} */
+const isExcluded = (base) =>
+  EXCLUDED_FILES.has(base) || LATEST_YML_RE.test(base);
+
 /** @param {string} version @returns {string} */
 export const validateSemver = (version) => {
   if (!SEMVER_RE.test(version)) {
@@ -52,6 +71,7 @@ export const validateSemver = (version) => {
   }
   return version;
 };
+
 /** @param {string} rawUrl @param {string} [label] @returns {string} */
 export const validateHttpsUrl = (rawUrl, label = "primaryBaseUrl") => {
   if (rawUrl.length === 0 || rawUrl.length > 2048 || hasUnsafe(rawUrl)) {
@@ -69,6 +89,29 @@ export const validateHttpsUrl = (rawUrl, label = "primaryBaseUrl") => {
   }
   return rawUrl.replace(/\/+$/u, "");
 };
+
+/**
+ * Validate and normalize an optional relative URL prefix for `electron-updater` feeds
+ * (e.g. `"v1.0.0/"` for Cloudflare R2 root manifests pointing at versioned objects).
+ * @param {string} [rawPrefix] Relative prefix string.
+ * @returns {string} Normalized empty string or relative prefix ending with `/`.
+ */
+export const validateFeedUrlPrefix = (rawPrefix = "") => {
+  if (rawPrefix === "") {
+    return "";
+  }
+  if (hasUnsafe(rawPrefix) || /^\/|[\\?#]|:\/\//u.test(rawPrefix)) {
+    throw new Error(`Invalid feedUrlPrefix: ${rawPrefix}`);
+  }
+  const trimmed = rawPrefix.endsWith("/") ? rawPrefix.slice(0, -1) : rawPrefix;
+  const segments = trimmed.split("/");
+  const badSeg = segments.some((s) => s === "" || s === "." || s === "..");
+  if (trimmed === "" || badSeg) {
+    throw new Error(`Invalid feedUrlPrefix: ${rawPrefix}`);
+  }
+  return `${segments.map(encodeURIComponent).join("/")}/`;
+};
+
 /** @param {string} rootDir @returns {string[]} */
 const collectFiles = (rootDir) => {
   if (!fs.lstatSync(rootDir).isDirectory()) {
@@ -97,71 +140,101 @@ const collectFiles = (rootDir) => {
   }
   return files.toSorted(cmp);
 };
-/** @param {string} rel @returns {{ kind: "daemon" | "updater" | "installer"; platform: string; arch: string }} */
+
+/** @param {string} rel @returns {{ kind: ArtifactKind; platform: string; arch: string }} */
 const classify = (rel) => {
   const b = path.posix.basename(rel);
-  /** @type {"daemon" | "updater" | "installer"} */
-  let kind = "installer";
-  // Check daemon prefix first so Windows `maltord-*.exe` is never treated as a Tauri updater.
-  if (DAEMON_RE.test(b)) {
-    kind = "daemon";
-  } else if (UPDATER_RE.test(b)) {
-    kind = "updater";
-  }
-  const platform = PLAT_RE.find(([, re]) => re.test(b))?.[0] ?? "unknown";
   const arch = ARCH_RE.find(([, re]) => re.test(b))?.[0] ?? "unknown";
-  return { kind, platform, arch };
-};
-/** @param {string} dir @param {string} rel @returns {string} */
-const readSig = (dir, rel) => {
-  const sigRel = `${rel}.sig`;
-  const sigAbs = path.join(dir, sigRel);
-  const st = fs.lstatSync(sigAbs, { throwIfNoEntry: false });
-  if (st === undefined) {
-    throw new Error(`Missing signature file for updater artifact: ${sigRel}`);
+  const explicitPlat = EXPLICIT_PLAT_RE.find(([, re]) => re.test(b))?.[0];
+  // Check daemon prefix first so Windows `maltord-*.exe` / `.zip` is never classified as a desktop updater.
+  if (DAEMON_RE.test(b)) {
+    return { kind: "daemon", platform: explicitPlat ?? "unknown", arch };
   }
-  const ok = st.isFile() && !st.isSymbolicLink();
-  const sig = ok ? fs.readFileSync(sigAbs, "utf-8").trim() : "";
-  if (sig === "") {
-    throw new Error(`Signature file is empty or invalid: ${sigRel}`);
+  if (BLOCKMAP_RE.test(b)) {
+    return { kind: "meta", platform: explicitPlat ?? "unknown", arch };
   }
-  return sig;
+  if (APPIMAGE_RE.test(b)) {
+    return { kind: "updater", platform: "linux", arch };
+  }
+  if (
+    ZIP_RE.test(b) &&
+    (explicitPlat === undefined || explicitPlat === "darwin")
+  ) {
+    return { kind: "updater", platform: "darwin", arch };
+  }
+  if (
+    EXE_RE.test(b) &&
+    (explicitPlat === undefined || explicitPlat === "windows")
+  ) {
+    return { kind: "updater", platform: "windows", arch };
+  }
+  return { kind: "installer", platform: explicitPlat ?? "unknown", arch };
 };
+
+/** @param {UpdaterFeed} feed @returns {string} */
+const renderFeedYaml = (feed) => {
+  const lines = [
+    `version: ${JSON.stringify(feed.version)}`,
+    "files:",
+    ...feed.files.flatMap((f) => [
+      `  - url: ${JSON.stringify(f.url)}`,
+      `    sha512: ${JSON.stringify(f.sha512)}`,
+      `    size: ${String(f.size)}`,
+    ]),
+    `path: ${JSON.stringify(feed.path)}`,
+    `sha512: ${JSON.stringify(feed.sha512)}`,
+    `releaseDate: ${JSON.stringify(feed.releaseDate)}`,
+  ];
+  return `${lines.join("\n")}\n`;
+};
+
 /** @param {string} name @returns {string} */
 const fmtLabel = (name) => {
-  const m = /\.(?:dmg|deb|appimage|exe|msi)$/iu.exec(name);
+  const m = /\.(?:dmg|deb|appimage|exe)$/iu.exec(name);
   const ext = m === null ? "" : m[0].toLowerCase();
   return LBL[ext] ?? (ext || name);
 };
+
+/** @param {readonly Artifact[]} list @param {(a: Artifact) => boolean} pred @param {Set<string>} used @returns {Artifact | undefined} */
+const take = (list, pred, used) => {
+  const hit = list.find((a) => pred(a) && !used.has(a.name));
+  if (hit !== undefined) {
+    used.add(hit.name);
+  }
+  return hit;
+};
 /** @param {string} ver @param {readonly Artifact[]} list @param {string} baseUrl @returns {string} */
 const renderNotes = (ver, list, baseUrl) => {
-  const desk = list.filter((a) => a.kind !== "daemon");
+  // Hide internal macOS .zip updater archives and .blockmap files from the user-facing download table.
+  const desk = list.filter(
+    (a) =>
+      a.kind !== "daemon" &&
+      a.kind !== "meta" &&
+      !ZIP_RE.test(path.posix.basename(a.name))
+  );
   const daem = list.filter((a) => a.kind === "daemon");
   const dRows = PLATFORMS.flatMap((p) => {
+    /** @type {Set<string>} */
     const used = new Set();
     const links = p.suffixes.flatMap((sfx) => {
       const low = sfx.toLowerCase();
-      const hit = desk.find((a) => {
-        const ok = a.key === p.key && a.name.toLowerCase().endsWith(low);
-        return ok && !used.has(a.name);
-      });
-      if (hit === undefined) {
-        return [];
-      }
-      used.add(hit.name);
-      return [`[${fmtLabel(hit.name)}](${hit.url})`];
+      const hit = take(
+        desk,
+        (a) => a.key === p.key && a.name.toLowerCase().endsWith(low),
+        used
+      );
+      return hit === undefined ? [] : [`[${fmtLabel(hit.name)}](${hit.url})`];
     });
     const row = `| **${p.os}** | ${p.arch} | ${links.join(" · ")} |`;
     return links.length > 0 ? [row] : [];
   });
+  /** @type {Set<string>} */
   const seen = new Set();
   const mRows = PLATFORMS.flatMap((p) => {
-    const hit = daem.find((a) => a.key === p.key && !seen.has(a.name));
-    if (hit === undefined) {
-      return [];
-    }
-    seen.add(hit.name);
-    return [`| ${p.os} — ${p.dArch} | [\`${hit.name}\`](${hit.url}) |`];
+    const hit = take(daem, (a) => a.key === p.key, seen);
+    return hit === undefined
+      ? []
+      : [`| ${p.os} — ${p.dArch} | [\`${hit.name}\`](${hit.url}) |`];
   });
   for (const a of daem.filter((x) => !seen.has(x.name))) {
     mRows.push(`| ${a.key} | [\`${a.name}\`](${a.url}) |`);
@@ -171,30 +244,35 @@ const renderNotes = (ver, list, baseUrl) => {
   const mHdr =
     "<details>\n<summary><strong>Standalone Daemon (<code>maltord</code> with embedded Web UI)</strong></summary>\n\n| Target | Archive |\n| --- | --- |";
   const sum = `> Verify downloads with [\`SHA256SUMS\`](${baseUrl}/SHA256SUMS) (\`sha256sum -c SHA256SUMS\` or \`shasum -a 256 -c SHA256SUMS\`).`;
-  const parts = [`## Downloads (v${ver})`];
-  if (dRows.length > 0) {
-    parts.push(`${dHdr}\n${dRows.join("\n")}`);
-  }
-  if (mRows.length > 0) {
-    parts.push(`${mHdr}\n${mRows.join("\n")}\n\n</details>`);
-  }
-  return `${[...parts, sum].join("\n\n")}\n`;
+  const parts = [
+    `## Downloads (v${ver})`,
+    ...(dRows.length > 0 ? [`${dHdr}\n${dRows.join("\n")}`] : []),
+    ...(mRows.length > 0 ? [`${mHdr}\n${mRows.join("\n")}\n\n</details>`] : []),
+    sum,
+  ];
+  return `${parts.join("\n\n")}\n`;
 };
+
 /**
- * Generate deterministic `SHA256SUMS`, Tauri v2 `latest.json`, and `release-notes.md`.
- * @param {{ version: string; artifactsDir: string; outDir: string; primaryBaseUrl: string; notes?: string; pubDate?: string | undefined; expectPlatforms?: readonly string[] | undefined }} opts Release options.
- * @returns {{ sha256sumsPath: string; latestJsonPath: string; releaseNotesPath: string; sha256sums: string; latestJson: { version: string; notes: string; pub_date: string; platforms: Record<string, { signature: string; url: string }> }; releaseNotes: string }} Written paths and contents.
+ * Generate deterministic `SHA256SUMS`, `electron-updater` channel YAML manifests
+ * (`latest-mac.yml`, `latest.yml`, `latest-linux.yml`, `latest-linux-arm64.yml`),
+ * and user-facing `release-notes.md`.
+ * @param {{ version: string; artifactsDir: string; outDir: string; primaryBaseUrl: string; feedUrlPrefix?: string | undefined; pubDate?: string | undefined; expectPlatforms?: readonly string[] | undefined }} opts Release options.
+ * @returns {{ sha256sumsPath: string; releaseNotesPath: string; feedPaths: Record<string, string>; sha256sums: string; feeds: Record<string, UpdaterFeed>; releaseNotes: string }} Written paths and contents.
  */
 export const generateReleaseArtifacts = (opts) => {
   const version = validateSemver(opts.version);
   const baseUrl = validateHttpsUrl(opts.primaryBaseUrl, "primaryBaseUrl");
+  const feedPrefix = validateFeedUrlPrefix(opts.feedUrlPrefix ?? "");
   const ts = opts.pubDate === undefined ? Date.now() : Date.parse(opts.pubDate);
-  const pubDate = new Date(ts).toISOString();
+  if (!Number.isFinite(ts)) {
+    throw new TypeError(`Invalid pubDate ISO timestamp: ${opts.pubDate}`);
+  }
+  const releaseDate = new Date(ts).toISOString();
   const dir = path.resolve(opts.artifactsDir);
-  const hashable = collectFiles(dir).filter((rel) => {
-    const b = path.posix.basename(rel);
-    return !b.endsWith(".sig") && !EXCLUDED.has(b);
-  });
+  const hashable = collectFiles(dir).filter(
+    (rel) => !isExcluded(path.posix.basename(rel))
+  );
   if (hashable.length === 0) {
     throw new Error(`No release artifacts found in directory: ${dir}`);
   }
@@ -202,10 +280,11 @@ export const generateReleaseArtifacts = (opts) => {
   const artifacts = [];
   /** @type {string[]} */
   const sumLines = [];
-  /** @type {Map<string, { signature: string; url: string }>} */
-  const pMap = new Map();
+  /** @type {Map<string, FeedFile>} */
+  const updaterMap = new Map();
   for (const rel of hashable) {
-    const url = `${baseUrl}/${rel.split("/").map(encodeURIComponent).join("/")}`;
+    const encodedRel = encodeRelPath(rel);
+    const url = `${baseUrl}/${encodedRel}`;
     const { kind, platform, arch } = classify(rel);
     const key = `${platform}-${arch}`;
     const buf = fs.readFileSync(path.join(dir, rel));
@@ -215,21 +294,51 @@ export const generateReleaseArtifacts = (opts) => {
       if (platform === "unknown" || arch === "unknown") {
         throw new Error(`Cannot determine updater platform/arch for: ${rel}`);
       }
-      if (pMap.has(key)) {
+      // `electron-updater` MacUpdater.js:31 checks lowercase substring "arm64" to pick Apple Silicon builds.
+      if (
+        key === "darwin-arm64" &&
+        !path.posix.basename(rel).includes("arm64")
+      ) {
+        throw new Error(
+          `macOS arm64 updater filename must include "arm64": ${rel}`
+        );
+      }
+      if (updaterMap.has(key)) {
         throw new Error(`Duplicate updater platform "${key}" for: ${rel}`);
       }
-      pMap.set(key, { signature: readSig(dir, rel), url });
+      updaterMap.set(key, {
+        url: `${feedPrefix}${encodedRel}`,
+        sha512: createHash("sha512").update(buf).digest("base64"),
+        size: buf.byteLength,
+      });
     }
   }
-  const miss = (opts.expectPlatforms ?? []).filter((k) => !pMap.has(k));
+  const miss = (opts.expectPlatforms ?? []).filter((k) => !updaterMap.has(k));
   if (miss.length > 0) {
     throw new Error(`Missing required updater platform(s): ${miss.join(", ")}`);
   }
-  const sorted = [...pMap.entries()].toSorted(([a], [b]) => cmp(a, b));
-  const platforms = Object.fromEntries(sorted);
+  /** @type {Record<string, UpdaterFeed>} */
+  const feeds = {};
+  for (const group of FEED_GROUPS) {
+    const files = group.keys
+      .flatMap((k) => {
+        const entry = updaterMap.get(k);
+        return entry === undefined ? [] : [entry];
+      })
+      .toSorted((a, b) => cmp(a.url, b.url));
+    const [primary] = files;
+    if (primary === undefined) {
+      continue;
+    }
+    feeds[group.file] = {
+      version,
+      files,
+      path: primary.url,
+      sha512: primary.sha512,
+      releaseDate,
+    };
+  }
   const sha256sums = `${sumLines.join("\n")}\n`;
-  const notes = opts.notes ?? "";
-  const latestJson = { version, notes, pub_date: pubDate, platforms };
   const releaseNotes = renderNotes(version, artifacts, baseUrl);
   const outDir = path.resolve(opts.outDir);
   fs.mkdirSync(outDir, { recursive: true });
@@ -239,23 +348,27 @@ export const generateReleaseArtifacts = (opts) => {
     fs.writeFileSync(p, d);
     return p;
   };
-  const latestTxt = `${JSON.stringify(latestJson, null, 2)}\n`;
+  /** @type {Record<string, string>} */
+  const feedPaths = {};
+  for (const [fileName, feed] of Object.entries(feeds)) {
+    feedPaths[fileName] = put(fileName, renderFeedYaml(feed));
+  }
   return {
     sha256sumsPath: put("SHA256SUMS", sha256sums),
-    latestJsonPath: put("latest.json", latestTxt),
     releaseNotesPath: put("release-notes.md", releaseNotes),
+    feedPaths,
     sha256sums,
-    latestJson,
+    feeds,
     releaseNotes,
   };
 };
+
 if (import.meta.main) {
   try {
     /** @type {Record<string, { type: "string" }>} */
-    const options = {};
-    for (const k of FLAGS.split(" ")) {
-      options[k] = { type: "string" };
-    }
+    const options = Object.fromEntries(
+      FLAGS.split(" ").map((k) => [k, { type: "string" }])
+    );
     const args = process.argv.slice(2);
     const { values: v } = parseArgs({ args, strict: true, options });
     /** @param {string} k @returns {string | undefined} */
@@ -268,18 +381,23 @@ if (import.meta.main) {
       }
       return val;
     };
-    const rawExp = opt("expect-platforms");
-    const expectPlatforms = rawExp?.split(",").map((s) => s.trim());
     const res = generateReleaseArtifacts({
       version: req("version"),
       artifactsDir: req("artifacts-dir"),
       outDir: req("out-dir"),
       primaryBaseUrl: req("primary-base-url"),
-      notes: opt("notes") ?? "",
+      feedUrlPrefix: opt("feed-url-prefix"),
       pubDate: opt("pub-date"),
-      expectPlatforms: expectPlatforms?.filter(Boolean),
+      expectPlatforms: opt("expect-platforms")
+        ?.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
     });
-    const out = [res.sha256sumsPath, res.latestJsonPath, res.releaseNotesPath];
+    const out = [
+      res.sha256sumsPath,
+      ...Object.values(res.feedPaths),
+      res.releaseNotesPath,
+    ];
     process.stdout.write(`Generated: ${out.join(", ")}\n`);
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

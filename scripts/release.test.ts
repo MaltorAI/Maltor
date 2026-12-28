@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   generateReleaseArtifacts,
+  validateFeedUrlPrefix,
   validateHttpsUrl,
   validateSemver,
 } from "./release.mjs";
@@ -25,50 +27,81 @@ const makeFixture = (files: Record<string, string>): string => {
 
 const KNOWN_ABC_SHA256 =
   "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+const KNOWN_ABC_SHA512_B64 =
+  "3a81oZNherrMQXNJriBBMRLm+k6JqX6iCp7u5ktV05ohkpkqJ0/BqDa6PCOj/uu9RU1EI2Q86A4qmslPpUyknw==";
 const SCRIPT_SCHEME_URL = ["javascript", ":alert(1)"].join("");
-const BASE_URL = "https://releases.maltorai.com/releases/v1.0.0/";
+const BASE_URL = "https://releases.maltorai.com/v1.0.0";
+const PUB_DATE = "2026-12-26T00:00:00.000Z";
 const ALL_SIX = [
-  "darwin-aarch64",
-  "darwin-x86_64",
-  "linux-aarch64",
-  "linux-x86_64",
-  "windows-aarch64",
-  "windows-x86_64",
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm64",
+  "linux-x64",
+  "windows-arm64",
+  "windows-x64",
+];
+const EXPECTED_FEEDS = [
+  "latest-linux-arm64.yml",
+  "latest-linux.yml",
+  "latest-mac.yml",
+  "latest.yml",
 ];
 
+const sha512B64 = (content: string): string =>
+  createHash("sha512").update(content).digest("base64");
+
 const SIX_TARGET_FILES: Record<string, string> = {
-  "Maltor_1.0.0_aarch64.app.tar.gz": "abc",
-  "Maltor_1.0.0_aarch64.app.tar.gz.sig": "sig-mac-arm64\n",
-  "Maltor_1.0.0_aarch64.dmg": "mac-arm64-dmg",
-  "Maltor_1.0.0_x86_64.app.tar.gz": "mac-x64-app",
-  "Maltor_1.0.0_x86_64.app.tar.gz.sig": "sig-mac-x64\n",
-  "Maltor_1.0.0_x86_64.dmg": "mac-x64-dmg",
+  "Maltor_1.0.0_arm64.zip": "abc",
+  "Maltor_1.0.0_arm64.zip.blockmap": "bm-mac-arm64",
+  "Maltor_1.0.0_arm64.dmg": "mac-arm64-dmg",
+  "Maltor_1.0.0_x64.zip": "mac-x64-zip",
+  "Maltor_1.0.0_x64.zip.blockmap": "bm-mac-x64",
+  "Maltor_1.0.0_x64.dmg": "mac-x64-dmg",
   "Maltor_1.0.0_x64-setup.exe": "win-x64-exe",
-  "Maltor_1.0.0_x64-setup.exe.sig": "sig-win-x64\n",
-  "Maltor_1.0.0_aarch64-setup.exe": "win-arm64-exe",
-  "Maltor_1.0.0_aarch64-setup.exe.sig": "sig-win-arm64\n",
-  "Maltor_1.0.0_amd64.AppImage": "linux-x64-appimage",
-  "Maltor_1.0.0_amd64.AppImage.sig": "sig-linux-x64\n",
+  "Maltor_1.0.0_x64-setup.exe.blockmap": "bm-win-x64",
+  "Maltor_1.0.0_arm64-setup.exe": "win-arm64-exe",
+  "Maltor_1.0.0_arm64-setup.exe.blockmap": "bm-win-arm64",
+  "Maltor_1.0.0_x64.AppImage": "linux-x64-appimage",
   "Maltor_1.0.0_amd64.deb": "linux-x64-deb",
-  "Maltor_1.0.0_aarch64.AppImage": "linux-arm64-appimage",
-  "Maltor_1.0.0_aarch64.AppImage.sig": "sig-linux-arm64\n",
+  "Maltor_1.0.0_arm64.AppImage": "linux-arm64-appimage",
   "Maltor_1.0.0_arm64.deb": "linux-arm64-deb",
   "maltord-1.0.0-aarch64-apple-darwin.tar.gz": "daemon-mac-arm64",
-  "maltord-x86_64-pc-windows-msvc.exe": "daemon-win-x64",
+  "maltord-1.0.0-x86_64-apple-darwin.tar.gz": "daemon-mac-x64",
+  "maltord-1.0.0-x86_64-unknown-linux-gnu.tar.gz": "daemon-linux-x64",
+  "maltord-1.0.0-aarch64-unknown-linux-gnu.tar.gz": "daemon-linux-arm64",
+  "maltord-1.0.0-x86_64-pc-windows-msvc.zip": "daemon-win-x64",
+  "maltord-1.0.0-aarch64-pc-windows-msvc.zip": "daemon-win-arm64",
   SHA256SUMS: "stale",
-  "latest.json": "{}",
+  "release-notes.md": "stale",
+  "latest-mac.yml": "stale",
+  "latest.yml": "stale",
+  "latest-linux.yml": "stale",
+  "latest-linux-arm64.yml": "stale",
 };
 
-const runGen = (files: Record<string, string>, expectPlatforms?: string[]) =>
+const runGen = (
+  files: Record<string, string>,
+  opts?: {
+    expectPlatforms?: string[] | undefined;
+    feedUrlPrefix?: string | undefined;
+  }
+) =>
   generateReleaseArtifacts({
     version: "1.0.0",
     artifactsDir: makeFixture(files),
     outDir: makeFixture({}),
     primaryBaseUrl: BASE_URL,
-    notes: "Initial release",
-    pubDate: "2026-12-26T00:00:00.000Z",
-    expectPlatforms,
+    feedUrlPrefix: opts?.feedUrlPrefix,
+    pubDate: PUB_DATE,
+    expectPlatforms: opts?.expectPlatforms,
   });
+
+const isSymlinkPermissionError = (error: unknown): boolean => {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return false;
+  }
+  return error.code === "EPERM" || error.code === "EACCES";
+};
 
 describe("release artifact generator", () => {
   afterEach(() => {
@@ -107,60 +140,192 @@ describe("release artifact generator", () => {
     );
   });
 
-  it("generates deterministic SHA256SUMS and 6-target latest.json only", () => {
+  it.each<[string, string]>([
+    ["", ""],
+    ["v1.0.0/", "v1.0.0/"],
+    ["v1.0.0", "v1.0.0/"],
+    ["releases/v1.0.0/", "releases/v1.0.0/"],
+  ])("normalizes valid feedUrlPrefix %j -> %j", (raw, expected) => {
+    expect(validateFeedUrlPrefix(raw)).toBe(expected);
+  });
+
+  it.each([
+    "/v1.0.0/",
+    "../v1.0.0/",
+    "v1.0.0/../evil/",
+    "./v1.0.0/",
+    "v1.0.0//extra/",
+    "https://evil.com/v1.0.0/",
+    "v1.0.0\\evil/",
+    "v1.0.0?foo=1",
+    "v1.0.0#frag",
+    "v1.0.0 with space/",
+    "v1.0.0\n/",
+  ])("rejects unsafe feedUrlPrefix %j", (raw) => {
+    expect(() => validateFeedUrlPrefix(raw)).toThrow(/feedUrlPrefix/iu);
+  });
+
+  it("generates deterministic SHA256SUMS (with .blockmap) and excludes manifests", () => {
     const rev = Object.fromEntries(
       Object.entries(SIX_TARGET_FILES).toReversed()
     );
-    const resA = runGen(SIX_TARGET_FILES, ALL_SIX);
-    const resB = runGen(rev, ALL_SIX);
+    const resA = runGen(SIX_TARGET_FILES, { expectPlatforms: ALL_SIX });
+    const resB = runGen(rev, { expectPlatforms: ALL_SIX });
     const outDir = path.dirname(resA.sha256sumsPath);
 
     expect(resA.sha256sums).toBe(resB.sha256sums);
     expect(resA.sha256sums).toContain(
-      `${KNOWN_ABC_SHA256}  Maltor_1.0.0_aarch64.app.tar.gz\n`
+      `${KNOWN_ABC_SHA256}  Maltor_1.0.0_arm64.zip\n`
     );
-    expect(resA.sha256sums).not.toMatch(/\.sig|SHA256SUMS|latest\.json/u);
-    expect(Object.keys(resA.latestJson.platforms)).toStrictEqual(ALL_SIX);
-    expect(
-      fs.existsSync(path.join(outDir, "download-manifest.json"))
-    ).toBeFalsy();
+    expect(resA.sha256sums).toContain("Maltor_1.0.0_arm64.zip.blockmap\n");
+    expect(resA.sha256sums).not.toMatch(
+      /SHA256SUMS|release-notes\.md|latest.*\.yml/u
+    );
+    expect(fs.existsSync(path.join(outDir, "latest.json"))).toBeFalsy();
   });
 
-  it("renders release-notes.md with Debian .deb arches and hidden updater files", () => {
+  it("emits all 4 electron-updater YAML feeds with exact SHA-512 and byte sizes", () => {
+    const res = runGen(SIX_TARGET_FILES, { expectPlatforms: ALL_SIX });
+    expect(Object.keys(res.feedPaths).toSorted()).toStrictEqual(EXPECTED_FEEDS);
+    expect(res.feeds["latest-mac.yml"]).toStrictEqual({
+      version: "1.0.0",
+      files: [
+        {
+          url: "Maltor_1.0.0_arm64.zip",
+          sha512: KNOWN_ABC_SHA512_B64,
+          size: 3,
+        },
+        {
+          url: "Maltor_1.0.0_x64.zip",
+          sha512: sha512B64("mac-x64-zip"),
+          size: Buffer.byteLength("mac-x64-zip"),
+        },
+      ],
+      path: "Maltor_1.0.0_arm64.zip",
+      sha512: KNOWN_ABC_SHA512_B64,
+      releaseDate: PUB_DATE,
+    });
+    expect(res.feeds["latest.yml"]?.files).toStrictEqual([
+      {
+        url: "Maltor_1.0.0_arm64-setup.exe",
+        sha512: sha512B64("win-arm64-exe"),
+        size: Buffer.byteLength("win-arm64-exe"),
+      },
+      {
+        url: "Maltor_1.0.0_x64-setup.exe",
+        sha512: sha512B64("win-x64-exe"),
+        size: Buffer.byteLength("win-x64-exe"),
+      },
+    ]);
+    expect({
+      x64: res.feeds["latest-linux.yml"]?.files,
+      arm64: res.feeds["latest-linux-arm64.yml"]?.files,
+    }).toStrictEqual({
+      x64: [
+        {
+          url: "Maltor_1.0.0_x64.AppImage",
+          sha512: sha512B64("linux-x64-appimage"),
+          size: Buffer.byteLength("linux-x64-appimage"),
+        },
+      ],
+      arm64: [
+        {
+          url: "Maltor_1.0.0_arm64.AppImage",
+          sha512: sha512B64("linux-arm64-appimage"),
+          size: Buffer.byteLength("linux-arm64-appimage"),
+        },
+      ],
+    });
+    const macYaml = fs.readFileSync(
+      res.feedPaths["latest-mac.yml"] ?? "",
+      "utf-8"
+    );
+    expect(macYaml).toBe(
+      [
+        `version: "1.0.0"`,
+        "files:",
+        `  - url: "Maltor_1.0.0_arm64.zip"`,
+        `    sha512: "${KNOWN_ABC_SHA512_B64}"`,
+        "    size: 3",
+        `  - url: "Maltor_1.0.0_x64.zip"`,
+        `    sha512: "${sha512B64("mac-x64-zip")}"`,
+        `    size: ${Buffer.byteLength("mac-x64-zip")}`,
+        `path: "Maltor_1.0.0_arm64.zip"`,
+        `sha512: "${KNOWN_ABC_SHA512_B64}"`,
+        `releaseDate: "${PUB_DATE}"`,
+        "",
+      ].join("\n")
+    );
+  });
+
+  it("prefixes feed YAML url and path when feedUrlPrefix is set (for R2 root manifests)", () => {
+    const res = runGen(SIX_TARGET_FILES, {
+      expectPlatforms: ALL_SIX,
+      feedUrlPrefix: "v1.0.0/",
+    });
+    expect(res.feeds["latest-mac.yml"]?.files.map((f) => f.url)).toStrictEqual([
+      "v1.0.0/Maltor_1.0.0_arm64.zip",
+      "v1.0.0/Maltor_1.0.0_x64.zip",
+    ]);
+    expect({
+      mac: res.feeds["latest-mac.yml"]?.path,
+      win: res.feeds["latest.yml"]?.path,
+      linuxX64: res.feeds["latest-linux.yml"]?.path,
+      linuxArm64: res.feeds["latest-linux-arm64.yml"]?.path,
+    }).toStrictEqual({
+      mac: "v1.0.0/Maltor_1.0.0_arm64.zip",
+      win: "v1.0.0/Maltor_1.0.0_arm64-setup.exe",
+      linuxX64: "v1.0.0/Maltor_1.0.0_x64.AppImage",
+      linuxArm64: "v1.0.0/Maltor_1.0.0_arm64.AppImage",
+    });
+    const macYaml = fs.readFileSync(
+      res.feedPaths["latest-mac.yml"] ?? "",
+      "utf-8"
+    );
+    expect(macYaml).toContain(`url: "v1.0.0/Maltor_1.0.0_arm64.zip"`);
+    expect(macYaml).toContain(`path: "v1.0.0/Maltor_1.0.0_arm64.zip"`);
+  });
+
+  it("renders release-notes.md with user installers, standalone daemon, and hidden updater files", () => {
     const res = runGen(SIX_TARGET_FILES);
     const notes = fs.readFileSync(res.releaseNotesPath, "utf-8");
-
-    expect(notes).toContain("Apple Silicon (aarch64)");
-    expect(notes).toContain("Maltor_1.0.0_amd64.deb");
-    expect(notes).toContain("Maltor_1.0.0_arm64.deb");
-    expect(notes).toContain("Standalone Daemon");
-    expect(notes).not.toMatch(/\.app\.tar\.gz|latest\.json|\.sig/u);
+    const [desktopSection = "", daemonSection = ""] = notes.split("<details>");
+    const expectedDesktop = [
+      "Apple Silicon (arm64)",
+      "Maltor_1.0.0_arm64.dmg",
+      "Maltor_1.0.0_x64.dmg",
+      "Maltor_1.0.0_x64-setup.exe",
+      "Maltor_1.0.0_arm64-setup.exe",
+      "Maltor_1.0.0_amd64.deb",
+      "Maltor_1.0.0_arm64.deb",
+      "Maltor_1.0.0_x64.AppImage",
+      "Maltor_1.0.0_arm64.AppImage",
+    ];
+    expect(
+      expectedDesktop.every((s) => desktopSection.includes(s))
+    ).toBeTruthy();
+    // Hide internal macOS .zip updater archives, .blockmap files, and latest*.yml from user download table
+    expect(desktopSection).not.toMatch(/\.zip|\.blockmap|latest.*\.yml/u);
+    expect(daemonSection).toContain("Standalone Daemon");
+    expect(daemonSection).toContain(
+      "maltord-1.0.0-aarch64-apple-darwin.tar.gz"
+    );
+    expect(daemonSection).toContain("maltord-1.0.0-x86_64-pc-windows-msvc.zip");
   });
 
   it.each<[string, Record<string, string>, string[] | undefined, RegExp]>([
     ["empty artifacts directory", {}, undefined, /no release artifacts/iu],
     [
-      "missing .sig file",
-      { "Maltor_1.0.0_aarch64.app.tar.gz": "x" },
+      "macOS arm64 updater named aarch64 (missing 'arm64' for MacUpdater.js:31)",
+      { "Maltor_1.0.0_aarch64.zip": "x" },
       undefined,
-      /missing signature/iu,
-    ],
-    [
-      "empty .sig file",
-      {
-        "Maltor_1.0.0_aarch64.app.tar.gz": "x",
-        "Maltor_1.0.0_aarch64.app.tar.gz.sig": " \n\t ",
-      },
-      undefined,
-      /empty/iu,
+      /arm64/iu,
     ],
     [
       "duplicate updater key",
       {
-        "Maltor_1.0.0_x64.msi": "m",
-        "Maltor_1.0.0_x64.msi.sig": "s1",
-        "Maltor_1.0.0_x64-setup.exe": "e",
-        "Maltor_1.0.0_x64-setup.exe.sig": "s2",
+        "Maltor_1.0.0_x64-setup.exe": "e1",
+        "Maltor_1.0.0_x86_64-setup.exe": "e2",
       },
       undefined,
       /duplicate updater platform/iu,
@@ -168,32 +333,38 @@ describe("release artifact generator", () => {
     [
       "missing expectPlatforms target",
       {
-        "Maltor_1.0.0_aarch64.app.tar.gz": "x",
-        "Maltor_1.0.0_aarch64.app.tar.gz.sig": "s",
+        "Maltor_1.0.0_arm64.zip": "x",
       },
-      ["darwin-aarch64", "linux-x86_64"],
-      /missing required.*linux-x86_64/iu,
+      ["darwin-arm64", "linux-x64"],
+      /missing required.*linux-x64/iu,
     ],
   ])("fails closed on %s", (_label, files, expectPlatforms, expected) => {
-    expect(() => runGen(files, expectPlatforms)).toThrow(expected);
+    expect(() => runGen(files, { expectPlatforms })).toThrow(expected);
   });
 
   it("rejects symlinks inside artifacts directory", () => {
     const root = makeFixture({
       "outside.dmg": "outside",
-      "artifacts/Maltor_1.0.0_aarch64.dmg": "real",
+      "artifacts/Maltor_1.0.0_arm64.dmg": "real",
     });
-    fs.symlinkSync(
-      path.join(root, "outside.dmg"),
-      path.join(root, "artifacts", "evil.dmg")
-    );
+    try {
+      fs.symlinkSync(
+        path.join(root, "outside.dmg"),
+        path.join(root, "artifacts", "evil.dmg")
+      );
+    } catch (error) {
+      if (isSymlinkPermissionError(error)) {
+        return;
+      }
+      throw error;
+    }
     expect(() =>
       generateReleaseArtifacts({
         version: "1.0.0",
         artifactsDir: path.join(root, "artifacts"),
         outDir: makeFixture({}),
         primaryBaseUrl: BASE_URL,
-        pubDate: "2026-12-26T00:00:00.000Z",
+        pubDate: PUB_DATE,
       })
     ).toThrow(/symlink/iu);
   });
