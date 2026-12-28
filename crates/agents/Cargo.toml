@@ -27,6 +27,7 @@ tokio-util = { workspace = true, features = ["compat"] }
 uuid.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = [
   "fs",

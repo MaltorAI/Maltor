@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 
 import { act } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "../components/ui/button";
+import {
+  requireEl as requireHtmlElement,
+  setupDomHarness,
+} from "../testing/render";
 import {
   SidebarBranch,
   SidebarChildItem,
@@ -13,8 +15,6 @@ import {
   SidebarItem,
   SidebarRail,
 } from "./sidebar-rail";
-
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 interface MockObserverRecord {
   notify: ResizeObserverCallback;
@@ -145,17 +145,6 @@ const setScrollMetrics = (
   });
 };
 
-const requireHtmlElement = (
-  root: ParentNode,
-  selector: string
-): HTMLElement => {
-  const el = root.querySelector(selector);
-  if (!(el instanceof HTMLElement)) {
-    throw new TypeError(`Expected HTMLElement matching "${selector}"`);
-  }
-  return el;
-};
-
 const getRovingTriggers = (root: ParentNode): HTMLElement[] => [
   ...root.querySelectorAll<HTMLElement>(
     '[data-slot="sidebar-rail-scroll-content"] [data-slot="sidebar-item-trigger"]:not([disabled]):not([aria-disabled="true"]), [data-slot="sidebar-rail-scroll-content"] [data-slot="sidebar-group-toggle"]:not([disabled]):not([aria-disabled="true"])'
@@ -174,48 +163,38 @@ const flushMutations = async (): Promise<void> => {
 };
 
 describe("sidebar-rail", () => {
-  let container: HTMLDivElement;
-  let root: Root;
   let originalMatchMedia: typeof window.matchMedia;
   let coarsePointerQuery: MockMediaQueryController;
+  const dom = setupDomHarness({
+    beforeEach: () => {
+      observerRecords.length = 0;
+      globalThis.ResizeObserver = MockResizeObserver;
 
-  beforeEach(() => {
-    observerRecords.length = 0;
-    globalThis.ResizeObserver = MockResizeObserver;
-
-    originalMatchMedia = globalThis.window.matchMedia;
-    coarsePointerQuery = createMockMediaQuery("(pointer: coarse)", false);
-    Object.defineProperty(globalThis.window, "matchMedia", {
-      configurable: true,
-      value: vi.fn<(query: string) => MockMediaQueryList>((query: string) => {
-        if (query === "(pointer: coarse)") {
-          return coarsePointerQuery.list;
-        }
-        return createMockMediaQuery(query, false).list;
-      }),
-    });
-
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-    globalThis.ResizeObserver = OriginalResizeObserver;
-    Object.defineProperty(globalThis.window, "matchMedia", {
-      configurable: true,
-      value: originalMatchMedia,
-    });
-    vi.restoreAllMocks();
+      originalMatchMedia = globalThis.window.matchMedia;
+      coarsePointerQuery = createMockMediaQuery("(pointer: coarse)", false);
+      Object.defineProperty(globalThis.window, "matchMedia", {
+        configurable: true,
+        value: vi.fn<(query: string) => MockMediaQueryList>((query: string) => {
+          if (query === "(pointer: coarse)") {
+            return coarsePointerQuery.list;
+          }
+          return createMockMediaQuery(query, false).list;
+        }),
+      });
+    },
+    afterEach: () => {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+      Object.defineProperty(globalThis.window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+      vi.restoreAllMocks();
+    },
   });
 
   it("renders three zones in order, keeps footer borderless, and compacts top zone at <= 600px", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail
           bottom={<span data-testid="footer-slot">Settings · Online</span>}
           top={<span data-testid="top-slot">Quick Entries</span>}
@@ -225,13 +204,16 @@ describe("sidebar-rail", () => {
       );
     });
 
-    const rail = requireHtmlElement(container, '[data-slot="sidebar-rail"]');
+    const rail = requireHtmlElement(
+      dom.container,
+      '[data-slot="sidebar-rail"]'
+    );
     const topZone = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-rail-top"]'
     );
     const scrollZone = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-rail-scroll"]'
     );
     const scrollArea = requireHtmlElement(
@@ -243,7 +225,7 @@ describe("sidebar-rail", () => {
       '[data-slot="scroll-area-viewport"]'
     );
     const bottomZone = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-rail-bottom"]'
     );
 
@@ -297,7 +279,7 @@ describe("sidebar-rail", () => {
     const shortAttrAt720 = rail.dataset.shortWindow;
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail
           bottom={<span>Footer</span>}
           shortWindow
@@ -312,7 +294,7 @@ describe("sidebar-rail", () => {
       compactAt580,
       compactAt720,
       overrideCompact: requireHtmlElement(
-        container,
+        dom.container,
         '[data-slot="sidebar-rail-top"]'
       ).dataset.compactTop,
       shortAttrAt580,
@@ -328,7 +310,7 @@ describe("sidebar-rail", () => {
 
   it("toggles top and bottom scroll edge-fade attributes across scroll positions and non-overflow", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail>
           <div>Scrollable content</div>
         </SidebarRail>
@@ -336,7 +318,7 @@ describe("sidebar-rail", () => {
     });
 
     const scrollZone = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-rail-scroll"]'
     );
     const scrollViewport = requireHtmlElement(
@@ -344,7 +326,7 @@ describe("sidebar-rail", () => {
       '[data-slot="scroll-area-viewport"]'
     );
     const scrollContent = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-rail-scroll-content"]'
     );
 
@@ -401,7 +383,7 @@ describe("sidebar-rail", () => {
     const onSelect = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup label="Global">
             <SidebarItem onClick={onSelect}>Inbox</SidebarItem>
@@ -411,13 +393,13 @@ describe("sidebar-rail", () => {
     });
 
     const desktopButton = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-item-trigger"]'
     );
     const desktopHasH8 = desktopButton.className.split(/\s+/u).includes("h-8");
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="touch">
           <SidebarGroup label="Global">
             <SidebarItem onClick={onSelect}>Inbox</SidebarItem>
@@ -427,13 +409,13 @@ describe("sidebar-rail", () => {
     });
 
     const touchButton = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-item-trigger"]'
     );
     const touchHasH11 = touchButton.className.split(/\s+/u).includes("h-11");
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="auto">
           <SidebarGroup label="Global">
             <SidebarItem onClick={onSelect}>Inbox</SidebarItem>
@@ -443,7 +425,7 @@ describe("sidebar-rail", () => {
     });
 
     const autoInitialClasses = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-item-trigger"]'
     ).className.split(/\s+/u);
 
@@ -452,7 +434,7 @@ describe("sidebar-rail", () => {
     });
 
     const autoTouchClasses = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-item-trigger"]'
     ).className.split(/\s+/u);
 
@@ -461,7 +443,7 @@ describe("sidebar-rail", () => {
     });
 
     const autoBackToDesktopClasses = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-item-trigger"]'
     ).className.split(/\s+/u);
 
@@ -485,7 +467,7 @@ describe("sidebar-rail", () => {
     const onMoreClick = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup
             label="Projects"
@@ -528,12 +510,17 @@ describe("sidebar-rail", () => {
       );
     });
 
-    const group = requireHtmlElement(container, '[data-slot="sidebar-group"]');
+    const group = requireHtmlElement(
+      dom.container,
+      '[data-slot="sidebar-group"]'
+    );
     const list = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-group-list"]'
     );
-    const items = [...container.querySelectorAll('[data-slot="sidebar-item"]')];
+    const items = [
+      ...dom.container.querySelectorAll('[data-slot="sidebar-item"]'),
+    ];
     const [buttonItem, linkItem, staticItem] = items;
     if (
       !(buttonItem instanceof HTMLElement) ||
@@ -642,7 +629,7 @@ describe("sidebar-rail", () => {
     const onSelect = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup label="Foundations">
             <SidebarItem active onClick={onSelect}>
@@ -654,7 +641,7 @@ describe("sidebar-rail", () => {
     });
 
     const trigger = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-item-trigger"]'
     );
     const childSlots = [...trigger.children].map((node) =>
@@ -670,7 +657,7 @@ describe("sidebar-rail", () => {
     const onParentClick = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup label="Workspace">
             <SidebarItem onClick={onParentClick}>Parent Thread</SidebarItem>
@@ -709,7 +696,7 @@ describe("sidebar-rail", () => {
     });
 
     const branch = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-branch"]'
     );
     const childItems = [
@@ -819,7 +806,7 @@ describe("sidebar-rail", () => {
     }));
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup label="Recent" maxVisible={5}>
             {items.map((item) => (
@@ -833,10 +820,10 @@ describe("sidebar-rail", () => {
     });
 
     const initialLabels = [
-      ...container.querySelectorAll('[data-slot="sidebar-item-label"]'),
+      ...dom.container.querySelectorAll('[data-slot="sidebar-item-label"]'),
     ].map((node) => node.textContent);
     const toggleBtn = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="sidebar-group-toggle"]'
     );
     const initialToggleText = toggleBtn.textContent;
@@ -846,7 +833,7 @@ describe("sidebar-rail", () => {
     });
 
     const expandedLabels = [
-      ...container.querySelectorAll('[data-slot="sidebar-item-label"]'),
+      ...dom.container.querySelectorAll('[data-slot="sidebar-item-label"]'),
     ].map((node) => node.textContent);
     const expandedToggleText = toggleBtn.textContent;
 
@@ -876,7 +863,7 @@ describe("sidebar-rail", () => {
       const onSelect = vi.fn<() => void>();
 
       act(() => {
-        root.render(
+        dom.root.render(
           <SidebarRail density="desktop">
             <SidebarGroup label="Sessions">
               <SidebarItem
@@ -892,7 +879,10 @@ describe("sidebar-rail", () => {
         );
       });
 
-      const item = requireHtmlElement(container, '[data-slot="sidebar-item"]');
+      const item = requireHtmlElement(
+        dom.container,
+        '[data-slot="sidebar-item"]'
+      );
 
       act(() => {
         item.dispatchEvent(
@@ -948,7 +938,7 @@ describe("sidebar-rail", () => {
 
       // Touch density never opens hover preview.
       act(() => {
-        root.render(
+        dom.root.render(
           <SidebarRail density="touch">
             <SidebarGroup label="Sessions">
               <SidebarItem
@@ -964,7 +954,7 @@ describe("sidebar-rail", () => {
         );
       });
       const touchItem = requireHtmlElement(
-        container,
+        dom.container,
         '[data-slot="sidebar-item"]'
       );
       act(() => {
@@ -1005,7 +995,7 @@ describe("sidebar-rail", () => {
     const onSelect = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup label="Items" maxVisible={3}>
             <SidebarItem onClick={onSelect}>First</SidebarItem>
@@ -1022,7 +1012,7 @@ describe("sidebar-rail", () => {
     });
 
     const readTabState = () =>
-      getRovingTriggers(container).map((el) => ({
+      getRovingTriggers(dom.container).map((el) => ({
         focused: document.activeElement === el,
         label: el.textContent,
         tabIndex: el.tabIndex,
@@ -1030,13 +1020,13 @@ describe("sidebar-rail", () => {
 
     // Initial state: only the active enabled item holds tabIndex 0.
     const initial = readTabState();
-    const first = getRovingTriggers(container).find(
+    const first = getRovingTriggers(dom.container).find(
       (el) => el.textContent === "First"
     );
-    const active = getRovingTriggers(container).find(
+    const active = getRovingTriggers(dom.container).find(
       (el) => el.textContent === "Active"
     );
-    const toggle = getRovingTriggers(container).find(
+    const toggle = getRovingTriggers(dom.container).find(
       (el) => el.dataset.slot === "sidebar-group-toggle"
     );
     if (!first || !active || !toggle) {
@@ -1101,11 +1091,11 @@ describe("sidebar-rail", () => {
     act(() => {
       active.focus();
     });
-    const zeroTabStopsAfterFocus = getRovingTriggers(container).filter(
+    const zeroTabStopsAfterFocus = getRovingTriggers(dom.container).filter(
       (el) => el.tabIndex === 0
     ).length;
     const disabledTrigger = [
-      ...container.querySelectorAll<HTMLElement>(
+      ...dom.container.querySelectorAll<HTMLElement>(
         '[data-slot="sidebar-item-trigger"]'
       ),
     ].find((el) => el.textContent === "Disabled");
@@ -1159,7 +1149,7 @@ describe("sidebar-rail", () => {
     const onSelect = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SidebarRail density="desktop">
           <SidebarGroup label="Projects" maxVisible={2}>
             <SidebarItem onClick={onSelect}>Top 1</SidebarItem>
@@ -1179,9 +1169,9 @@ describe("sidebar-rail", () => {
     });
 
     const labels = [
-      ...container.querySelectorAll('[data-slot="sidebar-item-label"]'),
+      ...dom.container.querySelectorAll('[data-slot="sidebar-item-label"]'),
     ].map((node) => node.textContent);
-    const triggers = getRovingTriggers(container);
+    const triggers = getRovingTriggers(dom.container);
     const tabStops = triggers
       .filter((el) => el.tabIndex === 0)
       .map((el) => el.textContent);
@@ -1202,7 +1192,7 @@ describe("sidebar-rail", () => {
       includeC?: boolean;
     }) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <SidebarRail density="desktop">
             <SidebarGroup label="Dynamic">
               <SidebarItem
@@ -1232,22 +1222,22 @@ describe("sidebar-rail", () => {
 
     renderList({ activeId: "a" });
     await flushMutations();
-    const initialStops = getZeroTabStopLabels(container);
+    const initialStops = getZeroTabStopLabels(dom.container);
 
     // Moving active externally re-homes tabIndex=0 without focus inside the rail.
     renderList({ activeId: "c" });
     await flushMutations();
-    const afterActiveMove = getZeroTabStopLabels(container);
+    const afterActiveMove = getZeroTabStopLabels(dom.container);
 
     // Unmounting the current tabIndex=0 stop re-homes to the first enabled trigger.
     renderList({ activeId: null, includeC: false });
     await flushMutations();
-    const afterUnmount = getZeroTabStopLabels(container);
+    const afterUnmount = getZeroTabStopLabels(dom.container);
 
     // Disabling the current tabIndex=0 button re-homes to the enabled link.
     renderList({ aDisabled: true, activeId: null, includeC: false });
     await flushMutations();
-    const afterButtonDisabled = getZeroTabStopLabels(container);
+    const afterButtonDisabled = getZeroTabStopLabels(dom.container);
 
     // Applying aria-disabled="true" to the current link stop re-homes to Item C.
     renderList({
@@ -1257,7 +1247,7 @@ describe("sidebar-rail", () => {
       includeC: true,
     });
     await flushMutations();
-    const afterLinkAriaDisabled = getZeroTabStopLabels(container);
+    const afterLinkAriaDisabled = getZeroTabStopLabels(dom.container);
 
     expect({
       afterActiveMove,
@@ -1276,7 +1266,7 @@ describe("sidebar-rail", () => {
 
   it("preserves data-button and data-variant when Button receives a custom data-slot", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <div>
           <Button data-slot="custom-action">Confirm</Button>
           <Button data-slot="custom-danger" variant="destructive">
@@ -1287,11 +1277,11 @@ describe("sidebar-rail", () => {
     });
 
     const confirmBtn = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="custom-action"]'
     );
     const dangerBtn = requireHtmlElement(
-      container,
+      dom.container,
       '[data-slot="custom-danger"]'
     );
 

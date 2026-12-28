@@ -1,18 +1,14 @@
 // @vitest-environment happy-dom
 
 import type { ReactElement } from "react";
-import { act } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { requireEl, setupDomHarness } from "../../testing/render";
 import { Button } from "./button";
 import { Select, SelectTrigger, SelectValue } from "./select";
 import { Switch } from "./switch";
 import { Tabs, TabsList, TabsTrigger } from "./tabs";
 import { Toggle } from "./toggle";
-
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 interface TouchTargetCase {
   readonly name: string;
@@ -160,32 +156,13 @@ const CASES: readonly TouchTargetCase[] = [
 ];
 
 describe("coarse-pointer 44px touch targets", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-  });
+  const dom = setupDomHarness();
 
   it.each(CASES)(
     "preserves compact desktop sizing while expanding $name to >=44x44px on coarse pointers",
     ({ selector, pseudo, expectedDesktopClasses, render }) => {
-      act(() => {
-        root.render(render());
-      });
-      const el = container.querySelector(selector);
-      if (!(el instanceof HTMLElement)) {
-        throw new TypeError(`Expected HTMLElement matching "${selector}"`);
-      }
+      dom.render(render());
+      const el = requireEl(dom.container, selector);
 
       const tokens = new Set(el.className.split(/\s+/u).filter(Boolean));
       const requiredCoarseClasses = [

@@ -17,21 +17,14 @@ use maltor_contract::events::ws::{
 use maltor_contract::ids::DaemonInstanceId;
 use maltor_contract::rpc::approvals::ApprovalListPendingOutput;
 use maltor_contract::rpc::projects::{Project, ProjectDeleteOutput, ProjectListOutput};
-use maltor_contract::rpc::system::{
-    SystemCapabilities, SystemEchoOutput, SystemHealthOutput, SystemInfoOutput,
-};
+use maltor_contract::rpc::system::{SystemEchoOutput, SystemHealthOutput, SystemInfoOutput};
 use maltor_contract::rpc::threads::{
     Thread, ThreadGetOutput, ThreadInterruptOutput, ThreadListEventsOutput, ThreadListOutput,
     ThreadSendMessageOutput,
 };
-use maltor_daemon_core::domains::{
-    DomainServices, DomainServicesConfig, StaticCommandLaunchResolver,
-};
-use maltor_daemon_core::pty::{PtyCreateOptions, PtyPool, PtyPoolOptions};
-use maltor_daemon_core::runtime::{DaemonEnvMode, OriginHostPolicy, TokenStore};
-use maltor_daemon_core::spawner::RegistryAgentSpawner;
+use maltor_daemon_core::pty::PtyCreateOptions;
+use maltor_daemon_core::runtime::DaemonEnvMode;
 use maltor_daemon_core::storage::{StorageClient, StorageOpenOptions};
-use maltor_process::ProcessRegistry;
 use maltord::ws::WsHub;
 use maltord::{MaltordState, build_maltord_router_with_ws_hub};
 use serde_json::{Value, json};
@@ -124,42 +117,17 @@ impl TestServer {
         let addr = listener.local_addr().expect("local_addr");
         let host_header = format!("127.0.0.1:{}", addr.port());
 
-        let daemon_instance_id = DaemonInstanceId::new(instance_name).unwrap();
-        let registry = ProcessRegistry::new();
-        let spawner = Arc::new(RegistryAgentSpawner::new(registry.clone()));
-        let resolver = Arc::new(StaticCommandLaunchResolver::new(
-            node_command(),
-            vec![fake_acp_agent_path().to_string_lossy().into_owned()],
-        ));
-
-        let domains = DomainServices::new(DomainServicesConfig::new(
-            daemon_instance_id.clone(),
-            storage,
-            spawner,
-            resolver,
-        ));
-        let pty_pool = PtyPool::new(PtyPoolOptions::default());
-        let token_store = Arc::new(TokenStore::new(Some(TEST_TOKEN.to_owned())).unwrap());
-        let origin_host_policy = Arc::new(
-            OriginHostPolicy::for_bind("127.0.0.1", addr.port(), mode, extra_allowed_origins)
-                .unwrap(),
-        );
-        let capabilities = SystemCapabilities {
-            acp_v1: true,
-            mcp_streamable_http: true,
-            pty: true,
-            web_static: false,
-        };
-
-        let mut state = MaltordState::new(
-            daemon_instance_id,
-            domains,
-            pty_pool,
-            registry,
-            token_store,
-            origin_host_policy,
-            capabilities,
-        );
+        let mut state =
+            crate::common::build_test_maltord_state(crate::common::TestMaltordStateConfig {
+                instance_name: instance_name.to_owned(),
+                port: addr.port(),
+                mode,
+                token: TEST_TOKEN.to_owned(),
+                extra_allowed_origins,
+                storage,
+                command: node_command(),
+                args: vec![fake_acp_agent_path().to_string_lossy().into_owned()],
+            });
         state.ws_auth_timeout = ws_auth_timeout;
         state.ws_ring_capacity = ws_ring_capacity;
         state.pty_coalesce_window = pty_coalesce_window;

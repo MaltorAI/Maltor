@@ -412,4 +412,37 @@ mod tests {
         assert_eq!(valid.all_proxy().map(ProxyUrl::scheme), Some("socks5h"));
         assert_eq!(valid.extra_no_proxy(), &[".internal.corp".to_owned()]);
     }
+
+    mod prop_tests {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(64))]
+
+            #[test]
+            fn prop_merge_no_proxy_never_emits_cidr_or_whitespace_and_keeps_required_literals(
+                existing in proptest::option::of("[a-zA-Z0-9.,/\\s:-]{0,80}"),
+                extras in proptest::collection::vec("[a-zA-Z0-9.,/\\s:-]{0,40}", 0..6),
+            ) {
+                let extra_refs: Vec<&str> = extras.iter().map(String::as_str).collect();
+                let merged = maltor_agents::merge_no_proxy_values(existing.as_deref(), &extra_refs);
+
+                let tokens: Vec<&str> = merged.split(',').collect();
+                for token in &tokens {
+                    prop_assert!(!token.contains('/'), "CIDR token leaked: {token:?} in {merged:?}");
+                    prop_assert!(
+                        !token.chars().any(|c| c.is_whitespace() || c.is_control()),
+                        "whitespace/control leaked: {token:?} in {merged:?}"
+                    );
+                }
+                for required in REQUIRED_NO_PROXY_ENTRIES {
+                    prop_assert!(
+                        tokens.contains(&required),
+                        "missing required literal {required:?} in {merged:?}"
+                    );
+                }
+            }
+        }
+    }
 }

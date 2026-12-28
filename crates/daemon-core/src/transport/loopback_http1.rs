@@ -462,4 +462,50 @@ mod tests {
             ))
         );
     }
+
+    mod prop_tests {
+        use super::*;
+        use proptest::prelude::*;
+
+        fn encode_chunked(data: &[u8], chunk_sizes: &[usize]) -> Vec<u8> {
+            let mut out = Vec::new();
+            let mut pos = 0usize;
+            let mut idx = 0usize;
+            while pos < data.len() {
+                let size = chunk_sizes[idx % chunk_sizes.len()].max(1);
+                idx += 1;
+                let end = (pos + size).min(data.len());
+                let slice = &data[pos..end];
+                out.extend_from_slice(format!("{:x}\r\n", slice.len()).as_bytes());
+                out.extend_from_slice(slice);
+                out.extend_from_slice(b"\r\n");
+                pos = end;
+            }
+            out.extend_from_slice(b"0\r\n\r\n");
+            out
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(64))]
+
+            #[test]
+            fn prop_decode_chunked_body_roundtrips_arbitrary_chunks_and_enforces_limit(
+                payload in proptest::collection::vec(any::<u8>(), 0..256),
+                chunk_sizes in proptest::collection::vec(1usize..32, 1..16),
+            ) {
+                let encoded = encode_chunked(&payload, &chunk_sizes);
+                let decoded = decode_chunked_body(&encoded, payload.len().max(1)).expect("valid chunked");
+                prop_assert_eq!(decoded, payload.clone());
+
+                if !payload.is_empty() {
+                    let too_small = payload.len() - 1;
+                    let err = decode_chunked_body(&encoded, too_small);
+                    prop_assert!(
+                        matches!(err, Err(LoopbackHttp1Error::ResponseTooLarge { limit }) if limit == too_small),
+                        "expected ResponseTooLarge({too_small}), got {err:?}"
+                    );
+                }
+            }
+        }
+    }
 }

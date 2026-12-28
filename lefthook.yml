@@ -4,10 +4,10 @@ pre-commit:
       glob: "**/*.rs"
       run: cargo fmt --all -- --check
     fmt-check:
-      glob: "*.{ts,tsx,js,mjs,cjs,json,css,md,yml,yaml}"
-      run: pnpm fmt:check
+      glob: "**/*.{ts,tsx,js,mjs,cjs,json,css,md,yml,yaml}"
+      run: pnpm exec oxfmt --check {staged_files}
     lint:
-      glob: "*.{ts,tsx,js,mjs,cjs}"
+      glob: "**/*.{ts,tsx,js,mjs,cjs}"
       run: pnpm lint
 
 commit-msg:
@@ -18,5 +18,8 @@ commit-msg:
 pre-push:
   commands:
     test:
-      glob: "*.{ts,tsx,js,mjs,cjs,json}"
+      glob: "**/*.{ts,tsx,js,mjs,cjs,json}"
       run: pnpm test
+    rust-test:
+      glob: "{**/*.rs,Cargo.toml,Cargo.lock}"
+      run: cargo test --workspace --quiet

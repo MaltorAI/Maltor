@@ -5,15 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use maltor_contract::errors::{DomainErrorEnvelope, ErrorCode};
-use maltor_contract::ids::DaemonInstanceId;
-use maltor_contract::rpc::system::SystemCapabilities;
-use maltor_daemon_core::ProcessRegistry;
-use maltor_daemon_core::domains::{
-    DomainServices, DomainServicesConfig, StaticCommandLaunchResolver,
-};
-use maltor_daemon_core::pty::{PtyPool, PtyPoolOptions};
-use maltor_daemon_core::runtime::{DaemonEnvMode, OriginHostPolicy, TokenStore};
-use maltor_daemon_core::spawner::RegistryAgentSpawner;
+use maltor_daemon_core::runtime::DaemonEnvMode;
 use maltor_daemon_core::storage::StorageClient;
 use maltord::MaltordState;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -138,35 +130,16 @@ fn extract_jsonrpc_body(raw_body: &str) -> serde_json::Value {
 
 async fn make_test_state(port: u16) -> MaltordState {
     let storage = StorageClient::open_in_memory().await.unwrap();
-    let registry = ProcessRegistry::new();
-    let spawner = Arc::new(RegistryAgentSpawner::new(registry.clone()));
-    let resolver = Arc::new(StaticCommandLaunchResolver::new("/bin/true", Vec::new()));
-    let instance_id = DaemonInstanceId::new("daemon-mcp-test").unwrap();
-    let domains = DomainServices::new(DomainServicesConfig::new(
-        instance_id.clone(),
+    crate::common::build_test_maltord_state(crate::common::TestMaltordStateConfig {
+        instance_name: "daemon-mcp-test".to_owned(),
+        port,
+        mode: DaemonEnvMode::Test,
+        token: "primary-secret-token".to_owned(),
+        extra_allowed_origins: vec![],
         storage,
-        spawner,
-        resolver,
-    ));
-    let pty_pool = PtyPool::new(PtyPoolOptions::default());
-    let token_store = Arc::new(TokenStore::new(Some("primary-secret-token".to_owned())).unwrap());
-    let origin_host_policy = Arc::new(
-        OriginHostPolicy::for_bind("127.0.0.1", port, DaemonEnvMode::Test, vec![]).unwrap(),
-    );
-    MaltordState::new(
-        instance_id,
-        domains,
-        pty_pool,
-        registry,
-        token_store,
-        origin_host_policy,
-        SystemCapabilities {
-            acp_v1: true,
-            mcp_streamable_http: true,
-            pty: true,
-            web_static: false,
-        },
-    )
+        command: "/bin/true".to_owned(),
+        args: Vec::new(),
+    })
 }
 
 async fn spawn_router(router: axum::Router) -> (u16, tokio::task::JoinHandle<()>) {

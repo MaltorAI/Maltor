@@ -1037,11 +1037,34 @@ mod tests {
         );
 
         hub.shutdown();
-        tokio::time::sleep(Duration::from_millis(120)).await;
+        // Wait for shutdown signal to be delivered to the spawned heartbeat task, then confirm no
+        // further heartbeat snapshots are published across a full clamped cadence window (50ms).
+        let mut shutdown_check = hub.subscribe_shutdown();
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            shutdown_check.wait_for(|stopped| *stopped),
+        )
+        .await
+        .expect("shutdown signal must propagate promptly")
+        .expect("shutdown watch channel must remain open");
         let seq_after_shutdown = hub.inner.hub_state.lock().unwrap().channels
             [channel_index(WsChannel::HostStatus)]
         .latest_seq;
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        let _ = tokio::time::timeout(
+            MIN_HOST_STATUS_HEARTBEAT_INTERVAL + Duration::from_millis(20),
+            async {
+                loop {
+                    let current = hub.inner.hub_state.lock().unwrap().channels
+                        [channel_index(WsChannel::HostStatus)]
+                    .latest_seq;
+                    if current != seq_after_shutdown {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            },
+        )
+        .await;
         let seq_later = hub.inner.hub_state.lock().unwrap().channels
             [channel_index(WsChannel::HostStatus)]
         .latest_seq;

@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 
 import { act, useState } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import {
+  requireButton as requireDomButton,
+  requireEl as requireDomEl,
+  requireImage as requireDomImage,
+  setupDomHarness,
+} from "../../testing/render";
 import type {
   ComposerImageLightboxProps,
   ComposerLightboxImage,
@@ -18,8 +22,6 @@ import {
   MIN_LIGHTBOX_SCALE,
   zoomAtCursor,
 } from "./image-lightbox";
-
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const IMAGES: readonly ComposerLightboxImage[] = [
   {
@@ -46,29 +48,14 @@ const IMAGES: readonly ComposerLightboxImage[] = [
   },
 ];
 
-const requireEl = (selector: string): HTMLElement => {
-  const el = document.body.querySelector(selector);
-  if (!(el instanceof HTMLElement)) {
-    throw new TypeError(`Expected HTMLElement matching "${selector}"`);
-  }
-  return el;
-};
+const requireEl = (selector: string): HTMLElement =>
+  requireDomEl(document.body, selector);
 
-const requireImage = (selector: string): HTMLImageElement => {
-  const el = document.body.querySelector(selector);
-  if (!(el instanceof HTMLImageElement)) {
-    throw new TypeError(`Expected HTMLImageElement matching "${selector}"`);
-  }
-  return el;
-};
+const requireImage = (selector: string): HTMLImageElement =>
+  requireDomImage(document.body, selector);
 
-const requireButton = (selector: string): HTMLButtonElement => {
-  const el = document.body.querySelector(selector);
-  if (!(el instanceof HTMLButtonElement)) {
-    throw new TypeError(`Expected HTMLButtonElement matching "${selector}"`);
-  }
-  return el;
-};
+const requireButton = (selector: string): HTMLButtonElement =>
+  requireDomButton(document.body, selector);
 
 const requireButtonByLabel = (label: string): HTMLButtonElement => {
   const el = document.body.querySelector(`button[aria-label="${label}"]`);
@@ -386,26 +373,15 @@ describe("lightbox GPU math helpers", () => {
 });
 
 describe(ComposerImageLightbox, () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-    vi.restoreAllMocks();
+  const dom = setupDomHarness({
+    afterEach: () => {
+      vi.restoreAllMocks();
+    },
   });
 
   const renderLightbox = (props: ComposerImageLightboxProps): void => {
     act(() => {
-      root.render(<ComposerImageLightbox {...props} />);
+      dom.root.render(<ComposerImageLightbox {...props} />);
     });
   };
 
@@ -688,7 +664,7 @@ describe(ComposerImageLightbox, () => {
 
   it("wraps gallery navigation via buttons and resets zoom", () => {
     act(() => {
-      root.render(<GalleryHarness />);
+      dom.root.render(<GalleryHarness />);
     });
 
     const canvas = requireEl('[data-slot="image-lightbox-canvas"]');
@@ -719,7 +695,7 @@ describe(ComposerImageLightbox, () => {
 
   it("wraps gallery navigation via Arrow keys in capture phase and ignores modified keys", () => {
     act(() => {
-      root.render(<GalleryHarness />);
+      dom.root.render(<GalleryHarness />);
     });
 
     act(() => {
@@ -755,7 +731,7 @@ describe(ComposerImageLightbox, () => {
     const removedIds: string[] = [];
 
     act(() => {
-      root.render(
+      dom.root.render(
         <RemovableHarness
           initialIndex={1}
           onRemoved={(id) => {
@@ -783,7 +759,7 @@ describe(ComposerImageLightbox, () => {
     const onRestoreFocus = vi.fn<() => void>();
 
     act(() => {
-      root.render(
+      dom.root.render(
         <RemovableHarness
           initialIndex={2}
           onRemoved={(id) => {

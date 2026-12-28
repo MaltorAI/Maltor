@@ -254,12 +254,15 @@ fn sidecar_ready_stdout_and_stdin_eof_stop_cleanly_without_leaking_token() {
     let mut harness = SidecarHarness::spawn_piped("0", &[]);
     let (_frame, meta) = harness.wait_ready();
 
-    // Must remain alive while parent keeps stdin open.
-    thread::sleep(Duration::from_millis(200));
-    assert!(
-        harness.is_running(),
-        "maltord exited before parent closed stdin"
-    );
+    // Must remain alive while parent keeps stdin open; verify via brief deterministic poll loop.
+    let alive_deadline = Instant::now() + Duration::from_millis(80);
+    while Instant::now() < alive_deadline {
+        assert!(
+            harness.is_running(),
+            "maltord exited before parent closed stdin"
+        );
+        thread::yield_now();
+    }
     assert!(harness.runtime_json_path.exists());
     assert!(harness.lock_path.exists());
 

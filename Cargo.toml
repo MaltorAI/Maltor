@@ -61,6 +61,7 @@ mime_guess = { version = "2.0", default-features = false }
 # Pin 0.8.1: 0.9.0 unconditionally enables Windows ConPTY `PSEUDOCONSOLE_INHERIT_CURSOR`,
 # causing `conhost.exe` to block child startup on `ESC[6n` -> `ESC[1;1R` when no terminal is attached yet.
 portable-pty = "=0.8.1"
+proptest = "1"
 rmcp = { version = "3.17", default-features = false, features = [
   "server",
   "macros",

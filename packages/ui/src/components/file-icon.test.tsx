@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { renderIntoDom } from "../testing/render";
 import { FileIcon, ensureFileIconSprite, resolveFileIcon } from "./file-icon";
 
 const SPRITE_ID = "maltor-pierre-trees-sprite";
@@ -199,14 +199,9 @@ describe("file-icon", () => {
 
   describe(FileIcon, () => {
     it("mounts the sprite sheet and renders expected data attributes and <use> reference", () => {
-      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-      const container = document.createElement("div");
-      document.body.append(container);
-      const root = createRoot(container);
-
-      act(() => {
-        root.render(<FileIcon path="src/main.rs" className="size-3.5" />);
-      });
+      const { container, root, unmount } = renderIntoDom(
+        <FileIcon path="src/main.rs" className="size-3.5" />
+      );
 
       const svg = container.querySelector<SVGSVGElement>(
         'svg[data-slot="file-icon"]'
@@ -245,10 +240,7 @@ describe("file-icon", () => {
         href: "#file-tree-builtin-folder-open",
       });
 
-      act(() => {
-        root.unmount();
-      });
-      container.remove();
+      unmount();
     });
   });
 });

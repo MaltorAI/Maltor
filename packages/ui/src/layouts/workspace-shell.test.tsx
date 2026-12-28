@@ -2,23 +2,12 @@
 
 import { IconAdjustmentsHorizontal, IconEdit } from "@tabler/icons-react";
 import { act, useEffect, useState } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "../components/ui/button";
 import { TooltipProvider } from "../components/ui/tooltip";
+import { requireEl, setupDomHarness } from "../testing/render";
 import { WorkspaceShell, WorkspaceTitlebar } from "./workspace-shell";
-
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-
-const requireEl = (root: ParentNode, selector: string): HTMLElement => {
-  const el = root.querySelector(selector);
-  if (!(el instanceof HTMLElement)) {
-    throw new TypeError(`Expected HTMLElement matching "${selector}"`);
-  }
-  return el;
-};
 
 interface MockObserverRecord {
   notify: ResizeObserverCallback;
@@ -99,31 +88,22 @@ const StatefulSidebarProbe = ({
 };
 
 describe("workspace-shell", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    observerRecords.length = 0;
-    globalThis.ResizeObserver = MockResizeObserver;
-    delete document.documentElement.dataset.resizing;
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-    delete document.documentElement.dataset.resizing;
-    globalThis.ResizeObserver = OriginalResizeObserver;
-    vi.restoreAllMocks();
+  const dom = setupDomHarness({
+    beforeEach: () => {
+      observerRecords.length = 0;
+      globalThis.ResizeObserver = MockResizeObserver;
+      delete document.documentElement.dataset.resizing;
+    },
+    afterEach: () => {
+      delete document.documentElement.dataset.resizing;
+      globalThis.ResizeObserver = OriginalResizeObserver;
+      vi.restoreAllMocks();
+    },
   });
 
   it("applies semantic titlebar insets, omits attribute when inheriting from html, and clears inset in fullscreen", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             headerTitle={<span>Main</span>}
@@ -137,13 +117,13 @@ describe("workspace-shell", () => {
       );
     });
 
-    const shell = requireEl(container, '[data-slot="workspace-shell"]');
+    const shell = requireEl(dom.container, '[data-slot="workspace-shell"]');
     const sidebarHeader = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar-header"]'
     );
     const mainHeader = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header"]'
     );
     const leadingOpen = {
@@ -159,18 +139,18 @@ describe("workspace-shell", () => {
     // Collapse sidebar: leading inset shifts onto the main header.
     act(() => {
       requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-sidebar-trigger"]'
       ).click();
     });
     const leadingCollapsedMainInset = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header"]'
     ).classList.contains("shell-titlebar-inset-left");
 
     // Fullscreen resets data-titlebar-inset to "none".
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             isFullscreen
@@ -189,7 +169,7 @@ describe("workspace-shell", () => {
 
     // Trailing inset stamps "trailing" and applies right inset class.
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             sidebar={<div>Nav</div>}
@@ -204,14 +184,14 @@ describe("workspace-shell", () => {
     const trailingState = {
       insetAttr: shell.dataset.titlebarInset,
       mainHasInsetRight: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-header"]'
       ).classList.contains("shell-titlebar-inset-right"),
     };
 
     // Omitting titlebarInset removes the root attribute so CSS inherits from html[data-titlebar-inset].
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell sidebar={<div>Nav</div>} sidebarOpen>
             <div>Canvas</div>
@@ -246,7 +226,7 @@ describe("workspace-shell", () => {
 
   it("stamps semantic data-window-drag true/false when draggableTitlebar is enabled and omits them when disabled or fullscreen", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             collapsedSidebarActions={
@@ -286,27 +266,27 @@ describe("workspace-shell", () => {
     });
 
     const sidebarHeader = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar-header"]'
     );
     const sidebarHeaderActions = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar-header-actions"]'
     );
     const mainHeader = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header"]'
     );
     const headerLeading = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header-leading"]'
     );
     const headerActions = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header-actions"]'
     );
     const titleSlot = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header-title"]'
     );
 
@@ -316,8 +296,10 @@ describe("workspace-shell", () => {
       headerActionsDrag: headerActions.dataset.windowDrag,
       headerLeadingDrag: headerLeading.dataset.windowDrag,
       mainHeaderDrag: mainHeader.dataset.windowDrag,
-      resizerDrag: requireEl(container, '[data-slot="workspace-shell-resizer"]')
-        .dataset.windowDrag,
+      resizerDrag: requireEl(
+        dom.container,
+        '[data-slot="workspace-shell-resizer"]'
+      ).dataset.windowDrag,
       sidebarActionsDrag: sidebarHeaderActions.dataset.windowDrag,
       sidebarHeaderDrag: sidebarHeader.dataset.windowDrag,
       tauriDragNodes: [...document.querySelectorAll("*")].filter((el) =>
@@ -329,18 +311,18 @@ describe("workspace-shell", () => {
     // Collapse sidebar: collapsed controls opt out of drag.
     act(() => {
       requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-sidebar-trigger"]'
       ).click();
     });
     const collapsedControls = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-collapsed-controls"]'
     );
     const collapsedDrag = {
       collapsedControlsDrag: collapsedControls.dataset.windowDrag,
       filterHidden:
-        container.querySelector('[data-testid="filter-action"]') === null,
+        dom.container.querySelector('[data-testid="filter-action"]') === null,
       newThreadInCollapsed:
         collapsedControls.querySelector('[data-testid="new-thread-action"]') !==
         null,
@@ -348,7 +330,7 @@ describe("workspace-shell", () => {
 
     // Drawer header keeps inset-left, drag region, and synced sidebar width when open below 1024px (WC-04).
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             draggableTitlebar
@@ -391,7 +373,7 @@ describe("workspace-shell", () => {
 
     // Fullscreen strips drag attributes from headers.
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             draggableTitlebar
@@ -406,17 +388,17 @@ describe("workspace-shell", () => {
       );
     });
     const fullscreenMainHeaderDrag = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-header"]'
     ).dataset.windowDrag;
     const fullscreenSidebarHeaderDrag = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar-header"]'
     ).dataset.windowDrag;
 
     // Disabling draggableTitlebar omits data-window-drag on headers and action wrappers.
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             draggableTitlebar={false}
@@ -434,23 +416,23 @@ describe("workspace-shell", () => {
     });
     const disabledDrag = {
       headerActionsDrag: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-header-actions"]'
       ).dataset.windowDrag,
       headerLeadingDrag: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-header-leading"]'
       ).dataset.windowDrag,
       mainHeaderDrag: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-header"]'
       ).dataset.windowDrag,
       sidebarActionsDrag: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-sidebar-header-actions"]'
       ).dataset.windowDrag,
       sidebarHeaderDrag: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-sidebar-header"]'
       ).dataset.windowDrag,
     };
@@ -500,7 +482,7 @@ describe("workspace-shell", () => {
 
   it("supports headlessStage with WorkspaceTitlebar delegating collapsed controls, insets, and compactHeaderActions", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             collapsedSidebarActions={
@@ -544,18 +526,18 @@ describe("workspace-shell", () => {
       );
     });
 
-    const leftBar = requireEl(container, '[data-slot="left-col-bar"]');
-    const rightBar = requireEl(container, '[data-slot="right-col-bar"]');
+    const leftBar = requireEl(dom.container, '[data-slot="left-col-bar"]');
+    const rightBar = requireEl(dom.container, '[data-slot="right-col-bar"]');
 
     expect({
       spanningHeaderAbsent:
-        container.querySelector('[data-slot="workspace-shell-header"]') ===
+        dom.container.querySelector('[data-slot="workspace-shell-header"]') ===
         null,
       leftBarHasInsetLeft: leftBar.classList.contains(
         "shell-titlebar-inset-left"
       ),
       leftBarHasToggle:
-        container.querySelector(
+        dom.container.querySelector(
           '[data-slot="workspace-shell-pinned-controls"] [data-slot="workspace-shell-sidebar-trigger"]'
         ) !== null,
       leftBarHasNewThread:
@@ -583,7 +565,7 @@ describe("workspace-shell", () => {
     const widths: number[] = [];
 
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             onSidebarWidthChange={(w) => {
@@ -598,11 +580,11 @@ describe("workspace-shell", () => {
     });
 
     const sidebar = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar"]'
     );
     const resizer = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-resizer"]'
     );
 
@@ -690,7 +672,7 @@ describe("workspace-shell", () => {
     };
 
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             bottomBar={<div data-testid="bottom-bar">Tabs</div>}
@@ -703,8 +685,11 @@ describe("workspace-shell", () => {
       );
     });
 
-    const shell = requireEl(container, '[data-slot="workspace-shell"]');
-    const counterBtn = requireEl(container, '[data-testid="canvas-counter"]');
+    const shell = requireEl(dom.container, '[data-slot="workspace-shell"]');
+    const counterBtn = requireEl(
+      dom.container,
+      '[data-testid="canvas-counter"]'
+    );
     act(() => {
       counterBtn.click();
     });
@@ -715,7 +700,7 @@ describe("workspace-shell", () => {
     const drawerState = {
       compact: shell.dataset.compact,
       dockedSidebarPresent:
-        container.querySelector('[data-slot="workspace-shell-sidebar"]') !==
+        dom.container.querySelector('[data-slot="workspace-shell-sidebar"]') !==
         null,
       layoutMode: shell.dataset.layoutMode,
       overlay: shell.dataset.sidebarOverlay,
@@ -726,7 +711,7 @@ describe("workspace-shell", () => {
     });
     const compactState = {
       bottomBarVisible:
-        container.querySelector('[data-testid="bottom-bar"]') !== null,
+        dom.container.querySelector('[data-testid="bottom-bar"]') !== null,
       compact: shell.dataset.compact,
       layoutMode: shell.dataset.layoutMode,
       overlay: shell.dataset.sidebarOverlay,
@@ -737,17 +722,18 @@ describe("workspace-shell", () => {
     });
     const restoredDockedState = {
       bottomBarVisible:
-        container.querySelector('[data-testid="bottom-bar"]') !== null,
+        dom.container.querySelector('[data-testid="bottom-bar"]') !== null,
       compact: shell.dataset.compact,
       count: counterBtn.textContent,
       layoutMode: shell.dataset.layoutMode,
       sameNode:
-        requireEl(container, '[data-testid="canvas-counter"]') === counterBtn,
+        requireEl(dom.container, '[data-testid="canvas-counter"]') ===
+        counterBtn,
     };
 
     // With allowCompact={false}, 640px/720px stays in "drawer" mode.
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider delay={0}>
           <WorkspaceShell
             allowCompact={false}
@@ -803,7 +789,7 @@ describe("workspace-shell", () => {
 
   it("keeps expanded sidebar toggle free of stuck popup aria-expanded background styling", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <TooltipProvider>
           <WorkspaceShell
             layoutMode="docked"
@@ -818,7 +804,7 @@ describe("workspace-shell", () => {
     });
 
     const toggle = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar-trigger"]'
     );
     const tokens = toggle.className.split(/\s+/u);
@@ -845,7 +831,7 @@ describe("workspace-shell", () => {
 
     const renderDocked = (sidebarOpen: boolean) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <TooltipProvider delay={0}>
             <WorkspaceShell
               collapsedSidebarActions={
@@ -886,11 +872,11 @@ describe("workspace-shell", () => {
 
     renderDocked(true);
     const sidebar = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-shell-sidebar"]'
     );
     const sidebarCounter = requireEl(
-      container,
+      dom.container,
       '[data-testid="sidebar-counter"]'
     );
     act(() => {
@@ -906,10 +892,10 @@ describe("workspace-shell", () => {
         ) !== null,
       inert: sidebar.hasAttribute("inert"),
       resizerHidden: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-resizer"]'
       ).classList.contains("hidden"),
-      triggerCount: container.querySelectorAll(
+      triggerCount: dom.container.querySelectorAll(
         '[data-slot="workspace-shell-sidebar-trigger"]'
       ).length,
       width: sidebar.style.width,
@@ -920,24 +906,24 @@ describe("workspace-shell", () => {
       ariaHidden: sidebar.getAttribute("aria-hidden"),
       dataState: sidebar.dataset.state,
       filterPresent:
-        container.querySelector('[data-testid="docked-filter"]') !== null,
+        dom.container.querySelector('[data-testid="docked-filter"]') !== null,
       hasHeaderActions:
         sidebar.querySelector(
           '[data-slot="workspace-shell-sidebar-header-actions"]'
         ) !== null,
       inert: sidebar.hasAttribute("inert"),
       resizerHidden: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-resizer"]'
       ).classList.contains("hidden"),
       sameSidebarNode:
-        requireEl(container, '[data-slot="workspace-shell-sidebar"]') ===
+        requireEl(dom.container, '[data-slot="workspace-shell-sidebar"]') ===
         sidebar,
       sidebarHeaderDrag: requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-sidebar-header"]'
       ).dataset.windowDrag,
-      triggerCount: container.querySelectorAll(
+      triggerCount: dom.container.querySelectorAll(
         '[data-slot="workspace-shell-sidebar-trigger"]'
       ).length,
       width: sidebar.style.width,
@@ -951,7 +937,7 @@ describe("workspace-shell", () => {
       inert: sidebar.hasAttribute("inert"),
       mountCount: sidebarMounts.mock.calls.length,
       sameCounterNode:
-        requireEl(container, '[data-testid="sidebar-counter"]') ===
+        requireEl(dom.container, '[data-testid="sidebar-counter"]') ===
         sidebarCounter,
       width: sidebar.style.width,
     };
@@ -1058,7 +1044,7 @@ describe("workspace-shell", () => {
 
     const results = cases.map((testCase) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <TooltipProvider delay={0}>
             <WorkspaceShell
               draggableTitlebar={testCase.draggableTitlebar}
@@ -1077,16 +1063,16 @@ describe("workspace-shell", () => {
       });
 
       const pinnedControls = requireEl(
-        container,
+        dom.container,
         '[data-slot="workspace-shell-pinned-controls"]'
       );
       const spacers = [
-        ...container.querySelectorAll(
+        ...dom.container.querySelectorAll(
           '[data-slot="workspace-shell-pinned-spacer"]'
         ),
       ].filter((el): el is HTMLElement => el instanceof HTMLElement);
       const precededBy = (selector: string): boolean | null => {
-        const target = container.querySelector(selector);
+        const target = dom.container.querySelector(selector);
         if (!(target instanceof HTMLElement)) {
           return null;
         }
@@ -1096,7 +1082,7 @@ describe("workspace-shell", () => {
         );
       };
 
-      const drawerBackdrop = container.querySelector(
+      const drawerBackdrop = dom.container.querySelector(
         '[data-slot="workspace-shell-drawer-backdrop"]'
       );
 

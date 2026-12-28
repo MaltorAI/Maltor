@@ -1,42 +1,22 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 
 use maltor_contract::errors::ErrorCode;
 use maltor_contract::events::thread::{
     ApprovalDecision, ApprovalStatus, ThreadEvent, ThreadStatus, TurnStatus,
 };
-use maltor_contract::ids::{ApprovalId, DaemonInstanceId, IdempotencyKey, ProjectId, ThreadId};
+use maltor_contract::ids::{ApprovalId, IdempotencyKey, ProjectId, ThreadId};
 use maltor_contract::rpc::approvals::{ApprovalListPendingQuery, ApprovalResolveInput};
 use maltor_contract::rpc::projects::{ProjectCreateInput, ProjectUpdateInput};
 use maltor_contract::rpc::system::SystemEchoInput;
 use maltor_contract::rpc::threads::{
     ThreadCreateInput, ThreadListEventsQuery, ThreadListQuery, ThreadSendMessageInput,
 };
-use maltor_daemon_core::domains::{
-    DomainBroadcastEvent, DomainServices, DomainServicesConfig, StaticCommandLaunchResolver,
-};
-use maltor_daemon_core::spawner::RegistryAgentSpawner;
-use maltor_daemon_core::storage::{StorageClient, StorageOpenOptions};
+use maltor_daemon_core::domains::{DomainBroadcastEvent, DomainServices};
 use maltor_process::ProcessRegistry;
 use tokio::sync::broadcast;
-
-fn fake_acp_agent_path() -> PathBuf {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../agents/tests/conformance/fake-acp-agent.mjs");
-    assert!(
-        path.exists(),
-        "fake-acp-agent.mjs fixture missing at {}",
-        path.display()
-    );
-    path
-}
-
-fn node_command() -> String {
-    std::env::var("NODE_BINARY").unwrap_or_else(|_| "node".to_owned())
-}
 
 struct TestHarness {
     services: DomainServices,
@@ -50,28 +30,13 @@ async fn create_harness(
     args: Vec<String>,
     approval_lease_timeout: Duration,
 ) -> TestHarness {
-    let temp_dir = tempfile::tempdir().expect("create temp dir");
-    let db_path = temp_dir.path().join("data").join("maltor.sqlite");
-    let workspace_dir = temp_dir.path().join("workspace");
-    std::fs::create_dir_all(&workspace_dir).expect("create workspace dir");
-
-    let (storage, _) = StorageClient::open(StorageOpenOptions::file(&db_path))
-        .await
-        .expect("open real sqlite WAL storage");
-
-    let registry = ProcessRegistry::new();
-    let spawner = Arc::new(RegistryAgentSpawner::new(registry.clone()));
-    let resolver = Arc::new(StaticCommandLaunchResolver::new(command, args));
-
-    let config = DomainServicesConfig::new(
-        DaemonInstanceId::new("daemon-e2e-1").unwrap(),
-        storage,
-        spawner,
-        resolver,
+    let (services, registry, temp_dir, workspace_dir) = crate::common::open_temp_sqlite_storage(
+        "daemon-e2e-1",
+        command,
+        args,
+        approval_lease_timeout,
     )
-    .with_approval_lease_timeout(approval_lease_timeout);
-
-    let services = DomainServices::new(config);
+    .await;
     TestHarness {
         services,
         registry,
@@ -81,8 +46,15 @@ async fn create_harness(
 }
 
 async fn create_fake_acp_harness(approval_lease_timeout: Duration) -> TestHarness {
-    let fixture = fake_acp_agent_path().to_string_lossy().into_owned();
-    create_harness(node_command(), vec![fixture], approval_lease_timeout).await
+    let fixture = crate::common::fake_acp_agent_path()
+        .to_string_lossy()
+        .into_owned();
+    create_harness(
+        crate::common::node_command(),
+        vec![fixture],
+        approval_lease_timeout,
+    )
+    .await
 }
 
 async fn create_thread(
@@ -721,7 +693,21 @@ async fn interrupt_during_permission_request_leaves_no_ghost_approvals_or_stale_
         )
         .await;
 
-        tokio::time::sleep(Duration::from_millis(idx * 15)).await;
+        // On later iterations, wait deterministically until either a pending approval arrives or
+        // the run settles, rather than sleeping a fixed duration.
+        if idx > 0 {
+            let _ = tokio::time::timeout(Duration::from_millis(200), async {
+                loop {
+                    let pending = svc.approvals.count_pending().await.unwrap();
+                    let active = svc.runs.active_run_count();
+                    if pending > 0 || active == 0 {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await;
+        }
         let _ = svc.threads.interrupt(&thread.id).await.unwrap();
 
         assert_eq!(svc.runs.active_run_count(), 0, "iteration={idx}");

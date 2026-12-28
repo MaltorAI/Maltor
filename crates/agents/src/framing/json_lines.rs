@@ -254,4 +254,60 @@ mod tests {
         let frames2 = framer.push(b"abc\r\r\n").expect("double cr");
         assert_eq!(frames2, vec!["abc\r"]);
     }
+
+    mod prop_tests {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(64))]
+
+            #[test]
+            fn prop_roundtrips_arbitrary_utf8_lines_across_chunk_boundaries(
+                lines in proptest::collection::vec("[^\\n\\r]{1,64}", 0..8),
+                splits in proptest::collection::vec(1usize..16, 1..16),
+            ) {
+                let raw = lines
+                    .iter()
+                    .map(|l| format!("{l}\n"))
+                    .collect::<String>();
+                let bytes = raw.as_bytes();
+
+                let mut framer = JsonLineFramer::new(1024);
+                let mut out = Vec::new();
+                let mut pos = 0usize;
+                let mut split_idx = 0usize;
+                while pos < bytes.len() {
+                    let step = splits[split_idx % splits.len()];
+                    split_idx += 1;
+                    let end = (pos + step).min(bytes.len());
+                    out.extend(framer.push(&bytes[pos..end]).expect("valid chunk"));
+                    pos = end;
+                }
+                if let Some(tail) = framer.finish().expect("valid finish") {
+                    out.push(tail);
+                }
+                prop_assert_eq!(out, lines);
+            }
+
+            #[test]
+            fn prop_oversized_single_line_always_fails_closed(
+                limit in 1usize..64,
+                extra in 1usize..64,
+            ) {
+                let len = limit + extra;
+                let payload = vec![b'a'; len];
+                let mut with_nl = payload.clone();
+                with_nl.push(b'\n');
+
+                let mut framer = JsonLineFramer::new(limit);
+                let res = framer.push(&with_nl);
+                prop_assert!(
+                    matches!(res, Err(AgentError::FrameTooLarge { .. })),
+                    "expected FrameTooLarge, got {res:?}"
+                );
+                prop_assert_eq!(framer.buffered_len(), 0);
+            }
+        }
+    }
 }

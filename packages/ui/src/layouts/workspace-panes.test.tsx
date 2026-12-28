@@ -1,21 +1,10 @@
 // @vitest-environment happy-dom
 
 import { act, useEffect, useState } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { requireEl, setupDomHarness } from "../testing/render";
 import { WorkspacePanes } from "./workspace-panes";
-
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-
-const requireEl = (root: ParentNode, selector: string): HTMLElement => {
-  const el = root.querySelector(selector);
-  if (!(el instanceof HTMLElement)) {
-    throw new TypeError(`Expected HTMLElement matching "${selector}"`);
-  }
-  return el;
-};
 
 const StatefulProbe = ({
   id,
@@ -42,23 +31,14 @@ const StatefulProbe = ({
 };
 
 describe("workspace-panes", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    delete document.documentElement.dataset.resizing;
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-    delete document.documentElement.dataset.resizing;
-    vi.restoreAllMocks();
+  const dom = setupDomHarness({
+    beforeEach: () => {
+      delete document.documentElement.dataset.resizing;
+    },
+    afterEach: () => {
+      delete document.documentElement.dataset.resizing;
+      vi.restoreAllMocks();
+    },
   });
 
   it("swaps primary and inspect columns via CSS Grid placement with zero unmounting and no duplicate header tags", () => {
@@ -68,7 +48,7 @@ describe("workspace-panes", () => {
 
     const renderPanes = (swapped: boolean, terminalOpen: boolean) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <WorkspacePanes
             inspect={
               <StatefulProbe id="inspect-probe" onMount={inspectMounts} />
@@ -89,34 +69,40 @@ describe("workspace-panes", () => {
 
     renderPanes(false, true);
 
-    const grid = requireEl(container, '[data-slot="workspace-panes"]');
+    const grid = requireEl(dom.container, '[data-slot="workspace-panes"]');
     const primary = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-primary"]'
     );
     const inspect = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-inspect"]'
     );
     const resizer = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-inspect-resizer"]'
     );
     const mainHeaderWrapper = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-main-header"]'
     );
     const inspectHeaderWrapper = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-inspect-header"]'
     );
     const terminal = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-terminal"]'
     );
-    const mainBtn = requireEl(container, '[data-testid="main-probe"]');
-    const inspectBtn = requireEl(container, '[data-testid="inspect-probe"]');
-    const terminalBtn = requireEl(container, '[data-testid="terminal-probe"]');
+    const mainBtn = requireEl(dom.container, '[data-testid="main-probe"]');
+    const inspectBtn = requireEl(
+      dom.container,
+      '[data-testid="inspect-probe"]'
+    );
+    const terminalBtn = requireEl(
+      dom.container,
+      '[data-testid="terminal-probe"]'
+    );
 
     act(() => {
       mainBtn.click();
@@ -128,7 +114,7 @@ describe("workspace-panes", () => {
       inspectCol: inspect.style.gridColumn,
       inspectWrapperTag: inspectHeaderWrapper.tagName,
       mainWrapperTag: mainHeaderWrapper.tagName,
-      nestedHeaders: container.querySelectorAll("header header").length,
+      nestedHeaders: dom.container.querySelectorAll("header header").length,
       primaryCol: primary.style.gridColumn,
       resizerRow: resizer.style.gridRow,
       terminalInsidePrimary: primary.contains(terminal),
@@ -151,11 +137,12 @@ describe("workspace-panes", () => {
         inspectCol: inspect.style.gridColumn,
         primaryCol: primary.style.gridColumn,
         sameInspectNode:
-          requireEl(container, '[data-testid="inspect-probe"]') === inspectBtn,
+          requireEl(dom.container, '[data-testid="inspect-probe"]') ===
+          inspectBtn,
         sameMainNode:
-          requireEl(container, '[data-testid="main-probe"]') === mainBtn,
+          requireEl(dom.container, '[data-testid="main-probe"]') === mainBtn,
         sameTerminalNode:
-          requireEl(container, '[data-testid="terminal-probe"]') ===
+          requireEl(dom.container, '[data-testid="terminal-probe"]') ===
           terminalBtn,
         swappedAttr: grid.dataset.swapped,
       },
@@ -192,7 +179,7 @@ describe("workspace-panes", () => {
 
     const renderMode = (compact: boolean, inspectOpen: boolean) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <WorkspacePanes
             compact={compact}
             inspect={<div data-testid="inspect-sheet-body">Diff content</div>}
@@ -206,13 +193,13 @@ describe("workspace-panes", () => {
     };
 
     renderMode(false, true);
-    const mainBtn = requireEl(container, '[data-testid="main-probe"]');
+    const mainBtn = requireEl(dom.container, '[data-testid="main-probe"]');
     act(() => {
       mainBtn.click();
     });
 
     renderMode(true, true);
-    const grid = requireEl(container, '[data-slot="workspace-panes"]');
+    const grid = requireEl(dom.container, '[data-slot="workspace-panes"]');
     const sheet = requireEl(
       document,
       '[data-slot="workspace-panes-inspect-sheet"]'
@@ -220,9 +207,9 @@ describe("workspace-panes", () => {
     const sheetBodyPresent =
       sheet.querySelector('[data-testid="inspect-sheet-body"]') !== null;
     const sameMainNodeInCompact =
-      requireEl(container, '[data-testid="main-probe"]') === mainBtn;
+      requireEl(dom.container, '[data-testid="main-probe"]') === mainBtn;
     const noInspectResizerInCompact =
-      container.querySelector(
+      dom.container.querySelector(
         '[data-slot="workspace-panes-inspect-resizer"]'
       ) === null;
 
@@ -235,7 +222,7 @@ describe("workspace-panes", () => {
 
     renderMode(false, false);
     const sameMainNodeBackToDocked =
-      requireEl(container, '[data-testid="main-probe"]') === mainBtn;
+      requireEl(dom.container, '[data-testid="main-probe"]') === mainBtn;
 
     expect({
       closeCallbackCalls: onInspectOpenChange.mock.calls,
@@ -263,7 +250,7 @@ describe("workspace-panes", () => {
     const terminalHeights: number[] = [];
 
     act(() => {
-      root.render(
+      dom.root.render(
         <WorkspacePanes
           inspect={<div>Diff</div>}
           inspectOpen
@@ -282,11 +269,11 @@ describe("workspace-panes", () => {
     });
 
     const inspectResizer = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-inspect-resizer"]'
     );
     const terminalResizer = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-terminal-resizer"]'
     );
 
@@ -372,7 +359,7 @@ describe("workspace-panes", () => {
       swapped = false
     ) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <WorkspacePanes
             compact={false}
             inspect={
@@ -391,22 +378,28 @@ describe("workspace-panes", () => {
     };
 
     renderState(true, true, false);
-    const grid = requireEl(container, '[data-slot="workspace-panes"]');
+    const grid = requireEl(dom.container, '[data-slot="workspace-panes"]');
     const primary = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-primary"]'
     );
     const inspect = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-inspect"]'
     );
     const terminal = requireEl(
-      container,
+      dom.container,
       '[data-slot="workspace-panes-terminal"]'
     );
-    const mainBtn = requireEl(container, '[data-testid="main-probe"]');
-    const inspectBtn = requireEl(container, '[data-testid="inspect-probe"]');
-    const terminalBtn = requireEl(container, '[data-testid="terminal-probe"]');
+    const mainBtn = requireEl(dom.container, '[data-testid="main-probe"]');
+    const inspectBtn = requireEl(
+      dom.container,
+      '[data-testid="inspect-probe"]'
+    );
+    const terminalBtn = requireEl(
+      dom.container,
+      '[data-testid="terminal-probe"]'
+    );
 
     act(() => {
       mainBtn.click();
@@ -466,9 +459,11 @@ describe("workspace-panes", () => {
       ],
       rows: primary.style.gridTemplateRows,
       sameNodes: [
-        requireEl(container, '[data-testid="main-probe"]') === mainBtn,
-        requireEl(container, '[data-testid="inspect-probe"]') === inspectBtn,
-        requireEl(container, '[data-testid="terminal-probe"]') === terminalBtn,
+        requireEl(dom.container, '[data-testid="main-probe"]') === mainBtn,
+        requireEl(dom.container, '[data-testid="inspect-probe"]') ===
+          inspectBtn,
+        requireEl(dom.container, '[data-testid="terminal-probe"]') ===
+          terminalBtn,
       ],
       sawSwappingDuringFlush,
       swappingClearedAfterFlush,

@@ -587,4 +587,44 @@ mod tests {
             );
         }
     }
+
+    mod prop_tests {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(64))]
+
+            #[test]
+            fn prop_origin_host_policy_rejects_arbitrary_non_loopback_domains(
+                label in "[a-z]{3,12}",
+                tld in prop_oneof![Just("com"), Just("net"), Just("org")],
+                port in 1024u16..65535u16,
+                scheme in prop_oneof![Just("http"), Just("https")],
+            ) {
+                let policy = OriginHostPolicy::for_bind(
+                    "127.0.0.1",
+                    14_310,
+                    DaemonEnvMode::Production,
+                    vec![],
+                )
+                .expect("policy builds");
+
+                let host = format!("{label}.{tld}:{port}");
+                let origin = format!("{scheme}://{host}");
+
+                let host_err = policy.validate_host(Some(&host));
+                prop_assert!(
+                    matches!(host_err, Err(e) if e.envelope.code == ErrorCode::ForbiddenOrigin),
+                    "expected ForbiddenOrigin for Host {host:?}"
+                );
+
+                let origin_err = policy.validate_origin(Some(&origin));
+                prop_assert!(
+                    matches!(origin_err, Err(e) if e.envelope.code == ErrorCode::ForbiddenOrigin),
+                    "expected ForbiddenOrigin for Origin {origin:?}"
+                );
+            }
+        }
+    }
 }

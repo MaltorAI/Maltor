@@ -31,6 +31,32 @@ const CACHE_KEY_RE =
   /^\s*(?:shared-key|prefix-key):\s*["']?(?<key>[^"'\n#]+?)["']?\s*(?:#.*)?$/mu;
 const CACHE_TARGETS_FALSE_RE =
   /^\s*cache-targets:\s*["']?false["']?\s*(?:#.*)?$/mu;
+const APP_NAMES = ["web", "desktop", "design-system", "mobile"];
+const PARALLEL_CRATES = ["contract", "process", "agents"];
+const PARALLEL_PACKAGES = ["contract", "ui"];
+const ALL_DEP_KEYS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+];
+const ANTI_BUCKET_FILES = new Set([
+  "utils.ts",
+  "utils.tsx",
+  "helpers.ts",
+  "helpers.tsx",
+  "misc.ts",
+  "common.ts",
+]);
+const IMPORT_SPECIFIER_RE =
+  /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*)["'`](?<spec>[^"'`]+)["'`]/gu;
+const LEDGER_SPEC_TARGET_RE =
+  /^\.\/(?:HARDEN|SIMPLIFY|HARNESS|FEAT|BUG|WAVE)-\w+.*\.md$/u;
+const ACCEPTANCE_HEADING_RE = /^##\s+Acceptance Criteria\b/mu;
+const EVIDENCE_HEADING_RE = /^##\s+Verification Evidence\b/mu;
+const CARGO_DEP_SECTION_RE =
+  /^\[(?:[A-Za-z0-9_.-]+\.)?(?:dev-|build-)?dependencies\]\s*(?:#.*)?$/u;
+const CARGO_DEP_KEY_RE = /^\s*(?<name>maltor-(?:contract|process|agents))\s*=/u;
 /** @param {unknown} v @returns {v is Record<string, unknown>} */
 const isRec = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 /** @param {string} f @returns {string | null} */
@@ -445,6 +471,240 @@ export const checkWorkflowSecurity = (root = ROOT) => {
   return [...errors, ...checkCiWorkflow(root), ...checkReleaseWorkflow(root)];
 };
 
+/**
+ * Test whether an import specifier from `apps/<appName>/<relFile>` targets another workspace app.
+ * @param {string} appName Owning app directory name.
+ * @param {string} relFile Path relative to `apps/<appName>/`.
+ * @param {string} rawSpec Raw import/require specifier.
+ * @returns {boolean} True when the specifier crosses into a sibling app.
+ */
+const isCrossAppSpecifier = (appName, relFile, rawSpec) => {
+  const spec = rawSpec.replaceAll("\\", "/");
+  const resolved = spec.startsWith(".")
+    ? path.posix.normalize(
+        path.posix.join("apps", appName, path.posix.dirname(relFile), spec)
+      )
+    : "";
+  for (const other of APP_NAMES) {
+    if (other === appName) {
+      continue;
+    }
+    if (
+      spec === `@maltor/${other}` ||
+      spec.startsWith(`@maltor/${other}/`) ||
+      spec.includes(`apps/${other}/`) ||
+      resolved === `apps/${other}` ||
+      resolved.startsWith(`apps/${other}/`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Verify no app under `apps/*\/{src,scripts}` imports another app via package name, path, or relative traversal.
+ * @param {string} root Repository root directory.
+ * @returns {string[]} Cross-app import violation messages.
+ */
+const checkCrossAppImports = (root) => {
+  /** @type {string[]} */
+  const errors = [];
+  for (const appName of APP_NAMES) {
+    const appDir = path.join(root, "apps", appName);
+    if (!fs.existsSync(appDir)) {
+      continue;
+    }
+    const files = glob(appDir, [
+      "src/**/*.{ts,tsx,js,mjs,cjs}",
+      "scripts/**/*.{ts,tsx,js,mjs,cjs}",
+    ]);
+    for (const relFile of files) {
+      const content = read(path.join(appDir, relFile)) ?? "";
+      for (const match of content.matchAll(IMPORT_SPECIFIER_RE)) {
+        const spec = match.groups?.spec ?? "";
+        if (isCrossAppSpecifier(appName, relFile, spec)) {
+          errors.push(
+            `Cross-app import forbidden: apps/${appName}/${relFile} -> "${spec}"`
+          );
+        }
+      }
+    }
+  }
+  return errors;
+};
+
+/**
+ * Verify parallel `crates/{contract,process,agents}` and `packages/{contract,ui}` have zero sibling dependencies.
+ * @param {string} root Repository root directory.
+ * @returns {string[]} Parallel independence violation messages.
+ */
+const checkParallelIndependence = (root) => {
+  /** @type {string[]} */
+  const errors = [];
+  for (const crate of PARALLEL_CRATES) {
+    const relFile = `crates/${crate}/Cargo.toml`;
+    const text = read(path.join(root, relFile));
+    if (text === null) {
+      continue;
+    }
+    const selfName = `maltor-${crate}`;
+    for (const section of text.split(/^(?=\[)/mu)) {
+      const header = section.split("\n", 1)[0] ?? "";
+      if (!CARGO_DEP_SECTION_RE.test(header)) {
+        continue;
+      }
+      for (const line of section.split(/\r?\n/u).slice(1)) {
+        const dep = CARGO_DEP_KEY_RE.exec(line)?.groups?.name;
+        if (dep !== undefined && dep !== selfName) {
+          errors.push(
+            `Parallel crate independence violated: ${relFile} depends on sibling "${dep}".`
+          );
+        }
+      }
+    }
+  }
+  for (const pkg of PARALLEL_PACKAGES) {
+    const relFile = `packages/${pkg}/package.json`;
+    const data = readJson(path.join(root, relFile));
+    if (data === null) {
+      continue;
+    }
+    const selfName = `@maltor/${pkg}`;
+    const siblingSet = new Set(
+      PARALLEL_PACKAGES.map((p) => `@maltor/${p}`).filter((n) => n !== selfName)
+    );
+    for (const key of ALL_DEP_KEYS) {
+      const table = data[key];
+      if (!isRec(table)) {
+        continue;
+      }
+      for (const dep of Object.keys(table)) {
+        if (siblingSet.has(dep)) {
+          errors.push(
+            `Parallel package independence violated: ${relFile} (${key}) depends on sibling "${dep}".`
+          );
+        }
+      }
+    }
+  }
+  return errors;
+};
+
+/**
+ * Reject generic bucket filenames (`utils.ts`, `helpers.ts`, `misc.ts`, `common.ts`) inside `packages/*\/src` and `apps/*\/src`.
+ * @param {string} root Repository root directory.
+ * @returns {string[]} Anti-bucket naming violation messages.
+ */
+const checkAntiBucketFiles = (root) => {
+  const files = glob(root, [
+    "packages/*/src/**/*.{ts,tsx}",
+    "apps/*/src/**/*.{ts,tsx}",
+  ]);
+  return files
+    .filter((file) => ANTI_BUCKET_FILES.has(path.posix.basename(file)))
+    .map(
+      (file) =>
+        `Forbidden bucket filename (${path.posix.basename(file)}): ${file}. Use a semantic module name.`
+    );
+};
+
+/**
+ * Extract markdown text inside the `## 2. Active` and `## 3. Verified` sections of `specs/LEDGER.md`.
+ * @param {string} ledger Raw `specs/LEDGER.md` contents.
+ * @returns {string[]} Section body strings for Active and Verified tables.
+ */
+const extractTrackedLedgerSections = (ledger) => {
+  const sections = ledger.split(/^(?=##\s+)/mu);
+  return sections.filter((section) => {
+    const heading = section.split(/\r?\n/u, 1)[0] ?? "";
+    return /^##\s+(?:2\.\s*)?Active\b|^##\s+(?:3\.\s*)?Verified\b/iu.test(
+      heading
+    );
+  });
+};
+
+/**
+ * Return the trimmed body under a level-2 markdown heading, or `null` if the heading is absent.
+ * @param {string} content Raw markdown document text.
+ * @param {RegExp} headingRe Pattern matching the target `## ` heading line.
+ * @returns {string | null} Section body text without its heading line, or `null`.
+ */
+const extractMarkdownSectionBody = (content, headingRe) => {
+  const section = content
+    .split(/^(?=##\s+)/mu)
+    .find((chunk) => headingRe.test(chunk.split(/\r?\n/u, 1)[0] ?? ""));
+  if (section === undefined) {
+    return null;
+  }
+  return section.split(/\r?\n/u).slice(1).join("\n").trim();
+};
+
+/**
+ * Verify every tracked spec linked from `Active` or `Verified` rows in `specs/LEDGER.md` contains non-empty Acceptance Criteria and Verification Evidence sections.
+ * @param {string} root Repository root directory.
+ * @returns {string[]} Spec completeness violation messages.
+ */
+const checkLedgerSpecCompleteness = (root) => {
+  const ledger = read(path.join(root, "specs", "LEDGER.md"));
+  if (ledger === null) {
+    return [];
+  }
+  /** @type {Set<string>} */
+  const targets = new Set();
+  for (const section of extractTrackedLedgerSections(ledger)) {
+    for (const match of section.matchAll(LINK)) {
+      const raw = match.groups?.target?.replaceAll(/^<|>$/gu, "") ?? "";
+      const file = raw.split(/[#?]/u)[0] ?? "";
+      if (LEDGER_SPEC_TARGET_RE.test(file)) {
+        targets.add(file);
+      }
+    }
+  }
+  /** @type {string[]} */
+  const errors = [];
+  for (const relTarget of [...targets].toSorted()) {
+    const absTarget = path.resolve(root, "specs", relTarget);
+    const displayTarget = relTarget.replace(/^\.\//u, "");
+    const content = read(absTarget);
+    if (content === null || content.trim() === "") {
+      errors.push(
+        `Tracked ledger spec missing or empty: specs/${displayTarget}`
+      );
+      continue;
+    }
+    const acBody = extractMarkdownSectionBody(content, ACCEPTANCE_HEADING_RE);
+    if (acBody === null || acBody === "") {
+      errors.push(
+        `Tracked ledger spec missing or empty "## Acceptance Criteria": specs/${displayTarget}`
+      );
+    }
+    const evidenceBody = extractMarkdownSectionBody(
+      content,
+      EVIDENCE_HEADING_RE
+    );
+    if (evidenceBody === null || evidenceBody === "") {
+      errors.push(
+        `Tracked ledger spec missing or empty "## Verification Evidence": specs/${displayTarget}`
+      );
+    }
+  }
+  return errors;
+};
+
+/**
+ * Run architectural fitness checks: zero cross-app imports, parallel crate/package independence,
+ * anti-bucket filenames in `src/`, and ledger spec heading completeness.
+ * @param {string} [root] Repository root directory.
+ * @returns {string[]} Architectural fitness violation messages.
+ */
+export const checkArchitectureFitness = (root = ROOT) => [
+  ...checkCrossAppImports(root),
+  ...checkParallelIndependence(root),
+  ...checkAntiBucketFiles(root),
+  ...checkLedgerSpecCompleteness(root),
+];
+
 /** @param {string} [root] @returns {{ ok: boolean; errors: string[] }} */
 export const runVerifySpec = (root = ROOT) => {
   const p = path.join(root, "package.json");
@@ -463,6 +723,7 @@ export const runVerifySpec = (root = ROOT) => {
     ...e3,
     ...checkLicenses(root),
     ...checkWorkflowSecurity(root),
+    ...checkArchitectureFitness(root),
   ];
   return { ok: errors.length === 0, errors };
 };

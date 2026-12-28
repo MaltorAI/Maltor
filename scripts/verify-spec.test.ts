@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  checkArchitectureFitness,
   checkGateScripts,
   checkLedgerLinks,
   checkLicenses,
@@ -480,6 +481,151 @@ describe("verify-spec governance guard", () => {
       expect(errors.join("\n")).toMatch(expected);
     }
   );
+
+  it("enforces architecture fitness functions for clean repos", () => {
+    const root = makeRepo({
+      "apps/web/src/main.tsx":
+        'import { App } from "./app";\nexport { App };\n',
+      "apps/desktop/src/main.ts": "export const ok = true;\n",
+      "crates/contract/Cargo.toml":
+        '[package]\nname = "maltor-contract"\n[dependencies]\nserde = "1"\n',
+      "crates/process/Cargo.toml":
+        '[package]\nname = "maltor-process"\n[dependencies]\ntokio = "1"\n',
+      "crates/agents/Cargo.toml":
+        '[package]\nname = "maltor-agents"\n[dependencies]\nserde_json = "1"\n',
+      "packages/contract/package.json": JSON.stringify({
+        name: "@maltor/contract",
+        dependencies: { zod: "4" },
+      }),
+      "packages/ui/package.json": JSON.stringify({
+        name: "@maltor/ui",
+        dependencies: { react: "19" },
+      }),
+      "packages/ui/test/helpers/render.ts": "export const render = () => {};\n",
+      "specs/LEDGER.md": [
+        "## 2. Active",
+        "| HARNESS-3A | Infra | Title | `In Progress` | `T2` | [HARNESS-3A](./HARNESS-3A-demo.md) |",
+        "## 3. Verified",
+        "| WAVE-1A | Arch | Title | `2026-12-26` | [WAVE-1A](./WAVE-1A-demo.md) |",
+      ].join("\n"),
+      "specs/HARNESS-3A-demo.md":
+        "# Demo\n\n## Acceptance Criteria\n- ok\n\n## Verification Evidence\n- ok\n",
+      "specs/WAVE-1A-demo.md":
+        "# Wave\n\n## Acceptance Criteria\n- ok\n\n## Verification Evidence\n- ok\n",
+    });
+    expect(checkArchitectureFitness(root)).toStrictEqual([]);
+  });
+
+  it.each([
+    {
+      label: "cross-app import via @maltor/* package specifier",
+      files: {
+        "apps/web/src/bad.ts": 'import { x } from "@maltor/desktop/main";\n',
+      },
+      expected:
+        /Cross-app import forbidden.*apps\/web\/src\/bad\.ts.*@maltor\/desktop\/main/u,
+    },
+    {
+      label: "cross-app dynamic import via apps/<other>/ path",
+      files: {
+        "apps/design-system/src/bad.tsx":
+          'export const load = () => import("../../apps/web/src/main");\n',
+      },
+      expected:
+        /Cross-app import forbidden.*apps\/design-system\/src\/bad\.tsx/u,
+    },
+    {
+      label:
+        "relative-path cross-app import, template dynamic import, and app scripts require",
+      files: {
+        "apps/web/src/rel.ts":
+          'import { x } from "../../desktop/src/main/foo";\nexport { x };\n',
+        "apps/web/src/tpl.ts":
+          "export const load = () => import(`@maltor/desktop`);\n",
+        "apps/desktop/scripts/bad.mjs":
+          'const w = require("@maltor/web");\nexport default w;\n',
+      },
+      expected:
+        /apps\/web\/src\/rel\.ts[\s\S]*apps\/web\/src\/tpl\.ts[\s\S]*apps\/desktop\/scripts\/bad\.mjs/u,
+    },
+    {
+      label: "parallel Rust crate depending on sibling crate",
+      files: {
+        "crates/agents/Cargo.toml":
+          '[package]\nname = "maltor-agents"\n[dependencies]\nmaltor-contract = { workspace = true }\n',
+      },
+      expected:
+        /Parallel crate independence violated.*crates\/agents\/Cargo\.toml.*maltor-contract/u,
+    },
+    {
+      label: "parallel TS package depending on sibling package",
+      files: {
+        "packages/ui/package.json": JSON.stringify({
+          name: "@maltor/ui",
+          peerDependencies: { "@maltor/contract": "workspace:*" },
+        }),
+      },
+      expected:
+        /Parallel package independence violated.*packages\/ui\/package\.json.*@maltor\/contract/u,
+    },
+    {
+      label: "forbidden bucket file utils.ts or helpers.tsx inside src/",
+      files: {
+        "packages/ui/src/utils.ts": "export const a = 1;\n",
+        "apps/web/src/lib/helpers.tsx": "export const b = 2;\n",
+        "apps/desktop/src/common.ts": "export const c = 3;\n",
+        "apps/web/src/misc.ts": "export const d = 4;\n",
+      },
+      expected:
+        /Forbidden bucket filename.*common\.ts[\s\S]*helpers\.tsx[\s\S]*misc\.ts[\s\S]*utils\.ts/u,
+    },
+    {
+      label:
+        "tracked ledger spec missing Acceptance Criteria and Verification Evidence",
+      files: {
+        "specs/LEDGER.md": [
+          "## 2. Active",
+          "| FEAT-10 | Feat | Demo | `In Progress` | `T2` | [FEAT-10](./FEAT-10-demo.md) |",
+        ].join("\n"),
+        "specs/FEAT-10-demo.md": "# Incomplete spec\n",
+      },
+      expected: /Acceptance Criteria[\s\S]*Verification Evidence/u,
+    },
+    {
+      label:
+        "tracked ledger spec with empty Acceptance Criteria and Verification Evidence sections",
+      files: {
+        "specs/LEDGER.md": [
+          "## 2. Active",
+          "| FEAT-11 | Feat | EmptyBody | `In Progress` | `T2` | [FEAT-11](./FEAT-11-empty.md) |",
+        ].join("\n"),
+        "specs/FEAT-11-empty.md": [
+          "# Empty bodies",
+          "",
+          "## Acceptance Criteria",
+          "",
+          "## Verification Evidence",
+          "",
+        ].join("\n"),
+      },
+      expected:
+        /missing or empty "## Acceptance Criteria"[\s\S]*missing or empty "## Verification Evidence"/u,
+    },
+    {
+      label: "tracked ledger spec empty or missing",
+      files: {
+        "specs/LEDGER.md": [
+          "## 3. Verified",
+          "| BUG-01 | Bug | Demo | `2026-12-28` | [BUG-01](./BUG-01-demo.md) |",
+        ].join("\n"),
+        "specs/BUG-01-demo.md": "   \n",
+      },
+      expected: /Tracked ledger spec missing or empty: specs\/BUG-01-demo\.md/u,
+    },
+  ])("architecture fitness fails closed on $label", ({ files, expected }) => {
+    const errors = checkArchitectureFitness(makeRepo(files));
+    expect(errors.join("\n")).toMatch(expected);
+  });
 
   it("passes for a valid repository and reports missing ledger or oxlint config", () => {
     const root = makeRepo({

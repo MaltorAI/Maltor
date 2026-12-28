@@ -2,10 +2,9 @@
 
 import { MotionProvider } from "@maltor/ui/motion/provider";
 import { act, useState } from "react";
-import type { Root } from "react-dom/client";
-import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { requireEl, requireInput, setupDomHarness } from "../../testing/render";
 import type { ChatApprovalDecision, ChatApprovalItem } from "./approval-card";
 import { ApprovalCard } from "./approval-card";
 import type {
@@ -23,24 +22,6 @@ import type { ChatTaskPlanData } from "./task-plan";
 import { TaskPlan } from "./task-plan";
 import type { ChatTimelineItem } from "./timeline-event";
 import { TimelineEvent } from "./timeline-event";
-
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-
-const requireEl = (root: ParentNode, selector: string): HTMLElement => {
-  const el = root.querySelector(selector);
-  if (!(el instanceof HTMLElement)) {
-    throw new TypeError(`Expected HTMLElement matching "${selector}"`);
-  }
-  return el;
-};
-
-const requireInput = (root: ParentNode, selector: string): HTMLInputElement => {
-  const el = root.querySelector(selector);
-  if (!(el instanceof HTMLInputElement)) {
-    throw new TypeError(`Expected HTMLInputElement matching "${selector}"`);
-  }
-  return el;
-};
 
 const setNativeInputValue = (input: HTMLInputElement, value: string): void => {
   const descriptor = Object.getOwnPropertyDescriptor(
@@ -183,21 +164,10 @@ const SAMPLE_TURN: AssistantTurnData = {
 };
 
 describe("chat flow blocks", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    container = document.createElement("div");
-    document.body.append(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-    vi.restoreAllMocks();
+  const dom = setupDomHarness({
+    afterEach: () => {
+      vi.restoreAllMocks();
+    },
   });
 
   it("formats durations consistently for ms, seconds, and minutes", () => {
@@ -242,70 +212,75 @@ describe("chat flow blocks", () => {
     };
 
     await act(async () => {
-      root.render(<Harness />);
+      dom.root.render(<Harness />);
       await Promise.resolve();
     });
 
     // 1. Compact mode hides routine traces/plan/subagents/resolved items while keeping final response, artifacts, pending gates, and error events.
     const compactSnapshot = {
-      hasMarkdown: container.textContent.includes(
+      hasMarkdown: dom.container.textContent.includes(
         "Patched the off-by-one reconnect cursor"
       ),
       hasArtifactBadge:
-        container.querySelector('[data-slot="turn-artifact-badge"]') !== null,
+        dom.container.querySelector('[data-slot="turn-artifact-badge"]') !==
+        null,
       hasPendingApproval:
-        container.querySelector('[data-approval-id="apr_pending"]') !== null,
+        dom.container.querySelector('[data-approval-id="apr_pending"]') !==
+        null,
       hasResolvedApproval:
-        container.querySelector('[data-approval-id="apr_resolved"]') !== null,
+        dom.container.querySelector('[data-approval-id="apr_resolved"]') !==
+        null,
       hasPendingQuestion:
-        container.querySelector('[data-question-id="q_pending"]') !== null,
+        dom.container.querySelector('[data-question-id="q_pending"]') !== null,
       hasAnsweredQuestion:
-        container.querySelector('[data-question-id="q_answered"]') !== null,
+        dom.container.querySelector('[data-question-id="q_answered"]') !== null,
       hasErrorEvent:
-        container.querySelector('[data-event-id="evt_error"]') !== null,
+        dom.container.querySelector('[data-event-id="evt_error"]') !== null,
       hasRoutineEvent:
-        container.querySelector('[data-event-id="evt_compact"]') !== null,
+        dom.container.querySelector('[data-event-id="evt_compact"]') !== null,
       hasThinkingTrace:
-        container.querySelector('[data-slot="thinking-trace"]') !== null,
+        dom.container.querySelector('[data-slot="thinking-trace"]') !== null,
       hasToolTrace:
-        container.querySelector('[data-slot="tool-trace"]') !== null,
-      hasTaskPlan: container.querySelector('[data-slot="task-plan"]') !== null,
+        dom.container.querySelector('[data-slot="tool-trace"]') !== null,
+      hasTaskPlan:
+        dom.container.querySelector('[data-slot="task-plan"]') !== null,
       hasSubagentCard:
-        container.querySelector('[data-slot="subagent-card"]') !== null,
+        dom.container.querySelector('[data-slot="subagent-card"]') !== null,
       hasStepsPill:
-        container.querySelector('[data-slot="compact-steps-toggle"]') !== null,
+        dom.container.querySelector('[data-slot="compact-steps-toggle"]') !==
+        null,
     };
 
     // Clicking artifact badge fires onArtifactOpen.
     act(() => {
-      requireEl(container, '[data-slot="turn-artifact-badge"]').click();
+      requireEl(dom.container, '[data-slot="turn-artifact-badge"]').click();
     });
 
     // Clicking the compact steps pill temporarily reveals hidden traces, and clicking again hides them.
     act(() => {
-      requireEl(container, '[data-slot="compact-steps-toggle"]').click();
+      requireEl(dom.container, '[data-slot="compact-steps-toggle"]').click();
     });
     const expandedInCompact =
-      container.querySelector('[data-slot="thinking-trace"]') !== null &&
-      container.querySelector('[data-slot="tool-trace"]') !== null;
+      dom.container.querySelector('[data-slot="thinking-trace"]') !== null &&
+      dom.container.querySelector('[data-slot="tool-trace"]') !== null;
 
     act(() => {
-      requireEl(container, '[data-slot="compact-steps-toggle"]').click();
+      requireEl(dom.container, '[data-slot="compact-steps-toggle"]').click();
     });
     const recollapsedInCompact =
-      container.querySelector('[data-slot="thinking-trace"]') === null;
+      dom.container.querySelector('[data-slot="thinking-trace"]') === null;
 
     // 2. Switch to Balanced via ChatDetailLevelControl: summaries visible, payloads collapsed until clicked.
     act(() => {
-      requireEl(container, '[data-testid="density-balanced"]').click();
+      requireEl(dom.container, '[data-testid="density-balanced"]').click();
     });
 
     const thinkingTrigger = requireEl(
-      container,
+      dom.container,
       '[data-slot="thinking-trigger"]'
     );
     const toolTraceTrigger = requireEl(
-      container,
+      dom.container,
       '[data-slot="tool-trace-trigger"]'
     );
 
@@ -316,13 +291,15 @@ describe("chat flow blocks", () => {
         thinkingTrigger.getAttribute("aria-expanded") === "true",
       toolsExpandedBeforeClick:
         toolTraceTrigger.getAttribute("aria-expanded") === "true",
-      hasTaskPlan: container.querySelector('[data-slot="task-plan"]') !== null,
+      hasTaskPlan:
+        dom.container.querySelector('[data-slot="task-plan"]') !== null,
       hasSubagentCard:
-        container.querySelector('[data-slot="subagent-card"]') !== null,
+        dom.container.querySelector('[data-slot="subagent-card"]') !== null,
       hasResolvedApproval:
-        container.querySelector('[data-approval-id="apr_resolved"]') !== null,
+        dom.container.querySelector('[data-approval-id="apr_resolved"]') !==
+        null,
       hasRoutineEvent:
-        container.querySelector('[data-event-id="evt_compact"]') !== null,
+        dom.container.querySelector('[data-event-id="evt_compact"]') !== null,
     };
 
     // Expand thinking and tool group in Balanced mode.
@@ -332,38 +309,40 @@ describe("chat flow blocks", () => {
     });
     const balancedAfterClick = {
       thinkingExpanded:
-        requireEl(container, '[data-slot="thinking-trigger"]').getAttribute(
+        requireEl(dom.container, '[data-slot="thinking-trigger"]').getAttribute(
           "aria-expanded"
         ) === "true",
-      thinkingContentVisible: container.textContent.includes(
+      thinkingContentVisible: dom.container.textContent.includes(
         "Inspecting reconnect cursor logic"
       ),
-      toolStepCount: container.querySelectorAll('[data-slot="tool-step"]')
+      toolStepCount: dom.container.querySelectorAll('[data-slot="tool-step"]')
         .length,
     };
 
     // 3. Switch to Verbose via ChatDetailLevelControl: thinking & full tool CodeBlocks expand automatically.
     await act(async () => {
-      requireEl(container, '[data-testid="density-verbose"]').click();
+      requireEl(dom.container, '[data-testid="density-verbose"]').click();
       await Promise.resolve();
     });
 
     const verboseState = {
       thinkingAutoExpanded:
-        requireEl(container, '[data-slot="thinking-trigger"]').getAttribute(
+        requireEl(dom.container, '[data-slot="thinking-trigger"]').getAttribute(
           "aria-expanded"
         ) === "true",
       toolGroupAutoExpanded:
-        requireEl(container, '[data-slot="tool-trace-trigger"]').getAttribute(
-          "aria-expanded"
-        ) === "true",
+        requireEl(
+          dom.container,
+          '[data-slot="tool-trace-trigger"]'
+        ).getAttribute("aria-expanded") === "true",
       hasToolStepMeta:
-        container.querySelectorAll('[data-slot="tool-step-meta"]').length === 3,
+        dom.container.querySelectorAll('[data-slot="tool-step-meta"]')
+          .length === 3,
       hasDestructiveCodeBlock:
-        container.querySelector(
+        dom.container.querySelector(
           '[data-slot="code-block"][data-variant="destructive"][data-size="sm"]'
         ) !== null,
-      showsErrorOutput: container.textContent.includes(
+      showsErrorOutput: dom.container.textContent.includes(
         "FAIL test/ws.test.ts: expected seq 42, received 41"
       ),
     };
@@ -422,7 +401,7 @@ describe("chat flow blocks", () => {
 
   it("renders streaming shimmer status cleanly when AssistantTurn is streaming without content yet", () => {
     act(() => {
-      root.render(
+      dom.root.render(
         <AssistantTurn
           detailLevel="compact"
           turn={{
@@ -436,11 +415,11 @@ describe("chat flow blocks", () => {
     });
 
     const headerStatus = requireEl(
-      container,
+      dom.container,
       '[data-slot="turn-streaming-status"]'
     );
     const bodyPlaceholder = requireEl(
-      container,
+      dom.container,
       '[data-slot="turn-streaming-placeholder"]'
     );
 
@@ -473,7 +452,7 @@ describe("chat flow blocks", () => {
     };
 
     await act(async () => {
-      root.render(
+      dom.root.render(
         <ApprovalCard
           item={pendingItem}
           onDecision={(decision, id) => {
@@ -485,14 +464,14 @@ describe("chat flow blocks", () => {
     });
 
     act(() => {
-      requireEl(container, '[data-decision="approved_once"]').click();
-      requireEl(container, '[data-decision="approved_session"]').click();
-      requireEl(container, '[data-decision="denied"]').click();
+      requireEl(dom.container, '[data-decision="approved_once"]').click();
+      requireEl(dom.container, '[data-decision="approved_session"]').click();
+      requireEl(dom.container, '[data-decision="denied"]').click();
     });
 
     // Submitting state disables buttons and marks card aria-busy.
     act(() => {
-      root.render(
+      dom.root.render(
         <ApprovalCard
           isSubmitting
           item={pendingItem}
@@ -503,9 +482,9 @@ describe("chat flow blocks", () => {
         />
       );
     });
-    const busyCard = requireEl(container, '[data-slot="approval-card"]');
+    const busyCard = requireEl(dom.container, '[data-slot="approval-card"]');
     const onceBtnWhileBusy = requireEl(
-      container,
+      dom.container,
       '[data-decision="approved_once"]'
     );
     const busyAttr = busyCard.getAttribute("aria-busy");
@@ -519,7 +498,7 @@ describe("chat flow blocks", () => {
       ["approved_once", "approved_session", "denied"] as const
     ).map((status) => {
       act(() => {
-        root.render(
+        dom.root.render(
           <ApprovalCard
             item={{
               ...pendingItem,
@@ -534,10 +513,11 @@ describe("chat flow blocks", () => {
       });
       return {
         status,
-        badgeText: requireEl(container, '[data-slot="approval-resolution"]')
+        badgeText: requireEl(dom.container, '[data-slot="approval-resolution"]')
           .textContent,
-        actionButtonCount: container.querySelectorAll("[data-decision]").length,
-        hasReason: container.textContent.includes(
+        actionButtonCount:
+          dom.container.querySelectorAll("[data-decision]").length,
+        hasReason: dom.container.textContent.includes(
           "Avoid deleting dist right now"
         ),
       };
@@ -598,7 +578,7 @@ describe("chat flow blocks", () => {
     };
 
     act(() => {
-      root.render(
+      dom.root.render(
         <QuestionCard
           item={singleQuestion}
           onSubmit={(answer, id) => {
@@ -609,17 +589,17 @@ describe("chat flow blocks", () => {
     });
 
     const inputEl = requireInput(
-      container,
+      dom.container,
       '[data-slot="question-custom-input"]'
     );
     const inputHasMobileFloor = inputEl.className.includes("text-[1rem]");
 
     act(() => {
-      requireEl(container, '[data-option-id="push"]').click();
-      requireEl(container, '[data-option-id="migrate"]').click();
+      requireEl(dom.container, '[data-option-id="push"]').click();
+      requireEl(dom.container, '[data-option-id="migrate"]').click();
     });
     act(() => {
-      requireEl(container, '[data-slot="question-submit"]').click();
+      requireEl(dom.container, '[data-slot="question-submit"]').click();
     });
 
     // 2. Multi-select + custom note
@@ -636,7 +616,7 @@ describe("chat flow blocks", () => {
     };
 
     act(() => {
-      root.render(
+      dom.root.render(
         <QuestionCard
           item={multiQuestion}
           onSubmit={(answer, id) => {
@@ -647,21 +627,21 @@ describe("chat flow blocks", () => {
     });
 
     act(() => {
-      requireEl(container, '[data-option-id="desktop"]').click();
-      requireEl(container, '[data-option-id="mobile"]').click();
+      requireEl(dom.container, '[data-option-id="desktop"]').click();
+      requireEl(dom.container, '[data-option-id="mobile"]').click();
       const customInput = requireInput(
-        container,
+        dom.container,
         '[data-slot="question-custom-input"]'
       );
       setNativeInputValue(customInput, "Also check dark mode");
     });
     act(() => {
-      requireEl(container, '[data-slot="question-submit"]').click();
+      requireEl(dom.container, '[data-slot="question-submit"]').click();
     });
 
     // 3. Answered read-only state
     act(() => {
-      root.render(
+      dom.root.render(
         <QuestionCard
           item={{
             ...multiQuestion,
@@ -676,17 +656,17 @@ describe("chat flow blocks", () => {
     });
 
     const summary = requireEl(
-      container,
+      dom.container,
       '[data-slot="question-resolved-summary"]'
     );
 
     expect({
       answeredBadge: requireEl(
-        container,
+        dom.container,
         '[data-slot="question-answered-badge"]'
       ).textContent,
       hasSubmitInAnswered:
-        container.querySelector('[data-slot="question-submit"]') !== null,
+        dom.container.querySelector('[data-slot="question-submit"]') !== null,
       inputHasMobileFloor,
       submissions,
       summaryText: summary.textContent,
@@ -724,7 +704,7 @@ describe("chat flow blocks", () => {
     };
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SubagentCard
           item={runningItem}
           onOpen={(id) => {
@@ -734,24 +714,27 @@ describe("chat flow blocks", () => {
       );
     });
 
-    const statusBadge = requireEl(container, '[data-slot="subagent-status"]');
+    const statusBadge = requireEl(
+      dom.container,
+      '[data-slot="subagent-status"]'
+    );
     const runningShimmer = statusBadge.querySelector(".text-shimmer") !== null;
     const durationText = requireEl(
-      container,
+      dom.container,
       '[data-slot="subagent-duration"]'
     ).textContent;
 
     act(() => {
-      requireEl(container, '[data-slot="subagent-open"]').click();
+      requireEl(dom.container, '[data-slot="subagent-open"]').click();
     });
 
     act(() => {
-      root.render(
+      dom.root.render(
         <SubagentCard item={{ ...runningItem, status: "blocked" }} />
       );
     });
     const blockedStatus = requireEl(
-      container,
+      dom.container,
       '[data-slot="subagent-status"]'
     ).textContent;
 
@@ -779,7 +762,7 @@ describe("chat flow blocks", () => {
     };
 
     act(() => {
-      root.render(
+      dom.root.render(
         <TimelineEvent
           item={errorItem}
           onRetry={(id) => {
@@ -789,17 +772,17 @@ describe("chat flow blocks", () => {
       );
     });
 
-    const alertRow = requireEl(container, '[data-slot="timeline-event"]');
+    const alertRow = requireEl(dom.container, '[data-slot="timeline-event"]');
     const timestamp = requireEl(
-      container,
+      dom.container,
       '[data-slot="timeline-timestamp"]'
     ).textContent;
     act(() => {
-      requireEl(container, '[data-slot="timeline-retry"]').click();
+      requireEl(dom.container, '[data-slot="timeline-retry"]').click();
     });
 
     act(() => {
-      root.render(
+      dom.root.render(
         <TimelineEvent
           item={{
             id: "evt_model",
@@ -814,7 +797,7 @@ describe("chat flow blocks", () => {
       );
     });
     const nonErrorHasRetry =
-      container.querySelector('[data-slot="timeline-retry"]') !== null;
+      dom.container.querySelector('[data-slot="timeline-retry"]') !== null;
 
     expect({
       errorRole: alertRow.getAttribute("role"),
@@ -843,19 +826,19 @@ describe("chat flow blocks", () => {
     };
 
     act(() => {
-      root.render(<TaskPlan defaultOpen plan={plan} />);
+      dom.root.render(<TaskPlan defaultOpen plan={plan} />);
     });
 
     const ratio = requireEl(
-      container,
+      dom.container,
       '[data-slot="task-plan-ratio"]'
     ).textContent;
     const progressbar = requireEl(
-      container,
+      dom.container,
       '[data-slot="task-plan-progress"]'
     );
-    const trigger = requireEl(container, '[data-slot="task-plan-trigger"]');
-    const initialStepCount = container.querySelectorAll(
+    const trigger = requireEl(dom.container, '[data-slot="task-plan-trigger"]');
+    const initialStepCount = dom.container.querySelectorAll(
       '[data-slot="task-plan-step"]'
     ).length;
 
