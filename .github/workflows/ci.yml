@@ -126,7 +126,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Node.js (for Fake-ACP & desktop bridge VM tests)
+      - name: Setup Node.js (for Fake-ACP conformance tests)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
@@ -136,17 +136,11 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - name: Install Linux Tauri system libraries and mold linker
+      - name: Install mold fast linker
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            mold
+          sudo apt-get install -y --no-install-recommends mold
 
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -281,5 +275,75 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-web
+          path: playwright-report/
+          if-no-files-found: ignore
+
+  e2e-electron:
+    name: E2E Desktop (Electron + Rust maltord, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install mold fast linker and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold xvfb
+
+      - name: Setup Rust stable toolchain (for real Rust maltord binary)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v1-rust"
+          cache-on-failure: "true"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium/Electron runtime dependencies
+        if: runner.os == 'Linux'
+        run: pnpm exec playwright install-deps chromium
+
+      - name: Prebuild Rust maltord daemon binary
+        run: cargo build -p maltord --bin maltord
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Run Electron Desktop E2E tests under Xvfb
+        if: runner.os == 'Linux'
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" pnpm test:e2e:electron
+
+      - name: Run Electron Desktop E2E tests
+        if: runner.os != 'Linux'
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
+        run: pnpm test:e2e:electron
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-electron-${{ matrix.os }}
           path: playwright-report/
           if-no-files-found: ignore

@@ -16,28 +16,30 @@ const [PNPM, CARGO] = IS_WIN ? ["pnpm.cmd", "cargo.exe"] : ["pnpm", "cargo"];
 const BAD_PORTS = new Set([6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697]);
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
-/** @typedef {{ name: string; child: import("node:child_process").ChildProcess; exited: boolean }} Child */
+/** @typedef {{ mode: "web" | "desktop"; host: string; dPort: number; wPort: number; dataDir: string; origins: string; wt: string | undefined; offset: number }} DevCfg */
+/** @typedef {{ child: import("node:child_process").ChildProcess; exited: boolean }} Child */
 
-/**
- * Reads a non-empty trimmed env value.
- * @param {NodeJS.ProcessEnv} env Environment map.
- * @param {string} key Variable name.
- * @returns {string | undefined} Trimmed value or undefined.
- */
+/** @param {NodeJS.ProcessEnv} env @param {string} key @returns {string | undefined} */
 const envOf = (env, key) => {
-  const val = env[key]?.trim();
-  return val !== undefined && val.length > 0 ? val : undefined;
+  const val = env[key]?.trim() ?? "";
+  return val === "" ? undefined : val;
 };
 
-/**
- * Loads `.env` and `.env.local` without overwriting pre-existing env keys.
- * @param {NodeJS.ProcessEnv} base Base environment.
- * @returns {NodeJS.ProcessEnv} Merged environment.
- */
+/** @param {string | undefined} raw @returns {string[]} */
+const splitOrigins = (raw) =>
+  (raw ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+/** @param {string} p @returns {boolean} */
+const isFile = (p) =>
+  fs.statSync(p, { throwIfNoEntry: false })?.isFile() === true;
+
+/** @param {NodeJS.ProcessEnv} base @returns {NodeJS.ProcessEnv} */
 const loadEnv = (base) => {
   const out = { ...base };
-  const keep = new Set(Object.keys(base).filter((k) => base[k] !== undefined));
-  for (const name of [".env", ".env.local"]) {
+  for (const name of [".env.local", ".env"]) {
     const file = path.join(ROOT, name);
     if (!fs.existsSync(file)) {
       continue;
@@ -45,7 +47,7 @@ const loadEnv = (base) => {
     for (const [k, v] of Object.entries(
       parseEnv(fs.readFileSync(file, "utf-8"))
     )) {
-      if (!keep.has(k) && v !== undefined) {
+      if (v !== undefined && out[k] === undefined) {
         out[k] = v;
       }
     }
@@ -53,14 +55,7 @@ const loadEnv = (base) => {
   return out;
 };
 
-/**
- * Parses a bounded integer env var.
- * @param {string} raw Raw string.
- * @param {string} name Env var name.
- * @param {number} min Minimum value.
- * @param {number} max Maximum value.
- * @returns {number} Validated integer.
- */
+/** @param {string} raw @param {string} name @param {number} min @param {number} max @returns {number} */
 const intIn = (raw, name, min, max) => {
   const num = Number(raw);
   if (!/^\d+$/u.test(raw) || !Number.isInteger(num) || num < min || num > max) {
@@ -69,11 +64,7 @@ const intIn = (raw, name, min, max) => {
   return num;
 };
 
-/**
- * Picks a deterministic offset in 1..2000 skipping WHATWG bad ports.
- * @param {string} hex SHA-256 hex digest of canonical repo root.
- * @returns {number} Safe port offset.
- */
+/** @param {string} hex @returns {number} */
 const pickOffset = (hex) => {
   const start = (Number.parseInt(hex.slice(0, 8), 16) % MAX_OFF) + 1;
   for (let i = 0; i < MAX_OFF; i += 1) {
@@ -88,10 +79,6 @@ const pickOffset = (hex) => {
   return start;
 };
 
-/**
- * Detects whether this checkout is a secondary git worktree.
- * @returns {boolean} True if `.git` is a file.
- */
 const isWorktree = () => {
   try {
     return fs.lstatSync(path.join(ROOT, ".git")).isFile();
@@ -100,24 +87,41 @@ const isWorktree = () => {
   }
 };
 
-/**
- * Resolves dev ports, data directory, origins, and worktree isolation.
- * @param {"web" | "desktop"} mode Launch mode.
- * @param {NodeJS.ProcessEnv} env Merged environment.
- */
-const resolveCfg = (mode, env) => {
-  const eHost = envOf(env, "MALTOR_HOST");
-  const eD = envOf(env, "MALTOR_PORT");
-  const eW = envOf(env, "MALTOR_WEB_PORT");
-  const eDir = envOf(env, "MALTOR_DATA_DIR");
-  const eOff = envOf(env, "MALTOR_PORT_OFFSET");
+/** @param {string | undefined} eDir @param {boolean} isolated @param {string} hash8 @returns {string} */
+const resolveDataDir = (eDir, isolated, hash8) =>
+  eDir === undefined
+    ? path.join(
+        os.homedir(),
+        ".maltor-dev",
+        ...(isolated ? ["worktrees", hash8] : [])
+      )
+    : path.resolve(eDir.replace(/^~(?=[\\/]|$)/u, os.homedir()));
+
+// Normalize desktop sidecar host to numeric loopback so banner and port probe match what Electron binds.
+/** @param {string} rawHost @returns {string} */
+const normalizeDesktopSidecarHost = (rawHost) => {
+  const h = rawHost.trim().toLowerCase();
+  return h === "::1" || h === "[::1]" ? "::1" : DEF_HOST;
+};
+
+/** @param {"web" | "desktop"} mode @param {NodeJS.ProcessEnv} env @param {{ root?: string; isWorktree?: boolean }} [options] @returns {DevCfg} */
+export const resolveCfg = (mode, env, options = {}) => {
+  const root = options.root ?? ROOT;
+  const worktree = options.isWorktree ?? isWorktree();
+  const [eHost, eD, eW, eDir, eOff] = [
+    envOf(env, "MALTOR_HOST"),
+    envOf(env, "MALTOR_PORT"),
+    envOf(env, "MALTOR_WEB_PORT"),
+    envOf(env, "MALTOR_DATA_DIR"),
+    envOf(env, "MALTOR_PORT_OFFSET"),
+  ];
   const hex = crypto
     .createHash("sha256")
-    .update(fs.realpathSync(ROOT))
+    .update(fs.realpathSync(root))
     .digest("hex");
   const hash8 = hex.slice(0, 8);
   const isolated =
-    isWorktree() &&
+    worktree &&
     eD === undefined &&
     eW === undefined &&
     eDir === undefined &&
@@ -138,35 +142,23 @@ const resolveCfg = (mode, env) => {
   const origins = new Set([
     `http://127.0.0.1:${wPort}`,
     `http://localhost:${wPort}`,
+    ...splitOrigins(envOf(env, "MALTOR_ALLOWED_ORIGINS")),
   ]);
-  for (const item of (envOf(env, "MALTOR_ALLOWED_ORIGINS") ?? "").split(",")) {
-    const trimmed = item.trim();
-    if (trimmed.length > 0) {
-      origins.add(trimmed);
-    }
-  }
-  let dataDir = path.join(os.homedir(), ".maltor-dev");
-  if (eDir !== undefined) {
-    dataDir = path.resolve(eDir.replace(/^~(?=[\\/]|$)/u, os.homedir()));
-  } else if (isolated) {
-    dataDir = path.join(dataDir, "worktrees", hash8);
-  }
+  const rawHost = eHost ?? DEF_HOST;
   return {
     mode,
-    host: eHost ?? DEF_HOST,
+    host: mode === "desktop" ? normalizeDesktopSidecarHost(rawHost) : rawHost,
     dPort,
     wPort,
-    dataDir,
+    dataDir: resolveDataDir(eDir, isolated, hash8),
     origins: [...origins].join(","),
     wt: isolated ? hash8 : undefined,
     offset,
   };
 };
 
-/**
- * Persists a random 0600 token per worktree so restarts keep browser auth valid.
- * @param {string} dir Daemon data directory.
- */
+// Persist a random 0600 token per worktree so restarts keep browser auth valid.
+/** @param {string} dir @returns {{ token: string; file: string }} */
 const devToken = (dir) => {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, ".dev-token");
@@ -189,12 +181,7 @@ const devToken = (dir) => {
   return { token, file };
 };
 
-/**
- * Probes whether a TCP port can be bound on host.
- * @param {string} host Bind host.
- * @param {number} port Port number.
- * @param {string} hint Env override hint.
- */
+/** @param {string} host @param {number} port @param {string} hint @returns {Promise<void>} */
 const assertPort = async (host, port, hint) => {
   const srv = net.createServer().unref();
   try {
@@ -214,12 +201,7 @@ const assertPort = async (host, port, hint) => {
   }
 };
 
-/**
- * Pipes child output lines prefixed with `[tag]`.
- * @param {NodeJS.ReadableStream | null} stream Child stream.
- * @param {string} tag Prefix tag.
- * @param {NodeJS.WriteStream} out Output stream.
- */
+/** @param {NodeJS.ReadableStream | null} stream @param {string} tag @param {NodeJS.WriteStream} out */
 const pipe = (stream, tag, out) => {
   if (!stream) {
     return;
@@ -242,25 +224,7 @@ const pipe = (stream, tag, out) => {
   });
 };
 
-/**
- * Returns true when url responds HTTP 200.
- * @param {string} url Target URL.
- */
-const httpOk = async (url) => {
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(1000) });
-    return res.status === 200;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * Signals a managed child process tree.
- * @param {Child} entry Managed child.
- * @param {NodeJS.Signals} sig POSIX signal.
- * @param {boolean} force Use `/F` on Windows.
- */
+/** @param {Child} entry @param {NodeJS.Signals} sig @param {boolean} force */
 const killTree = (entry, sig, force) => {
   const { pid } = entry.child;
   if (pid === undefined || entry.exited) {
@@ -281,11 +245,7 @@ const killTree = (entry, sig, force) => {
   }
 };
 
-/**
- * Waits for a child to exit or times out.
- * @param {Child} entry Managed child.
- * @param {number} ms Timeout ms.
- */
+/** @param {Child} entry @param {number} ms @returns {Promise<boolean>} */
 const waitExit = async (entry, ms) => {
   if (
     entry.exited ||
@@ -294,35 +254,20 @@ const waitExit = async (entry, ms) => {
   ) {
     return true;
   }
-  const ac = new AbortController();
   try {
-    return await Promise.race([
-      once(entry.child, "exit", { signal: ac.signal })
-        .then(() => true)
-        .catch(() => false),
-      delay(ms, undefined, { signal: ac.signal })
-        .then(() => false)
-        .catch(() => false),
-    ]);
-  } finally {
-    ac.abort();
+    await once(entry.child, "exit", { signal: AbortSignal.timeout(ms) });
+    return true;
+  } catch {
+    return false;
   }
 };
 
-/**
- * Polls all readiness URLs until HTTP 200, dependency exit, or timeout.
- * @param {string[]} urls URLs to check.
- * @param {Child[]} deps Required child processes.
- * @param {() => boolean} stopped Abort check.
- * @returns {Promise<"ready" | "exit" | "timeout">} Poll outcome.
- */
+/** @param {string[]} urls @param {Child[]} deps @param {() => boolean} stopped @returns {Promise<"ready" | "exit" | "timeout">} */
 const waitReady = async (urls, deps, stopped) => {
   const deadline = Date.now() + READY_MS;
+  /** @type {Set<string>} */
   const ok = new Set();
-  /**
-   * Executes one readiness poll iteration.
-   * @returns {Promise<"ready" | "exit" | "timeout">} Poll outcome.
-   */
+  /** @returns {Promise<"ready" | "exit" | "timeout">} Poll outcome. */
   const tick = async () => {
     if (stopped() || deps.some((d) => d.exited)) {
       return "exit";
@@ -331,8 +276,13 @@ const waitReady = async (urls, deps, stopped) => {
       urls
         .filter((u) => !ok.has(u))
         .map(async (u) => {
-          if (await httpOk(u)) {
-            ok.add(u);
+          try {
+            const res = await fetch(u, { signal: AbortSignal.timeout(1000) });
+            if (res.status === 200) {
+              ok.add(u);
+            }
+          } catch {
+            // Retry until deadline or dependency exit.
           }
         })
     );
@@ -349,73 +299,99 @@ const waitReady = async (urls, deps, stopped) => {
   return await tick();
 };
 
-/**
- * Wraps bare IPv6 hosts in brackets for URL formatting.
- * @param {string} host Bind host.
- */
+/** @param {string} host @returns {string} */
 const formatUrlHost = (host) =>
   host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
 
-/**
- * Builds shared workspace packages so `dist/` exports exist before startup.
- * @param {NodeJS.ProcessEnv} env Merged environment.
- */
-const buildPackages = (env) => {
-  process.stdout.write("[packages] Building shared packages...\n");
-  const built = spawnSync(PNPM, ["--filter", "./packages/*", "build"], {
+/** @param {string} label @param {string} cmd @param {string[]} args @param {NodeJS.ProcessEnv} env @param {boolean} shell */
+const runSync = (label, cmd, args, env, shell) => {
+  const built = spawnSync(cmd, args, {
     cwd: ROOT,
     env,
-    shell: IS_WIN,
+    shell,
     stdio: "inherit",
   });
   if (built.error !== undefined || built.status !== 0) {
     throw (
-      built.error ??
-      new Error(`Package build failed (exit ${built.status ?? 1}).`)
+      built.error ?? new Error(`${label} failed (exit ${built.status ?? 1}).`)
     );
   }
 };
 
-/**
- * Formats and writes the ready banner without printing any secret tokens.
- * @param {{ mode: "web" | "desktop"; dataDir: string; wt: string | undefined; offset: number }} cfg Config.
- * @param {string} webUrl Vite URL.
- * @param {string} daemonUrl Daemon URL.
- * @param {string} tokenFile Persisted token file path (or empty string).
- */
-const printBanner = (cfg, webUrl, daemonUrl, tokenFile) => {
-  const label = cfg.mode === "desktop" ? "Embedded:" : "Daemon API:";
-  const lines = [
+/** @param {NodeJS.ProcessEnv} env @param {{ root?: string; platform?: NodeJS.Platform }} [options] @returns {string} */
+export const resolveMaltordBinaryPath = (env, options = {}) => {
+  const explicit = envOf(env, "MALTOR_DAEMON_BIN");
+  if (explicit !== undefined) {
+    return path.resolve(explicit);
+  }
+  const binaryName =
+    (options.platform ?? process.platform) === "win32"
+      ? "maltord.exe"
+      : "maltord";
+  return path.join(options.root ?? ROOT, "target", "debug", binaryName);
+};
+
+/** @param {NodeJS.ProcessEnv} env @returns {string} */
+const ensureMaltordBinary = (env) => {
+  const explicit = envOf(env, "MALTOR_DAEMON_BIN");
+  const binPath = resolveMaltordBinaryPath(env);
+  if (explicit !== undefined) {
+    if (!isFile(binPath)) {
+      throw new Error(
+        `MALTOR_DAEMON_BIN does not point to an existing binary file: ${binPath}`
+      );
+    }
+    return binPath;
+  }
+  process.stdout.write("[daemon] Building local Rust maltord binary...\n");
+  runSync(
+    "maltord build",
+    CARGO,
+    ["build", "-p", "maltord", "--bin", "maltord"],
+    env,
+    false
+  );
+  if (!isFile(binPath)) {
+    throw new Error(`Expected built maltord binary not found at: ${binPath}`);
+  }
+  return binPath;
+};
+
+// Strip ELECTRON_RUN_AS_NODE so Electron hosts (e.g. VS Code / T3 Code) never launch the child as plain Node.
+/** @param {NodeJS.ProcessEnv} env @param {Pick<DevCfg, "host" | "dPort" | "dataDir" | "origins">} cfg @param {string} webUrl @param {string} maltordBin @returns {NodeJS.ProcessEnv} */
+export const buildDesktopDevEnv = (env, cfg, webUrl, maltordBin) => {
+  const origins = new Set([...splitOrigins(cfg.origins), webUrl]);
+  /** @type {NodeJS.ProcessEnv} */
+  const deskEnv = {
+    ...env,
+    MALTOR_DESKTOP_MODE: "development",
+    MALTOR_DEV_WEB_URL: webUrl,
+    MALTOR_DAEMON_BIN: maltordBin,
+    MALTOR_HOST: cfg.host,
+    MALTOR_PORT: String(cfg.dPort),
+    MALTOR_DATA_DIR: cfg.dataDir,
+    MALTOR_ALLOWED_ORIGINS: [...origins].join(","),
+    MALTOR_FORCE_FILE_SECRETS: "1",
+  };
+  delete deskEnv.ELECTRON_RUN_AS_NODE;
+  return deskEnv;
+};
+
+/** @param {Pick<DevCfg, "mode" | "dataDir" | "wt" | "offset">} cfg @param {string} webUrl @param {string} daemonUrl @param {string} [tokenFile] @returns {string} */
+export const formatReadyBanner = (cfg, webUrl, daemonUrl, tokenFile = "") =>
+  [
     "",
     "Maltor dev ready",
     `  Web UI:     ${webUrl}`,
-    `  ${label} ${daemonUrl}`,
+    `  ${cfg.mode === "desktop" ? "Sidecar:   " : "Daemon API:"} ${daemonUrl}`,
     `  Data dir:   ${cfg.dataDir}`,
-  ];
-  if (tokenFile.length > 0) {
-    lines.push(`  Token file: ${tokenFile}`);
-  }
-  if (cfg.wt !== undefined) {
-    lines.push(`  Worktree:   isolated #${cfg.wt} (offset +${cfg.offset})`);
-  }
-  lines.push("", "");
-  process.stdout.write(lines.join("\n"));
-};
-
-/**
- * Builds the `cargo tauri` or `pnpm dlx` invocation for desktop dev.
- * @param {string} webUrl Active Vite dev URL.
- */
-const desktopCommand = (webUrl) => {
-  const hasTauri =
-    spawnSync(CARGO, ["tauri", "--version"], { stdio: "ignore" }).status === 0;
-  const configArg = JSON.stringify({ build: { devUrl: webUrl } });
-  const cmd = hasTauri ? CARGO : PNPM;
-  const args = hasTauri
-    ? ["tauri", "dev", "--config", configArg]
-    : ["dlx", "@tauri-apps/cli@2", "dev", "--config", configArg];
-  return { cmd, args };
-};
+    ...(tokenFile.length > 0 ? [`  Token file: ${tokenFile}`] : []),
+    ...(cfg.wt === undefined
+      ? []
+      : [`  Worktree:   isolated #${cfg.wt} (offset +${cfg.offset})`]),
+    "",
+    "",
+  ].join("\n");
 
 const main = async () => {
   const mode = process.argv[2] ?? "web";
@@ -429,7 +405,15 @@ const main = async () => {
   await assertPort(cfg.host, cfg.dPort, "MALTOR_PORT");
   await assertPort("127.0.0.1", cfg.wPort, "MALTOR_WEB_PORT");
 
-  buildPackages(env);
+  process.stdout.write("[packages] Building shared packages...\n");
+  runSync(
+    "Package build",
+    PNPM,
+    ["--filter", "./packages/*", "build"],
+    env,
+    IS_WIN
+  );
+  const maltordBin = mode === "desktop" ? ensureMaltordBinary(env) : "";
 
   /** @type {Child[]} */
   const children = [];
@@ -438,11 +422,21 @@ const main = async () => {
   /** @type {Promise<void> | null} */
   let stopJob = null;
 
-  /**
-   * Stops all managed process trees gracefully with forced fallback.
-   * @param {string} why Shutdown reason.
-   * @param {number} code Exit code.
-   */
+  /** @type {NodeJS.Signals[]} */
+  const sigs = IS_WIN
+    ? ["SIGINT", "SIGTERM", "SIGBREAK"]
+    : ["SIGINT", "SIGTERM"];
+  // Keep signal listeners active until stopAll finishes so a repeated Ctrl+C cannot kill Node mid-reap.
+  /** @type {Array<[NodeJS.Signals, () => void]>} */
+  const signalHandlers = sigs.map((s) => {
+    const handler = () => {
+      void stopAll(s, 0);
+    };
+    process.on(s, handler);
+    return [s, handler];
+  });
+
+  /** @param {string} why @param {number} code @returns {Promise<void>} */
   const stopAll = async (why, code) => {
     if (stopJob !== null) {
       await stopJob;
@@ -465,32 +459,35 @@ const main = async () => {
       }
       await Promise.all(children.map(async (e) => await waitExit(e, 1500)));
     })().finally(() => {
+      for (const [s, handler] of signalHandlers) {
+        process.off(s, handler);
+      }
       life.dispatchEvent(new Event("done"));
     });
     await stopJob;
   };
 
-  /**
-   * Spawns a managed child process tree.
-   * @param {string} name Log prefix.
-   * @param {string} cmd Executable.
-   * @param {string[]} args Arguments.
-   * @param {NodeJS.ProcessEnv} cEnv Child environment.
-   * @param {string} [cwd] Working directory.
-   * @param {boolean} [cleanExit] Whether exit 0 shuts down cleanly.
-   */
-  const run = (name, cmd, args, cEnv, cwd = ROOT, cleanExit = false) => {
+  /** @param {string} name @param {string} cmd @param {string[]} args @param {NodeJS.ProcessEnv} cEnv @param {boolean} [cleanExit] @returns {Child} */
+  const run = (name, cmd, args, cEnv, cleanExit = false) => {
     const child = spawn(cmd, args, {
-      cwd,
+      cwd: ROOT,
       env: cEnv,
       shell: cmd === PNPM && IS_WIN,
       detached: !IS_WIN,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const entry = { name, child, exited: false };
+    const entry = { child, exited: false };
     children.push(entry);
     pipe(child.stdout, name, process.stdout);
     pipe(child.stderr, name, process.stderr);
+    child.on("error", (error) => {
+      entry.exited = true;
+      if (stopping) {
+        return;
+      }
+      process.stderr.write(`[dev] ${name} failed to start: ${error.message}\n`);
+      void stopAll(`${name} error`, 1);
+    });
     child.once("exit", (code, sig) => {
       entry.exited = true;
       if (stopping) {
@@ -507,16 +504,6 @@ const main = async () => {
     });
     return entry;
   };
-
-  /** @type {NodeJS.Signals[]} */
-  const sigs = IS_WIN
-    ? ["SIGINT", "SIGTERM", "SIGBREAK"]
-    : ["SIGINT", "SIGTERM"];
-  for (const s of sigs) {
-    process.once(s, () => {
-      void stopAll(s, 0);
-    });
-  }
 
   const webUrl = `http://127.0.0.1:${cfg.wPort}`;
   const dUrl = `http://${formatUrlHost(cfg.host)}:${cfg.dPort}`;
@@ -541,28 +528,37 @@ const main = async () => {
       MALTOR_FORCE_FILE_SECRETS: "1",
       ...(tok ? { MALTOR_AUTH_TOKEN: tok.token } : {}),
     };
-    const dArgs =
-      `run -p maltord -- start --env development --host ${cfg.host} --port ${cfg.dPort} --data-dir`.split(
-        " "
-      );
-    deps.push(run("daemon", CARGO, [...dArgs, cfg.dataDir], dEnv));
+    const dArgs = [
+      "run",
+      "-p",
+      "maltord",
+      "--",
+      "start",
+      "--env",
+      "development",
+      "--host",
+      cfg.host,
+      "--port",
+      String(cfg.dPort),
+      "--data-dir",
+      cfg.dataDir,
+    ];
+    deps.push(run("daemon", CARGO, dArgs, dEnv));
     urls.push(`${dUrl}/readyz`);
   }
 
   const state = await waitReady(urls, deps, () => stopping);
   if (state === "ready") {
-    printBanner(cfg, webUrl, dUrl, tokenFile);
+    process.stdout.write(formatReadyBanner(cfg, webUrl, dUrl, tokenFile));
     if (mode === "desktop") {
-      const { cmd, args } = desktopCommand(webUrl);
-      const deskEnv = {
-        ...env,
-        MALTOR_HOST: cfg.host,
-        MALTOR_PORT: String(cfg.dPort),
-        MALTOR_DATA_DIR: cfg.dataDir,
-        MALTOR_ALLOWED_ORIGINS: cfg.origins,
-        MALTOR_FORCE_FILE_SECRETS: "1",
-      };
-      run("desktop", cmd, args, deskEnv, path.join(ROOT, "apps/desktop"), true);
+      const deskEnv = buildDesktopDevEnv(env, cfg, webUrl, maltordBin);
+      run(
+        "desktop",
+        PNPM,
+        ["--filter", "@maltor/desktop", "dev"],
+        deskEnv,
+        true
+      );
     }
     if (!stopping) {
       await once(life, "done");
@@ -573,20 +569,18 @@ const main = async () => {
     }
     await stopAll(state === "timeout" ? "startup timeout" : "child exited", 1);
   }
-  const flush = async () => {
-    if (stopJob !== null) {
-      await stopJob;
-    }
-  };
-  await flush();
+  // Promise.resolve avoids TS narrowing stopJob (assigned in stopAll closure) to null.
+  await Promise.resolve(stopJob);
   process.exitCode = exitCode;
 };
 
-try {
-  await main();
-} catch (error) {
-  process.stderr.write(
-    `[dev] ${error instanceof Error ? error.message : String(error)}\n`
-  );
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (error) {
+    process.stderr.write(
+      `[dev] ${error instanceof Error ? error.message : String(error)}\n`
+    );
+    process.exitCode = 1;
+  }
 }

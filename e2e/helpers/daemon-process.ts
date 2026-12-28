@@ -15,6 +15,14 @@ export const MALTORD_BIN_PATH = path.join(
   process.platform === "win32" ? "maltord.exe" : "maltord"
 );
 export const WEB_DIST_DIR = path.join(REPO_ROOT, "apps", "web", "dist");
+export const DESKTOP_MAIN_PATH = path.join(
+  REPO_ROOT,
+  "apps",
+  "desktop",
+  "out",
+  "main",
+  "index.mjs"
+);
 
 const DEFAULT_STARTUP_TIMEOUT_MS = 20_000;
 const DEFAULT_STOP_TIMEOUT_MS = 5000;
@@ -45,13 +53,18 @@ export interface DaemonProcessHandle {
   cleanupDataDir: () => Promise<void>;
 }
 
-interface ParsedRuntimeMetadata {
-  baseUrl: string;
-  host: string;
-  port: number;
-  token: string;
-  daemonInstanceId: string;
-  pid: number;
+export interface DaemonLockMetadata {
+  readonly pid: number;
+  readonly daemonInstanceId: string;
+}
+
+export interface RuntimeMetadata {
+  readonly baseUrl: string;
+  readonly host: string;
+  readonly port: number;
+  readonly token: string;
+  readonly daemonInstanceId: string;
+  readonly pid: number;
 }
 
 const getErrnoCode = (error: unknown): string | undefined => {
@@ -130,37 +143,56 @@ export const removeDirWithRetry = async (
   await attemptRemove(attempts);
 };
 
+export const readDaemonLock = (lockPath: string): DaemonLockMetadata => {
+  const raw = fs.readFileSync(lockPath, "utf-8");
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.pid !== "number" ||
+    typeof parsed.daemonInstanceId !== "string"
+  ) {
+    throw new Error(`Invalid maltord.lock payload at ${lockPath}`);
+  }
+  return {
+    pid: parsed.pid,
+    daemonInstanceId: parsed.daemonInstanceId,
+  };
+};
+
+export const readRuntimeMetadata = (runtimePath: string): RuntimeMetadata => {
+  const raw = fs.readFileSync(runtimePath, "utf-8");
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    !isRecord(parsed) ||
+    typeof parsed.baseUrl !== "string" ||
+    typeof parsed.host !== "string" ||
+    typeof parsed.port !== "number" ||
+    typeof parsed.token !== "string" ||
+    typeof parsed.daemonInstanceId !== "string" ||
+    typeof parsed.pid !== "number"
+  ) {
+    throw new Error(`Invalid runtime.json payload at ${runtimePath}`);
+  }
+  return {
+    baseUrl: parsed.baseUrl,
+    host: parsed.host,
+    port: parsed.port,
+    token: parsed.token,
+    daemonInstanceId: parsed.daemonInstanceId,
+    pid: parsed.pid,
+  };
+};
+
 const parseRuntimeFile = (
   filePath: string,
   expectedPid: number
-): ParsedRuntimeMetadata | null => {
+): RuntimeMetadata | null => {
   try {
-    const raw = fs.readFileSync(filePath, "utf-8");
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) {
-      return null;
-    }
-    if (
-      typeof parsed.baseUrl !== "string" ||
-      typeof parsed.host !== "string" ||
-      typeof parsed.port !== "number" ||
-      typeof parsed.token !== "string" ||
-      typeof parsed.daemonInstanceId !== "string" ||
-      typeof parsed.pid !== "number"
-    ) {
-      return null;
-    }
+    const parsed = readRuntimeMetadata(filePath);
     if (parsed.pid !== expectedPid || parsed.port <= 0) {
       return null;
     }
-    return {
-      baseUrl: parsed.baseUrl,
-      host: parsed.host,
-      port: parsed.port,
-      token: parsed.token,
-      daemonInstanceId: parsed.daemonInstanceId,
-      pid: parsed.pid,
-    };
+    return parsed;
   } catch {
     return null;
   }
@@ -168,7 +200,7 @@ const parseRuntimeFile = (
 
 let didEnsureMaltordBuild = false;
 
-const ensureMaltordBinary = (): void => {
+export const ensureMaltordBinary = (): void => {
   if (didEnsureMaltordBuild && fs.existsSync(MALTORD_BIN_PATH)) {
     return;
   }
