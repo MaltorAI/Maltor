@@ -711,6 +711,15 @@ export const verifyPackagedLayout = (
   };
 };
 
+/** @param {DesktopPlatform} platform @param {string} userDataDir @returns {string[]} */
+const buildPackagedLaunchArgs = (platform, userDataDir) => [
+  ...(platform === "linux" ? ["--no-sandbox"] : []),
+  // Packaged builds enable EnableCookieEncryption; with HOME isolated to a temp dir,
+  // macOS os_crypt would otherwise block ThreadPool shutdown on a Keychain login UI prompt.
+  ...(platform === "darwin" ? ["--use-mock-keychain"] : []),
+  `--user-data-dir=${userDataDir}`,
+];
+
 /** @param {RunPackagedSmokeOptions} options @returns {Promise<RunPackagedSmokeResult>} */
 export const runPackagedSmoke = async (options) => {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -756,10 +765,7 @@ export const runPackagedSmoke = async (options) => {
 
   const runtimePath = path.join(dataDir, "runtime.json");
   const lockPath = path.join(dataDir, "maltord.lock");
-  const launchArgs = [
-    ...(layout.platform === "linux" ? ["--no-sandbox"] : []),
-    `--user-data-dir=${userDataDir}`,
-  ];
+  const launchArgs = buildPackagedLaunchArgs(layout.platform, userDataDir);
   const childEnv = buildIsolatedEnv(options.env ?? process.env, {
     dataDir,
     homeDir,

@@ -9,8 +9,8 @@ import {
   DESKTOP_ZOOM_FACTOR_DEFAULT,
   DESKTOP_ZOOM_STEP,
 } from "@maltor/contract/desktop-bridge";
-import type { BrowserWindow } from "electron";
 import { app, dialog, Menu, nativeTheme, shell } from "electron";
+import type { BrowserWindow } from "electron";
 
 import type { DesktopMode } from "./daemon-manager";
 import { createDaemonManager } from "./daemon-manager";
@@ -376,13 +376,6 @@ const enqueueTargetsFromArgv = (
   }
 };
 
-process.once("SIGINT", () => {
-  quitCoordinator.handleSignal("SIGINT");
-});
-process.once("SIGTERM", () => {
-  quitCoordinator.handleSignal("SIGTERM");
-});
-
 app.on("before-quit", (event) => {
   quitCoordinator.handleBeforeQuit(event);
 });
@@ -434,6 +427,16 @@ app.on("second-instance", (_event, argv, workingDirectory) => {
 const bootstrap = async (): Promise<void> => {
   await app.whenReady();
   isAppReady = true;
+
+  // Register POSIX signal handlers AFTER app.whenReady() so libuv installs its
+  // sigaction on top of Electron/Chromium's macOS initialization (otherwise macOS
+  // routes SIGTERM through [NSApp terminate:] -> window close -> close-to-tray cancel).
+  process.once("SIGINT", () => {
+    quitCoordinator.handleSignal("SIGINT");
+  });
+  process.once("SIGTERM", () => {
+    quitCoordinator.handleSignal("SIGTERM");
+  });
 
   // Load persisted zoom synchronously BEFORE creating BrowserWindow (DN-13, WC-12).
   // Theme source and background are owned solely by the renderer `themeStore`.

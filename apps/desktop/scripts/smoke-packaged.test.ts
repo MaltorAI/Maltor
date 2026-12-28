@@ -402,6 +402,7 @@ describe("smoke-packaged", () => {
       expect({
         command: capturedCommand,
         hasNoSandbox: capturedArgs.includes("--no-sandbox"),
+        hasMockKeychain: capturedArgs.includes("--use-mock-keychain"),
         hasUserDataDir: capturedArgs.some((arg) =>
           arg.startsWith("--user-data-dir=")
         ),
@@ -420,6 +421,7 @@ describe("smoke-packaged", () => {
       }).toStrictEqual({
         command: executablePath,
         hasNoSandbox: true,
+        hasMockKeychain: false,
         hasUserDataDir: true,
         strippedRunAsNode: undefined,
         strippedDevWebUrl: undefined,
@@ -427,6 +429,44 @@ describe("smoke-packaged", () => {
         forceFileSecrets: "1",
         headlessTray: "1",
         hasIsolatedDirs: true,
+      });
+    });
+
+    it("passes --use-mock-keychain on darwin so isolated HOME never blocks on Keychain UI", async () => {
+      const root = makeTempDir("maltor-smoke-darwin-args-");
+      const { unpackedDir, executablePath } = createFakeUnpackedLayout(
+        root,
+        "darwin"
+      );
+
+      let capturedCommand = "";
+      let capturedArgs: readonly string[] = [];
+
+      await expect(
+        runPackagedSmoke({
+          unpackedDir,
+          platform: "darwin",
+          timeoutMs: 5000,
+          pollIntervalMs: 25,
+          spawnImpl: createNodeStubSpawn("process.exit(19);", (call) => {
+            capturedCommand = call.command;
+            capturedArgs = call.args;
+          }),
+        })
+      ).rejects.toThrow(/exited early.*code=19/iu);
+
+      expect({
+        command: capturedCommand,
+        hasMockKeychain: capturedArgs.includes("--use-mock-keychain"),
+        hasNoSandbox: capturedArgs.includes("--no-sandbox"),
+        hasUserDataDir: capturedArgs.some((arg) =>
+          arg.startsWith("--user-data-dir=")
+        ),
+      }).toStrictEqual({
+        command: executablePath,
+        hasMockKeychain: true,
+        hasNoSandbox: false,
+        hasUserDataDir: true,
       });
     });
 
