@@ -8,7 +8,7 @@
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
-| **Rust Toolchain** | Rust stable (`2024` edition) + `sccache` / `cargo-sweep` | Native single-binary `maltord` and embedded Tauri v2 `daemon-core` without multi-worktree disk bloat | Workspace lints: `clippy::unwrap_used = "deny"`, `clippy::expect_used = "deny"`, `unsafe_code = "forbid"` (except `crates/process` OS bindings); `[profile.dev]` `debug = "line-tables-only"` + dep `debug = false, opt-level = 1` (~3 GB `target/`); use `RUSTC_WRAPPER=sccache` across git worktrees (never share one `CARGO_TARGET_DIR`) |
+| **Rust Toolchain** | Rust stable (`2024` edition) + `sccache` / `cargo-sweep` | Native single-binary `maltord` runtime without multi-worktree disk bloat | Workspace lints: `clippy::unwrap_used = "deny"`, `clippy::expect_used = "deny"`, `unsafe_code = "forbid"` (except `crates/process` OS bindings); `[profile.dev]` `debug = "line-tables-only"` + dep `debug = false, opt-level = 1` (~3 GB `target/`); use `RUSTC_WRAPPER=sccache` across git worktrees (never share one `CARGO_TARGET_DIR`) |
 | **Node Runtime** | Node.js `>= 24.15 LTS` | Web, mobile, and contract codegen tooling | Pinned in `.nvmrc` |
 | **Package Manager** | `pnpm` `v12+` + Cargo workspace | Strict JS workspace linking (`catalog:`) paired with a single root Cargo workspace | No Turborepo/Nx; no Makefile; unified `pnpm check` script in root `package.json` |
 | **TypeScript** | TypeScript `^7.0.2` | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax` | Shared across client and UI packages |
@@ -16,8 +16,8 @@
 | **Contract Drift Gate** | `pnpm contract:check` | Guarantees `packages/contract` stays synchronized with `crates/contract` OpenAPI 3.1 output | Runs inside unified `pnpm check` |
 | **Dead Code & Dep Hygiene** | `knip` (`6.56.0`) | Detects unused files, exports, and dependencies across the pnpm workspace | Runs in `pnpm check` and CI |
 | **Git Hooks** | `lefthook` + `@commitlint/cli` (`@commitlint/config-conventional`) | Runs `oxfmt`/`oxlint` on `pre-commit`, Conventional Commits validation on `commit-msg`, and tests on `pre-push` | Enforces local hygiene before CI |
-| **Bundling** | `vite` `8.x` (web), Tauri CLI (`apps/desktop`), `cargo` (`maltord`), Expo EAS/Metro (`apps/mobile`) | Fast dev builds and reproducible single-binary / app-bundle packaging | Unified build scripts via `pnpm` and `cargo` |
-| **Testing** | Static gate + `cargo nextest`/`cargo test` + `vitest` `5.x` + `@playwright/test` | Multi-layer Testing Trophy across Rust, TS/UI, and real shells | Static (`cargo fmt`/`clippy`, `oxfmt`/`oxlint`, `contract:gen` drift) -> Unit/Integration (Rust `daemon-core` + `fake-acp-agent`, Vitest for `web`/`contract`) -> E2E (Playwright desktop/tablet + Tauri 3-engine verification) |
+| **Bundling** | `vite` `8.x` (web), `electron-vite` + `electron-builder` (`apps/desktop`), `cargo` (`maltord`), Expo EAS/Metro (`apps/mobile`) | Fast dev builds and reproducible single-binary / app-bundle packaging | Unified build scripts via `pnpm` and `cargo` |
+| **Testing** | Static gate + `cargo nextest`/`cargo test` + `vitest` `5.x` + `@playwright/test` (`_electron`) | Multi-layer Testing Trophy across Rust, TS/UI, and real desktop windows | Static (`cargo fmt`/`clippy`, `oxfmt`/`oxlint`, `contract:gen` drift) -> Unit/Integration (Rust `daemon-core` + `fake-acp-agent`, Vitest for `web`/`contract`/`desktop`, Electron main-process unit tests) -> E2E (Playwright desktop/tablet + Playwright `_electron` real-window E2E against the real `maltord` binary) |
 
 ---
 
@@ -25,7 +25,7 @@
 
 | Area | Choice & Target Version | Why | Notes |
 | --- | --- | --- | --- |
-| **Async Runtime** | `tokio` | Standard async I/O runtime for HTTP, WS, subprocesses, and timers | Shared across `crates/daemon-core`, `apps/daemon`, and `apps/desktop` |
+| **Async Runtime** | `tokio` | Standard async I/O runtime for HTTP, WS, subprocesses, and timers | Shared across `crates/daemon-core` and `apps/daemon` |
 | **HTTP & WS** | `axum` + `tokio-tungstenite` | Ergonomic router, middleware, and multiplexed WebSocket transport | Monotonic `seq` scoped to `(daemonInstanceId, stream)`, ring buffer, coalescing, `Origin`/`Host` validation |
 | **Contract & Codegen** | `serde` + `utoipa` (OpenAPI 3.1) → `@hey-api/openapi-ts` | Single Rust contract source generating TS types, Fetch SDK, and Zod v4 validators in `packages/contract` | Drift-checked via `pnpm contract:check` (`openapi-ts.config.ts`) |
 | **Database** | `rusqlite` (`bundled`, WAL) + `rusqlite_migration` | Zero external SQLite install; deterministic bundled WAL persistence | Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`, `foreign_keys=ON`. Backup before migrations |
@@ -33,7 +33,7 @@
 | **MCP Server** | `rmcp` (`3.17+`) | In-process Streamable HTTP `/mcp` server | Bind and advertise numeric `http://127.0.0.1:<port>/mcp` (immune to TUN Fake-IP proxies) |
 | **Terminal** | `portable-pty` | Cross-platform PTY pool in Rust | macOS/Linux PTY and Windows ConPTY without external C++ compiler prerequisites |
 | **Git & Process** | System `git` CLI subprocesses (`shell: false`) + `crates/process` | Worktrees, snapshots, detached process groups, and cross-platform tree reaping | No `libgit2` C FFI sprawl; safe `NO_PROXY`/`no_proxy` merge appending literal `127.0.0.1,localhost,::1,.ts.net` |
-| **Embedded Web** | `rust-embed` (`embed-web` feature) | Optional single-binary offline `maltord start --web` serving | Compressed `apps/web` bundle; `--web <path>` overrides with any local directory |
+| **Embedded Web** | `rust-embed` (`embed-web` feature) | Optional single-binary offline `maltord start --web` serving | Compressed `apps/web` bundle; `--web <path>` overrides with any local directory. Desktop sidecar builds omit `embed-web` because Electron serves `apps/web/dist` over `app://maltor` |
 | **Secrets & Keyring** | `keyring` + `chacha20poly1305` `0600` file fallback | OS-native credential storage on desktop with safe headless Linux fallback | `MALTOR_FORCE_FILE_SECRETS=1` forces encrypted file fallback deterministically |
 | **Observability** | `tracing` | Structured async-aware logging, spans, and bounded ACP trace capture | File rotation + bounded `acp-trace/*.ndjson` |
 | **Push & E2EE Relay** | `exp.host` wake alerts + outbound IM plugins + `X25519` WS relay | Dual-region wake notifications and accountless NAT traversal | Redacted push payloads only; China Mainland Android uses foreground service + outbound WeChat iLink/WeCom/Feishu plugins |
@@ -71,12 +71,13 @@
 
 | Area | Choice & Target Version | Role |
 | --- | --- | --- |
-| **Shell** | Tauri `2.x` | Thin OS shell embedding `crates/daemon-core` in-process on `127.0.0.1` |
-| **Daemon Attachment** | In-process `daemon-core` + system `maltord` attach | Starts embedded `daemon-core` by default; auto-attaches if a system `maltord` service is already running |
-| **Shell Integration** | Tray, window state, deep links, notifications, login item | Close-to-tray lifecycle; single-instance lock; validated `maltor://` deep links and file-open targets; background-only native notifications; opt-in login item; thin shell commands only (zero business logic/IPC) |
-| **Window Chrome** | Per-OS titlebar options (no custom frame) | macOS overlay/inset titlebar with calibrated traffic lights, Windows native caption controls preserving Snap Layouts, Linux native WM decorations |
-| **WebView Verification** | 3-engine matrix | Verify macOS `WKWebView`, Windows `WebView2`, and Linux `WebKitGTK` rendering/CSS/drag quirks (per `webview-quirks`) |
-| **Distribution & Updater** | Tauri bundler + GitHub Releases + Cloudflare R2 updater | Signed platform installers (`.dmg`/`.exe`/`.AppImage`/`.deb`), `maltord` binary, `SHA256SUMS`, and configurable mirror/updater endpoints (extensible later for regional CDN) |
+| **Shell** | Electron `45.x` + `electron-vite` + `electron-builder` | Zero-native-addon thin OS shell managing a bundled Rust `maltord` sidecar over `127.0.0.1` HTTP + WS ([ADR 006](../adrs/006-electron-thin-shell-and-rust-sidecar.md)) |
+| **Daemon Attachment** | `AttachedExternal` + `ManagedSidecar` | Probes `MALTOR_DEV_RUNTIME_FILE` or data-dir `runtime.json` (`0600`) against `GET /api/v1/system/info` (`daemonInstanceId` parity) and attaches non-destructively when verified; otherwise spawns `extraResources/bin/maltord` with `--fallback-ephemeral-port --ready-stdout --parent-stdin-eof` and stops it via `stdin.end()` |
+| **Shell Integration** | Tray, window state, deep links, notifications, login item, `electron-updater` | Close-to-tray lifecycle; single-instance lock; validated `maltor://` deep links and file-open targets; background-only native notifications; opt-in login item; preload exposes only `window.__MALTOR_DESKTOP__` (`@maltor/contract/desktop-bridge`) — zero business logic/IPC |
+| **Security Boundary** | `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, `app://maltor`, Electron Fuses | Bundled assets served over a traversal-guarded privileged `app://maltor` protocol with explicit CSP (never `file://`); packaged builds enforce `RunAsNode: false`, `EnableNodeCliInspectArguments: false`, `OnlyLoadAppFromAsar: true` |
+| **Window Chrome** | Unified hidden titlebars on all desktop OSes | macOS `hiddenInset` + calibrated traffic lights (`leading`); Windows/Linux `titleBarStyle: "hidden"` + theme-synced native `titleBarOverlay` (`trailing`, preserving Windows 11 Snap Layouts, `draggableTitlebar: true`); standard CSS drag regions (`-webkit-app-region`) |
+| **Rendering & E2E** | Single Chromium engine | One renderer engine across macOS, Windows, and Linux; real-window Playwright `_electron` E2E against the real `maltord` binary |
+| **Distribution & Updater** | `electron-builder` + `electron-updater` | Per-arch signed platform installers (macOS `arm64`/`x64` `.dmg`/`.zip`, Windows `x64`/`arm64` NSIS, Linux `x64`/`arm64` AppImage/`.deb`), bundled `maltord` binary, dual-binary signing, `latest-mac.yml`/`latest.yml`/`latest-linux*.yml` manifests, and GitHub Releases + Cloudflare R2 delivery |
 
 ---
 

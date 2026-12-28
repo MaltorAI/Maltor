@@ -1,6 +1,6 @@
 # ADR 002: Tauri v2 Desktop Shell and Rust Daemon Core
 
-- **Status**: Accepted
+- **Status**: Superseded by [ADR 006](./006-electron-thin-shell-and-rust-sidecar.md)
 
 ## Context
 

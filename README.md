@@ -4,7 +4,7 @@
 
 Maltor is a local-first, multi-agent product and engineering orchestrator. It connects a requirements discussion phase to an explicit task graph, then executes tasks in isolated Git worktrees through the Agent Client Protocol (ACP) and a built-in Streamable HTTP MCP server.
 
-Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optional `embed-web` offline UI bundling) with a thin **Tauri v2** desktop shell (`apps/desktop` embedding `crates/daemon-core` in-process, auto-attaching to system `maltord`, close-to-tray), a **React 19** desktop & wide-screen tablet Web Workbench (`apps/web`), and an **Expo (React Native)** mobile companion (`apps/mobile`). Clients connect over LAN/Tailscale direct links or an opt-in stateless zero-knowledge E2EE WebSocket relay (`X25519` QR pairing, zero user accounts).
+Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optional `embed-web` offline UI bundling) with a thin **Electron** desktop shell (`apps/desktop` managing a bundled `maltord` sidecar over `127.0.0.1`, auto-attaching to an external `maltord`, close-to-tray), a **React 19** desktop & wide-screen tablet Web Workbench (`apps/web`), and an **Expo (React Native)** mobile companion (`apps/mobile`). Clients connect over LAN/Tailscale direct links or an opt-in stateless zero-knowledge E2EE WebSocket relay (`X25519` QR pairing, zero user accounts).
 
 ## Prerequisites
 
@@ -38,7 +38,7 @@ Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optio
 | Command | Purpose |
 | --- | --- |
 | `pnpm dev` | Watch contract, `maltord`, and Web shell |
-| `pnpm dev:desktop` | Run Vite + Tauri desktop shell with embedded `daemon-core` (`tauri dev`) |
+| `pnpm dev:desktop` | Run Vite + Electron desktop shell with a local `maltord` sidecar (`electron-vite dev`) |
 | `pnpm dev:web:mock` | Run Web shell standalone with MSW mocks (`VITE_MSW=true`) |
 | `pnpm contract:gen` | Regenerate `@maltor/contract` TS SDK and Zod v4 schemas from `crates/contract` OpenAPI 3.1 |
 | `pnpm check` | Full quality gate (`rust:check`, `contract:check`, `build`, `build:design`, `fmt:check`, `lint`, `knip`, `test:unit`, `spec:check`) |
@@ -59,7 +59,7 @@ Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optio
 | `packages/contract` | Shared TS SDK, Zod v4 validators, and `HostConnectionPool` generated/shared across clients |
 | `packages/ui` | Presentational design system: OKLCH semantic tokens, theme packs, Base UI (`shadcn`) primitives, blocks, and layouts |
 | `apps/daemon` | `maltord` standalone single binary wrapping `crates/daemon-core` |
-| `apps/desktop` | Thin Tauri v2 shell embedding `crates/daemon-core` |
+| `apps/desktop` | Thin Electron desktop shell managing the `maltord` sidecar over `127.0.0.1` |
 | `apps/web` | React 19 desktop & wide-screen tablet Web Workbench (`>= 768px`) with concurrent multi-host connections |
 | `apps/mobile` | Expo (React Native) phone companion connecting to `maltord` over LAN/Tailscale or E2EE WS relay |
 | `apps/design-system` | Standalone internal UI showcase and component workbench consuming `@maltor/ui` |

@@ -1,6 +1,6 @@
 # ADR 005: Layered Licensing and Single-Domain Cloud Delivery
 
-- **Status**: Accepted
+- **Status**: Accepted (amended by [ADR 006](./006-electron-thin-shell-and-rust-sidecar.md) for Electron updater artifacts)
 
 ## Context
 

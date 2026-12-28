@@ -4,7 +4,7 @@
 
 Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求讨论转化为显式任务图，并通过 Agent Client Protocol (ACP) 与内置 Streamable HTTP MCP 服务器在隔离的 Git worktree 中执行任务。
 
-Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可选 `embed-web` 离线 UI 打包）、轻量化 **Tauri v2** 桌面壳（`apps/desktop`，进程内嵌入 `crates/daemon-core`，自动连接系统 `maltord`，关闭至托盘）、**React 19** 桌面与宽屏平板 Web 工作台（`apps/web`）以及 **Expo（React Native）** 移动端伙伴应用（`apps/mobile`）组成。客户端通过局域网/Tailscale 直连，或可选的无状态零知识端到端加密 WebSocket 中继（`X25519` 扫码配对，无需账号）通信。
+Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可选 `embed-web` 离线 UI 打包）、轻量化 **Electron** 桌面壳（`apps/desktop`，通过 `127.0.0.1` 管理随包附带的 `maltord` sidecar，自动连接外部 `maltord`，关闭至托盘）、**React 19** 桌面与宽屏平板 Web 工作台（`apps/web`）以及 **Expo（React Native）** 移动端伙伴应用（`apps/mobile`）组成。客户端通过局域网/Tailscale 直连，或可选的无状态零知识端到端加密 WebSocket 中继（`X25519` 扫码配对，无需账号）通信。
 
 ## 环境要求
 
@@ -38,7 +38,7 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 | 命令 | 用途 |
 | --- | --- |
 | `pnpm dev` | 监听契约、`maltord` 与 Web 壳 |
-| `pnpm dev:desktop` | 启动 Vite 与内嵌 `daemon-core` 的 Tauri 桌面壳（`tauri dev`） |
+| `pnpm dev:desktop` | 启动 Vite 与 Electron 桌面壳及本地 `maltord` sidecar（`electron-vite dev`） |
 | `pnpm dev:web:mock` | 使用 MSW Mock 独立运行 Web 壳（`VITE_MSW=true`） |
 | `pnpm contract:gen` | 从 `crates/contract` OpenAPI 3.1 重新生成 `@maltor/contract` TS SDK 与 Zod v4 校验器 |
 | `pnpm check` | 完整质量门禁（`rust:check`、`contract:check`、`build`、`build:design`、`fmt:check`、`lint`、`knip`、`test:unit`、`spec:check`） |
@@ -59,7 +59,7 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 | `packages/contract` | 共享 TS SDK、Zod v4 校验器与跨客户端 `HostConnectionPool` |
 | `packages/ui` | 纯展示设计系统：OKLCH 语义 token、主题包、Base UI（`shadcn`）原语、区块与布局 |
 | `apps/daemon` | `maltord` 独立单二进制封装 `crates/daemon-core` |
-| `apps/desktop` | 轻量化 Tauri v2 壳应用，进程内嵌入 `crates/daemon-core` |
+| `apps/desktop` | 轻量化 Electron 桌面壳，通过 `127.0.0.1` 管理 `maltord` sidecar |
 | `apps/web` | React 19 桌面与宽屏平板 Web 工作台（`>= 768px`），支持多宿主机并发连接 |
 | `apps/mobile` | Expo（React Native）移动端伙伴应用，通过局域网/Tailscale 或端到端加密 WS 中继连接 `maltord` |
 | `apps/design-system` | 独立的内部 UI 展示与组件工作台，仅消费 `@maltor/ui` |
