@@ -279,8 +279,11 @@ const showOrCreateMainWindow = (): void => {
     resolveBackgroundColor: resolveDefaultWindowBackground,
     onZoomChanged: persistZoomFactor,
     onBeforeClose: (event, window) => {
-      // Unified Close-to-tray on all platforms (macOS, Windows, Linux); explicit Quit exits via QuitCoordinator.
-      handleMainWindowClose(event, window, quitCoordinator);
+      // Close-to-tray when a tray or macOS Dock exists; otherwise quit cleanly on window close.
+      handleMainWindowClose(event, window, quitCoordinator, {
+        canStayInBackground:
+          trayHandle !== null || process.platform === "darwin",
+      });
     },
     onRendererLoaded: () => {
       openTargetQueue.markRendererReady((target) => {

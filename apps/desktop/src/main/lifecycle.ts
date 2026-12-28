@@ -32,23 +32,30 @@ const DEFAULT_BEFORE_QUIT_STATUS: DesktopBeforeQuitStatus = {
 };
 
 /**
- * Unified close-to-tray policy on all platforms (macOS, Windows, Linux):
- * clicking window close hides the window to tray unless an explicit quit is in progress.
+ * Unified close-to-tray policy when a tray or macOS Dock is available;
+ * when neither exists, closing the main window quits cleanly instead of hiding into limbo.
  */
-export const shouldHideWindowOnClose = (isQuitting: boolean): boolean =>
-  !isQuitting;
+export const shouldHideWindowOnClose = (
+  isQuitting: boolean,
+  canStayInBackground = true
+): boolean => !isQuitting && canStayInBackground;
 
-/** Applies unified close-to-tray handling for the main window close event. */
+/** Applies unified close-to-tray handling (or graceful quit when no tray/Dock exists). */
 export const handleMainWindowClose = (
   event: BeforeQuitEventLike,
   window: HideableWindowLike,
-  coordinator: Pick<QuitCoordinator, "isQuitting">
+  coordinator: Pick<QuitCoordinator, "isQuitting" | "requestQuit">,
+  options?: { readonly canStayInBackground?: boolean }
 ): void => {
-  if (!shouldHideWindowOnClose(coordinator.isQuitting())) {
+  if (coordinator.isQuitting()) {
     return;
   }
   event.preventDefault();
-  window.hide();
+  if (shouldHideWindowOnClose(false, options?.canStayInBackground ?? true)) {
+    window.hide();
+    return;
+  }
+  void coordinator.requestQuit();
 };
 
 /**

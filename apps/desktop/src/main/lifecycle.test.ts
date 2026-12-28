@@ -25,13 +25,41 @@ describe("lifecycle", () => {
     expect({
       hideWhenIdle: shouldHideWindowOnClose(false),
       hideWhenQuitting: shouldHideWindowOnClose(true),
+      hideWithoutTrayOrDock: shouldHideWindowOnClose(false, false),
       prevented: preventDefault.mock.calls.length,
       hidden: hide.mock.calls.length,
     }).toStrictEqual({
       hideWhenIdle: true,
       hideWhenQuitting: false,
+      hideWithoutTrayOrDock: false,
       prevented: 1,
       hidden: 1,
+    });
+  });
+
+  it("quits cleanly on window close when neither tray nor Dock is available", async () => {
+    const cleanup = vi.fn<() => Promise<void>>(noopCleanup);
+    const onExit = vi.fn<(code: number) => void>();
+    const hide = vi.fn<() => void>();
+    const preventDefault = vi.fn<() => void>();
+    const coordinator = createQuitCoordinator({ cleanup, onExit });
+
+    handleMainWindowClose({ preventDefault }, { hide }, coordinator, {
+      canStayInBackground: false,
+    });
+    await coordinator.runCleanup();
+    await Promise.resolve();
+
+    expect({
+      prevented: preventDefault.mock.calls.length,
+      hidden: hide.mock.calls.length,
+      cleanupCalls: cleanup.mock.calls.length,
+      exitArgs: onExit.mock.calls,
+    }).toStrictEqual({
+      prevented: 1,
+      hidden: 0,
+      cleanupCalls: 1,
+      exitArgs: [[0]],
     });
   });
 
