@@ -32,105 +32,6 @@ export const zApprovalUpdatedEventType = z.enum(['approval.updated']);
 
 export const zDaemonInstanceId = z.string().min(1).max(128).regex(/\S/);
 
-export const zDesktopBeforeQuitStatus = z.object({
-    hasBlockingWork: z.boolean(),
-    reason: z.string().max(300).nullish()
-});
-
-export const zDesktopConfirmDialogType = z.enum([
-    'none',
-    'info',
-    'warning',
-    'error',
-    'question'
-]);
-
-export const zDesktopConfirmDialogOptions = z.object({
-    type: zDesktopConfirmDialogType.nullish(),
-    title: z.string().min(1).max(120).regex(/\S/),
-    message: z.string().min(1).max(300).regex(/\S/),
-    detail: z.string().max(1000).nullish(),
-    confirmLabel: z.string().min(1).max(60).regex(/\S/),
-    cancelLabel: z.string().min(1).max(60).regex(/\S/),
-    destructive: z.boolean().nullish()
-});
-
-export const zDesktopDocumentState = z.object({
-    representedFilename: z.string().max(4096).nullish(),
-    documentEdited: z.boolean().nullish()
-});
-
-export const zDesktopHexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-
-export const zDesktopLoginItemState = z.object({
-    supported: z.boolean(),
-    openAtLogin: z.boolean()
-});
-
-export const zDesktopNotificationClickPayload = z.object({
-    route: z.string().min(1).max(512).regex(/\S/).nullish()
-});
-
-export const zDesktopNotificationPayload = z.object({
-    title: z.string().min(1).max(120).regex(/\S/),
-    body: z.string().max(500),
-    route: z.string().min(1).max(512).regex(/\S/).nullish()
-});
-
-export const zDesktopOpenTarget = z.union([
-    z.strictObject({
-        url: z.string().min(1).max(4096),
-        kind: z.enum(['url'])
-    }),
-    z.strictObject({
-        filePath: z.string().min(1).max(4096),
-        kind: z.enum(['path'])
-    })
-]);
-
-export const zDesktopPlatform = z.enum([
-    'macos',
-    'windows',
-    'linux'
-]);
-
-export const zDesktopProgressBarMode = z.enum([
-    'none',
-    'normal',
-    'indeterminate',
-    'error',
-    'paused'
-]);
-
-export const zDesktopProgressBarState = z.object({
-    mode: zDesktopProgressBarMode,
-    progress: z.number().gte(0).lte(1).nullish()
-});
-
-export const zDesktopShellCommand = z.enum([
-    'open-settings',
-    'toggle-sidebar',
-    'toggle-inspect',
-    'toggle-terminal',
-    'swap-panes',
-    'new-thread'
-]);
-
-export const zDesktopThemeSource = z.enum([
-    'system',
-    'light',
-    'dark'
-]);
-
-export const zDesktopWindowState = z.object({
-    x: z.number(),
-    y: z.number(),
-    width: z.number().gt(0),
-    height: z.number().gt(0),
-    isMaximized: z.boolean(),
-    isFullScreen: z.boolean().nullish()
-});
-
 export const zErrorCode = z.enum([
     'UNAUTHORIZED',
     'FORBIDDEN_ORIGIN',
@@ -174,6 +75,11 @@ export const zHostStatusPayload = z.object({
 
 export const zIdempotencyKey = z.string().min(1).max(128).regex(/\S/);
 
+/**
+ * Loopback attach/handshake credentials exchanged between a local `maltord` daemon
+ * and a desktop/CLI host attaching to it. Electron UI shell bridge types live solely
+ * in `packages/contract/src/desktop-bridge.ts`.
+ */
 export const zLocalDaemonCredentials = z.object({
     baseUrl: z.url().min(1),
     token: z.string().min(1).max(4096),

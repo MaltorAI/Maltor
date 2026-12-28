@@ -11,13 +11,7 @@ use utoipa::openapi::schema::{
 };
 use utoipa::{Modify, Number, OpenApi};
 
-use crate::desktop::{
-    DesktopBeforeQuitStatus, DesktopConfirmDialogOptions, DesktopConfirmDialogType,
-    DesktopDocumentState, DesktopHexColor, DesktopLoginItemState, DesktopNotificationClickPayload,
-    DesktopNotificationPayload, DesktopOpenTarget, DesktopPlatform, DesktopProgressBarMode,
-    DesktopProgressBarState, DesktopShellCommand, DesktopThemeSource, DesktopWindowState,
-    LocalDaemonCredentials,
-};
+use crate::desktop::LocalDaemonCredentials;
 use crate::errors::{ContractError, DomainErrorEnvelope, ErrorCode};
 use crate::events::thread::{
     ApprovalDecision, ApprovalRequest, ApprovalRequestedEventPayload, ApprovalResolvedEventPayload,
@@ -91,7 +85,6 @@ impl Modify for StrictClosedSchemasModifier {
             "ThreadListEventsQuery",
             "ThreadListQuery",
             "ApprovalListPendingQuery",
-            "DesktopOpenTarget",
         ];
         if let Some(components) = openapi.components.as_mut() {
             for name in STRICT_SCHEMAS {
@@ -294,22 +287,7 @@ impl Modify for SafeIntegerSchemasModifier {
         ApprovalId,
         ErrorCode,
         DomainErrorEnvelope,
-        DesktopPlatform,
-        DesktopThemeSource,
-        DesktopHexColor,
-        DesktopShellCommand,
-        DesktopNotificationPayload,
-        DesktopNotificationClickPayload,
         LocalDaemonCredentials,
-        DesktopWindowState,
-        DesktopConfirmDialogType,
-        DesktopConfirmDialogOptions,
-        DesktopProgressBarMode,
-        DesktopProgressBarState,
-        DesktopLoginItemState,
-        DesktopDocumentState,
-        DesktopBeforeQuitStatus,
-        DesktopOpenTarget,
         ThreadStatus,
         TurnRole,
         TurnStatus,
@@ -507,10 +485,10 @@ pub fn build_parity_fixtures() -> Result<ParityFixtureBundle, ContractError> {
         latest_seq: 250,
     };
 
-    let notification = DesktopNotificationPayload {
-        title: "Approval Required".to_owned(),
-        body: "Agent requested shell access.".to_owned(),
-        route: Some("/threads/thr-1".to_owned()),
+    let local_credentials = LocalDaemonCredentials {
+        base_url: "http://127.0.0.1:4310".to_owned(),
+        token: "tok-local-1".to_owned(),
+        daemon_instance_id: Some(daemon_id.clone()),
     };
 
     let system_info = SystemInfoOutput {
@@ -577,19 +555,9 @@ pub fn build_parity_fixtures() -> Result<ParityFixtureBundle, ContractError> {
             &ws_replay_too_old,
         )?,
         valid_case(
-            "DesktopNotificationPayload",
-            "valid_desktop_notification",
-            &notification,
-        )?,
-        valid_case(
-            "DesktopPlatform",
-            "valid_macos_platform",
-            &DesktopPlatform::Macos,
-        )?,
-        valid_case(
-            "DesktopHexColor",
-            "valid_hex_color",
-            &DesktopHexColor::new("#121215")?,
+            "LocalDaemonCredentials",
+            "valid_local_daemon_credentials",
+            &local_credentials,
         )?,
         // Invalid cases covering all failure/boundary classes
         invalid_case("HostId", "empty_host_id", json!("")),
@@ -683,14 +651,10 @@ pub fn build_parity_fixtures() -> Result<ParityFixtureBundle, ContractError> {
             "unknown_ws_server_frame_type",
             json!({"type": "legacy_ack"}),
         ),
-        invalid_case("DesktopPlatform", "legacy_darwin_platform", json!("darwin")),
-        invalid_case("DesktopPlatform", "legacy_win32_platform", json!("win32")),
-        invalid_case("DesktopHexColor", "short_hex_color", json!("#fff")),
-        invalid_case("DesktopHexColor", "non_hex_color", json!("#zzzzzz")),
         invalid_case(
-            "DesktopNotificationPayload",
-            "whitespace_notification_title",
-            json!({"title": "   ", "body": "ok"}),
+            "LocalDaemonCredentials",
+            "empty_local_daemon_token",
+            json!({"baseUrl": "http://127.0.0.1:4310", "token": ""}),
         ),
     ];
 
@@ -745,11 +709,9 @@ mod tests {
             "ThreadEvent" => serde_json::from_value::<ThreadEvent>(value).is_ok(),
             "WsClientFrame" => serde_json::from_value::<WsClientFrame>(value).is_ok(),
             "WsServerControlFrame" => serde_json::from_value::<WsServerControlFrame>(value).is_ok(),
-            "DesktopNotificationPayload" => {
-                serde_json::from_value::<DesktopNotificationPayload>(value).is_ok()
+            "LocalDaemonCredentials" => {
+                serde_json::from_value::<LocalDaemonCredentials>(value).is_ok()
             }
-            "DesktopPlatform" => serde_json::from_value::<DesktopPlatform>(value).is_ok(),
-            "DesktopHexColor" => serde_json::from_value::<DesktopHexColor>(value).is_ok(),
             other => panic!("unhandled parity fixture schema: {other}"),
         }
     }
@@ -790,7 +752,8 @@ mod tests {
         assert!(openapi_a.contains("WsClientFrame"));
         assert!(openapi_a.contains("WsServerControlFrame"));
         assert!(openapi_a.contains("ThreadEvent"));
-        assert!(openapi_a.contains("DesktopPlatform"));
+        assert!(openapi_a.contains("LocalDaemonCredentials"));
+        assert!(!openapi_a.contains("DesktopNotificationPayload"));
         assert!(!openapi_a.contains("darwin"));
         assert!(!openapi_a.contains("win32"));
 

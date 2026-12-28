@@ -6,7 +6,6 @@ import {
   ApprovalRequestSchema,
   DaemonInstanceIdSchema,
   DesktopThemeSourceSchema,
-  DomainError,
   DomainErrorEnvelopeSchema,
   EventIdSchema,
   HostConnectionStateSchema,
@@ -27,8 +26,8 @@ import {
 } from "../../src/index";
 
 describe("ID schemas", () => {
-  it("accepts valid trimmed host, daemon, and session IDs", () => {
-    expect(HostIdSchema.parse("  host-local  ")).toBe("host-local");
+  it("accepts valid host, daemon, and session IDs", () => {
+    expect(HostIdSchema.parse("host-local")).toBe("host-local");
     expect(DaemonInstanceIdSchema.parse("daemon-1")).toBe("daemon-1");
     expect(SessionIdSchema.parse("sess-1")).toBe("sess-1");
   });
@@ -371,21 +370,15 @@ describe("domain entities, agent loop contracts, and WS extensions", () => {
     expect(parsed.type).toBe(type);
   });
 
-  it("normalizes afterSeq into lastSeq on WS subscribe frames and rejects mismatched cursors", () => {
+  it("rejects legacy afterSeq on strict WS subscribe frames", () => {
     expect(
-      WsClientFrameSchema.parse({
+      WsClientFrameSchema.safeParse({
         type: "subscribe",
         channel: "host.status",
         afterSeq: 7,
         daemonInstanceId: "daemon-1",
-      })
-    ).toMatchObject({
-      type: "subscribe",
-      channel: "host.status",
-      lastSeq: 7,
-      afterSeq: 7,
-      daemonInstanceId: "daemon-1",
-    });
+      }).success
+    ).toBeFalsy();
 
     expect(
       WsClientFrameSchema.safeParse({
@@ -395,12 +388,5 @@ describe("domain entities, agent loop contracts, and WS extensions", () => {
         afterSeq: 7,
       }).success
     ).toBeFalsy();
-
-    const err = new DomainError({
-      code: "NOT_FOUND",
-      message: "Project not found",
-      retryable: false,
-    });
-    expect(err.envelope.code).toBe("NOT_FOUND");
   });
 });

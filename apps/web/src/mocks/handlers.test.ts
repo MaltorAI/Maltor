@@ -59,7 +59,7 @@ describe("MSW OpenAPI v1 handlers with HostApiClient", () => {
       runtimeVersion: info.runtimeVersion,
       ptyCapability: info.capabilities.pty,
       echoKey: echo1?.idempotencyKey,
-      storedEcho: pool.getHostStore(mockHostId)?.getState().lastEcho,
+      storedEcho: pool.getHostState(mockHostId)?.lastEcho,
       replayMatches: echoReplay,
     }).toStrictEqual({
       healthOk: true,

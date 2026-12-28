@@ -1,8 +1,8 @@
+use std::str::FromStr;
+
+pub use maltor_contract::events::thread::ThreadEventPayload;
 use maltor_contract::events::thread::{
-    ApprovalDecision, ApprovalRequest, ApprovalRequestedEventPayload, ApprovalResolvedEventPayload,
-    ApprovalRisk, ApprovalStatus, TextDeltaEventPayload, ThinkingDeltaEventPayload, ThreadEvent,
-    ThreadStatus, ToolCallEventPayload, ToolResultEventPayload, TurnCompletedEventPayload,
-    TurnFailedEventPayload, TurnRole, TurnStartedEventPayload, TurnStatus,
+    ApprovalDecision, ApprovalRequest, ThreadEvent, ThreadEventType, ThreadStatus, TurnStatus,
 };
 use maltor_contract::ids::{
     ApprovalId, EventId, IdempotencyKey, ProjectId, RunId, ThreadId, TurnId,
@@ -54,144 +54,6 @@ pub struct AssistantTurnPatch {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum ThreadEventPayload {
-    TurnStarted(TurnStartedEventPayload),
-    TextDelta(TextDeltaEventPayload),
-    ThinkingDelta(ThinkingDeltaEventPayload),
-    ToolCall(ToolCallEventPayload),
-    ToolResult(ToolResultEventPayload),
-    ApprovalRequested(ApprovalRequestedEventPayload),
-    ApprovalResolved(ApprovalResolvedEventPayload),
-    TurnCompleted(TurnCompletedEventPayload),
-    TurnFailed(TurnFailedEventPayload),
-}
-
-impl ThreadEventPayload {
-    fn type_name(&self) -> &'static str {
-        match self {
-            Self::TurnStarted(_) => "turn.started",
-            Self::TextDelta(_) => "text.delta",
-            Self::ThinkingDelta(_) => "thinking.delta",
-            Self::ToolCall(_) => "tool.call",
-            Self::ToolResult(_) => "tool.result",
-            Self::ApprovalRequested(_) => "approval.requested",
-            Self::ApprovalResolved(_) => "approval.resolved",
-            Self::TurnCompleted(_) => "turn.completed",
-            Self::TurnFailed(_) => "turn.failed",
-        }
-    }
-
-    fn to_json_string(&self) -> Result<String, StorageError> {
-        let encoded = match self {
-            Self::TurnStarted(p) => serde_json::to_string(p),
-            Self::TextDelta(p) => serde_json::to_string(p),
-            Self::ThinkingDelta(p) => serde_json::to_string(p),
-            Self::ToolCall(p) => serde_json::to_string(p),
-            Self::ToolResult(p) => serde_json::to_string(p),
-            Self::ApprovalRequested(p) => serde_json::to_string(p),
-            Self::ApprovalResolved(p) => serde_json::to_string(p),
-            Self::TurnCompleted(p) => serde_json::to_string(p),
-            Self::TurnFailed(p) => serde_json::to_string(p),
-        };
-        encoded.map_err(|err| StorageError::internal(format!("event serialization failed: {err}")))
-    }
-
-    fn into_thread_event(
-        self,
-        id: EventId,
-        seq: u64,
-        thread_id: ThreadId,
-        turn_id: TurnId,
-        run_id: Option<RunId>,
-        occurred_at: String,
-    ) -> ThreadEvent {
-        match self {
-            Self::TurnStarted(payload) => ThreadEvent::TurnStarted {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::TextDelta(payload) => ThreadEvent::TextDelta {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::ThinkingDelta(payload) => ThreadEvent::ThinkingDelta {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::ToolCall(payload) => ThreadEvent::ToolCall {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::ToolResult(payload) => ThreadEvent::ToolResult {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::ApprovalRequested(payload) => ThreadEvent::ApprovalRequested {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::ApprovalResolved(payload) => ThreadEvent::ApprovalResolved {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::TurnCompleted(payload) => ThreadEvent::TurnCompleted {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-            Self::TurnFailed(payload) => ThreadEvent::TurnFailed {
-                id,
-                seq,
-                thread_id,
-                turn_id,
-                run_id,
-                occurred_at,
-                payload,
-            },
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct AppendThreadEventInput {
     pub id: EventId,
     pub thread_id: ThreadId,
@@ -216,119 +78,9 @@ pub struct OrphanRecoveryReport {
     pub denied_approvals: u64,
 }
 
-// --- Enum SQL encoding/decoding ---
-
-fn thread_status_to_str(status: ThreadStatus) -> &'static str {
-    match status {
-        ThreadStatus::Idle => "idle",
-        ThreadStatus::Running => "running",
-        ThreadStatus::WaitingApproval => "waiting_approval",
-        ThreadStatus::Error => "error",
-        ThreadStatus::Interrupted => "interrupted",
-    }
-}
-
-fn thread_status_from_str(raw: &str) -> Result<ThreadStatus, StorageError> {
-    match raw {
-        "idle" => Ok(ThreadStatus::Idle),
-        "running" => Ok(ThreadStatus::Running),
-        "waiting_approval" => Ok(ThreadStatus::WaitingApproval),
-        "error" => Ok(ThreadStatus::Error),
-        "interrupted" => Ok(ThreadStatus::Interrupted),
-        other => Err(StorageError::internal(format!(
-            "unexpected thread status in database: {other}"
-        ))),
-    }
-}
-
-fn turn_role_to_str(role: TurnRole) -> &'static str {
-    match role {
-        TurnRole::User => "user",
-        TurnRole::Assistant => "assistant",
-    }
-}
-
-fn turn_role_from_str(raw: &str) -> Result<TurnRole, StorageError> {
-    match raw {
-        "user" => Ok(TurnRole::User),
-        "assistant" => Ok(TurnRole::Assistant),
-        other => Err(StorageError::internal(format!(
-            "unexpected turn role in database: {other}"
-        ))),
-    }
-}
-
-fn turn_status_to_str(status: TurnStatus) -> &'static str {
-    match status {
-        TurnStatus::Pending => "pending",
-        TurnStatus::Streaming => "streaming",
-        TurnStatus::WaitingApproval => "waiting_approval",
-        TurnStatus::Completed => "completed",
-        TurnStatus::Interrupted => "interrupted",
-        TurnStatus::Failed => "failed",
-    }
-}
-
-fn turn_status_from_str(raw: &str) -> Result<TurnStatus, StorageError> {
-    match raw {
-        "pending" => Ok(TurnStatus::Pending),
-        "streaming" => Ok(TurnStatus::Streaming),
-        "waiting_approval" => Ok(TurnStatus::WaitingApproval),
-        "completed" => Ok(TurnStatus::Completed),
-        "interrupted" => Ok(TurnStatus::Interrupted),
-        "failed" => Ok(TurnStatus::Failed),
-        other => Err(StorageError::internal(format!(
-            "unexpected turn status in database: {other}"
-        ))),
-    }
-}
-
-fn approval_risk_to_str(risk: ApprovalRisk) -> &'static str {
-    match risk {
-        ApprovalRisk::Low => "low",
-        ApprovalRisk::Medium => "medium",
-        ApprovalRisk::High => "high",
-    }
-}
-
-fn approval_risk_from_str(raw: &str) -> Result<ApprovalRisk, StorageError> {
-    match raw {
-        "low" => Ok(ApprovalRisk::Low),
-        "medium" => Ok(ApprovalRisk::Medium),
-        "high" => Ok(ApprovalRisk::High),
-        other => Err(StorageError::internal(format!(
-            "unexpected approval risk in database: {other}"
-        ))),
-    }
-}
-
-fn approval_status_to_str(status: ApprovalStatus) -> &'static str {
-    match status {
-        ApprovalStatus::Pending => "pending",
-        ApprovalStatus::ApprovedOnce => "approved_once",
-        ApprovalStatus::ApprovedSession => "approved_session",
-        ApprovalStatus::Denied => "denied",
-    }
-}
-
-fn approval_decision_to_str(decision: ApprovalDecision) -> &'static str {
-    match decision {
-        ApprovalDecision::ApprovedOnce => "approved_once",
-        ApprovalDecision::ApprovedSession => "approved_session",
-        ApprovalDecision::Denied => "denied",
-    }
-}
-
-fn approval_status_from_str(raw: &str) -> Result<ApprovalStatus, StorageError> {
-    match raw {
-        "pending" => Ok(ApprovalStatus::Pending),
-        "approved_once" => Ok(ApprovalStatus::ApprovedOnce),
-        "approved_session" => Ok(ApprovalStatus::ApprovedSession),
-        "denied" => Ok(ApprovalStatus::Denied),
-        other => Err(StorageError::internal(format!(
-            "unexpected approval status in database: {other}"
-        ))),
-    }
+fn parse_db_enum<T: FromStr>(label: &'static str, raw: &str) -> Result<T, StorageError> {
+    raw.parse::<T>()
+        .map_err(|_| StorageError::internal(format!("unexpected {label} in database: {raw}")))
 }
 
 // --- Row decoders ---
@@ -370,7 +122,7 @@ fn decode_thread(row: &Row<'_>) -> Result<Thread, StorageError> {
         title,
         agent_driver,
         model,
-        status: thread_status_from_str(&status_raw)?,
+        status: parse_db_enum("thread status", &status_raw)?,
         created_at,
         updated_at,
     })
@@ -388,9 +140,9 @@ fn decode_turn(row: &Row<'_>) -> Result<Turn, StorageError> {
     Ok(Turn {
         id: TurnId::new(id_raw)?,
         thread_id: ThreadId::new(thread_id_raw)?,
-        role: turn_role_from_str(&role_raw)?,
+        role: parse_db_enum("turn role", &role_raw)?,
         content,
-        status: turn_status_from_str(&status_raw)?,
+        status: parse_db_enum("turn status", &status_raw)?,
         created_at,
         completed_at,
     })
@@ -412,26 +164,10 @@ fn decode_event(row: &Row<'_>) -> Result<ThreadEvent, StorageError> {
     let turn_id = TurnId::new(turn_id_raw)?;
     let run_id = run_id_raw.map(RunId::new).transpose()?;
 
-    let payload = match event_type.as_str() {
-        "turn.started" => ThreadEventPayload::TurnStarted(parse_payload_json(&payload_json)?),
-        "text.delta" => ThreadEventPayload::TextDelta(parse_payload_json(&payload_json)?),
-        "thinking.delta" => ThreadEventPayload::ThinkingDelta(parse_payload_json(&payload_json)?),
-        "tool.call" => ThreadEventPayload::ToolCall(parse_payload_json(&payload_json)?),
-        "tool.result" => ThreadEventPayload::ToolResult(parse_payload_json(&payload_json)?),
-        "approval.requested" => {
-            ThreadEventPayload::ApprovalRequested(parse_payload_json(&payload_json)?)
-        }
-        "approval.resolved" => {
-            ThreadEventPayload::ApprovalResolved(parse_payload_json(&payload_json)?)
-        }
-        "turn.completed" => ThreadEventPayload::TurnCompleted(parse_payload_json(&payload_json)?),
-        "turn.failed" => ThreadEventPayload::TurnFailed(parse_payload_json(&payload_json)?),
-        other => {
-            return Err(StorageError::internal(format!(
-                "unexpected event type in database: {other}"
-            )));
-        }
-    };
+    let kind: ThreadEventType = parse_db_enum("event type", &event_type)?;
+    let payload = ThreadEventPayload::from_type_and_json(kind, &payload_json).map_err(|err| {
+        StorageError::internal(format!("invalid stored event payload JSON: {err}"))
+    })?;
 
     Ok(payload.into_thread_event(id, seq, thread_id, turn_id, run_id, occurred_at))
 }
@@ -458,18 +194,13 @@ fn decode_approval(row: &Row<'_>) -> Result<ApprovalRequest, StorageError> {
         turn_id: TurnId::new(turn_id_raw)?,
         tool_name,
         summary,
-        risk: approval_risk_from_str(&risk_raw)?,
+        risk: parse_db_enum("approval risk", &risk_raw)?,
         payload,
-        status: approval_status_from_str(&status_raw)?,
+        status: parse_db_enum("approval status", &status_raw)?,
         decision_reason,
         created_at,
         resolved_at,
     })
-}
-
-fn parse_payload_json<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<T, StorageError> {
-    serde_json::from_str(raw)
-        .map_err(|err| StorageError::internal(format!("invalid event payload JSON: {err}")))
 }
 
 fn parse_positive_safe_seq(seq_raw: i64) -> Result<u64, StorageError> {
@@ -675,7 +406,7 @@ pub(crate) fn create_thread(conn: &Connection, thread: Thread) -> Result<Thread,
         &thread.title,
         &thread.agent_driver,
         thread.model.as_deref(),
-        thread_status_to_str(thread.status),
+        thread.status.as_str(),
         &thread.created_at,
         &thread.updated_at,
     ])?;
@@ -690,11 +421,7 @@ pub(crate) fn update_thread_status(
 ) -> Result<Option<Thread>, StorageError> {
     let mut stmt =
         conn.prepare_cached("UPDATE threads SET status = ?2, updated_at = ?3 WHERE id = ?1")?;
-    let changes = stmt.execute(params![
-        id.as_str(),
-        thread_status_to_str(status),
-        updated_at
-    ])?;
+    let changes = stmt.execute(params![id.as_str(), status.as_str(), updated_at])?;
     if changes == 0 {
         return Ok(None);
     }
@@ -727,9 +454,9 @@ pub(crate) fn create_turn_pair(
         insert_stmt.execute(params![
             input.user_turn.id.as_str(),
             input.user_turn.thread_id.as_str(),
-            turn_role_to_str(input.user_turn.role),
+            input.user_turn.role.as_str(),
             &input.user_turn.content,
-            turn_status_to_str(input.user_turn.status),
+            input.user_turn.status.as_str(),
             input.run_id.as_str(),
             input.idempotency_key.as_str(),
             &input.user_turn.created_at,
@@ -739,9 +466,9 @@ pub(crate) fn create_turn_pair(
         insert_stmt.execute(params![
             input.assistant_turn.id.as_str(),
             input.assistant_turn.thread_id.as_str(),
-            turn_role_to_str(input.assistant_turn.role),
+            input.assistant_turn.role.as_str(),
             &input.assistant_turn.content,
-            turn_status_to_str(input.assistant_turn.status),
+            input.assistant_turn.status.as_str(),
             input.run_id.as_str(),
             Option::<&str>::None,
             &input.assistant_turn.created_at,
@@ -837,7 +564,7 @@ pub(crate) fn update_assistant_turn(
     stmt.execute(params![
         turn_id.as_str(),
         &next_content,
-        turn_status_to_str(next_status),
+        next_status.as_str(),
         next_completed_at.as_deref(),
     ])?;
 
@@ -857,7 +584,10 @@ pub(crate) fn append_event(
     input: AppendThreadEventInput,
 ) -> Result<ThreadEvent, StorageError> {
     let event_type = input.payload.type_name();
-    let payload_json = input.payload.to_json_string()?;
+    let payload_json = input
+        .payload
+        .to_json_string()
+        .map_err(|err| StorageError::internal(format!("event serialization failed: {err}")))?;
 
     let mut stmt = conn.prepare_cached(
         "INSERT INTO events (id, thread_id, turn_id, run_id, type, payload_json, occurred_at)
@@ -968,9 +698,9 @@ pub(crate) fn create_approval(
         approval.turn_id.as_str(),
         &approval.tool_name,
         &approval.summary,
-        approval_risk_to_str(approval.risk),
+        approval.risk.as_str(),
         payload_json,
-        approval_status_to_str(approval.status),
+        approval.status.as_str(),
         approval.decision_reason.as_deref(),
         &approval.created_at,
         approval.resolved_at.as_deref(),
@@ -1036,7 +766,7 @@ pub(crate) fn resolve_approval(
     )?;
     let changes = stmt.execute(params![
         input.id.as_str(),
-        approval_decision_to_str(input.decision),
+        input.decision.as_str(),
         input.reason.as_deref(),
         &input.resolved_at,
     ])?;

@@ -12,13 +12,11 @@ import { z } from "zod";
 import { client } from "../../src/generated/client.gen";
 import {
   zApprovalsListPendingQuery,
-  zDesktopHexColor,
-  zDesktopNotificationPayload,
-  zDesktopPlatform,
   zDomainErrorEnvelope,
   zErrorCode,
   zHostId,
   zHostStatusPayload,
+  zLocalDaemonCredentials,
   zProject,
   zProjectId,
   zSystemInfoOutput,
@@ -141,9 +139,7 @@ const GENERATED_SCHEMAS: Record<string, z.ZodType> = {
   ThreadEvent: zThreadEvent,
   WsClientFrame: zWsClientFrame,
   WsServerControlFrame: zWsServerControlFrame,
-  DesktopNotificationPayload: zDesktopNotificationPayload,
-  DesktopPlatform: zDesktopPlatform,
-  DesktopHexColor: zDesktopHexColor,
+  LocalDaemonCredentials: zLocalDaemonCredentials,
 };
 
 const loadRustParityFixtures = (): ParityFixtureBundle => {
@@ -303,7 +299,7 @@ describe("Rust to Zod v4 cross-language contract parity", () => {
 
   it("exports active @maltor/contract surface without retired oRPC contracts", () => {
     expect(contractRoot.HostConnectionPool).toBe(HostConnectionPool);
-    expect(HostIdSchema.parse("  host-1  ")).toBe("host-1");
+    expect(HostIdSchema.parse("host-1")).toBe("host-1");
     expect(WsClientFrameSchema.parse({ type: "ping" })).toStrictEqual({
       type: "ping",
     });

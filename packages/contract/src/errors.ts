@@ -1,40 +1,14 @@
-import { z } from "zod";
+import type { z } from "zod";
 
-export const ERROR_CODES = [
-  "UNAUTHORIZED",
-  "FORBIDDEN_ORIGIN",
-  "INVALID_INPUT",
-  "NOT_FOUND",
-  "CONFLICT",
-  "IDEMPOTENCY_CONFLICT",
-  "DAEMON_UNAVAILABLE",
-  "REPLAY_TOO_OLD",
-  "INSTANCE_MISMATCH",
-  "INTERNAL_ERROR",
-] as const;
+import type { zDomainErrorEnvelope } from "./generated/zod.gen";
+import { zErrorCode } from "./generated/zod.gen";
 
-export const ErrorCodeSchema = z.enum(ERROR_CODES);
-export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
+export const ERROR_CODES = zErrorCode.options;
 
-export const DomainErrorEnvelopeSchema = z.object({
-  code: ErrorCodeSchema,
-  message: z.string().min(1),
-  retryable: z.boolean(),
-  details: z.record(z.string(), z.unknown()).optional(),
-});
+export {
+  zDomainErrorEnvelope as DomainErrorEnvelopeSchema,
+  zErrorCode as ErrorCodeSchema,
+} from "./generated/zod.gen";
 
-export type DomainErrorEnvelope = z.infer<typeof DomainErrorEnvelopeSchema>;
-
-/**
- * Typed domain error carrying a wire-safe `DomainErrorEnvelope` across package
- * and vertical-slice boundaries without coupling callers to HTTP/oRPC transport.
- */
-export class DomainError extends Error {
-  readonly envelope: DomainErrorEnvelope;
-
-  constructor(envelope: DomainErrorEnvelope, cause?: unknown) {
-    super(envelope.message, cause === undefined ? undefined : { cause });
-    this.name = "DomainError";
-    this.envelope = envelope;
-  }
-}
+export type ErrorCode = z.infer<typeof zErrorCode>;
+export type DomainErrorEnvelope = z.infer<typeof zDomainErrorEnvelope>;

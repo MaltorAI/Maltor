@@ -7,12 +7,6 @@ import type { HostLiveState } from "./types";
 
 const HostPoolContext = createContext<HostConnectionPool | null>(null);
 
-const NOOP_SUBSCRIBE = () => () => {
-  // No active host store to subscribe to.
-};
-
-const NULL_SNAPSHOT = (): HostLiveState | null => null;
-
 export interface HostPoolProviderProps {
   pool: HostConnectionPool;
   children: ReactNode;
@@ -39,10 +33,7 @@ export const useHostLiveState = (
   hostId: HostId | null
 ): HostLiveState | null => {
   const pool = useHostPool();
-  const store = hostId === null ? undefined : pool.getHostStore(hostId);
-
-  return useSyncExternalStore(
-    store === undefined ? NOOP_SUBSCRIBE : store.subscribe,
-    store === undefined ? NULL_SNAPSHOT : store.getState
+  return useSyncExternalStore(pool.subscribe, () =>
+    hostId === null ? null : (pool.getHostState(hostId) ?? null)
   );
 };

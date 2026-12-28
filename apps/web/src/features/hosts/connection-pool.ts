@@ -5,18 +5,15 @@ import type {
   FetchFn,
   HostApiClient,
   HostConnection,
-  HostConnectionPoolOptions as CoreHostConnectionPoolOptions,
-  HostPoolSnapshot as CoreHostPoolSnapshot,
+  HostPoolSnapshot,
   WebSocketFactory,
 } from "@maltor/contract/hosts";
 import { HostConnectionPool as CoreHostConnectionPool } from "@maltor/contract/hosts";
 import type { QueryClient } from "@tanstack/react-query";
-import type { StoreApi } from "zustand/vanilla";
 
 import { getDesktopBridge } from "@/lib/platform";
 
 import { hostQueryKeys } from "./query-keys";
-import { HostStoreRegistry } from "./store";
 import type {
   ApprovalUpdatedListener,
   HostLiveState,
@@ -26,11 +23,7 @@ import type {
   ThreadEventListener,
 } from "./types";
 
-export interface HostPoolSnapshot {
-  hostIds: readonly HostId[];
-  activeHostId: HostId | null;
-  profiles: readonly HostProfile[];
-}
+export type { HostPoolSnapshot } from "@maltor/contract/hosts";
 
 export interface HostConnectionPoolOptions {
   queryClient?: QueryClient;
@@ -53,27 +46,6 @@ export interface AddHostOptions {
   activate?: boolean;
 }
 
-const buildCorePoolOptions = (
-  options: HostConnectionPoolOptions,
-  flags: { initialVisible: boolean; initialOnline: boolean }
-): CoreHostConnectionPoolOptions => {
-  const {
-    queryClient: _queryClient,
-    isOnline: _isOnline,
-    autoBindNetworkEvents: _autoBindNetworkEvents,
-    onInvalidateHostCache: _onInvalidateHostCache,
-    onRemoveHostCache: _onRemoveHostCache,
-    ...shared
-  } = options;
-  const coreOptions: CoreHostConnectionPoolOptions = { ...flags };
-  for (const [key, value] of Object.entries(shared)) {
-    if (value !== undefined) {
-      Object.assign(coreOptions, { [key]: value });
-    }
-  }
-  return coreOptions;
-};
-
 const filterByHost =
   <TPayload>(
     hostId: HostId,
@@ -86,49 +58,41 @@ const filterByHost =
   };
 
 /**
- * Thin React/Zustand/TanStack-Query adapter around `@maltor/contract/hosts`'s
- * `HostConnectionPool` that binds browser/desktop lifecycle events and syncs
- * per-host live slices into `HostStoreRegistry`.
+ * Thin React/TanStack-Query adapter around `@maltor/contract/hosts`'s
+ * `HostConnectionPool` that binds browser/desktop lifecycle events and
+ * invalidates host-scoped Query caches on resync/removal.
  */
 export class HostConnectionPool {
-  readonly stores = new HostStoreRegistry();
-
   private readonly corePool: CoreHostConnectionPool;
-  private readonly profiles = new Map<HostId, HostProfile>();
-  private readonly listeners = new Set<() => void>();
   private readonly options: HostConnectionPoolOptions;
-
-  private snapshot: HostPoolSnapshot = {
-    hostIds: [],
-    activeHostId: null,
-    profiles: [],
-  };
   private unbindNetworkEvents: (() => void) | null = null;
-  private readonly unsubscribeCoreSnapshot: () => void;
   private readonly unsubscribeCoreResync: () => void;
 
   constructor(options: HostConnectionPoolOptions = {}) {
     this.options = options;
+    const {
+      queryClient: _queryClient,
+      isOnline,
+      autoBindNetworkEvents,
+      onInvalidateHostCache,
+      onRemoveHostCache: _onRemoveHostCache,
+      ...coreOptions
+    } = options;
+
     const initialOnline =
-      options.isOnline?.() ??
+      isOnline?.() ??
       (typeof globalThis.navigator?.onLine === "boolean"
         ? globalThis.navigator.onLine
         : true);
 
-    this.corePool = new CoreHostConnectionPool(
-      buildCorePoolOptions(options, {
-        initialVisible: !this.isDocumentHidden(),
-        initialOnline,
-      })
-    );
-
-    this.unsubscribeCoreSnapshot = this.corePool.subscribe((coreSnapshot) => {
-      this.syncStores(coreSnapshot);
-      this.emit();
+    this.corePool = new CoreHostConnectionPool({
+      ...coreOptions,
+      initialVisible: !this.isDocumentHidden(),
+      initialOnline,
     });
 
     this.unsubscribeCoreResync = this.corePool.onResync((hostId, reason) => {
-      this.options.onInvalidateHostCache?.(hostId, reason);
+      onInvalidateHostCache?.(hostId, reason);
       if (this.options.queryClient !== undefined) {
         // oxlint-disable-next-line typescript/no-floating-promises -- Background TanStack Query invalidation.
         this.options.queryClient.invalidateQueries({
@@ -137,7 +101,7 @@ export class HostConnectionPool {
       }
     });
 
-    if (options.autoBindNetworkEvents !== false) {
+    if (autoBindNetworkEvents !== false) {
       this.bindBrowserNetworkEvents();
     }
   }
@@ -214,42 +178,17 @@ export class HostConnectionPool {
     );
   }
 
-  private syncStores(coreSnapshot: CoreHostPoolSnapshot): void {
-    for (const hostState of coreSnapshot.hosts) {
-      const store = this.stores.get(hostState.hostId);
-      // Replace by reference so unchanged background hosts do not trigger React re-renders.
-      if (store !== undefined && store.getState() !== hostState) {
-        store.setState(hostState, true);
-      }
-    }
-  }
+  getSnapshot = (): HostPoolSnapshot => this.corePool.getSnapshot();
 
-  private emit(): void {
-    this.snapshot = {
-      hostIds: [...this.profiles.keys()],
-      activeHostId: this.corePool.getActiveHostId(),
-      profiles: [...this.profiles.values()],
-    };
-    for (const listener of this.listeners) {
-      listener();
-    }
-  }
-
-  getSnapshot = (): HostPoolSnapshot => this.snapshot;
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  subscribe = (listener: () => void): (() => void) =>
+    this.corePool.subscribe(listener);
 
   getActiveHostId(): HostId | null {
     return this.corePool.getActiveHostId();
   }
 
-  getHostStore(hostId: HostId): StoreApi<HostLiveState> | undefined {
-    return this.stores.get(hostId);
+  getHostState(hostId: HostId): HostLiveState | undefined {
+    return this.corePool.getHostState(hostId);
   }
 
   getConnection(hostId: HostId): HostConnection | undefined {
@@ -260,20 +199,13 @@ export class HostConnectionPool {
     return this.corePool.getClient(hostId);
   }
 
-  getProfile(hostId: HostId): HostProfile | undefined {
-    return this.profiles.get(hostId);
-  }
-
   addHost(profile: HostProfile, addOptions: AddHostOptions = {}): void {
-    if (this.profiles.has(profile.hostId)) {
+    if (this.corePool.getConnection(profile.hostId) !== undefined) {
       if (addOptions.activate === true) {
         this.setActiveHost(profile.hostId);
       }
       return;
     }
-
-    this.stores.getOrCreate(profile);
-    this.profiles.set(profile.hostId, profile);
 
     const shouldFocus =
       this.corePool.getActiveHostId() === null || addOptions.activate === true;
@@ -282,7 +214,7 @@ export class HostConnectionPool {
 
   setActiveHost(hostId: HostId): void {
     if (
-      !this.profiles.has(hostId) ||
+      this.corePool.getConnection(hostId) === undefined ||
       this.corePool.getActiveHostId() === hostId
     ) {
       return;
@@ -291,13 +223,9 @@ export class HostConnectionPool {
   }
 
   removeHost(hostId: HostId): void {
-    if (!this.profiles.has(hostId)) {
+    if (!this.corePool.removeHost(hostId)) {
       return;
     }
-
-    this.profiles.delete(hostId);
-    this.stores.delete(hostId);
-    this.corePool.removeHost(hostId);
 
     this.options.onRemoveHostCache?.(hostId);
     if (this.options.queryClient !== undefined) {
@@ -329,12 +257,8 @@ export class HostConnectionPool {
   disposeAll(): void {
     this.unbindNetworkEvents?.();
     this.unbindNetworkEvents = null;
-    this.unsubscribeCoreSnapshot();
     this.unsubscribeCoreResync();
     this.corePool.dispose();
-    this.profiles.clear();
-    this.stores.clear();
-    this.emit();
   }
 }
 
@@ -365,32 +289,5 @@ export const bootstrapInitialHosts = async (
     } catch {
       // Desktop credentials may not be ready yet; user can add manually.
     }
-  }
-
-  if (
-    import.meta.env.DEV &&
-    import.meta.env.VITE_MSW === "true" &&
-    pool.getSnapshot().hostIds.length === 0
-  ) {
-    pool.addHost(
-      {
-        hostId: HostIdSchema.parse("mock-local"),
-        label: "Mock Local (127.0.0.1)",
-        baseUrl: "http://127.0.0.1:14310",
-        token: "mock-local-token",
-        isLocal: true,
-      },
-      { activate: true }
-    );
-    pool.addHost(
-      {
-        hostId: HostIdSchema.parse("mock-remote"),
-        label: "Mock Remote (Tailscale)",
-        baseUrl: "https://remote-host.ts.net:4310",
-        token: "mock-remote-token",
-        isLocal: false,
-      },
-      { activate: false }
-    );
   }
 };

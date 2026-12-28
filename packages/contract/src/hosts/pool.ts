@@ -68,13 +68,7 @@ const buildConnectionOptions = (
     initialOnline: _initialOnline,
     ...shared
   } = poolOptions;
-  const result: HostConnectionOptions = { profile, ...flags };
-  for (const [key, value] of Object.entries(shared)) {
-    if (value !== undefined) {
-      Object.assign(result, { [key]: value });
-    }
-  }
-  return result;
+  return { ...shared, profile, ...flags };
 };
 
 /**

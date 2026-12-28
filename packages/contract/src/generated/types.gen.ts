@@ -56,75 +56,6 @@ export type ApprovalUpdatedEventType = 'approval.updated';
 
 export type DaemonInstanceId = string;
 
-export type DesktopBeforeQuitStatus = {
-    hasBlockingWork: boolean;
-    reason?: string | null;
-};
-
-export type DesktopConfirmDialogOptions = {
-    type?: DesktopConfirmDialogType | null;
-    title: string;
-    message: string;
-    detail?: string | null;
-    confirmLabel: string;
-    cancelLabel: string;
-    destructive?: boolean | null;
-};
-
-export type DesktopConfirmDialogType = 'none' | 'info' | 'warning' | 'error' | 'question';
-
-export type DesktopDocumentState = {
-    representedFilename?: string | null;
-    documentEdited?: boolean | null;
-};
-
-export type DesktopHexColor = string;
-
-export type DesktopLoginItemState = {
-    supported: boolean;
-    openAtLogin: boolean;
-};
-
-export type DesktopNotificationClickPayload = {
-    route?: string | null;
-};
-
-export type DesktopNotificationPayload = {
-    title: string;
-    body: string;
-    route?: string | null;
-};
-
-export type DesktopOpenTarget = {
-    url: string;
-    kind: 'url';
-} | {
-    filePath: string;
-    kind: 'path';
-};
-
-export type DesktopPlatform = 'macos' | 'windows' | 'linux';
-
-export type DesktopProgressBarMode = 'none' | 'normal' | 'indeterminate' | 'error' | 'paused';
-
-export type DesktopProgressBarState = {
-    mode: DesktopProgressBarMode;
-    progress?: number | null;
-};
-
-export type DesktopShellCommand = 'open-settings' | 'toggle-sidebar' | 'toggle-inspect' | 'toggle-terminal' | 'swap-panes' | 'new-thread';
-
-export type DesktopThemeSource = 'system' | 'light' | 'dark';
-
-export type DesktopWindowState = {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    isMaximized: boolean;
-    isFullScreen?: boolean | null;
-};
-
 export type DomainErrorEnvelope = {
     code: ErrorCode;
     message: string;
@@ -150,6 +81,11 @@ export type HostStatusPayload = {
 
 export type IdempotencyKey = string;
 
+/**
+ * Loopback attach/handshake credentials exchanged between a local `maltord` daemon
+ * and a desktop/CLI host attaching to it. Electron UI shell bridge types live solely
+ * in `packages/contract/src/desktop-bridge.ts`.
+ */
 export type LocalDaemonCredentials = {
     baseUrl: string;
     token: string;

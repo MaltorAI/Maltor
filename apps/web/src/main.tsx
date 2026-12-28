@@ -58,6 +58,10 @@ const boot = async (): Promise<void> => {
 
   const pool = new HostConnectionPool({ queryClient });
   await bootstrapInitialHosts(pool);
+  if (import.meta.env.DEV && import.meta.env.VITE_MSW === "true") {
+    const { bootstrapMockMode } = await import("./mocks/bootstrap");
+    bootstrapMockMode(pool);
+  }
 
   const rootElement = document.querySelector("#root");
   if (rootElement === null) {

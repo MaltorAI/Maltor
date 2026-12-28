@@ -1,12 +1,10 @@
 import type {
-  DaemonInstanceId,
   ErrorCode,
   WsChannel,
   WsServerControlFrame,
 } from "@maltor/contract";
 import {
   ApprovalIdSchema,
-  DaemonInstanceIdSchema,
   EventIdSchema,
   HostStatusPayloadSchema,
   ProjectIdSchema,
@@ -50,40 +48,8 @@ import {
 } from "@maltor/contract/generated/zod";
 import { HttpResponse, http, ws } from "msw";
 
-interface MockHostConfig {
-  id: string;
-  baseUrl: string;
-  wsUrl: string;
-  token: string;
-  daemonInstanceId: DaemonInstanceId;
-  platform: string;
-  arch: string;
-}
-
-const MOCK_HOSTS: readonly MockHostConfig[] = [
-  {
-    id: "mock-local",
-    baseUrl: "http://127.0.0.1:14310",
-    wsUrl: "ws://127.0.0.1:14310/ws",
-    token: "mock-local-token",
-    daemonInstanceId: DaemonInstanceIdSchema.parse(
-      "00000000-0000-4000-8000-0000000000a1"
-    ),
-    platform: "darwin",
-    arch: "arm64",
-  },
-  {
-    id: "mock-remote",
-    baseUrl: "https://remote-host.ts.net:4310",
-    wsUrl: "wss://remote-host.ts.net:4310/ws",
-    token: "mock-remote-token",
-    daemonInstanceId: DaemonInstanceIdSchema.parse(
-      "00000000-0000-4000-8000-0000000000b2"
-    ),
-    platform: "linux",
-    arch: "x64",
-  },
-];
+import type { MockHostConfig } from "./bootstrap";
+import { MOCK_HOST_CONFIGS } from "./bootstrap";
 
 const hasValidBearerToken = (request: Request, expectedToken: string) =>
   request.headers.get("authorization") === `Bearer ${expectedToken}`;
@@ -1199,6 +1165,7 @@ const createHostHandlers = (host: MockHostConfig) => {
           case "subscribe": {
             if (
               frame.daemonInstanceId !== undefined &&
+              frame.daemonInstanceId !== null &&
               frame.daemonInstanceId !== host.daemonInstanceId
             ) {
               sendControlFrame({
@@ -1236,4 +1203,6 @@ const createHostHandlers = (host: MockHostConfig) => {
   ];
 };
 
-export const handlers = MOCK_HOSTS.flatMap((host) => createHostHandlers(host));
+export const handlers = MOCK_HOST_CONFIGS.flatMap((host) =>
+  createHostHandlers(host)
+);

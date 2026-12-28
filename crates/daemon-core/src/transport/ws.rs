@@ -12,6 +12,7 @@ use axum::routing::get;
 use futures::stream::SplitSink;
 use futures::{SinkExt, StreamExt};
 use maltor_contract::errors::{DomainErrorEnvelope, ErrorCode};
+#[cfg(test)]
 use maltor_contract::events::thread::ThreadEventType;
 use maltor_contract::events::ws::{
     HostStatusPayload, PtyOutputPayload, WsChannel, WsClientFrame, WsServerControlFrame,
@@ -112,20 +113,6 @@ const fn channel_index(channel: WsChannel) -> usize {
     match channel {
         WsChannel::HostStatus => 0,
         WsChannel::PtyOutput => 1,
-    }
-}
-
-const fn thread_event_type_str(kind: ThreadEventType) -> &'static str {
-    match kind {
-        ThreadEventType::TurnStarted => "turn.started",
-        ThreadEventType::TextDelta => "text.delta",
-        ThreadEventType::ThinkingDelta => "thinking.delta",
-        ThreadEventType::ToolCall => "tool.call",
-        ThreadEventType::ToolResult => "tool.result",
-        ThreadEventType::ApprovalRequested => "approval.requested",
-        ThreadEventType::ApprovalResolved => "approval.resolved",
-        ThreadEventType::TurnCompleted => "turn.completed",
-        ThreadEventType::TurnFailed => "turn.failed",
     }
 }
 
@@ -447,7 +434,7 @@ fn spawn_domain_event_bridge(
 
             match received {
                 Ok(DomainBroadcastEvent::ThreadEvent(ev)) => {
-                    let event_type = thread_event_type_str(ev.event_type()).to_owned();
+                    let event_type = ev.event_type().as_str().to_owned();
                     match serde_json::to_value(&ev) {
                         Ok(payload) => {
                             let _ = inner.publish(WsChannel::HostStatus, event_type, payload);
@@ -961,10 +948,7 @@ mod tests {
         ];
         for variant in variants {
             let serialized = serde_json::to_string(&variant).unwrap();
-            assert_eq!(
-                serialized,
-                format!("\"{}\"", thread_event_type_str(variant))
-            );
+            assert_eq!(serialized, format!("\"{}\"", variant.as_str()));
         }
     }
 

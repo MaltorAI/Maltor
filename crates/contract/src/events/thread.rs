@@ -1,7 +1,36 @@
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::errors::ContractError;
 use crate::ids::{ApprovalId, EventId, RunId, ThreadId, TurnId};
+
+macro_rules! impl_str_enum {
+    ($ty:ident, $field:literal, { $($variant:ident => $str:literal),+ $(,)? }) => {
+        impl $ty {
+            pub const fn as_str(&self) -> &'static str {
+                match self {
+                    $(Self::$variant => $str,)+
+                }
+            }
+        }
+
+        impl FromStr for $ty {
+            type Err = ContractError;
+
+            fn from_str(raw: &str) -> Result<Self, Self::Err> {
+                match raw {
+                    $($str => Ok(Self::$variant),)+
+                    other => Err(ContractError::Validation {
+                        field: $field,
+                        reason: format!("unknown value: {other}"),
+                    }),
+                }
+            }
+        }
+    };
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -56,6 +85,47 @@ pub enum ApprovalStatus {
     Denied,
 }
 
+impl_str_enum!(ThreadStatus, "ThreadStatus", {
+    Idle => "idle",
+    Running => "running",
+    WaitingApproval => "waiting_approval",
+    Error => "error",
+    Interrupted => "interrupted",
+});
+
+impl_str_enum!(TurnRole, "TurnRole", {
+    User => "user",
+    Assistant => "assistant",
+});
+
+impl_str_enum!(TurnStatus, "TurnStatus", {
+    Pending => "pending",
+    Streaming => "streaming",
+    WaitingApproval => "waiting_approval",
+    Completed => "completed",
+    Interrupted => "interrupted",
+    Failed => "failed",
+});
+
+impl_str_enum!(ApprovalRisk, "ApprovalRisk", {
+    Low => "low",
+    Medium => "medium",
+    High => "high",
+});
+
+impl_str_enum!(ApprovalDecision, "ApprovalDecision", {
+    ApprovedOnce => "approved_once",
+    ApprovedSession => "approved_session",
+    Denied => "denied",
+});
+
+impl_str_enum!(ApprovalStatus, "ApprovalStatus", {
+    Pending => "pending",
+    ApprovedOnce => "approved_once",
+    ApprovedSession => "approved_session",
+    Denied => "denied",
+});
+
 /// Persisted permission gate record emitted when an agent requests host approval.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +175,184 @@ pub enum ThreadEventType {
     TurnCompleted,
     #[serde(rename = "turn.failed")]
     TurnFailed,
+}
+
+impl_str_enum!(ThreadEventType, "ThreadEventType", {
+    TurnStarted => "turn.started",
+    TextDelta => "text.delta",
+    ThinkingDelta => "thinking.delta",
+    ToolCall => "tool.call",
+    ToolResult => "tool.result",
+    ApprovalRequested => "approval.requested",
+    ApprovalResolved => "approval.resolved",
+    TurnCompleted => "turn.completed",
+    TurnFailed => "turn.failed",
+});
+
+/// Typed payload half of a [`ThreadEvent`], shared by storage persistence and domain emitters
+/// so SQLite, WebSocket, and OpenAPI never maintain parallel event variant tables.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ThreadEventPayload {
+    TurnStarted(TurnStartedEventPayload),
+    TextDelta(TextDeltaEventPayload),
+    ThinkingDelta(ThinkingDeltaEventPayload),
+    ToolCall(ToolCallEventPayload),
+    ToolResult(ToolResultEventPayload),
+    ApprovalRequested(ApprovalRequestedEventPayload),
+    ApprovalResolved(ApprovalResolvedEventPayload),
+    TurnCompleted(TurnCompletedEventPayload),
+    TurnFailed(TurnFailedEventPayload),
+}
+
+impl ThreadEventPayload {
+    pub const fn event_type(&self) -> ThreadEventType {
+        match self {
+            Self::TurnStarted(_) => ThreadEventType::TurnStarted,
+            Self::TextDelta(_) => ThreadEventType::TextDelta,
+            Self::ThinkingDelta(_) => ThreadEventType::ThinkingDelta,
+            Self::ToolCall(_) => ThreadEventType::ToolCall,
+            Self::ToolResult(_) => ThreadEventType::ToolResult,
+            Self::ApprovalRequested(_) => ThreadEventType::ApprovalRequested,
+            Self::ApprovalResolved(_) => ThreadEventType::ApprovalResolved,
+            Self::TurnCompleted(_) => ThreadEventType::TurnCompleted,
+            Self::TurnFailed(_) => ThreadEventType::TurnFailed,
+        }
+    }
+
+    pub const fn type_name(&self) -> &'static str {
+        self.event_type().as_str()
+    }
+
+    pub fn to_json_string(&self) -> Result<String, ContractError> {
+        let encoded = match self {
+            Self::TurnStarted(p) => serde_json::to_string(p),
+            Self::TextDelta(p) => serde_json::to_string(p),
+            Self::ThinkingDelta(p) => serde_json::to_string(p),
+            Self::ToolCall(p) => serde_json::to_string(p),
+            Self::ToolResult(p) => serde_json::to_string(p),
+            Self::ApprovalRequested(p) => serde_json::to_string(p),
+            Self::ApprovalResolved(p) => serde_json::to_string(p),
+            Self::TurnCompleted(p) => serde_json::to_string(p),
+            Self::TurnFailed(p) => serde_json::to_string(p),
+        };
+        Ok(encoded?)
+    }
+
+    pub fn from_type_and_json(
+        kind: ThreadEventType,
+        raw_json: &str,
+    ) -> Result<Self, ContractError> {
+        let payload = match kind {
+            ThreadEventType::TurnStarted => Self::TurnStarted(serde_json::from_str(raw_json)?),
+            ThreadEventType::TextDelta => Self::TextDelta(serde_json::from_str(raw_json)?),
+            ThreadEventType::ThinkingDelta => Self::ThinkingDelta(serde_json::from_str(raw_json)?),
+            ThreadEventType::ToolCall => Self::ToolCall(serde_json::from_str(raw_json)?),
+            ThreadEventType::ToolResult => Self::ToolResult(serde_json::from_str(raw_json)?),
+            ThreadEventType::ApprovalRequested => {
+                Self::ApprovalRequested(serde_json::from_str(raw_json)?)
+            }
+            ThreadEventType::ApprovalResolved => {
+                Self::ApprovalResolved(serde_json::from_str(raw_json)?)
+            }
+            ThreadEventType::TurnCompleted => Self::TurnCompleted(serde_json::from_str(raw_json)?),
+            ThreadEventType::TurnFailed => Self::TurnFailed(serde_json::from_str(raw_json)?),
+        };
+        Ok(payload)
+    }
+
+    pub fn into_thread_event(
+        self,
+        id: EventId,
+        seq: u64,
+        thread_id: ThreadId,
+        turn_id: TurnId,
+        run_id: Option<RunId>,
+        occurred_at: String,
+    ) -> ThreadEvent {
+        match self {
+            Self::TurnStarted(payload) => ThreadEvent::TurnStarted {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::TextDelta(payload) => ThreadEvent::TextDelta {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::ThinkingDelta(payload) => ThreadEvent::ThinkingDelta {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::ToolCall(payload) => ThreadEvent::ToolCall {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::ToolResult(payload) => ThreadEvent::ToolResult {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::ApprovalRequested(payload) => ThreadEvent::ApprovalRequested {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::ApprovalResolved(payload) => ThreadEvent::ApprovalResolved {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::TurnCompleted(payload) => ThreadEvent::TurnCompleted {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+            Self::TurnFailed(payload) => ThreadEvent::TurnFailed {
+                id,
+                seq,
+                thread_id,
+                turn_id,
+                run_id,
+                occurred_at,
+                payload,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -654,5 +902,77 @@ mod tests {
                 "expected ThreadEvent rejection for {raw}"
             );
         }
+    }
+
+    #[test]
+    fn enum_as_str_and_from_str_match_serde_and_reject_unknown() {
+        fn assert_enum_str<T>(variants: &[T])
+        where
+            T: Copy + Eq + std::fmt::Debug + Serialize + FromStr,
+            T::Err: std::fmt::Debug,
+        {
+            for &v in variants {
+                let serde_str = serde_json::to_string(&v).unwrap();
+                let bare = serde_str.trim_matches('"');
+                assert_eq!(T::from_str(bare).unwrap(), v);
+            }
+            assert!(T::from_str("__unknown__").is_err());
+        }
+
+        assert_enum_str(&[
+            ThreadStatus::Idle,
+            ThreadStatus::Running,
+            ThreadStatus::WaitingApproval,
+            ThreadStatus::Error,
+            ThreadStatus::Interrupted,
+        ]);
+        assert_enum_str(&[TurnRole::User, TurnRole::Assistant]);
+        assert_enum_str(&[
+            TurnStatus::Pending,
+            TurnStatus::Streaming,
+            TurnStatus::WaitingApproval,
+            TurnStatus::Completed,
+            TurnStatus::Interrupted,
+            TurnStatus::Failed,
+        ]);
+        assert_enum_str(&[ApprovalRisk::Low, ApprovalRisk::Medium, ApprovalRisk::High]);
+        assert_enum_str(&[
+            ApprovalDecision::ApprovedOnce,
+            ApprovalDecision::ApprovedSession,
+            ApprovalDecision::Denied,
+        ]);
+        assert_enum_str(&[
+            ApprovalStatus::Pending,
+            ApprovalStatus::ApprovedOnce,
+            ApprovalStatus::ApprovedSession,
+            ApprovalStatus::Denied,
+        ]);
+        for variant in [
+            ThreadEventType::TurnStarted,
+            ThreadEventType::TextDelta,
+            ThreadEventType::ThinkingDelta,
+            ThreadEventType::ToolCall,
+            ThreadEventType::ToolResult,
+            ThreadEventType::ApprovalRequested,
+            ThreadEventType::ApprovalResolved,
+            ThreadEventType::TurnCompleted,
+            ThreadEventType::TurnFailed,
+        ] {
+            let expected = serde_json::to_string(&variant).unwrap();
+            assert_eq!(format!("\"{}\"", variant.as_str()), expected);
+            assert_eq!(
+                ThreadEventType::from_str(variant.as_str()).unwrap(),
+                variant
+            );
+        }
+        assert!(ThreadEventType::from_str("legacy.event").is_err());
+
+        let payload = ThreadEventPayload::TextDelta(TextDeltaEventPayload {
+            delta: "hi".to_owned(),
+            message_id: None,
+        });
+        let raw = payload.to_json_string().unwrap();
+        let decoded = ThreadEventPayload::from_type_and_json(payload.event_type(), &raw).unwrap();
+        assert_eq!(decoded, payload);
     }
 }

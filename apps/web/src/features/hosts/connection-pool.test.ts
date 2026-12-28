@@ -235,7 +235,7 @@ describe("HostConnectionPool web adapter", () => {
     await bootstrapInitialHosts(pool);
 
     expect({
-      hostIds: pool.getSnapshot().hostIds,
+      hostIds: pool.getSnapshot().hosts.map((entry) => entry.hostId),
       activeHostId: pool.getActiveHostId(),
     }).toStrictEqual({
       hostIds: [],
@@ -245,13 +245,12 @@ describe("HostConnectionPool web adapter", () => {
     pool.disposeAll();
   });
 
-  it("syncs granular HostStoreRegistry slices, isolates background updates, and avoids duplicate re-renders", () => {
+  it("reads host slices directly from corePool, preserves unchanged background host references, and isolates updates", () => {
     const { pool, wsA, wsB } = createTwoHostHarness();
-    const hostBNotifications = vi.fn<() => void>();
-    pool.getHostStore(HOST_B)?.subscribe(hostBNotifications);
+    const stateBBeforeSwitch = pool.getHostState(HOST_B);
 
     pool.setActiveHost(HOST_B);
-    const hostBCallsAfterSwitch = hostBNotifications.mock.calls.length;
+    const stateBAfterSwitch = pool.getHostState(HOST_B);
 
     wsA.emitServerFrame({
       type: "event",
@@ -275,11 +274,11 @@ describe("HostConnectionPool web adapter", () => {
       wsAClosed: wsA.closed,
       wsALastFrame: wsA.sentFrames.at(-1),
       wsBLastFrame: wsB.sentFrames.at(-1),
-      distinctStores: pool.getHostStore(HOST_A) !== pool.getHostStore(HOST_B),
-      hostAHeartbeats: pool.getHostStore(HOST_A)?.getState().heartbeatCount,
-      hostBHeartbeats: pool.getHostStore(HOST_B)?.getState().heartbeatCount,
-      hostBExtraNotifications:
-        hostBNotifications.mock.calls.length - hostBCallsAfterSwitch,
+      distinctStates: pool.getHostState(HOST_A) !== pool.getHostState(HOST_B),
+      hostAHeartbeats: pool.getHostState(HOST_A)?.heartbeatCount,
+      hostBHeartbeats: pool.getHostState(HOST_B)?.heartbeatCount,
+      hostBUnchangedRef: pool.getHostState(HOST_B) === stateBAfterSwitch,
+      hostBChangedOnFocus: stateBBeforeSwitch !== stateBAfterSwitch,
     }).toStrictEqual({
       activeHostId: HOST_B,
       wsAClosed: false,
@@ -289,10 +288,11 @@ describe("HostConnectionPool web adapter", () => {
         channel: "pty.output",
         daemonInstanceId: INSTANCE_B,
       },
-      distinctStores: true,
+      distinctStates: true,
       hostAHeartbeats: 1,
       hostBHeartbeats: 0,
-      hostBExtraNotifications: 0,
+      hostBUnchangedRef: true,
+      hostBChangedOnFocus: true,
     });
 
     pool.disposeAll();
@@ -334,8 +334,8 @@ describe("HostConnectionPool web adapter", () => {
     expect({
       wsAClosed: wsA.closed,
       wsBClosed: wsB.closed,
-      removedStore: pool.getHostStore(HOST_A),
-      hostIds: pool.getSnapshot().hostIds,
+      removedStore: pool.getHostState(HOST_A),
+      hostIds: pool.getSnapshot().hosts.map((entry) => entry.hostId),
       activeHostId: pool.getActiveHostId(),
       hostACache: queryClient.getQueryData(hostQueryKeys.info(HOST_A)),
       hostBCache: queryClient.getQueryData(hostQueryKeys.info(HOST_B)),
@@ -376,8 +376,8 @@ describe("HostConnectionPool web adapter", () => {
     expect({
       resyncEvents,
       invalidatedKeys: invalidateSpy.mock.calls.map(([arg]) => arg?.queryKey),
-      hostAResyncReason: pool.getHostStore(HOST_A)?.getState().lastResyncReason,
-      hostBInstanceId: pool.getHostStore(HOST_B)?.getState().daemonInstanceId,
+      hostAResyncReason: pool.getHostState(HOST_A)?.lastResyncReason,
+      hostBInstanceId: pool.getHostState(HOST_B)?.daemonInstanceId,
     }).toStrictEqual({
       resyncEvents: [
         { hostId: HOST_A, reason: "replay_too_old" },
@@ -483,9 +483,9 @@ describe("HostConnectionPool web adapter", () => {
 
     expect({
       ptyA,
-      storeContainsPtyChunk: JSON.stringify(
-        pool.getHostStore(HOST_A)?.getState()
-      ).includes("from-a"),
+      storeContainsPtyChunk: JSON.stringify(pool.getHostState(HOST_A)).includes(
+        "from-a"
+      ),
       threadEventTypes: threadA.map((item) => item.type),
       approvalIds: approvalsB.map((item) => item.approval.id),
     }).toStrictEqual({
@@ -542,9 +542,9 @@ describe("HostConnectionPool web adapter", () => {
 
     // offline -> online transitions state cleanly.
     dispatchMockListeners(h.windowListeners, "offline");
-    const stateOffline = h.pool.getHostStore(HOST_A)?.getState().state;
+    const stateOffline = h.pool.getHostState(HOST_A)?.state;
     dispatchMockListeners(h.windowListeners, "online");
-    const stateReconnecting = h.pool.getHostStore(HOST_A)?.getState().state;
+    const stateReconnecting = h.pool.getHostState(HOST_A)?.state;
 
     h.pool.disposeAll();
 
@@ -605,9 +605,8 @@ describe("HostConnectionPool web adapter", () => {
     const socketsBeforeFocusReconnect = h.sockets.length;
     h.emitDesktopFocus(true);
     const afterFocusReconnect = {
-      state: h.pool.getHostStore(HOST_A)?.getState().state,
-      reconnectAttempt: h.pool.getHostStore(HOST_A)?.getState()
-        .reconnectAttempt,
+      state: h.pool.getHostState(HOST_A)?.state,
+      reconnectAttempt: h.pool.getHostState(HOST_A)?.reconnectAttempt,
       openedSockets: h.sockets.length - socketsBeforeFocusReconnect,
     };
 
@@ -616,9 +615,8 @@ describe("HostConnectionPool web adapter", () => {
     const socketsBeforePageShowReconnect = h.sockets.length;
     dispatchMockListeners(h.windowListeners, "pageshow");
     const afterPageShowReconnect = {
-      state: h.pool.getHostStore(HOST_A)?.getState().state,
-      reconnectAttempt: h.pool.getHostStore(HOST_A)?.getState()
-        .reconnectAttempt,
+      state: h.pool.getHostState(HOST_A)?.state,
+      reconnectAttempt: h.pool.getHostState(HOST_A)?.reconnectAttempt,
       openedSockets: h.sockets.length - socketsBeforePageShowReconnect,
     };
 

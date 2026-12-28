@@ -1,22 +1,18 @@
 import type { DomainErrorEnvelope } from "../errors";
-import type { ThreadEvent } from "../events/thread";
 import type {
   HostConnectionState,
   HostStatusPayload,
   PtyOutputPayload,
+  ThreadEvent,
   WsApprovalUpdatedPayload,
   WsChannel,
   WsServerEventEnvelope,
 } from "../events/ws";
 import type { Config as GeneratedClientConfig } from "../generated/client";
-import type { DaemonInstanceId, HostId, IdempotencyKey } from "../ids";
+import type { SystemEchoOutput } from "../generated/types.gen";
+import type { DaemonInstanceId, HostId } from "../ids";
 
-export interface SystemEchoOutput {
-  readonly idempotencyKey: IdempotencyKey;
-  readonly message: string;
-  readonly echoedAt: string;
-  readonly daemonInstanceId: DaemonInstanceId;
-}
+export type { SystemEchoOutput } from "../generated/types.gen";
 
 /** Portable fetch signature compatible with browsers, Expo React Native, and Node 24+. */
 export type FetchFn = NonNullable<GeneratedClientConfig["fetch"]>;

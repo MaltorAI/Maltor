@@ -154,6 +154,7 @@ export const AppLayout = () => {
   const pool = useHostPool();
   const snapshot = useHostPoolSnapshot();
   const { activeHostId } = snapshot;
+  const hostIds = snapshot.hosts.map((entry) => entry.hostId);
   const activeLive = useHostLiveState(activeHostId);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -305,18 +306,18 @@ export const AppLayout = () => {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-foreground text-sm font-medium">
-          {t("app.hostsHeading")} ({snapshot.hostIds.length})
+          {t("app.hostsHeading")} ({hostIds.length})
         </span>
         <AddHostDialog />
       </div>
-      {snapshot.hostIds.length === 0 ? (
+      {hostIds.length === 0 ? (
         <p className="text-muted-foreground text-xs">
           {t("app.noActiveHostHint")}
         </p>
       ) : (
         <HostList
           activeHostId={activeHostId}
-          hostIds={snapshot.hostIds}
+          hostIds={hostIds}
           onRemoveHost={handleRemoveHost}
           onSelectHost={handleSelectHost}
         />

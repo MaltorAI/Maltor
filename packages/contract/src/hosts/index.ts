@@ -1,19 +1,7 @@
 export type {
   CreateHostApiClientOptions,
   HostApiClient,
-  HostApprovalListPendingOutput,
-  HostApprovalOutput,
-  HostProjectDeleteOutput,
-  HostProjectListOutput,
-  HostProjectOutput,
-  HostSystemHealthOutput,
   HostSystemInfoOutput,
-  HostThreadGetOutput,
-  HostThreadInterruptOutput,
-  HostThreadListEventsOutput,
-  HostThreadListOutput,
-  HostThreadOutput,
-  HostThreadSendMessageOutput,
 } from "./client";
 export {
   ContractClientError,

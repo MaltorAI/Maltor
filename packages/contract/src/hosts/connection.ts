@@ -1,19 +1,10 @@
-import type { z } from "zod";
-
 import type { DomainErrorEnvelope } from "../errors";
-import type { ApprovalRequest, ThreadEvent } from "../events/thread";
-import {
-  ApprovalRequestSchema,
-  THREAD_EVENT_TYPES,
-  ThreadEventSchema,
-} from "../events/thread";
 import type {
   WsChannel,
   WsClientFrame,
   WsServerEventEnvelope,
 } from "../events/ws";
-import { WsServerEventEnvelopeSchema } from "../events/ws";
-import type { zApprovalRequest } from "../generated/zod.gen";
+import { THREAD_EVENT_TYPES } from "../events/ws";
 import {
   zHostStatusPayload,
   zPtyOutputPayload,
@@ -22,13 +13,8 @@ import {
   zWsServerControlFrame,
 } from "../generated/zod.gen";
 import type { DaemonInstanceId, IdempotencyKey } from "../ids";
-import { DaemonInstanceIdSchema } from "../ids";
 import type { HostApiClient } from "./client";
-import {
-  createHostApiClient,
-  normalizeDomainError,
-  normalizeHttpBaseUrl,
-} from "./client";
+import { createHostApiClient, normalizeHttpBaseUrl } from "./client";
 import type {
   ApprovalUpdatedListener,
   CancelTimer,
@@ -124,72 +110,6 @@ const omitChannelCursor = (
   }
   return next;
 };
-
-const stripNullishEntries = (
-  record: Record<string, unknown>
-): Record<string, unknown> => {
-  const cleaned: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (value !== null && value !== undefined) {
-      cleaned[key] = value;
-    }
-  }
-  return cleaned;
-};
-
-const normalizeApprovalRecord = (
-  raw: z.infer<typeof zApprovalRequest>
-): ApprovalRequest =>
-  ApprovalRequestSchema.parse({
-    id: raw.id,
-    threadId: raw.threadId,
-    turnId: raw.turnId,
-    toolName: raw.toolName,
-    summary: raw.summary,
-    risk: raw.risk,
-    payload: raw.payload,
-    status: raw.status,
-    ...(raw.decisionReason === undefined
-      ? {}
-      : { decisionReason: raw.decisionReason }),
-    createdAt: raw.createdAt,
-    resolvedAt: raw.resolvedAt ?? null,
-  });
-
-const normalizeThreadEventPayload = (
-  raw: z.infer<typeof zThreadEvent>
-): unknown => {
-  if (raw.type === "approval.requested") {
-    return { approval: normalizeApprovalRecord(raw.payload.approval) };
-  }
-  if (raw.type === "approval.resolved") {
-    return {
-      approval: normalizeApprovalRecord(raw.payload.approval),
-      decision: raw.payload.decision,
-      ...(raw.payload.reason === null || raw.payload.reason === undefined
-        ? {}
-        : { reason: raw.payload.reason }),
-    };
-  }
-  if (raw.type === "tool.call" || raw.type === "turn.completed") {
-    return raw.payload;
-  }
-  return stripNullishEntries(raw.payload);
-};
-
-const normalizeThreadEventRecord = (
-  raw: z.infer<typeof zThreadEvent>
-): ThreadEvent =>
-  ThreadEventSchema.parse({
-    id: raw.id,
-    seq: raw.seq,
-    threadId: raw.threadId,
-    turnId: raw.turnId,
-    runId: raw.runId ?? null,
-    occurredAt: raw.occurredAt,
-    type: raw.type,
-    payload: normalizeThreadEventPayload(raw),
-  });
 
 export interface HostConnectionOptions {
   profile: HostProfile;
@@ -678,11 +598,11 @@ export class HostConnection {
     const frame = parsed.data;
     switch (frame.type) {
       case "auth_ok": {
-        this.handleAuthOk(DaemonInstanceIdSchema.parse(frame.daemonInstanceId));
+        this.handleAuthOk(frame.daemonInstanceId);
         break;
       }
       case "auth_error": {
-        this.handleAuthError(normalizeDomainError(frame.error));
+        this.handleAuthError(frame.error);
         break;
       }
       case "pong": {
@@ -717,9 +637,7 @@ export class HostConnection {
         break;
       }
       case "instance_mismatch": {
-        const actualInstanceId = DaemonInstanceIdSchema.parse(
-          frame.actualDaemonInstanceId
-        );
+        const actualInstanceId = frame.actualDaemonInstanceId;
         this.subscribedSet.clear();
         for (const channel of this.desiredChannels()) {
           this.subscribeChannel(channel, {
@@ -834,14 +752,7 @@ export class HostConnection {
     });
   }
 
-  private handleServerEvent(rawEnvelope: unknown): void {
-    const parsedEnvelope = WsServerEventEnvelopeSchema.safeParse(rawEnvelope);
-    if (!parsedEnvelope.success) {
-      this.recordMalformedFrame("Invalid WebSocket event envelope");
-      return;
-    }
-
-    const envelope: WsServerEventEnvelope = parsedEnvelope.data;
+  private handleServerEvent(envelope: WsServerEventEnvelope): void {
     const prevSeq = this.state.lastSeqByChannel[envelope.stream];
     const nextSeq =
       prevSeq === undefined ? envelope.seq : Math.max(prevSeq, envelope.seq);
@@ -872,13 +783,10 @@ export class HostConnection {
         envelope.payload
       );
       if (parsedApproval.success) {
-        const normalizedPayload = {
-          approval: normalizeApprovalRecord(parsedApproval.data.approval),
-        };
         dispatchListeners(
           this.approvalUpdatedListeners,
           this.state.hostId,
-          normalizedPayload,
+          parsedApproval.data,
           envelope
         );
       }
@@ -888,11 +796,10 @@ export class HostConnection {
     if (THREAD_EVENT_TYPE_SET.has(envelope.type)) {
       const parsedThread = zThreadEvent.safeParse(envelope.payload);
       if (parsedThread.success) {
-        const normalizedEvent = normalizeThreadEventRecord(parsedThread.data);
         dispatchListeners(
           this.threadEventListeners,
           this.state.hostId,
-          normalizedEvent,
+          parsedThread.data,
           envelope
         );
       }
