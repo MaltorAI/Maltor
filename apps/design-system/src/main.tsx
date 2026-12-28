@@ -1,5 +1,5 @@
 import { fontStore } from "@maltor/ui/fonts/store";
-import { themeStore } from "@maltor/ui/theme";
+import "@maltor/ui/theme";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -7,8 +7,7 @@ import { App } from "./app";
 
 import "./index.css";
 
-// Synchronously apply persisted theme and font DOM attributes before first React render (Option A, CSP-safe).
-themeStore.getSnapshot();
+// Importing @maltor/ui/theme synchronously applies persisted theme attributes before first React render (Option A, CSP-safe).
 fontStore.initialize();
 
 const rootElement = document.querySelector("#root");

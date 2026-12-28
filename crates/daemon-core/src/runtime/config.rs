@@ -226,27 +226,21 @@ pub(crate) fn format_url_host(host: &str) -> String {
     }
 }
 
-pub(crate) fn ensure_dir_0700(dir: &Path) -> Result<(), RuntimeError> {
+pub(crate) fn ensure_dir_0700(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
         if !dir.exists() {
             let mut builder = fs::DirBuilder::new();
             builder.recursive(true).mode(0o700);
-            builder.create(dir).map_err(|err| {
-                RuntimeError::io("create 0700 directory", Some(dir.to_path_buf()), err)
-            })?;
+            builder.create(dir)?;
         }
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).map_err(|err| {
-            RuntimeError::io("chmod 0700 directory", Some(dir.to_path_buf()), err)
-        })?;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
     #[cfg(not(unix))]
     {
         if !dir.exists() {
-            fs::create_dir_all(dir).map_err(|err| {
-                RuntimeError::io("create directory", Some(dir.to_path_buf()), err)
-            })?;
+            fs::create_dir_all(dir)?;
         }
     }
     Ok(())
@@ -265,7 +259,9 @@ pub async fn write_runtime_metadata_0600(
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        ensure_dir_0700(parent)?;
+        ensure_dir_0700(parent).map_err(|err| {
+            RuntimeError::io("ensure 0700 directory", Some(parent.to_path_buf()), err)
+        })?;
 
         let suffix = Uuid::new_v4().simple().to_string();
         let temp_name = format!(".runtime.{}.{}.tmp", std::process::id(), &suffix[..8]);

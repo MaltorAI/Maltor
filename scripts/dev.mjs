@@ -2,7 +2,6 @@ import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -158,6 +157,8 @@ export const resolveCfg = (mode, env, options = {}) => {
 };
 
 // Persist a random 0600 token per worktree so restarts keep browser auth valid.
+/** @typedef {{ daemonBin: string; host: string; port: number; dataDir: string; allowedOrigins: string[]; forceFileSecrets: boolean }} DesktopDevConfig */
+
 /** @param {string} dir @returns {{ token: string; file: string }} */
 const devToken = (dir) => {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -179,26 +180,6 @@ const devToken = (dir) => {
     fs.chmodSync(file, 0o600);
   }
   return { token, file };
-};
-
-/** @param {string} host @param {number} port @param {string} hint @returns {Promise<void>} */
-const assertPort = async (host, port, hint) => {
-  const srv = net.createServer().unref();
-  try {
-    const up = once(srv, "listening");
-    srv.listen(port, host);
-    await up;
-  } catch (error) {
-    throw new Error(
-      `Port ${port} on ${host} unavailable. Set ${hint} or MALTOR_PORT_OFFSET.`,
-      { cause: error }
-    );
-  } finally {
-    if (srv.listening) {
-      srv.close();
-      await once(srv, "close");
-    }
-  }
 };
 
 /** @param {NodeJS.ReadableStream | null} stream @param {string} tag @param {NodeJS.WriteStream} out */
@@ -357,23 +338,44 @@ const ensureMaltordBinary = (env) => {
   return binPath;
 };
 
+/** @param {Pick<DevCfg, "host" | "dPort" | "dataDir" | "origins">} cfg @param {string} webUrl @param {string} maltordBin @returns {DesktopDevConfig} */
+export const buildDesktopDevConfig = (cfg, webUrl, maltordBin) => ({
+  daemonBin: maltordBin,
+  host: cfg.host,
+  port: cfg.dPort,
+  dataDir: cfg.dataDir,
+  allowedOrigins: [...new Set([...splitOrigins(cfg.origins), webUrl])],
+  forceFileSecrets: true,
+});
+
+/** @param {DesktopDevConfig} config @returns {string} */
+export const writeDesktopDevConfigFile = (config) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "maltor-dev-cfg-"));
+  const filePath = path.join(dir, "desktop-dev-config.json");
+  fs.writeFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  return filePath;
+};
+
 // Strip ELECTRON_RUN_AS_NODE so Electron hosts (e.g. VS Code / T3 Code) never launch the child as plain Node.
-/** @param {NodeJS.ProcessEnv} env @param {Pick<DevCfg, "host" | "dPort" | "dataDir" | "origins">} cfg @param {string} webUrl @param {string} maltordBin @returns {NodeJS.ProcessEnv} */
-export const buildDesktopDevEnv = (env, cfg, webUrl, maltordBin) => {
-  const origins = new Set([...splitOrigins(cfg.origins), webUrl]);
+/** @param {NodeJS.ProcessEnv} env @param {string} configFile @param {string} webUrl @returns {NodeJS.ProcessEnv} */
+export const buildDesktopDevEnv = (env, configFile, webUrl) => {
   /** @type {NodeJS.ProcessEnv} */
   const deskEnv = {
     ...env,
     MALTOR_DESKTOP_MODE: "development",
     MALTOR_DEV_WEB_URL: webUrl,
-    MALTOR_DAEMON_BIN: maltordBin,
-    MALTOR_HOST: cfg.host,
-    MALTOR_PORT: String(cfg.dPort),
-    MALTOR_DATA_DIR: cfg.dataDir,
-    MALTOR_ALLOWED_ORIGINS: [...origins].join(","),
-    MALTOR_FORCE_FILE_SECRETS: "1",
+    MALTOR_DEV_CONFIG_FILE: configFile,
   };
   delete deskEnv.ELECTRON_RUN_AS_NODE;
+  delete deskEnv.MALTOR_DAEMON_BIN;
+  delete deskEnv.MALTOR_HOST;
+  delete deskEnv.MALTOR_PORT;
+  delete deskEnv.MALTOR_DATA_DIR;
+  delete deskEnv.MALTOR_ALLOWED_ORIGINS;
+  delete deskEnv.MALTOR_FORCE_FILE_SECRETS;
+  delete deskEnv.MALTOR_DEV_RUNTIME_FILE;
   return deskEnv;
 };
 
@@ -402,8 +404,6 @@ const main = async () => {
   }
   const env = loadEnv(process.env);
   const cfg = resolveCfg(mode, env);
-  await assertPort(cfg.host, cfg.dPort, "MALTOR_PORT");
-  await assertPort("127.0.0.1", cfg.wPort, "MALTOR_WEB_PORT");
 
   process.stdout.write("[packages] Building shared packages...\n");
   runSync(
@@ -421,6 +421,8 @@ const main = async () => {
   let [stopping, exitCode] = [false, 0];
   /** @type {Promise<void> | null} */
   let stopJob = null;
+  /** @type {string | null} */
+  let devConfigFile = null;
 
   /** @type {NodeJS.Signals[]} */
   const sigs = IS_WIN
@@ -459,6 +461,13 @@ const main = async () => {
       }
       await Promise.all(children.map(async (e) => await waitExit(e, 1500)));
     })().finally(() => {
+      if (devConfigFile !== null) {
+        fs.rmSync(path.dirname(devConfigFile), {
+          recursive: true,
+          force: true,
+        });
+        devConfigFile = null;
+      }
       for (const [s, handler] of signalHandlers) {
         process.off(s, handler);
       }
@@ -551,7 +560,10 @@ const main = async () => {
   if (state === "ready") {
     process.stdout.write(formatReadyBanner(cfg, webUrl, dUrl, tokenFile));
     if (mode === "desktop") {
-      const deskEnv = buildDesktopDevEnv(env, cfg, webUrl, maltordBin);
+      devConfigFile = writeDesktopDevConfigFile(
+        buildDesktopDevConfig(cfg, webUrl, maltordBin)
+      );
+      const deskEnv = buildDesktopDevEnv(env, devConfigFile, webUrl);
       run(
         "desktop",
         PNPM,

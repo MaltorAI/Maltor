@@ -16,7 +16,7 @@
   "menuAccent": "subtle",
   "aliases": {
     "components": "@maltor/ui/components",
-    "utils": "@maltor/ui/lib/utils",
+    "utils": "cn",
     "ui": "@maltor/ui/components/ui",
     "lib": "@maltor/ui/lib",
     "hooks": "@maltor/ui/hooks"

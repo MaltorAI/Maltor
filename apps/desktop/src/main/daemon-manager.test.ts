@@ -954,4 +954,107 @@ describe("daemon-manager sidecar host and port resolution", () => {
       expect(getArgValue(args, "--port")).toBe(expected);
     }
   );
+
+  it("loads sidecar binary, host, port, dataDir, allowedOrigins, and forceFileSecrets from MALTOR_DEV_CONFIG_FILE in development mode", async () => {
+    const dir = createTempDir("maltor-dm-devcfg-");
+    const devDataDir = path.join(dir, "custom-data");
+    const customBin = path.join(dir, "custom-maltord");
+    const configFile = path.join(dir, "desktop-dev-config.json");
+    fs.writeFileSync(
+      configFile,
+      JSON.stringify({
+        daemonBin: customBin,
+        host: "localhost",
+        port: 15_555,
+        dataDir: devDataDir,
+        allowedOrigins: ["http://127.0.0.1:5200", "http://localhost:5200"],
+        forceFileSecrets: true,
+      })
+    );
+
+    let capturedCommand = "";
+    let capturedArgs: readonly string[] = [];
+    let capturedForceFileSecrets: string | undefined;
+    const manager = createDaemonManager({
+      mode: "development",
+      env: { PATH: process.env.PATH ?? "", MALTOR_DEV_CONFIG_FILE: configFile },
+      spawnImpl: (command, args, spawnOptions) => {
+        capturedCommand = command;
+        capturedArgs = args;
+        capturedForceFileSecrets = spawnOptions.env?.MALTOR_FORCE_FILE_SECRETS;
+        return spawn(process.execPath, ["-e", "process.exit(1)"], {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+        });
+      },
+    });
+    await expect(manager.start()).rejects.toThrow(/maltord/iu);
+
+    expect({
+      command: capturedCommand,
+      host: getArgValue(capturedArgs, "--host"),
+      port: getArgValue(capturedArgs, "--port"),
+      dataDir: getArgValue(capturedArgs, "--data-dir"),
+      hasLoopbackOrigin: capturedArgs.includes("http://127.0.0.1:5200"),
+      hasLocalhostOrigin: capturedArgs.includes("http://localhost:5200"),
+      forceFileSecrets: capturedForceFileSecrets,
+    }).toStrictEqual({
+      command: customBin,
+      host: "127.0.0.1",
+      port: "15555",
+      dataDir: devDataDir,
+      hasLoopbackOrigin: true,
+      hasLocalhostOrigin: true,
+      forceFileSecrets: "1",
+    });
+  });
+
+  it("ignores MALTOR_DEV_CONFIG_FILE in production mode and warns on malformed dev config", async () => {
+    const dir = createTempDir("maltor-dm-devcfg-bad-");
+    const configFile = path.join(dir, "bad.json");
+    fs.writeFileSync(configFile, JSON.stringify({ port: "not-a-number" }));
+
+    const { logger, warnings } = createSpyLogger();
+    let capturedArgs: readonly string[] = [];
+    const devManager = createDaemonManager({
+      mode: "development",
+      env: { PATH: process.env.PATH ?? "", MALTOR_DEV_CONFIG_FILE: configFile },
+      userDataPath: dir,
+      maltordBinaryPath: MALTORD_BIN,
+      logger,
+      spawnImpl: (_command, args) => {
+        capturedArgs = args;
+        return spawn(process.execPath, ["-e", "process.exit(1)"], {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+        });
+      },
+    });
+    await expect(devManager.start()).rejects.toThrow(/maltord/iu);
+    expect(getArgValue(capturedArgs, "--port")).toBe("14310");
+    expect(
+      warnings.some((w) => w.message.includes("MALTOR_DEV_CONFIG_FILE"))
+    ).toBeTruthy();
+
+    const validConfigFile = path.join(dir, "valid.json");
+    fs.writeFileSync(validConfigFile, JSON.stringify({ port: 15_999 }));
+    const prodManager = createDaemonManager({
+      mode: "production",
+      env: {
+        PATH: process.env.PATH ?? "",
+        MALTOR_DEV_CONFIG_FILE: validConfigFile,
+      },
+      userDataPath: dir,
+      maltordBinaryPath: MALTORD_BIN,
+      spawnImpl: (_command, args) => {
+        capturedArgs = args;
+        return spawn(process.execPath, ["-e", "process.exit(1)"], {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+        });
+      },
+    });
+    await expect(prodManager.start()).rejects.toThrow(/maltord/iu);
+    expect(getArgValue(capturedArgs, "--port")).toBe("4310");
+  });
 });

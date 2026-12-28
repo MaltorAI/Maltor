@@ -45,6 +45,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import type { TablerIcon } from "@tabler/icons-react";
+import { cn } from "cn";
 import type { KeyboardEvent, ReactNode } from "react";
 import {
   useEffect,
@@ -65,7 +66,6 @@ import {
 } from "@/lib/platform";
 import type { AppShortcutId } from "@/lib/shortcuts";
 import { formatAppShortcut } from "@/lib/shortcuts";
-import { cn } from "@/lib/utils";
 
 import {
   applyDesktopZoomFactor,

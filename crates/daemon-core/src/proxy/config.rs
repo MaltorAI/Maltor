@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -8,7 +8,7 @@ use url::Url;
 /// Literal loopback and Tailscale suffixes that must always bypass outbound proxies.
 /// CIDR ranges (e.g. `127.0.0.0/8`) are intentionally excluded because Node/Go/Rust HTTP clients
 /// handle CIDR syntax inconsistently in `NO_PROXY`.
-pub const REQUIRED_NO_PROXY_ENTRIES: [&str; 4] = ["127.0.0.1", "localhost", "::1", ".ts.net"];
+pub use maltor_agents::LOOPBACK_NO_PROXY_ENTRIES as REQUIRED_NO_PROXY_ENTRIES;
 
 const ALLOWED_SCHEMES: [&str; 4] = ["http", "https", "socks5", "socks5h"];
 
@@ -249,37 +249,12 @@ impl ProxyConfig {
     }
 
     fn merge_no_proxy(&self, existing_upper: Option<&str>, existing_lower: Option<&str>) -> String {
-        let mut ordered = Vec::new();
-        let mut seen = HashSet::new();
-
-        let mut push_unique = |raw: &str| {
-            let trimmed = raw.trim();
-            // Skip CIDR tokens and control/whitespace characters even if inherited from host env.
-            if trimmed.is_empty()
-                || trimmed.contains('/')
-                || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
-            {
-                return;
-            }
-            let key = trimmed.to_ascii_lowercase();
-            if seen.insert(key) {
-                ordered.push(trimmed.to_owned());
-            }
-        };
-
-        for existing in [existing_upper, existing_lower].into_iter().flatten() {
-            for part in existing.split(',') {
-                push_unique(part);
-            }
+        let mut extra: Vec<&str> = Vec::with_capacity(self.extra_no_proxy.len() + 1);
+        if let Some(lower) = existing_lower {
+            extra.push(lower);
         }
-        for extra in &self.extra_no_proxy {
-            push_unique(extra);
-        }
-        for required in REQUIRED_NO_PROXY_ENTRIES {
-            push_unique(required);
-        }
-
-        ordered.join(",")
+        extra.extend(self.extra_no_proxy.iter().map(String::as_str));
+        maltor_agents::merge_no_proxy_values(existing_upper, &extra)
     }
 }
 

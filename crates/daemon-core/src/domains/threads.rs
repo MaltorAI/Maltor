@@ -2,7 +2,7 @@
 
 use maltor_contract::errors::{DomainError, ErrorCode};
 use maltor_contract::events::thread::{ThreadStatus, TurnRole, TurnStatus};
-use maltor_contract::ids::{RunId, ThreadId, TurnId};
+use maltor_contract::ids::{IdempotencyKey, RunId, ThreadId, TurnId};
 use maltor_contract::rpc::threads::{
     Thread, ThreadCreateInput, ThreadGetOutput, ThreadInterruptOutput, ThreadListEventsOutput,
     ThreadListEventsQuery, ThreadListOutput, ThreadListQuery, ThreadSendMessageInput,
@@ -138,24 +138,11 @@ impl ThreadsService {
 
         // Durable idempotency check BEFORE active-run conflict guard so retries
         // of an in-flight or completed send_message always replay cleanly.
-        if let Some(existing) = self
-            .storage
-            .find_turn_pair_by_idempotency_key(thread_id, &input.idempotency_key)
-            .await
-            .map_err(storage_err)?
+        if let Some(replayed) = self
+            .replay_idempotent_turn(thread_id, &input.idempotency_key, &input.content)
+            .await?
         {
-            if existing.user_turn.content != input.content {
-                return Err(idempotency_conflict(
-                    "Idempotency key already used with different message content",
-                ));
-            }
-            return Ok(ThreadSendMessageOutput {
-                thread_id: thread_id.clone(),
-                user_turn: existing.user_turn,
-                assistant_turn: existing.assistant_turn,
-                run_id: existing.run_id,
-                idempotency_key: existing.idempotency_key,
-            });
+            return Ok(replayed);
         }
 
         let reservation = match self.runs.try_reserve_thread(thread_id) {
@@ -163,24 +150,11 @@ impl ThreadsService {
             Err(err) => {
                 // Re-check idempotency in case a concurrent identical request just reserved
                 // and persisted the turn pair between our initial lookup and reservation.
-                if let Some(existing) = self
-                    .storage
-                    .find_turn_pair_by_idempotency_key(thread_id, &input.idempotency_key)
-                    .await
-                    .map_err(storage_err)?
+                if let Some(replayed) = self
+                    .replay_idempotent_turn(thread_id, &input.idempotency_key, &input.content)
+                    .await?
                 {
-                    if existing.user_turn.content != input.content {
-                        return Err(idempotency_conflict(
-                            "Idempotency key already used with different message content",
-                        ));
-                    }
-                    return Ok(ThreadSendMessageOutput {
-                        thread_id: thread_id.clone(),
-                        user_turn: existing.user_turn,
-                        assistant_turn: existing.assistant_turn,
-                        run_id: existing.run_id,
-                        idempotency_key: existing.idempotency_key,
-                    });
+                    return Ok(replayed);
                 }
                 return Err(err);
             }
@@ -225,24 +199,11 @@ impl ThreadsService {
             // Release reservation immediately before re-checking for a concurrent duplicate race.
             drop(reservation);
             if err.error_code() == ErrorCode::Conflict
-                && let Some(raced) = self
-                    .storage
-                    .find_turn_pair_by_idempotency_key(thread_id, &input.idempotency_key)
-                    .await
-                    .map_err(storage_err)?
+                && let Some(replayed) = self
+                    .replay_idempotent_turn(thread_id, &input.idempotency_key, &input.content)
+                    .await?
             {
-                if raced.user_turn.content != input.content {
-                    return Err(idempotency_conflict(
-                        "Idempotency key already used with different message content",
-                    ));
-                }
-                return Ok(ThreadSendMessageOutput {
-                    thread_id: thread_id.clone(),
-                    user_turn: raced.user_turn,
-                    assistant_turn: raced.assistant_turn,
-                    run_id: raced.run_id,
-                    idempotency_key: raced.idempotency_key,
-                });
+                return Ok(replayed);
             }
             return Err(storage_err(err));
         }
@@ -309,6 +270,34 @@ impl ThreadsService {
             events,
             latest_seq,
         })
+    }
+
+    async fn replay_idempotent_turn(
+        &self,
+        thread_id: &ThreadId,
+        idempotency_key: &IdempotencyKey,
+        content: &str,
+    ) -> Result<Option<ThreadSendMessageOutput>, DomainError> {
+        let Some(existing) = self
+            .storage
+            .find_turn_pair_by_idempotency_key(thread_id, idempotency_key)
+            .await
+            .map_err(storage_err)?
+        else {
+            return Ok(None);
+        };
+        if existing.user_turn.content != content {
+            return Err(idempotency_conflict(
+                "Idempotency key already used with different message content",
+            ));
+        }
+        Ok(Some(ThreadSendMessageOutput {
+            thread_id: thread_id.clone(),
+            user_turn: existing.user_turn,
+            assistant_turn: existing.assistant_turn,
+            run_id: existing.run_id,
+            idempotency_key: existing.idempotency_key,
+        }))
     }
 
     async fn require_thread(&self, thread_id: &ThreadId) -> Result<Thread, DomainError> {

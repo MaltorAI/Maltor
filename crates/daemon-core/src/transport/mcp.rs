@@ -6,7 +6,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::header::{AUTHORIZATION, HOST, HeaderName, ORIGIN};
+use axum::http::header::{AUTHORIZATION, HeaderName};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
@@ -20,13 +20,15 @@ use rmcp::transport::streamable_http_server::{
 };
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
 use serde::Deserialize;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::TcpStream;
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
 use crate::runtime::extract_bearer_header;
 use crate::time::now_utc_iso8601;
 use crate::transport::error::TransportError;
-use crate::transport::http::{apply_cors_headers, extract_single_header_str};
+use crate::transport::http::{apply_cors_headers, extract_single_header_str, validate_host_origin};
+use crate::transport::loopback_http1::{
+    LoopbackHttp1Error, LoopbackHttp1Request, classify_loopback_host, send_loopback_http1,
+};
 use crate::transport::state::MaltordState;
 
 /// Maximum incoming JSON-RPC line length accepted by `mcp-bridge` (4 MiB).
@@ -144,29 +146,11 @@ pub fn build_mcp_router(state: MaltordState) -> Router {
 }
 
 async fn handle_mcp_request(State(mcp): State<McpRouteState>, request: Request) -> Response {
-    let host_header = match extract_single_header_str(request.headers(), &HOST) {
-        Ok(val) => val,
-        Err(()) => {
-            return TransportError::forbidden_origin("Malformed or duplicate Host header")
-                .into_response();
-        }
-    };
-    let origin_header = match extract_single_header_str(request.headers(), &ORIGIN) {
-        Ok(val) => val,
-        Err(()) => {
-            return TransportError::forbidden_origin("Malformed or duplicate Origin header")
-                .into_response();
-        }
-    };
-
-    let allowed_origin = match mcp
-        .daemon
-        .origin_host_policy
-        .validate(host_header, origin_header)
-    {
-        Ok(origin) => origin,
-        Err(err) => return TransportError::Domain(err).into_response(),
-    };
+    let allowed_origin =
+        match validate_host_origin(request.headers(), &mcp.daemon.origin_host_policy) {
+            Ok(origin) => origin,
+            Err(err) => return err.into_response(),
+        };
 
     if request.method() == Method::OPTIONS {
         let mut response = StatusCode::NO_CONTENT.into_response();
@@ -313,16 +297,15 @@ pub fn validate_loopback_mcp_url(raw: &str) -> Result<LoopbackMcpEndpoint, McpBr
             let Some((host, port_str)) = authority.rsplit_once(':') else {
                 return Err(invalid("explicit loopback port is required"));
             };
-            let lower_host = host.to_ascii_lowercase();
-            match lower_host.as_str() {
-                "127.0.0.1" => ("127.0.0.1".to_owned(), "127.0.0.1".to_owned(), port_str),
-                "localhost" => ("127.0.0.1".to_owned(), "localhost".to_owned(), port_str),
-                _ => {
-                    return Err(invalid(
-                        "only loopback hosts (127.0.0.1, localhost, [::1]) are permitted",
-                    ));
-                }
+            let Some((connect_host, host_display)) = classify_loopback_host(host) else {
+                return Err(invalid(
+                    "only loopback hosts (127.0.0.1, localhost, [::1]) are permitted",
+                ));
+            };
+            if host_display == "[::1]" {
+                return Err(invalid("IPv6 loopback host must be bracketed as [::1]"));
             }
+            (connect_host.to_owned(), host_display.to_owned(), port_str)
         };
 
     if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
@@ -393,17 +376,13 @@ where
             continue;
         }
 
-        let http_resp = tokio::time::timeout(
-            BRIDGE_IO_TIMEOUT,
-            post_jsonrpc_http1(
-                &endpoint,
-                frame.as_bytes(),
-                bearer_token,
-                session_id.as_deref(),
-            ),
+        let http_resp = post_jsonrpc_http1(
+            &endpoint,
+            frame.as_bytes(),
+            bearer_token,
+            session_id.as_deref(),
         )
-        .await
-        .map_err(|_| McpBridgeError::Timeout)??;
+        .await?;
 
         if let Some(new_session_id) = http_resp.session_id
             && !new_session_id.bytes().any(|b| b == b'\r' || b == b'\n')
@@ -487,184 +466,51 @@ async fn post_jsonrpc_http1(
     bearer_token: Option<&str>,
     session_id: Option<&str>,
 ) -> Result<BridgeHttpResponse, McpBridgeError> {
-    let mut stream = TcpStream::connect((endpoint.connect_host.as_str(), endpoint.port)).await?;
-
-    let mut req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n",
-        endpoint.request_target,
-        endpoint.host_header,
-        body.len()
-    );
-    if let Some(token) = bearer_token {
-        req.push_str(&format!("Authorization: Bearer {token}\r\n"));
+    let mut headers = vec![
+        ("Content-Type", "application/json"),
+        ("Accept", "application/json, text/event-stream"),
+    ];
+    let auth_value = bearer_token.map(|token| format!("Bearer {token}"));
+    if let Some(auth) = auth_value.as_deref() {
+        headers.push(("Authorization", auth));
     }
     if let Some(sid) = session_id {
-        req.push_str(&format!("Mcp-Session-Id: {sid}\r\n"));
-    }
-    req.push_str("\r\n");
-
-    stream.write_all(req.as_bytes()).await?;
-    stream.write_all(body).await?;
-    stream.flush().await?;
-
-    let mut raw = Vec::new();
-    let mut chunk = [0u8; 8192];
-    let max_total = MAX_HTTP_HEADER_BYTES + MAX_HTTP_RESPONSE_BYTES;
-    loop {
-        match stream.read(&mut chunk).await {
-            Ok(0) => break,
-            Ok(n) => {
-                if raw.len().saturating_add(n) > max_total {
-                    return Err(McpBridgeError::FrameTooLarge {
-                        limit: MAX_HTTP_RESPONSE_BYTES,
-                    });
-                }
-                raw.extend_from_slice(&chunk[..n]);
-                if http1_response_complete(&raw) {
-                    break;
-                }
-            }
-            // Early 401/403 responses from an HTTP/1.1 server that closes without draining a
-            // POST body can surface as ECONNRESET after the complete response bytes arrived.
-            Err(err) if err.kind() == std::io::ErrorKind::ConnectionReset && !raw.is_empty() => {
-                break;
-            }
-            Err(err) => return Err(McpBridgeError::Io(err)),
-        }
+        headers.push(("Mcp-Session-Id", sid));
     }
 
-    parse_http1_response(&raw)
-}
-
-fn http1_response_complete(raw: &[u8]) -> bool {
-    let Some(header_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
-        return false;
+    let req = LoopbackHttp1Request {
+        connect_host: &endpoint.connect_host,
+        port: endpoint.port,
+        method: "POST",
+        target: &endpoint.request_target,
+        host_header: &endpoint.host_header,
+        headers: &headers,
+        body,
+        max_header_bytes: MAX_HTTP_HEADER_BYTES,
+        max_body_bytes: MAX_HTTP_RESPONSE_BYTES,
+        timeout: BRIDGE_IO_TIMEOUT,
     };
-    let Ok(head) = std::str::from_utf8(&raw[..header_end]) else {
-        return false;
-    };
-    let body = &raw[header_end + 4..];
-    for line in head.split("\r\n").skip(1) {
-        if let Some((name, val)) = line.split_once(':') {
-            if name.eq_ignore_ascii_case("content-length")
-                && let Ok(len) = val.trim().parse::<usize>()
-            {
-                return body.len() >= len;
-            }
-            if name.eq_ignore_ascii_case("transfer-encoding")
-                && val.to_ascii_lowercase().contains("chunked")
-            {
-                return decode_chunked_body(body).is_ok();
-            }
+
+    let resp = send_loopback_http1(&req).await.map_err(|err| match err {
+        LoopbackHttp1Error::NonLoopbackHost(host) => McpBridgeError::InvalidUrl {
+            url: host,
+            reason: "only loopback hosts are permitted".into(),
+        },
+        LoopbackHttp1Error::InvalidHeader(reason) => McpBridgeError::MalformedHttpResponse(reason),
+        LoopbackHttp1Error::Io(io_err) => McpBridgeError::Io(io_err),
+        LoopbackHttp1Error::Timeout => McpBridgeError::Timeout,
+        LoopbackHttp1Error::ResponseTooLarge { limit } => McpBridgeError::FrameTooLarge { limit },
+        LoopbackHttp1Error::MalformedResponse(reason) => {
+            McpBridgeError::MalformedHttpResponse(reason)
         }
-    }
-    false
-}
-
-fn parse_http1_response(raw: &[u8]) -> Result<BridgeHttpResponse, McpBridgeError> {
-    let header_end = raw
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .ok_or_else(|| McpBridgeError::MalformedHttpResponse("missing header terminator".into()))?;
-    if header_end > MAX_HTTP_HEADER_BYTES {
-        return Err(McpBridgeError::MalformedHttpResponse(
-            "response headers exceed limit".into(),
-        ));
-    }
-
-    let head = std::str::from_utf8(&raw[..header_end])
-        .map_err(|err| McpBridgeError::MalformedHttpResponse(err.to_string()))?;
-    let mut lines = head.split("\r\n");
-    let status_line = lines
-        .next()
-        .ok_or_else(|| McpBridgeError::MalformedHttpResponse("missing status line".into()))?;
-    let status_code = status_line
-        .split_whitespace()
-        .nth(1)
-        .ok_or_else(|| McpBridgeError::MalformedHttpResponse("missing status code".into()))?
-        .parse::<u16>()
-        .map_err(|_| McpBridgeError::MalformedHttpResponse("non-numeric status code".into()))?;
-
-    let mut content_type: Option<String> = None;
-    let mut session_id: Option<String> = None;
-    let mut content_length: Option<usize> = None;
-    let mut is_chunked = false;
-
-    for line in lines {
-        if let Some((name, val)) = line.split_once(':') {
-            let val = val.trim();
-            if name.eq_ignore_ascii_case("content-type") {
-                content_type = Some(val.to_owned());
-            } else if name.eq_ignore_ascii_case("mcp-session-id") {
-                session_id = Some(val.to_owned());
-            } else if name.eq_ignore_ascii_case("content-length") {
-                content_length = val.parse::<usize>().ok();
-            } else if name.eq_ignore_ascii_case("transfer-encoding")
-                && val.to_ascii_lowercase().contains("chunked")
-            {
-                is_chunked = true;
-            }
-        }
-    }
-
-    let raw_body = &raw[header_end + 4..];
-    let body = if is_chunked {
-        decode_chunked_body(raw_body)?
-    } else if let Some(len) = content_length {
-        if raw_body.len() < len {
-            return Err(McpBridgeError::MalformedHttpResponse(
-                "truncated HTTP body shorter than Content-Length".into(),
-            ));
-        }
-        raw_body[..len].to_vec()
-    } else {
-        raw_body.to_vec()
-    };
+    })?;
 
     Ok(BridgeHttpResponse {
-        status: status_code,
-        content_type,
-        session_id,
-        body,
+        status: resp.status,
+        content_type: resp.header("content-type").map(ToOwned::to_owned),
+        session_id: resp.header("mcp-session-id").map(ToOwned::to_owned),
+        body: resp.body,
     })
-}
-
-fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, McpBridgeError> {
-    let mut out = Vec::new();
-    let mut pos = 0usize;
-    while pos < raw.len() {
-        let crlf_rel = raw[pos..]
-            .windows(2)
-            .position(|w| w == b"\r\n")
-            .ok_or_else(|| {
-                McpBridgeError::MalformedHttpResponse("unterminated chunk size".into())
-            })?;
-        let size_line = std::str::from_utf8(&raw[pos..pos + crlf_rel])
-            .map_err(|err| McpBridgeError::MalformedHttpResponse(err.to_string()))?;
-        let size_hex = size_line.split(';').next().unwrap_or("").trim();
-        let size = usize::from_str_radix(size_hex, 16)
-            .map_err(|_| McpBridgeError::MalformedHttpResponse("invalid chunk size hex".into()))?;
-        pos += crlf_rel + 2;
-        if size == 0 {
-            return Ok(out);
-        }
-        if out.len().saturating_add(size) > MAX_HTTP_RESPONSE_BYTES {
-            return Err(McpBridgeError::FrameTooLarge {
-                limit: MAX_HTTP_RESPONSE_BYTES,
-            });
-        }
-        let end = pos.saturating_add(size);
-        if end + 2 > raw.len() || &raw[end..end + 2] != b"\r\n" {
-            return Err(McpBridgeError::MalformedHttpResponse(
-                "truncated chunk payload".into(),
-            ));
-        }
-        out.extend_from_slice(&raw[pos..end]);
-        pos = end + 2;
-    }
-    Err(McpBridgeError::MalformedHttpResponse(
-        "missing terminal zero-length chunk".into(),
-    ))
 }
 
 fn extract_json_body_frame(body: &[u8]) -> Result<Vec<String>, McpBridgeError> {
@@ -785,9 +631,14 @@ mod tests {
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nMcp-Session-Id: sess-42\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{sse_payload}\r\n0\r\n\r\n",
             sse_payload.len()
         );
-        let resp = parse_http1_response(chunked.as_bytes()).unwrap();
+        let resp = crate::transport::loopback_http1::parse_http1_response(
+            chunked.as_bytes(),
+            MAX_HTTP_HEADER_BYTES,
+            MAX_HTTP_RESPONSE_BYTES,
+        )
+        .unwrap();
         assert_eq!(resp.status, 200);
-        assert_eq!(resp.session_id.as_deref(), Some("sess-42"));
+        assert_eq!(resp.header("mcp-session-id"), Some("sess-42"));
         let frames = extract_sse_jsonrpc_frames(&resp.body).unwrap();
         assert_eq!(frames, vec![r#"{"jsonrpc":"2.0","id":1}"#]);
     }

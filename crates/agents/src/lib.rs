@@ -7,6 +7,7 @@ pub mod framing;
 pub mod profiles;
 pub mod security;
 pub mod spawner;
+pub mod time;
 
 pub use driver::{
     AgentCapabilities, AgentConnection, AgentDriver, AgentEventListener, AgentInfo, AgentMcpHeader,
@@ -26,9 +27,10 @@ pub use profiles::{
 pub use security::{
     LOOPBACK_NO_PROXY_ENTRIES, MAX_RAW_OUTPUT_BYTES, REDACTED_PLACEHOLDER, STDERR_TAIL_MAX_BYTES,
     SanitizedStderrTail, SecretRedactor, TruncatedRawOutput, build_child_env, expand_home_tilde,
-    redact_secrets, truncate_raw_output,
+    merge_no_proxy_values, redact_secrets, truncate_raw_output,
 };
 pub use spawner::{
     BoxedAsyncRead, BoxedAsyncWrite, ProcessExitStatus, ProcessSpawner, SpawnRequest, SpawnedChild,
     SpawnedProcess,
 };
+pub use time::{format_unix_ms_rfc3339, now_rfc3339_utc, now_unix_ms};

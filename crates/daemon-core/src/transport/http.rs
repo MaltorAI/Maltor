@@ -29,7 +29,7 @@ use maltor_contract::rpc::threads::{
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
-use crate::runtime::extract_bearer_header;
+use crate::runtime::{OriginHostPolicy, extract_bearer_header};
 use crate::transport::error::TransportError;
 use crate::transport::state::MaltordState;
 
@@ -98,32 +98,10 @@ async fn security_middleware(
 ) -> Response {
     let request_id = extract_or_generate_request_id(req.headers());
 
-    let host_header = match extract_single_header_str(req.headers(), &header::HOST) {
-        Ok(val) => val,
-        Err(()) => {
-            let mut res = TransportError::forbidden_origin("Malformed or duplicate Host header")
-                .into_response();
-            apply_response_headers(res.headers_mut(), &request_id, None);
-            return res;
-        }
-    };
-    let origin_header = match extract_single_header_str(req.headers(), &header::ORIGIN) {
-        Ok(val) => val,
-        Err(()) => {
-            let mut res = TransportError::forbidden_origin("Malformed or duplicate Origin header")
-                .into_response();
-            apply_response_headers(res.headers_mut(), &request_id, None);
-            return res;
-        }
-    };
-
-    let allowed_origin = match state
-        .origin_host_policy
-        .validate(host_header, origin_header)
-    {
+    let allowed_origin = match validate_host_origin(req.headers(), &state.origin_host_policy) {
         Ok(origin) => origin,
-        Err(domain_err) => {
-            let mut res = TransportError::Domain(domain_err).into_response();
+        Err(err) => {
+            let mut res = err.into_response();
             apply_response_headers(res.headers_mut(), &request_id, None);
             return res;
         }
@@ -138,6 +116,19 @@ async fn security_middleware(
     let mut res = next.run(req).await;
     apply_response_headers(res.headers_mut(), &request_id, allowed_origin.as_deref());
     res
+}
+
+pub(crate) fn validate_host_origin(
+    headers: &HeaderMap,
+    policy: &OriginHostPolicy,
+) -> Result<Option<String>, TransportError> {
+    let host_header = extract_single_header_str(headers, &header::HOST)
+        .map_err(|()| TransportError::forbidden_origin("Malformed or duplicate Host header"))?;
+    let origin_header = extract_single_header_str(headers, &header::ORIGIN)
+        .map_err(|()| TransportError::forbidden_origin("Malformed or duplicate Origin header"))?;
+    policy
+        .validate(host_header, origin_header)
+        .map_err(TransportError::Domain)
 }
 
 async fn require_bearer_auth(

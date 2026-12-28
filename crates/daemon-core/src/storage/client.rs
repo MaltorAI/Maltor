@@ -7,10 +7,9 @@ use maltor_contract::rpc::threads::{Thread, Turn};
 use rusqlite::Connection;
 use tokio::sync::{mpsc, oneshot};
 
+use crate::runtime::config::ensure_dir_0700;
 use crate::storage::errors::StorageError;
-use crate::storage::migrations::{
-    MigrationReport, backup_connection, ensure_dir_0700, run_migrations_with_backup,
-};
+use crate::storage::migrations::{MigrationReport, backup_connection, run_migrations_with_backup};
 use crate::storage::records::{
     self, AppendThreadEventInput, AssistantTurnPatch, CreateTurnPairInput, IdempotentTurnPair,
     OrphanRecoveryReport, ProjectPatch, ResolveApprovalInput, SystemMetaRecord,
@@ -81,6 +80,25 @@ pub struct StorageClient {
     tx: mpsc::Sender<WorkerMessage>,
 }
 
+macro_rules! storage_methods {
+    (
+        $(
+            $(#[$meta:meta])*
+            $vis:vis async fn $name:ident ( &self $(, $arg:ident : $ty:ty)* ) -> Result<$ret:ty, StorageError>
+            $(where $(let $bind:ident = $init:expr;)+)?
+            => |$conn:ident| $body:expr;
+        )+
+    ) => {
+        $(
+            $(#[$meta])*
+            $vis async fn $name(&self $(, $arg: $ty)*) -> Result<$ret, StorageError> {
+                $($(let $bind = $init;)+)?
+                self.run(move |$conn| $body).await
+            }
+        )+
+    };
+}
+
 impl StorageClient {
     pub async fn open(
         options: StorageOpenOptions,
@@ -133,228 +151,112 @@ impl StorageClient {
         Ok(())
     }
 
-    pub async fn backup_to(&self, dest_path: PathBuf) -> Result<(), StorageError> {
-        self.run(move |conn| backup_connection(conn, &dest_path))
-            .await
-    }
+    storage_methods! {
+        pub async fn backup_to(&self, dest_path: PathBuf) -> Result<(), StorageError>
+            => |conn| backup_connection(conn, &dest_path);
 
-    pub async fn pragma_snapshot(&self) -> Result<PragmaSnapshot, StorageError> {
-        self.run(|conn| {
-            let journal_mode: String =
-                conn.query_row("PRAGMA journal_mode;", [], |row| row.get(0))?;
-            let synchronous: i64 = conn.query_row("PRAGMA synchronous;", [], |row| row.get(0))?;
-            let busy_timeout: i64 = conn.query_row("PRAGMA busy_timeout;", [], |row| row.get(0))?;
-            let foreign_keys: i64 = conn.query_row("PRAGMA foreign_keys;", [], |row| row.get(0))?;
-            Ok(PragmaSnapshot {
-                journal_mode,
-                synchronous,
-                busy_timeout,
-                foreign_keys,
-            })
-        })
-        .await
-    }
+        pub async fn pragma_snapshot(&self) -> Result<PragmaSnapshot, StorageError>
+            => |conn| {
+                let journal_mode: String =
+                    conn.query_row("PRAGMA journal_mode;", [], |row| row.get(0))?;
+                let synchronous: i64 = conn.query_row("PRAGMA synchronous;", [], |row| row.get(0))?;
+                let busy_timeout: i64 = conn.query_row("PRAGMA busy_timeout;", [], |row| row.get(0))?;
+                let foreign_keys: i64 = conn.query_row("PRAGMA foreign_keys;", [], |row| row.get(0))?;
+                Ok(PragmaSnapshot { journal_mode, synchronous, busy_timeout, foreign_keys })
+            };
 
-    pub async fn get_system_meta(
-        &self,
-        key: &str,
-    ) -> Result<Option<SystemMetaRecord>, StorageError> {
-        let key = key.to_owned();
-        self.run(move |conn| records::get_system_meta(conn, &key))
-            .await
-    }
+        pub async fn get_system_meta(&self, key: &str) -> Result<Option<SystemMetaRecord>, StorageError>
+            where let key = key.to_owned();
+            => |conn| records::get_system_meta(conn, &key);
 
-    pub async fn set_system_meta(
-        &self,
-        key: &str,
-        value: &str,
-        updated_at: &str,
-    ) -> Result<(), StorageError> {
-        let key = key.to_owned();
-        let value = value.to_owned();
-        let updated_at = updated_at.to_owned();
-        self.run(move |conn| records::set_system_meta(conn, &key, &value, &updated_at))
-            .await
-    }
+        pub async fn set_system_meta(&self, key: &str, value: &str, updated_at: &str) -> Result<(), StorageError>
+            where let key = key.to_owned(); let value = value.to_owned(); let updated_at = updated_at.to_owned();
+            => |conn| records::set_system_meta(conn, &key, &value, &updated_at);
 
-    pub async fn list_system_meta(&self) -> Result<Vec<SystemMetaRecord>, StorageError> {
-        self.run(|conn| records::list_system_meta(conn)).await
-    }
+        pub async fn list_system_meta(&self) -> Result<Vec<SystemMetaRecord>, StorageError>
+            => |conn| records::list_system_meta(conn);
 
-    pub async fn list_projects(&self) -> Result<Vec<Project>, StorageError> {
-        self.run(|conn| records::list_projects(conn)).await
-    }
+        pub async fn list_projects(&self) -> Result<Vec<Project>, StorageError>
+            => |conn| records::list_projects(conn);
 
-    pub async fn get_project(&self, id: &ProjectId) -> Result<Option<Project>, StorageError> {
-        let id = id.clone();
-        self.run(move |conn| records::get_project(conn, &id)).await
-    }
+        pub async fn get_project(&self, id: &ProjectId) -> Result<Option<Project>, StorageError>
+            where let id = id.clone();
+            => |conn| records::get_project(conn, &id);
 
-    pub async fn create_project(&self, project: Project) -> Result<Project, StorageError> {
-        self.run(move |conn| records::create_project(conn, project))
-            .await
-    }
+        pub async fn create_project(&self, project: Project) -> Result<Project, StorageError>
+            => |conn| records::create_project(conn, project);
 
-    pub async fn update_project(
-        &self,
-        id: &ProjectId,
-        patch: ProjectPatch,
-    ) -> Result<Option<Project>, StorageError> {
-        let id = id.clone();
-        self.run(move |conn| records::update_project(conn, &id, patch))
-            .await
-    }
+        pub async fn update_project(&self, id: &ProjectId, patch: ProjectPatch) -> Result<Option<Project>, StorageError>
+            where let id = id.clone();
+            => |conn| records::update_project(conn, &id, patch);
 
-    pub async fn delete_project(&self, id: &ProjectId) -> Result<bool, StorageError> {
-        let id = id.clone();
-        self.run(move |conn| records::delete_project(conn, &id))
-            .await
-    }
+        pub async fn delete_project(&self, id: &ProjectId) -> Result<bool, StorageError>
+            where let id = id.clone();
+            => |conn| records::delete_project(conn, &id);
 
-    pub async fn list_threads(
-        &self,
-        project_id: Option<ProjectId>,
-    ) -> Result<Vec<Thread>, StorageError> {
-        self.run(move |conn| records::list_threads(conn, project_id.as_ref()))
-            .await
-    }
+        pub async fn list_threads(&self, project_id: Option<ProjectId>) -> Result<Vec<Thread>, StorageError>
+            => |conn| records::list_threads(conn, project_id.as_ref());
 
-    pub async fn get_thread(&self, id: &ThreadId) -> Result<Option<Thread>, StorageError> {
-        let id = id.clone();
-        self.run(move |conn| records::get_thread(conn, &id)).await
-    }
+        pub async fn get_thread(&self, id: &ThreadId) -> Result<Option<Thread>, StorageError>
+            where let id = id.clone();
+            => |conn| records::get_thread(conn, &id);
 
-    pub async fn create_thread(&self, thread: Thread) -> Result<Thread, StorageError> {
-        self.run(move |conn| records::create_thread(conn, thread))
-            .await
-    }
+        pub async fn create_thread(&self, thread: Thread) -> Result<Thread, StorageError>
+            => |conn| records::create_thread(conn, thread);
 
-    pub async fn update_thread_status(
-        &self,
-        id: &ThreadId,
-        status: ThreadStatus,
-        updated_at: &str,
-    ) -> Result<Option<Thread>, StorageError> {
-        let id = id.clone();
-        let updated_at = updated_at.to_owned();
-        self.run(move |conn| records::update_thread_status(conn, &id, status, &updated_at))
-            .await
-    }
+        pub async fn update_thread_status(&self, id: &ThreadId, status: ThreadStatus, updated_at: &str) -> Result<Option<Thread>, StorageError>
+            where let id = id.clone(); let updated_at = updated_at.to_owned();
+            => |conn| records::update_thread_status(conn, &id, status, &updated_at);
 
-    pub async fn delete_thread(&self, id: &ThreadId) -> Result<bool, StorageError> {
-        let id = id.clone();
-        self.run(move |conn| records::delete_thread(conn, &id))
-            .await
-    }
+        pub async fn delete_thread(&self, id: &ThreadId) -> Result<bool, StorageError>
+            where let id = id.clone();
+            => |conn| records::delete_thread(conn, &id);
 
-    pub async fn create_turn_pair(&self, input: CreateTurnPairInput) -> Result<(), StorageError> {
-        self.run(move |conn| records::create_turn_pair(conn, input))
-            .await
-    }
+        pub async fn create_turn_pair(&self, input: CreateTurnPairInput) -> Result<(), StorageError>
+            => |conn| records::create_turn_pair(conn, input);
 
-    pub async fn find_turn_pair_by_idempotency_key(
-        &self,
-        thread_id: &ThreadId,
-        idempotency_key: &IdempotencyKey,
-    ) -> Result<Option<IdempotentTurnPair>, StorageError> {
-        let thread_id = thread_id.clone();
-        let idempotency_key = idempotency_key.clone();
-        self.run(move |conn| {
-            records::find_turn_pair_by_idempotency_key(conn, &thread_id, &idempotency_key)
-        })
-        .await
-    }
+        pub async fn find_turn_pair_by_idempotency_key(&self, thread_id: &ThreadId, idempotency_key: &IdempotencyKey) -> Result<Option<IdempotentTurnPair>, StorageError>
+            where let thread_id = thread_id.clone(); let idempotency_key = idempotency_key.clone();
+            => |conn| records::find_turn_pair_by_idempotency_key(conn, &thread_id, &idempotency_key);
 
-    pub async fn list_turns_by_thread(
-        &self,
-        thread_id: &ThreadId,
-    ) -> Result<Vec<Turn>, StorageError> {
-        let thread_id = thread_id.clone();
-        self.run(move |conn| records::list_turns_by_thread(conn, &thread_id))
-            .await
-    }
+        pub async fn list_turns_by_thread(&self, thread_id: &ThreadId) -> Result<Vec<Turn>, StorageError>
+            where let thread_id = thread_id.clone();
+            => |conn| records::list_turns_by_thread(conn, &thread_id);
 
-    pub async fn update_assistant_turn(
-        &self,
-        turn_id: &TurnId,
-        patch: AssistantTurnPatch,
-    ) -> Result<Option<Turn>, StorageError> {
-        let turn_id = turn_id.clone();
-        self.run(move |conn| records::update_assistant_turn(conn, &turn_id, patch))
-            .await
-    }
+        pub async fn update_assistant_turn(&self, turn_id: &TurnId, patch: AssistantTurnPatch) -> Result<Option<Turn>, StorageError>
+            where let turn_id = turn_id.clone();
+            => |conn| records::update_assistant_turn(conn, &turn_id, patch);
 
-    pub async fn append_event(
-        &self,
-        input: AppendThreadEventInput,
-    ) -> Result<ThreadEvent, StorageError> {
-        self.run(move |conn| records::append_event(conn, input))
-            .await
-    }
+        pub async fn append_event(&self, input: AppendThreadEventInput) -> Result<ThreadEvent, StorageError>
+            => |conn| records::append_event(conn, input);
 
-    pub async fn list_events_after_seq(
-        &self,
-        thread_id: &ThreadId,
-        last_seq: u64,
-        limit: Option<u32>,
-    ) -> Result<Vec<ThreadEvent>, StorageError> {
-        let thread_id = thread_id.clone();
-        self.run(move |conn| records::list_events_after_seq(conn, &thread_id, last_seq, limit))
-            .await
-    }
+        pub async fn list_events_after_seq(&self, thread_id: &ThreadId, last_seq: u64, limit: Option<u32>) -> Result<Vec<ThreadEvent>, StorageError>
+            where let thread_id = thread_id.clone();
+            => |conn| records::list_events_after_seq(conn, &thread_id, last_seq, limit);
 
-    pub async fn get_latest_event_seq(&self, thread_id: &ThreadId) -> Result<u64, StorageError> {
-        let thread_id = thread_id.clone();
-        self.run(move |conn| records::get_latest_event_seq(conn, &thread_id))
-            .await
-    }
+        pub async fn get_latest_event_seq(&self, thread_id: &ThreadId) -> Result<u64, StorageError>
+            where let thread_id = thread_id.clone();
+            => |conn| records::get_latest_event_seq(conn, &thread_id);
 
-    pub async fn create_approval(
-        &self,
-        approval: ApprovalRequest,
-    ) -> Result<ApprovalRequest, StorageError> {
-        self.run(move |conn| records::create_approval(conn, approval))
-            .await
-    }
+        pub async fn create_approval(&self, approval: ApprovalRequest) -> Result<ApprovalRequest, StorageError>
+            => |conn| records::create_approval(conn, approval);
 
-    pub async fn get_approval(
-        &self,
-        id: &ApprovalId,
-    ) -> Result<Option<ApprovalRequest>, StorageError> {
-        let id = id.clone();
-        self.run(move |conn| records::get_approval(conn, &id)).await
-    }
+        pub async fn get_approval(&self, id: &ApprovalId) -> Result<Option<ApprovalRequest>, StorageError>
+            where let id = id.clone();
+            => |conn| records::get_approval(conn, &id);
 
-    pub async fn list_pending_approvals(
-        &self,
-        thread_id: Option<ThreadId>,
-    ) -> Result<Vec<ApprovalRequest>, StorageError> {
-        self.run(move |conn| records::list_pending_approvals(conn, thread_id.as_ref()))
-            .await
-    }
+        pub async fn list_pending_approvals(&self, thread_id: Option<ThreadId>) -> Result<Vec<ApprovalRequest>, StorageError>
+            => |conn| records::list_pending_approvals(conn, thread_id.as_ref());
 
-    pub async fn resolve_approval(
-        &self,
-        input: ResolveApprovalInput,
-    ) -> Result<Option<ApprovalRequest>, StorageError> {
-        self.run(move |conn| records::resolve_approval(conn, input))
-            .await
-    }
+        pub async fn resolve_approval(&self, input: ResolveApprovalInput) -> Result<Option<ApprovalRequest>, StorageError>
+            => |conn| records::resolve_approval(conn, input);
 
-    pub async fn count_pending_approvals(&self) -> Result<u64, StorageError> {
-        self.run(|conn| records::count_pending_approvals(conn))
-            .await
-    }
+        pub async fn count_pending_approvals(&self) -> Result<u64, StorageError>
+            => |conn| records::count_pending_approvals(conn);
 
-    pub async fn recover_orphaned_state(
-        &self,
-        recovered_at: &str,
-        denial_reason: &str,
-    ) -> Result<OrphanRecoveryReport, StorageError> {
-        let recovered_at = recovered_at.to_owned();
-        let denial_reason = denial_reason.to_owned();
-        self.run(move |conn| records::recover_orphaned_state(conn, &recovered_at, &denial_reason))
-            .await
+        pub async fn recover_orphaned_state(&self, recovered_at: &str, denial_reason: &str) -> Result<OrphanRecoveryReport, StorageError>
+            where let recovered_at = recovered_at.to_owned(); let denial_reason = denial_reason.to_owned();
+            => |conn| records::recover_orphaned_state(conn, &recovered_at, &denial_reason);
     }
 
     async fn run<T, F>(&self, op: F) -> Result<T, StorageError>

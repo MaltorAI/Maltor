@@ -5,10 +5,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  buildDesktopDevConfig,
   buildDesktopDevEnv,
   formatReadyBanner,
   resolveCfg,
   resolveMaltordBinaryPath,
+  writeDesktopDevConfigFile,
 } from "./dev.mjs";
 
 const tempDirs: string[] = [];
@@ -177,67 +179,83 @@ describe("scripts/dev.mjs desktop launcher helpers", () => {
     );
   });
 
-  describe(buildDesktopDevEnv, () => {
-    it("sets all required desktop dev env vars, strips ELECTRON_RUN_AS_NODE, and includes Vite origin", () => {
-      const baseEnv: NodeJS.ProcessEnv = {
-        PATH: "/usr/bin",
-        ELECTRON_RUN_AS_NODE: "1",
-        MALTOR_DESKTOP_MODE: "production",
-      };
+  describe(buildDesktopDevConfig, () => {
+    it("builds desktop dev JSON payload with deduplicated Vite origin", () => {
       const cfg = {
         mode: "desktop" as const,
         host: "127.0.0.1",
         dPort: 14_400,
         wPort: 5263,
         dataDir: "/tmp/maltor-dev-data",
-        origins: "http://localhost:5263",
+        origins: "http://localhost:5263,http://127.0.0.1:5263",
         wt: "abcd1234",
         offset: 90,
       };
       const webUrl = "http://127.0.0.1:5263";
       const maltordBin = "/repo/target/debug/maltord";
 
-      const deskEnv = buildDesktopDevEnv(baseEnv, cfg, webUrl, maltordBin);
+      expect(buildDesktopDevConfig(cfg, webUrl, maltordBin)).toStrictEqual({
+        daemonBin: maltordBin,
+        host: "127.0.0.1",
+        port: 14_400,
+        dataDir: "/tmp/maltor-dev-data",
+        allowedOrigins: ["http://localhost:5263", "http://127.0.0.1:5263"],
+        forceFileSecrets: true,
+      });
+    });
 
-      expect(deskEnv).not.toHaveProperty("ELECTRON_RUN_AS_NODE");
+    it("writes desktop dev JSON config file with 0600 permissions", () => {
+      const config = {
+        daemonBin: "/repo/target/debug/maltord",
+        host: "127.0.0.1",
+        port: 14_310,
+        dataDir: "/tmp/maltor-dev",
+        allowedOrigins: ["http://127.0.0.1:5173"],
+        forceFileSecrets: true,
+      };
+      const filePath = writeDesktopDevConfigFile(config);
+      tempDirs.push(path.dirname(filePath));
+
+      expect(JSON.parse(fs.readFileSync(filePath, "utf-8"))).toStrictEqual(
+        config
+      );
+      // Modulo 0o1000 extracts POSIX rwxrwxrwx permission bits (Windows ignores chmod mode).
+      const mode =
+        process.platform === "win32"
+          ? 0o600
+          : fs.statSync(filePath).mode % 0o1000;
+      expect(mode).toBe(0o600);
+    });
+  });
+
+  describe(buildDesktopDevEnv, () => {
+    it("sets MALTOR_DEV_CONFIG_FILE and strips ELECTRON_RUN_AS_NODE plus individual sidecar env vars", () => {
+      const baseEnv: NodeJS.ProcessEnv = {
+        PATH: "/usr/bin",
+        ELECTRON_RUN_AS_NODE: "1",
+        MALTOR_DESKTOP_MODE: "production",
+        MALTOR_DAEMON_BIN: "/stale/maltord",
+        MALTOR_HOST: "localhost",
+        MALTOR_PORT: "9999",
+        MALTOR_DATA_DIR: "/stale/data",
+        MALTOR_ALLOWED_ORIGINS: "http://stale",
+        MALTOR_FORCE_FILE_SECRETS: "0",
+        MALTOR_DEV_RUNTIME_FILE: "/stale/runtime.json",
+      };
+      const webUrl = "http://127.0.0.1:5263";
+      const configFile = "/tmp/maltor-dev-cfg-abc/desktop-dev-config.json";
+
+      const deskEnv = buildDesktopDevEnv(baseEnv, configFile, webUrl);
+
       expect(deskEnv).toStrictEqual({
         PATH: "/usr/bin",
         MALTOR_DESKTOP_MODE: "development",
         MALTOR_DEV_WEB_URL: webUrl,
-        MALTOR_DAEMON_BIN: maltordBin,
-        MALTOR_HOST: "127.0.0.1",
-        MALTOR_PORT: "14400",
-        MALTOR_DATA_DIR: "/tmp/maltor-dev-data",
-        MALTOR_ALLOWED_ORIGINS: "http://localhost:5263,http://127.0.0.1:5263",
-        MALTOR_FORCE_FILE_SECRETS: "1",
+        MALTOR_DEV_CONFIG_FILE: configFile,
       });
       // Must not mutate caller env.
       expect(baseEnv.ELECTRON_RUN_AS_NODE).toBe("1");
-    });
-
-    it("deduplicates Vite origin when already present in cfg.origins", () => {
-      const cfg = {
-        mode: "desktop" as const,
-        host: "127.0.0.1",
-        dPort: 14_310,
-        wPort: 5173,
-        dataDir: "/tmp/maltor-dev",
-        origins: "http://127.0.0.1:5173,http://localhost:5173",
-        wt: undefined,
-        offset: 0,
-      };
-
-      const deskEnv = buildDesktopDevEnv(
-        {},
-        cfg,
-        "http://127.0.0.1:5173",
-        "/repo/target/debug/maltord"
-      );
-
-      expect(deskEnv.MALTOR_ALLOWED_ORIGINS?.split(",")).toStrictEqual([
-        "http://127.0.0.1:5173",
-        "http://localhost:5173",
-      ]);
+      expect(baseEnv.MALTOR_PORT).toBe("9999");
     });
   });
 
@@ -295,13 +313,14 @@ describe("scripts/dev.mjs desktop launcher helpers", () => {
   });
 
   describe("source hygiene", () => {
-    it("contains zero Tauri references in scripts/dev.mjs", () => {
+    it("contains zero Tauri references and zero assertPort TOCTOU check in scripts/dev.mjs", () => {
       const source = fs.readFileSync(
         path.resolve(import.meta.dirname, "dev.mjs"),
         "utf-8"
       );
       expect(source).not.toMatch(/tauri/iu);
       expect(source).not.toContain("Embedded:");
+      expect(source).not.toContain("assertPort");
       expect(source).toContain("import.meta.main");
     });
   });

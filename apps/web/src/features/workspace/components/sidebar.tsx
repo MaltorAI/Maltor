@@ -8,10 +8,10 @@ import {
 } from "@maltor/ui/components/ui/tooltip";
 import { SidebarRail } from "@maltor/ui/layouts/sidebar-rail";
 import { IconSettings } from "@tabler/icons-react";
+import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 
 import { formatAppShortcut } from "@/lib/shortcuts";
-import { cn } from "@/lib/utils";
 
 const resolveStatusDotClass = (state: HostConnectionState): string => {
   if (state === "connected") {

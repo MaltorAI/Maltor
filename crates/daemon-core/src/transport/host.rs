@@ -13,8 +13,7 @@ use maltor_contract::ids::DaemonInstanceId;
 use maltor_contract::rpc::projects::Project;
 use maltor_contract::rpc::system::{SystemCapabilities, SystemInfoOutput};
 use maltor_contract::rpc::threads::Thread;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -32,6 +31,9 @@ use crate::storage::{StorageClient, StorageError, StorageOpenOptions};
 use crate::time::now_utc_iso8601;
 use crate::transport::build_transport_router_with_ws_hub;
 use crate::transport::error::TransportError;
+use crate::transport::loopback_http1::{
+    LoopbackHttp1Request, is_loopback_host, normalize_loopback_target, send_loopback_http1,
+};
 use crate::transport::mcp::numeric_loopback_mcp_url;
 use crate::transport::state::{MaltordState, WebServeOption};
 use crate::transport::ws::{DEFAULT_HOST_STATUS_HEARTBEAT_INTERVAL, WsHub};
@@ -400,12 +402,14 @@ pub async fn probe_external_daemon(
     let (connect_host, host_header, base_url) =
         normalize_loopback_target(&metadata.host, metadata.port)?;
 
-    let info = tokio::time::timeout(
+    let info = probe_system_info_http1(
+        connect_host,
+        metadata.port,
+        &host_header,
+        &metadata.token,
         probe_timeout,
-        probe_system_info_http1(connect_host, metadata.port, &host_header, &metadata.token),
     )
-    .await
-    .ok()??;
+    .await?;
 
     if info.daemon_instance_id != metadata.daemon_instance_id {
         return None;
@@ -511,144 +515,35 @@ fn read_bounded_runtime_metadata(path: &Path) -> Option<RuntimeMetadata> {
     serde_json::from_slice::<RuntimeMetadata>(&bytes).ok()
 }
 
-fn normalize_loopback_target(host: &str, port: u16) -> Option<(&'static str, String, String)> {
-    match host.trim().to_ascii_lowercase().as_str() {
-        "127.0.0.1" | "localhost" => Some((
-            "127.0.0.1",
-            format!("127.0.0.1:{port}"),
-            format!("http://127.0.0.1:{port}"),
-        )),
-        "::1" | "[::1]" => Some((
-            "::1",
-            format!("[::1]:{port}"),
-            format!("http://[::1]:{port}"),
-        )),
-        _ => None,
-    }
-}
-
 async fn probe_system_info_http1(
     connect_host: &str,
     port: u16,
     host_header: &str,
     token: &str,
+    timeout: Duration,
 ) -> Option<SystemInfoOutput> {
-    let mut stream = TcpStream::connect((connect_host, port)).await.ok()?;
-    let request = format!(
-        "GET /api/v1/system/info HTTP/1.1\r\nHost: {host_header}\r\nAuthorization: Bearer {token}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
-    );
-    stream.write_all(request.as_bytes()).await.ok()?;
-    stream.flush().await.ok()?;
-
-    let mut raw = Vec::new();
-    let mut chunk = [0u8; 4096];
-    loop {
-        match stream.read(&mut chunk).await {
-            Ok(0) => break,
-            Ok(n) => {
-                if raw.len().saturating_add(n) > MAX_PROBE_RESPONSE_BYTES {
-                    return None;
-                }
-                raw.extend_from_slice(&chunk[..n]);
-                if probe_http1_response_complete(&raw) {
-                    break;
-                }
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::ConnectionReset && !raw.is_empty() => {
-                break;
-            }
-            Err(_) => return None,
-        }
-    }
-
-    parse_probe_system_info_response(&raw)
-}
-
-fn parse_probe_framing(
-    header_lines: impl Iterator<Item = impl AsRef<str>>,
-) -> (Option<usize>, bool) {
-    let mut content_length = None;
-    let mut is_chunked = false;
-    for line in header_lines {
-        if let Some((name, val)) = line.as_ref().split_once(':') {
-            let val = val.trim();
-            if name.eq_ignore_ascii_case("content-length") {
-                content_length = val.parse::<usize>().ok();
-            } else if name.eq_ignore_ascii_case("transfer-encoding")
-                && val.to_ascii_lowercase().contains("chunked")
-            {
-                is_chunked = true;
-            }
-        }
-    }
-    (content_length, is_chunked)
-}
-
-fn probe_http1_response_complete(raw: &[u8]) -> bool {
-    let Some(header_end) = raw.windows(4).position(|w| w == b"\r\n\r\n") else {
-        return false;
+    let auth_header = format!("Bearer {token}");
+    let headers = [
+        ("Authorization", auth_header.as_str()),
+        ("Accept", "application/json"),
+    ];
+    let req = LoopbackHttp1Request {
+        connect_host,
+        port,
+        method: "GET",
+        target: "/api/v1/system/info",
+        host_header,
+        headers: &headers,
+        body: &[],
+        max_header_bytes: MAX_PROBE_RESPONSE_BYTES,
+        max_body_bytes: MAX_PROBE_RESPONSE_BYTES,
+        timeout,
     };
-    let Ok(head) = std::str::from_utf8(&raw[..header_end]) else {
-        return false;
-    };
-    let body = &raw[header_end + 4..];
-    let (content_length, is_chunked) = parse_probe_framing(head.split("\r\n").skip(1));
-    if let Some(len) = content_length {
-        return body.len() >= len;
-    }
-    is_chunked && decode_probe_chunked_body(body).is_some()
-}
-
-fn parse_probe_system_info_response(raw: &[u8]) -> Option<SystemInfoOutput> {
-    let header_end = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = std::str::from_utf8(&raw[..header_end]).ok()?;
-    let mut lines = head.split("\r\n");
-    let status = lines
-        .next()?
-        .split_whitespace()
-        .nth(1)?
-        .parse::<u16>()
-        .ok()?;
-    if status != 200 {
+    let resp = send_loopback_http1(&req).await.ok()?;
+    if resp.status != 200 {
         return None;
     }
-
-    let (content_length, is_chunked) = parse_probe_framing(lines);
-    let raw_body = &raw[header_end + 4..];
-    let body = if is_chunked {
-        decode_probe_chunked_body(raw_body)?
-    } else if let Some(len) = content_length {
-        raw_body.get(..len)?.to_vec()
-    } else {
-        raw_body.to_vec()
-    };
-
-    serde_json::from_slice::<SystemInfoOutput>(&body).ok()
-}
-
-fn decode_probe_chunked_body(raw: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut pos = 0usize;
-    while pos < raw.len() {
-        let crlf_rel = raw[pos..].windows(2).position(|w| w == b"\r\n")?;
-        let size_line = std::str::from_utf8(&raw[pos..pos + crlf_rel]).ok()?;
-        let size_hex = size_line.split(';').next()?.trim();
-        let size = usize::from_str_radix(size_hex, 16).ok()?;
-        pos += crlf_rel + 2;
-        if size == 0 {
-            return Some(out);
-        }
-        if out.len().saturating_add(size) > MAX_PROBE_RESPONSE_BYTES {
-            return None;
-        }
-        let end = pos.saturating_add(size);
-        if end + 2 > raw.len() || &raw[end..end + 2] != b"\r\n" {
-            return None;
-        }
-        out.extend_from_slice(&raw[pos..end]);
-        pos = end + 2;
-    }
-    None
+    serde_json::from_slice::<SystemInfoOutput>(&resp.body).ok()
 }
 
 /// Starts a full `maltord` instance (lock -> SQLite + startup recovery -> domains/PTY/auth ->
@@ -1071,17 +966,13 @@ fn should_fallback_to_ephemeral_port(
         && requested_port != 0
 }
 
-fn is_loopback_host(host: &str) -> bool {
-    matches!(
-        host.trim().to_ascii_lowercase().as_str(),
-        "127.0.0.1" | "localhost" | "::1" | "[::1]"
-    )
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use std::collections::HashMap;
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
 
     use super::*;
 

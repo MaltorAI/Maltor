@@ -147,7 +147,9 @@ fn acquire_lock_blocking(
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    ensure_dir_0700(parent)?;
+    ensure_dir_0700(parent).map_err(|err| {
+        RuntimeError::io("ensure 0700 directory", Some(parent.to_path_buf()), err)
+    })?;
 
     let mut serialized = serde_json::to_string_pretty(payload)?;
     serialized.push('\n');

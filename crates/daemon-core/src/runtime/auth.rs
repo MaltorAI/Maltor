@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::runtime::config::{DaemonEnvMode, format_url_host};
 use crate::runtime::errors::RuntimeError;
+use crate::transport::loopback_http1::is_loopback_host;
 
 const TOKEN_RANDOM_BYTES: usize = 32;
 
@@ -325,10 +326,6 @@ impl OriginHostPolicy {
         self.validate_host(host_header)?;
         self.validate_origin(origin_header)
     }
-}
-
-fn is_loopback_host(normalized_host: &str) -> bool {
-    matches!(normalized_host, "127.0.0.1" | "localhost" | "::1" | "[::1]")
 }
 
 fn normalize_origin(raw: &str, allow_trailing_slash: bool) -> Result<String, String> {

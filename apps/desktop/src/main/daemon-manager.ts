@@ -11,6 +11,7 @@ import {
   LocalDaemonCredentialsSchema,
 } from "@maltor/contract";
 import type { LocalDaemonCredentials } from "@maltor/contract/desktop-bridge";
+import { z } from "zod";
 
 import type { DesktopLogger } from "./logger";
 import {
@@ -72,6 +73,20 @@ type SidecarStartOutcome =
   | { kind: "exit"; code: number | null; signal: string | null }
   | { kind: "timeout" };
 
+const DesktopDevConfigSchema = z
+  .object({
+    daemonBin: z.string().min(1).optional(),
+    host: z.string().min(1).optional(),
+    port: z.number().int().min(0).max(65_535).optional(),
+    dataDir: z.string().min(1).optional(),
+    allowedOrigins: z.array(z.string().min(1)).optional(),
+    forceFileSecrets: z.boolean().optional(),
+    runtimeFile: z.string().min(1).optional(),
+  })
+  .strict();
+
+export type DesktopDevConfig = z.infer<typeof DesktopDevConfigSchema>;
+
 const DEFAULT_DEV_PORT = "14310";
 const DEFAULT_PROD_PORT = "4310";
 const DEFAULT_STARTUP_TIMEOUT_MS = 15_000;
@@ -104,8 +119,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 // Force numeric loopback so macOS does not bind `localhost` solely to [::1] while probes use 127.0.0.1,
 // and to avoid Fake-IP proxy hijacking.
-export const resolvePreferredSidecarHost = (env: NodeJS.ProcessEnv): string => {
-  const rawHost = env.MALTOR_HOST?.trim().toLowerCase();
+export const resolvePreferredSidecarHost = (
+  env: NodeJS.ProcessEnv,
+  devConfig?: DesktopDevConfig | null
+): string => {
+  const rawHost = (nonEmpty(env.MALTOR_HOST) ?? devConfig?.host)
+    ?.trim()
+    .toLowerCase();
   if (rawHost === "::1" || rawHost === "[::1]") {
     return "::1";
   }
@@ -114,7 +134,8 @@ export const resolvePreferredSidecarHost = (env: NodeJS.ProcessEnv): string => {
 
 export const resolvePreferredSidecarPort = (
   mode: DesktopMode,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  devConfig?: DesktopDevConfig | null
 ): string => {
   const rawPort = env.MALTOR_PORT?.trim();
   // Reject leading-zero octal-looking strings while accepting canonical integers 0..65535.
@@ -123,6 +144,9 @@ export const resolvePreferredSidecarPort = (
     if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65_535) {
       return String(parsed);
     }
+  }
+  if (devConfig?.port !== undefined) {
+    return String(devConfig.port);
   }
   return mode === "production" ? DEFAULT_PROD_PORT : DEFAULT_DEV_PORT;
 };
@@ -239,9 +263,10 @@ const readFileHandleBounded = async (
   return buffer.subarray(0, totalRead);
 };
 
-const readBoundedRuntimeFile = async (
-  filePath: string
-): Promise<ParsedRuntimeMetadata | null> => {
+const readBoundedJsonFile = async (
+  filePath: string,
+  maxBytes: number
+): Promise<unknown> => {
   let lstats: fs.Stats;
   try {
     lstats = await fs.promises.lstat(filePath);
@@ -267,26 +292,57 @@ const readBoundedRuntimeFile = async (
 
   try {
     const stats = await fh.stat();
-    if (
-      !stats.isFile() ||
-      stats.size <= 0 ||
-      stats.size > MAX_RUNTIME_JSON_BYTES
-    ) {
+    if (!stats.isFile() || stats.size <= 0 || stats.size > maxBytes) {
       return null;
     }
 
-    const slice = await readFileHandleBounded(fh, MAX_RUNTIME_JSON_BYTES);
+    const slice = await readFileHandleBounded(fh, maxBytes);
     if (slice === null) {
       return null;
     }
 
-    const parsed: unknown = JSON.parse(slice.toString("utf-8"));
-    return parseRuntimeMetadataObject(parsed);
+    return JSON.parse(slice.toString("utf-8")) as unknown;
   } catch {
     return null;
   } finally {
     await fh.close().catch(() => null);
   }
+};
+
+const readBoundedRuntimeFile = async (
+  filePath: string
+): Promise<ParsedRuntimeMetadata | null> => {
+  const parsed = await readBoundedJsonFile(filePath, MAX_RUNTIME_JSON_BYTES);
+  return parsed === null ? null : parseRuntimeMetadataObject(parsed);
+};
+
+const readDevConfigFile = async (
+  mode: DesktopMode,
+  env: NodeJS.ProcessEnv,
+  logger?: DesktopLogger
+): Promise<DesktopDevConfig | null> => {
+  if (mode !== "development") {
+    return null;
+  }
+  const configFile = nonEmpty(env.MALTOR_DEV_CONFIG_FILE);
+  if (configFile === undefined) {
+    return null;
+  }
+  const raw = await readBoundedJsonFile(configFile, MAX_RUNTIME_JSON_BYTES);
+  if (raw === null) {
+    logger?.warn("Ignored unreadable or invalid MALTOR_DEV_CONFIG_FILE", {
+      configFile,
+    });
+    return null;
+  }
+  const parsed = DesktopDevConfigSchema.safeParse(raw);
+  if (!parsed.success) {
+    logger?.warn("Rejected malformed MALTOR_DEV_CONFIG_FILE payload", {
+      configFile,
+    });
+    return null;
+  }
+  return parsed.data;
 };
 
 const isExpectedRuntimeFilePath = async (
@@ -414,11 +470,16 @@ const probeRuntimeFile = async (
 
 const resolveDefaultDataDir = (
   env: NodeJS.ProcessEnv,
-  userDataPath?: string
+  userDataPath?: string,
+  devConfig?: DesktopDevConfig | null
 ): string => {
   const envDataDir = nonEmpty(env.MALTOR_DATA_DIR);
   if (envDataDir !== undefined) {
     return envDataDir;
+  }
+  const devDataDir = nonEmpty(devConfig?.dataDir);
+  if (devDataDir !== undefined) {
+    return devDataDir;
   }
   const explicitUserData = nonEmpty(userDataPath);
   if (explicitUserData !== undefined) {
@@ -436,7 +497,8 @@ const resolveDefaultDataDir = (
 
 const resolveBinaryPath = (
   options: DaemonManagerOptions,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  devConfig?: DesktopDevConfig | null
 ): string => {
   const explicit = nonEmpty(options.maltordBinaryPath);
   if (explicit !== undefined) {
@@ -445,6 +507,10 @@ const resolveBinaryPath = (
   const fromEnv = nonEmpty(env.MALTOR_DAEMON_BIN);
   if (fromEnv !== undefined) {
     return fromEnv;
+  }
+  const fromDevConfig = nonEmpty(devConfig?.daemonBin);
+  if (fromDevConfig !== undefined) {
+    return fromDevConfig;
   }
   const resourcesRoot =
     nonEmpty(options.resourcesPath) ?? nonEmpty(process.resourcesPath) ?? "";
@@ -468,14 +534,24 @@ const mergeNoProxy = (raw: string | undefined): string => {
   return merged.join(",");
 };
 
-const buildSidecarEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+const buildSidecarEnv = (
+  env: NodeJS.ProcessEnv,
+  devConfig?: DesktopDevConfig | null
+): NodeJS.ProcessEnv => {
   const sanitized = sanitizeChildEnv(env);
   const mergedNoProxy = mergeNoProxy(sanitized.NO_PROXY ?? sanitized.no_proxy);
-  return {
+  const sidecarEnv: NodeJS.ProcessEnv = {
     ...sanitized,
     NO_PROXY: mergedNoProxy,
     no_proxy: mergedNoProxy,
   };
+  if (
+    devConfig?.forceFileSecrets === true &&
+    nonEmpty(sidecarEnv.MALTOR_FORCE_FILE_SECRETS) === undefined
+  ) {
+    sidecarEnv.MALTOR_FORCE_FILE_SECRETS = "1";
+  }
+  return sidecarEnv;
 };
 
 const appendBoundedTail = (current: string, chunk: string): string => {
@@ -939,21 +1015,29 @@ export const createDaemonManager = (
     }
   };
 
-  const buildSidecarArgs = (dataDir: string): string[] => [
-    "start",
-    "--env",
-    options.mode,
-    "--host",
-    resolvePreferredSidecarHost(env),
-    "--port",
-    resolvePreferredSidecarPort(options.mode, env),
-    "--data-dir",
-    dataDir,
-    "--fallback-ephemeral-port",
-    "--parent-stdin-eof",
-    "--ready-stdout",
-    ...allowedOrigins.flatMap((origin) => ["--allowed-origin", origin]),
-  ];
+  const buildSidecarArgs = (
+    dataDir: string,
+    devConfig: DesktopDevConfig | null
+  ): string[] => {
+    const mergedOrigins = [
+      ...new Set([...allowedOrigins, ...(devConfig?.allowedOrigins ?? [])]),
+    ];
+    return [
+      "start",
+      "--env",
+      options.mode,
+      "--host",
+      resolvePreferredSidecarHost(env, devConfig),
+      "--port",
+      resolvePreferredSidecarPort(options.mode, env, devConfig),
+      "--data-dir",
+      dataDir,
+      "--fallback-ephemeral-port",
+      "--parent-stdin-eof",
+      "--ready-stdout",
+      ...mergedOrigins.flatMap((origin) => ["--allowed-origin", origin]),
+    ];
+  };
 
   const attachChildErrorHandlers = (child: ChildProcess): void => {
     // Attach persistent error handlers immediately so async pipe/process errors never crash Electron.
@@ -1052,11 +1136,22 @@ export const createDaemonManager = (
     };
 
     try {
-      const dataDir = resolveDefaultDataDir(env, options.userDataPath);
+      const devConfig = await readDevConfigFile(
+        options.mode,
+        env,
+        options.logger
+      );
+      await abortIfStopped();
+      const dataDir = resolveDefaultDataDir(
+        env,
+        options.userDataPath,
+        devConfig
+      );
       const dataDirRuntimeFile = path.join(dataDir, "runtime.json");
       const initialProbeFile =
         nonEmpty(options.devRuntimeFilePath) ??
         nonEmpty(env.MALTOR_DEV_RUNTIME_FILE) ??
+        nonEmpty(devConfig?.runtimeFile) ??
         dataDirRuntimeFile;
 
       const existingCredentials = await probeRuntimeFile(
@@ -1076,12 +1171,16 @@ export const createDaemonManager = (
         return existingCredentials;
       }
 
-      const binaryPath = resolveBinaryPath(options, env);
-      const child = spawnImpl(binaryPath, buildSidecarArgs(dataDir), {
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-        env: buildSidecarEnv(env),
-      });
+      const binaryPath = resolveBinaryPath(options, env, devConfig);
+      const child = spawnImpl(
+        binaryPath,
+        buildSidecarArgs(dataDir, devConfig),
+        {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+          env: buildSidecarEnv(env, devConfig),
+        }
+      );
       attachChildErrorHandlers(child);
 
       activeChild = child;

@@ -49,10 +49,9 @@ where
         }
     }
 
-    let merged_no_proxy = merge_no_proxy_values(
-        env.get("NO_PROXY").map(String::as_str),
-        env.get("no_proxy").map(String::as_str),
-    );
+    let lower = env.get("no_proxy").map(String::as_str);
+    let extra: Vec<&str> = lower.into_iter().collect();
+    let merged_no_proxy = merge_no_proxy_values(env.get("NO_PROXY").map(String::as_str), &extra);
     env.insert("NO_PROXY".to_owned(), merged_no_proxy.clone());
     env.insert("no_proxy".to_owned(), merged_no_proxy);
 
@@ -85,30 +84,44 @@ fn is_inherited_host_pollution(key: &str) -> bool {
         || key.to_ascii_uppercase().starts_with("CLAUDE_")
 }
 
-fn merge_no_proxy_values(upper: Option<&str>, lower: Option<&str>) -> String {
+/// Merges an optional existing `NO_PROXY` list with additional entries and mandatory literal
+/// loopback/Tailscale suffixes (`127.0.0.1,localhost,::1,.ts.net`).
+///
+/// Deduplicates case-insensitively while preserving first-seen order and silently drops empty,
+/// CIDR (`/`), whitespace, or control-character tokens to prevent proxy bypass regressions.
+#[must_use]
+pub fn merge_no_proxy_values(existing: Option<&str>, extra: &[&str]) -> String {
     let mut entries: Vec<String> = Vec::new();
     let mut seen_lower: Vec<String> = Vec::new();
 
-    for source in [upper, lower].into_iter().flatten() {
-        for raw_entry in source.split(',') {
-            let trimmed = raw_entry.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let key = trimmed.to_ascii_lowercase();
-            if !seen_lower.contains(&key) {
-                seen_lower.push(key);
-                entries.push(trimmed.to_owned());
-            }
+    let mut push_unique = |raw: &str| {
+        let trimmed = raw.trim();
+        // Skip CIDR tokens and control/whitespace characters even if inherited from host env.
+        if trimmed.is_empty()
+            || trimmed.contains('/')
+            || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+        {
+            return;
         }
-    }
-
-    for required in LOOPBACK_NO_PROXY_ENTRIES {
-        let key = required.to_ascii_lowercase();
+        let key = trimmed.to_ascii_lowercase();
         if !seen_lower.contains(&key) {
             seen_lower.push(key);
-            entries.push(required.to_owned());
+            entries.push(trimmed.to_owned());
         }
+    };
+
+    if let Some(source) = existing {
+        for raw_entry in source.split(',') {
+            push_unique(raw_entry);
+        }
+    }
+    for source in extra {
+        for raw_entry in source.split(',') {
+            push_unique(raw_entry);
+        }
+    }
+    for required in LOOPBACK_NO_PROXY_ENTRIES {
+        push_unique(required);
     }
 
     entries.join(",")

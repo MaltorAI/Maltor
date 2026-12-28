@@ -3,6 +3,7 @@ import {
   IconLayoutSidebarFilled,
   IconMenu2,
 } from "@tabler/icons-react";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import {
   createContext,
@@ -21,7 +22,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../components/ui/tooltip";
-import { cn } from "../lib/utils";
 import { PaneResizer } from "./pane-resizer";
 
 const DEFAULT_SIDEBAR_WIDTH_PX = 248;

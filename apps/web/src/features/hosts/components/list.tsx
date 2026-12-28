@@ -7,9 +7,8 @@ import {
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
 import { IconServer, IconTrash } from "@tabler/icons-react";
+import { cn } from "cn";
 import { useTranslation } from "react-i18next";
-
-import { cn } from "@/lib/utils";
 
 import { useHostLiveState } from "../pool-context";
 import { ConnectionStatusBadge } from "./status-badge";

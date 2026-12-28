@@ -1,10 +1,10 @@
 import { IconX } from "@tabler/icons-react";
+import { cn } from "cn";
 import type { ReactNode } from "react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "../components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "../components/ui/sheet";
-import { cn } from "../lib/utils";
 import { PaneResizer } from "./pane-resizer";
 import { useWorkspaceShellControls } from "./workspace-shell";
 

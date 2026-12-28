@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type {
   AriaAttributes,
   KeyboardEventHandler,
@@ -22,7 +23,6 @@ import { createPortal } from "react-dom";
 
 import { Button } from "../components/ui/button";
 import { ScrollArea } from "../components/ui/scroll-area";
-import { cn } from "../lib/utils";
 
 const SHORT_WINDOW_MAX_HEIGHT_PX = 600;
 const SCROLL_FADE_EPSILON_PX = 1;

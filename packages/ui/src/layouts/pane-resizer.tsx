@@ -1,11 +1,10 @@
+import { cn } from "cn";
 import type {
   CSSProperties,
   KeyboardEventHandler,
   PointerEventHandler,
 } from "react";
 import { useEffect, useRef, useState } from "react";
-
-import { cn } from "../lib/utils";
 
 const SIDEBAR_STEP_PX = 8;
 const PANE_STEP_PX = 16;

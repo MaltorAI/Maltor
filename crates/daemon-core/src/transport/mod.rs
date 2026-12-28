@@ -3,6 +3,7 @@
 pub mod error;
 pub mod host;
 pub mod http;
+pub(crate) mod loopback_http1;
 pub mod mcp;
 pub mod state;
 pub mod ws;

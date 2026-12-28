@@ -7,6 +7,7 @@ use rusqlite::{Connection, backup};
 use rusqlite_migration::{Migrations, SchemaVersion};
 use uuid::Uuid;
 
+use crate::runtime::config::ensure_dir_0700;
 use crate::storage::errors::StorageError;
 
 pub const LATEST_SCHEMA_VERSION: usize = 2;
@@ -24,26 +25,6 @@ pub struct MigrationReport {
 pub fn migrations() -> Result<Migrations<'static>, StorageError> {
     Migrations::from_directory(&MIGRATIONS_DIR)
         .map_err(|err| StorageError::Migration(err.to_string()))
-}
-
-pub(crate) fn ensure_dir_0700(dir: &Path) -> Result<(), StorageError> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        if !dir.exists() {
-            let mut builder = fs::DirBuilder::new();
-            builder.recursive(true).mode(0o700);
-            builder.create(dir)?;
-        }
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    }
-    #[cfg(not(unix))]
-    {
-        if !dir.exists() {
-            fs::create_dir_all(dir)?;
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn run_migrations_with_backup(
