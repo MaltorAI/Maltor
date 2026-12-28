@@ -1,5 +1,3 @@
-import { Settings01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { DesktopOpenTarget, HostId } from "@maltor/contract";
 import { Button } from "@maltor/ui/components/ui/button";
 import { toast } from "@maltor/ui/components/ui/toast";
@@ -10,6 +8,7 @@ import {
 } from "@maltor/ui/components/ui/tooltip";
 import type { ShellLayoutMode } from "@maltor/ui/layouts/workspace-shell";
 import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
+import { IconSettings } from "@tabler/icons-react";
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -351,11 +350,7 @@ export const AppLayout = () => {
             type="button"
             variant="ghost"
           >
-            <HugeiconsIcon
-              aria-hidden="true"
-              icon={Settings01Icon}
-              strokeWidth={1.75}
-            />
+            <IconSettings aria-hidden="true" stroke={1.75} />
           </Button>
         }
       />
@@ -375,11 +370,6 @@ export const AppLayout = () => {
       overlays={overlays}
       resizeSidebarLabel={t("app.resizeSidebar")}
       sidebar={sidebarContent}
-      sidebarHeader={
-        <span className="text-sidebar-foreground/90 truncate text-sm leading-none font-semibold tracking-[-0.01em]">
-          {t("app.title")}
-        </span>
-      }
       sidebarLabel={t("app.title")}
       sidebarOpen={sidebarOpen}
       titlebarInset={host.titlebarInset}

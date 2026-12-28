@@ -1,5 +1,3 @@
-import { Settings01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostConnectionState } from "@maltor/contract";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Kbd } from "@maltor/ui/components/ui/kbd";
@@ -9,6 +7,7 @@ import {
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
 import { SidebarRail } from "@maltor/ui/layouts/sidebar-rail";
+import { IconSettings } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { formatAppShortcut } from "@/lib/shortcuts";
@@ -80,11 +79,7 @@ export const WorkspaceSidebarSkeleton = ({
                   type="button"
                   variant="ghost"
                 >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={Settings01Icon}
-                    strokeWidth={1.75}
-                  />
+                  <IconSettings aria-hidden="true" stroke={1.75} />
                 </Button>
               }
             />

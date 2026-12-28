@@ -1,6 +1,6 @@
 import type { DesktopPlatform, DesktopTitlebarInset } from "@maltor/contract";
 
-/** Accepts both canonical (`darwin`/`win32`) and Rust-style (`macos`/`windows`) identifiers. */
+/** Accepts both canonical (`darwin`/`win32`) and alternate (`macos`/`windows`) identifiers. */
 export type AnyDesktopPlatform = DesktopPlatform | "macos" | "windows";
 
 export interface DesktopShellGuardBridge {
@@ -45,8 +45,10 @@ export const resolveHostTitlebarInset = (
     | Pick<DesktopShellGuardBridge, "platform" | "titlebarInset">
     | undefined
 ): DesktopTitlebarInset =>
-  bridge?.titlebarInset ??
-  (bridge !== undefined && isMacPlatform(bridge.platform) ? "leading" : "none");
+  bridge === undefined
+    ? "none"
+    : (bridge.titlebarInset ??
+      (isMacPlatform(bridge.platform) ? "leading" : "trailing"));
 
 /**
  * Normalizes `"darwin"`/`"win32"`/`"linux"`, `"macos"`/`"windows"`/`"linux"`,
@@ -170,7 +172,7 @@ const attachExternalLinkGuard = (
       event.preventDefault();
       // Swallow shell URL-validator rejections so malformed external links never emit unhandled rejections.
       void Promise.resolve(openExternal(externalUrl)).catch(() => {
-        // Ignored intentionally; Rust shell logs/rejects disallowed URLs.
+        // Ignored intentionally; native shell logs/rejects disallowed URLs.
       });
     }
   };

@@ -1,9 +1,3 @@
-import {
-  Cancel01Icon,
-  Delete02Icon,
-  TerminalIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId, PtyOutputPayload } from "@maltor/contract";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Kbd } from "@maltor/ui/components/ui/kbd";
@@ -21,6 +15,7 @@ import {
   resolveTerminalTheme,
   themeStore,
 } from "@maltor/ui/theme";
+import { IconTerminal2, IconTrash, IconX } from "@tabler/icons-react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 
@@ -62,6 +57,7 @@ const readTerminalFontFamily = (): string => {
 
 export interface DockedWorkspaceTerminalProps {
   readonly hostId: HostId;
+  readonly open?: boolean;
   readonly subscribePtyOutput: (
     listener: (payload: PtyOutputPayload) => void
   ) => () => void;
@@ -74,6 +70,7 @@ export interface DockedWorkspaceTerminalProps {
  */
 export const DockedWorkspaceTerminal = ({
   hostId,
+  open = true,
   subscribePtyOutput,
   onClose,
 }: DockedWorkspaceTerminalProps) => {
@@ -81,6 +78,16 @@ export const DockedWorkspaceTerminal = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const scopeTokenRef = useRef<number | null>(null);
+  const openRef = useRef(open);
+  const scheduleFitRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const wasOpen = openRef.current;
+    openRef.current = open;
+    if (open && !wasOpen) {
+      scheduleFitRef.current?.();
+    }
+  }, [open]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -117,7 +124,12 @@ export const DockedWorkspaceTerminal = ({
     });
 
     const fitSafely = () => {
-      if (disposed) {
+      if (
+        disposed ||
+        !openRef.current ||
+        container.clientWidth <= 0 ||
+        container.clientHeight <= 0
+      ) {
         return;
       }
       try {
@@ -205,11 +217,27 @@ export const DockedWorkspaceTerminal = ({
     const unsubscribeTheme = themeStore.subscribe(syncTerminalTheme);
     const unsubscribeFont = fontStore.subscribe(syncTerminalFont);
 
+    let fitRafId: number | null = null;
+    const scheduleFit = () => {
+      if (disposed || fitRafId !== null) {
+        return;
+      }
+      if (typeof globalThis.requestAnimationFrame !== "function") {
+        fitSafely();
+        return;
+      }
+      fitRafId = globalThis.requestAnimationFrame(() => {
+        fitRafId = null;
+        fitSafely();
+      });
+    };
+    scheduleFitRef.current = scheduleFit;
+
     const resizeObserver =
       globalThis.ResizeObserver === undefined
         ? null
         : new globalThis.ResizeObserver(() => {
-            fitSafely();
+            scheduleFit();
           });
     resizeObserver?.observe(container);
 
@@ -232,6 +260,14 @@ export const DockedWorkspaceTerminal = ({
 
     return () => {
       disposed = true;
+      scheduleFitRef.current = null;
+      if (
+        fitRafId !== null &&
+        typeof globalThis.cancelAnimationFrame === "function"
+      ) {
+        globalThis.cancelAnimationFrame(fitRafId);
+        fitRafId = null;
+      }
       container.removeEventListener("focusin", handleFocusIn);
       container.removeEventListener("focusout", handleFocusOut);
       if (scopeTokenRef.current !== null) {
@@ -254,11 +290,10 @@ export const DockedWorkspaceTerminal = ({
     >
       <div className="bg-muted/40 flex h-7 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
-          <HugeiconsIcon
+          <IconTerminal2
             aria-hidden="true"
             className="text-muted-foreground size-3.5 shrink-0"
-            icon={TerminalIcon}
-            strokeWidth={1.75}
+            stroke={1.75}
           />
           <span className="truncate">{t("workspace.terminalTitle")}</span>
         </div>
@@ -275,11 +310,7 @@ export const DockedWorkspaceTerminal = ({
                   type="button"
                   variant="ghost"
                 >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={Delete02Icon}
-                    strokeWidth={1.75}
-                  />
+                  <IconTrash aria-hidden="true" stroke={1.75} />
                 </Button>
               }
             />
@@ -295,11 +326,7 @@ export const DockedWorkspaceTerminal = ({
                   type="button"
                   variant="ghost"
                 >
-                  <HugeiconsIcon
-                    aria-hidden="true"
-                    icon={Cancel01Icon}
-                    strokeWidth={1.75}
-                  />
+                  <IconX aria-hidden="true" stroke={1.75} />
                 </Button>
               }
             />

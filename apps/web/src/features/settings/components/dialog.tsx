@@ -1,13 +1,3 @@
-import {
-  Add01Icon,
-  Cancel01Icon,
-  KeyboardIcon,
-  PaintBoardIcon,
-  Remove01Icon,
-  ServerStack01Icon,
-  TextFontIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { DesktopLoginItemState } from "@maltor/contract";
 import { SegmentedControl } from "@maltor/ui/components/segmented-control";
 import { Badge } from "@maltor/ui/components/ui/badge";
@@ -45,6 +35,16 @@ import {
 import { fontStore } from "@maltor/ui/fonts/store";
 import type { ThemePreference } from "@maltor/ui/theme";
 import { themeStore } from "@maltor/ui/theme";
+import {
+  IconKeyboard,
+  IconMinus,
+  IconPalette,
+  IconPlus,
+  IconServer,
+  IconTypography,
+  IconX,
+} from "@tabler/icons-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import {
   useEffect,
@@ -88,14 +88,14 @@ export interface SettingsDialogProps {
 
 interface SettingsCategoryDef {
   readonly id: SettingsTab;
-  readonly icon: typeof PaintBoardIcon;
+  readonly icon: TablerIcon;
   readonly keywords: readonly string[];
 }
 
 const CATEGORIES: readonly SettingsCategoryDef[] = [
   {
     id: "appearance",
-    icon: PaintBoardIcon,
+    icon: IconPalette,
     keywords: [
       "appearance",
       "theme",
@@ -118,7 +118,7 @@ const CATEGORIES: readonly SettingsCategoryDef[] = [
   },
   {
     id: "typography",
-    icon: TextFontIcon,
+    icon: IconTypography,
     keywords: [
       "typography",
       "font",
@@ -133,7 +133,7 @@ const CATEGORIES: readonly SettingsCategoryDef[] = [
   },
   {
     id: "hosts",
-    icon: ServerStack01Icon,
+    icon: IconServer,
     keywords: [
       "hosts",
       "daemon",
@@ -147,7 +147,7 @@ const CATEGORIES: readonly SettingsCategoryDef[] = [
   },
   {
     id: "keybindings",
-    icon: KeyboardIcon,
+    icon: IconKeyboard,
     keywords: [
       "keybindings",
       "shortcuts",
@@ -226,11 +226,7 @@ const DesktopZoomControls = () => {
               type="button"
               variant="outline"
             >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Remove01Icon}
-                strokeWidth={2}
-              />
+              <IconMinus aria-hidden="true" stroke={2} />
             </Button>
           }
         />
@@ -256,11 +252,7 @@ const DesktopZoomControls = () => {
               type="button"
               variant="outline"
             >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Add01Icon}
-                strokeWidth={2}
-              />
+              <IconPlus aria-hidden="true" stroke={2} />
             </Button>
           }
         />
@@ -746,6 +738,7 @@ const CategoryNav = ({
     >
       {visibleCategories.map((category, index) => {
         const isActive = category.id === activeTab;
+        const CategoryIcon = category.icon;
         return (
           <button
             aria-current={isActive ? "page" : undefined}
@@ -769,14 +762,13 @@ const CategoryNav = ({
             tabIndex={isActive ? 0 : -1}
             type="button"
           >
-            <HugeiconsIcon
+            <CategoryIcon
               aria-hidden="true"
               className={cn(
                 "size-3.5 shrink-0",
                 isActive ? "text-foreground" : "text-muted-foreground"
               )}
-              icon={category.icon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             <span className="truncate">
               {t(`settings.tabs.${category.id}`)}
@@ -875,11 +867,7 @@ export const SettingsDialog = ({
                 />
               }
             >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Cancel01Icon}
-                strokeWidth={1.75}
-              />
+              <IconX aria-hidden="true" stroke={1.75} />
             </DialogClose>
           </div>
 
@@ -929,11 +917,7 @@ export const SettingsDialog = ({
                 />
               }
             >
-              <HugeiconsIcon
-                aria-hidden="true"
-                icon={Cancel01Icon}
-                strokeWidth={1.75}
-              />
+              <IconX aria-hidden="true" stroke={1.75} />
             </DialogClose>
           </header>
 

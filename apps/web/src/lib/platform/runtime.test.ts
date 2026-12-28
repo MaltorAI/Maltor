@@ -193,7 +193,14 @@ describe("platform runtime helpers", () => {
     expect({
       web: resolveHostTitlebarInset(undefined),
       macFallback: resolveHostTitlebarInset({ platform: "macos" }),
+      darwinFallback: resolveHostTitlebarInset({ platform: "darwin" }),
       winFallback: resolveHostTitlebarInset({ platform: "windows" }),
+      win32Fallback: resolveHostTitlebarInset({ platform: "win32" }),
+      linuxFallback: resolveHostTitlebarInset({ platform: "linux" }),
+      explicitLeading: resolveHostTitlebarInset({
+        platform: "win32",
+        titlebarInset: "leading",
+      }),
       explicitTrailing: resolveHostTitlebarInset({
         platform: "win32",
         titlebarInset: "trailing",
@@ -205,7 +212,11 @@ describe("platform runtime helpers", () => {
     }).toStrictEqual({
       web: "none",
       macFallback: "leading",
-      winFallback: "none",
+      darwinFallback: "leading",
+      winFallback: "trailing",
+      win32Fallback: "trailing",
+      linuxFallback: "trailing",
+      explicitLeading: "leading",
       explicitTrailing: "trailing",
       explicitNoneOnMac: "none",
     });

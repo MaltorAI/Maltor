@@ -1,5 +1,3 @@
-import { Delete02Icon, ServerStack01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
@@ -8,6 +6,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@maltor/ui/components/ui/tooltip";
+import { IconServer, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { cn } from "@/lib/utils";
@@ -64,11 +63,10 @@ const HostListItem = ({
             onClick={handleSelect}
             type="button"
           >
-            <HugeiconsIcon
+            <IconServer
               aria-hidden="true"
               className="text-muted-foreground size-3.5 shrink-0"
-              icon={ServerStack01Icon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
               {live.label}
@@ -92,11 +90,7 @@ const HostListItem = ({
                 type="button"
                 variant="ghost"
               >
-                <HugeiconsIcon
-                  aria-hidden="true"
-                  icon={Delete02Icon}
-                  strokeWidth={1.75}
-                />
+                <IconTrash aria-hidden="true" stroke={1.75} />
               </Button>
             }
           />

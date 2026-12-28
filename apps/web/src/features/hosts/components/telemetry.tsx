@@ -1,11 +1,10 @@
-import { RefreshCwIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { HostId } from "@maltor/contract";
 import type { HostSystemInfoOutput } from "@maltor/contract/hosts";
 import { Badge } from "@maltor/ui/components/ui/badge";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Input } from "@maltor/ui/components/ui/input";
 import { toast } from "@maltor/ui/components/ui/toast";
+import { IconRefresh } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { SyntheticEvent } from "react";
 import { useState } from "react";
@@ -242,11 +241,10 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
             type="button"
             variant="outline"
           >
-            <HugeiconsIcon
+            <IconRefresh
               aria-hidden="true"
               data-icon="inline-start"
-              icon={RefreshCwIcon}
-              strokeWidth={1.75}
+              stroke={1.75}
             />
             {t("app.reconnect")}
           </Button>

@@ -156,6 +156,48 @@ describe("platform host facade", () => {
     });
   });
 
+  it.each<{
+    platform: "darwin" | "win32" | "linux";
+    titlebarInset: "leading" | "trailing";
+    menuOwnsWorkspaceShortcuts: boolean;
+  }>([
+    {
+      platform: "darwin",
+      titlebarInset: "leading",
+      menuOwnsWorkspaceShortcuts: true,
+    },
+    {
+      platform: "win32",
+      titlebarInset: "trailing",
+      menuOwnsWorkspaceShortcuts: false,
+    },
+    {
+      platform: "linux",
+      titlebarInset: "trailing",
+      menuOwnsWorkspaceShortcuts: false,
+    },
+  ])(
+    "defaults draggable titlebar and unified inset for $platform bridge without explicit flags",
+    ({ platform, titlebarInset, menuOwnsWorkspaceShortcuts }) => {
+      const mock = createFullMockBridge({ platform });
+      Reflect.deleteProperty(mock.bridge, "titlebarInset");
+      Reflect.deleteProperty(mock.bridge, "draggableTitlebar");
+      Reflect.deleteProperty(mock.bridge, "menuOwnsWorkspaceShortcuts");
+      Reflect.set(window, "__MALTOR_DESKTOP__", mock.bridge);
+
+      expect(getHostShellCapabilities()).toStrictEqual({
+        isDesktop: true,
+        allowCompact: false,
+        titlebarInset,
+        draggableTitlebar: true,
+        initialFullscreen: true,
+        menuOwnsWorkspaceShortcuts,
+        supportsZoom: true,
+        supportsLoginItem: true,
+      });
+    }
+  );
+
   it("notifies desktop window ready after double requestAnimationFrame without double-firing on timer (DN-13)", () => {
     vi.useFakeTimers();
     try {

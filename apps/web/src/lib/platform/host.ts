@@ -63,7 +63,7 @@ export const getHostShellCapabilities = (): HostShellCapabilities => {
     isDesktop,
     allowCompact: !isDesktop,
     titlebarInset: resolveHostTitlebarInset(bridge),
-    draggableTitlebar: bridge?.draggableTitlebar ?? (isDesktop && isMac),
+    draggableTitlebar: bridge?.draggableTitlebar ?? isDesktop,
     initialFullscreen: bridge?.initialFullscreen === true,
     menuOwnsWorkspaceShortcuts:
       bridge?.menuOwnsWorkspaceShortcuts ?? (isDesktop && isMac),
@@ -202,8 +202,8 @@ const HIDDEN_WINDOW_RAF_FALLBACK_MS = 80;
 
 /**
  * Signals the native shell once the first painted frame commits (DN-13).
- * Races double-rAF against a short timer fallback so hidden/unmapped Wayland/WebKitGTK
- * windows (which pause `requestAnimationFrame` while unmapped) reveal without stalling.
+ * Races double-rAF against a short timer fallback so hidden/unmapped windows
+ * (which may pause `requestAnimationFrame` until revealed) never stall startup.
  */
 export const notifyDesktopWindowReady = (): void => {
   const bridge = getDesktopBridge();

@@ -12,10 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hugeicons/core-free-icons": "catalog:",
-    "@hugeicons/react": "catalog:",
     "@maltor/contract": "workspace:*",
     "@maltor/ui": "workspace:*",
+    "@tabler/icons-react": "catalog:",
     "@tanstack/react-hotkeys": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",

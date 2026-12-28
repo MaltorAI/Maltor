@@ -1,5 +1,3 @@
-import { PlusSignIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { HostIdSchema } from "@maltor/contract";
 import { Button } from "@maltor/ui/components/ui/button";
 import {
@@ -20,6 +18,7 @@ import {
 } from "@maltor/ui/components/ui/field";
 import { Input } from "@maltor/ui/components/ui/input";
 import { toast } from "@maltor/ui/components/ui/toast";
+import { IconPlus } from "@tabler/icons-react";
 import type { SyntheticEvent } from "react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -142,12 +141,7 @@ export const AddHostDialog = ({ onHostAdded }: AddHostDialogProps) => {
           />
         }
       >
-        <HugeiconsIcon
-          aria-hidden="true"
-          data-icon="inline-start"
-          icon={PlusSignIcon}
-          strokeWidth={2}
-        />
+        <IconPlus aria-hidden="true" data-icon="inline-start" stroke={2} />
         {t("app.addHost")}
       </DialogTrigger>
       <DialogContent>
