@@ -74,14 +74,14 @@
 | **Shell** | Electron `45.x` + `electron-vite` + `electron-builder` | Zero-native-addon thin OS shell managing a bundled Rust `maltord` sidecar over `127.0.0.1` HTTP + WS ([ADR 006](../adrs/006-electron-thin-shell-and-rust-sidecar.md)) |
 | **Daemon Attachment** | `AttachedExternal` + `ManagedSidecar` | Probes `MALTOR_DEV_RUNTIME_FILE` or data-dir `runtime.json` (`0600`) against `GET /api/v1/system/info` (`daemonInstanceId` parity) and attaches non-destructively when verified; otherwise spawns `extraResources/bin/maltord` with `--fallback-ephemeral-port --ready-stdout --parent-stdin-eof` and stops it via `stdin.end()` |
 | **Shell Integration** | Tray, window state, deep links, notifications, login item, `electron-updater` | Close-to-tray lifecycle; single-instance lock; validated `maltor://` deep links and file-open targets; background-only native notifications; opt-in login item; preload exposes only `window.__MALTOR_DESKTOP__` (`@maltor/contract/desktop-bridge`) — zero business logic/IPC |
-| **Security Boundary** | `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, `app://maltor`, Electron Fuses | Bundled assets served over a traversal-guarded privileged `app://maltor` protocol with explicit CSP (never `file://`); packaged builds enforce `RunAsNode: false`, `EnableNodeCliInspectArguments: false`, `OnlyLoadAppFromAsar: true` |
+| **Security Boundary** | `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, `app://maltor`, Electron Fuses, deny-all session permissions | Bundled assets served over a traversal-guarded privileged `app://maltor` protocol with daemon-origin-scoped CSP (never `file://`); packaged builds disable DevTools and enforce `RunAsNode: false`, `EnableNodeCliInspectArguments: false`, `OnlyLoadAppFromAsar: true` |
 | **Window Chrome** | Unified hidden titlebars on all desktop OSes | macOS `hiddenInset` + calibrated traffic lights (`leading`); Windows/Linux `titleBarStyle: "hidden"` + theme-synced native `titleBarOverlay` (`trailing`, preserving Windows 11 Snap Layouts, `draggableTitlebar: true`); standard CSS drag regions (`-webkit-app-region`) |
 | **Rendering & E2E** | Single Chromium engine | One renderer engine across macOS, Windows, and Linux; real-window Playwright `_electron` E2E against the real `maltord` binary |
 | **Distribution & Updater** | `electron-builder` + `electron-updater` | Per-arch signed platform installers (macOS `arm64`/`x64` `.dmg`/`.zip`, Windows `x64`/`arm64` NSIS, Linux `x64`/`arm64` AppImage/`.deb`), bundled `maltord` binary, dual-binary signing, `latest-mac.yml`/`latest.yml`/`latest-linux*.yml` manifests, and GitHub Releases + Cloudflare R2 delivery |
 
 ---
 
-## 5. Mobile Companion (`apps/mobile`)
+## 5. Mobile Companion (`apps/mobile`, Planned — Not Yet in Tree)
 
 | Area | Choice & Target Version | Role |
 | --- | --- | --- |

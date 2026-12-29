@@ -27,7 +27,7 @@ flowchart TD
 
 Two intentional missing edges anchor the substrate:
 
-- **Zero edge between `crates/agents` and `crates/contract`**: Keeps `crates/contract` as the sole public wire schema and forces an explicit daemon anti-corruption mapper (`crates/daemon-core/src/domains/runs.rs`).
+- **Zero edge between `crates/agents` and `crates/contract`**: Keeps `crates/contract` as the sole public wire schema and forces an explicit daemon anti-corruption mapper (`crates/daemon-core/src/domains/runs/mapping.rs`).
 - **Zero edge from `crates/agents` to `crates/process`**: Forces every driver to accept an injected `ProcessSpawner` trait (`src/spawner.rs`), eliminating hidden process spawning.
 
 ## 2. Multi-Driver Compute Architecture

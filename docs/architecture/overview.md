@@ -9,7 +9,7 @@ flowchart LR
     subgraph Clients["Clients (Stateless UI Shells)"]
         Desktop["Desktop App (apps/desktop)<br/>Electron Thin Shell + maltord Sidecar<br/>(Close-to-Tray, Auto-Attach)"]
         Web["Web & Tablet Workbench (apps/web)<br/>React 19 Static App (>= 768px)"]
-        Mobile["Mobile Companion (apps/mobile)<br/>Expo React Native (Phone)"]
+        Mobile["Mobile Companion (apps/mobile, planned)<br/>Expo React Native (Phone)"]
     end
 
     subgraph LocalHost["Local Host (macOS / Windows / Linux)"]
@@ -28,7 +28,7 @@ flowchart LR
         RemoteDaemon --> RemoteProcs
     end
 
-    Relay["Opt-In Zero-Knowledge E2EE Relay<br/>(Stateless Outbound WS, X25519, Zero Accounts)"]
+    Relay["Opt-In Zero-Knowledge E2EE Relay (planned)<br/>(Stateless Outbound WS, X25519, Zero Accounts)"]
 
     Desktop <-->|"HTTP + WS (127.0.0.1)"| LocalDaemon
     Desktop <-->|"LAN / Tailscale HTTPS + WSS"| RemoteDaemon
@@ -48,11 +48,30 @@ For users who prefer not to self-host web assets, an optional static `apps/web` 
 Connection modes:
 
 - **LAN / Tailscale direct**: default low-latency HTTP(S) + WS(S) path between any client and `maltord`.
-- **Opt-in stateless zero-knowledge E2EE relay**: outbound-only WebSocket tunnel using `X25519` key exchange established via `maltord pair` QR pairing, with zero user accounts and zero plaintext visible to the relay. `maltord pair` QR codes carry only a short-lived one-time pairing code and ephemeral public key, never a long-lived bearer token.
+- **Opt-in stateless zero-knowledge E2EE relay _(planned)_**: outbound-only WebSocket tunnel using `X25519` key exchange established via `maltord pair` QR pairing (not yet implemented in `apps/daemon`), with zero user accounts and zero plaintext visible to the relay. `maltord pair` QR codes carry only a short-lived one-time pairing code and ephemeral public key, never a long-lived bearer token.
 
-Desktop shell (`apps/desktop`) is a thin Electron host with zero native Node addons ([ADR 006](../adrs/006-electron-thin-shell-and-rust-sidecar.md)). It bundles `maltord` as an `extraResources/bin` sidecar, attaches non-destructively to a verified local or external `maltord` runtime when `runtime.json` (`0600`) matches, and otherwise spawns a managed sidecar (`--fallback-ephemeral-port --ready-stdout --parent-stdin-eof`) whose stdin pipe close drives graceful shutdown. It serves `apps/web/dist` over a privileged `app://maltor` protocol, keeps close-to-tray behavior so background agent runs stay alive, and uses unified hidden titlebars across macOS, Windows, and Linux.
+Desktop shell (`apps/desktop`) is a thin Electron host with zero native Node addons ([ADR 006](../adrs/006-electron-thin-shell-and-rust-sidecar.md)). It bundles `maltord` as an `extraResources/bin` sidecar, attaches non-destructively to a verified local or external `maltord` runtime when `runtime.json` (`0600`) matches, and otherwise spawns a managed sidecar (`--fallback-ephemeral-port --ready-stdout --parent-stdin-eof`) with OS parent-death guards (stdin EOF + Linux `PR_SET_PDEATHSIG` + Windows Job Objects / `taskkill /T /F`) and bounded on-demand recovery. It serves `apps/web/dist` over a privileged `app://maltor` protocol with daemon-origin-scoped CSP and deny-all session permissions, keeps close-to-tray behavior so background agent runs stay alive, and uses unified hidden titlebars across macOS, Windows, and Linux.
 
-Client surfaces are split by interaction model ([ADR 004](../adrs/004-client-surface-separation.md)): `apps/desktop` and `apps/web` share the Desktop & Wide-Screen Tablet Web Workbench (`>= 768px`), while phone workflows live in the Expo React Native Mobile Companion (`apps/mobile`) with native push, one-tap approvals, Live Activities, and camera QR pairing. All three speak the contract generated from `crates/contract` (`@maltor/contract`) and share protocol/connection semantics only, never UI surfaces.
+```mermaid
+sequenceDiagram
+    participant E as Electron Main (apps/desktop)
+    participant D as maltord Sidecar (apps/daemon)
+    participant W as React Renderer (app://maltor)
+
+    E->>D: spawn(--parent-stdin-eof --ready-stdout --fallback-ephemeral-port)
+    D->>D: Acquire lock, open SQLite WAL, sweep persisted orphan PIDs
+    D->>D: Write 0600 runtime.json (token never printed to stdout)
+    D-->>E: stdout JSON {"type":"maltord:ready","baseUrl","daemonInstanceId","runtimeFile"}
+    E->>D: GET /api/v1/system/info (Bearer token + daemonInstanceId parity)
+    W->>E: IPC shell:get-local-daemon-credentials (contextBridge)
+    E-->>W: { baseUrl, token, daemonInstanceId }
+    W<-->D: Direct Loopback HTTP/1.1 + /ws (127.0.0.1)
+    Note over E,D: On crash: next credential refresh triggers bounded on-demand respawn (<=3 / 60s)
+    E->>D: stdin.end() on app quit (fallback SIGTERM -> SIGKILL / taskkill /T)
+    D->>D: Drain HTTP/WS, reap child process trees, remove runtime.json & lock
+```
+
+Client surfaces are split by interaction model ([ADR 004](../adrs/004-client-surface-separation.md)): `apps/desktop` and `apps/web` share the Desktop & Wide-Screen Tablet Web Workbench (`>= 768px`), while phone workflows are reserved for the planned Expo React Native Mobile Companion (`apps/mobile`, not yet in tree). All clients speak the contract generated from `crates/contract` (`@maltor/contract`) and share protocol/connection semantics only, never UI surfaces.
 
 ---
 
@@ -91,7 +110,7 @@ flowchart TD
         PkgUI["packages/ui (@maltor/ui)<br/>Pure Presentational Design System (Apache-2.0)"]
         AppWeb["apps/web (@maltor/web)<br/>React 19 Web & Tablet Workbench (AGPL-3.0)"]
         AppDesktop["apps/desktop (@maltor/desktop)<br/>Electron Thin Shell (AGPL-3.0)"]
-        AppMobile["apps/mobile (@maltor/mobile)<br/>Expo React Native Companion (Apache-2.0)"]
+        AppMobile["apps/mobile (@maltor/mobile, planned)<br/>Expo React Native Companion (Apache-2.0)"]
         AppDesign["apps/design-system (@maltor/design-system)<br/>Internal UI Showcase (Apache-2.0)"]
     end
 
@@ -121,15 +140,16 @@ For capability deep dives, see:
 - [`maltor-process` Rules (`crates/process/AGENTS.md`)](../../crates/process/AGENTS.md) — detached process-group spawning and cross-platform tree reaping invariants.
 - [`@maltor/ui` Rules (`packages/ui/AGENTS.md`)](../../packages/ui/AGENTS.md) — pure presentational Foundations, Primitives, Components, Blocks, and Layouts.
 
-### Rust Daemon Logical Layers (`crates/daemon-core` & `apps/daemon`)
+### Rust Daemon Module Layout (`crates/daemon-core` & `apps/daemon`)
 
-| Layer | Responsibility |
+| Module | Responsibility |
 | --- | --- |
-| `compose/` | Split composition modules per domain wiring `crates/process`, `crates/agents`, and daemon adapters (no monolithic composition root) |
-| `features/` | Business modules depending on trait ports only; no cross-feature private imports; pure domain/state logic separated from runtime/persistence bindings |
-| `infrastructure/` | Concrete daemon-owned adapters: SQLite (`rusqlite` `bundled` + `rusqlite_migration`, WAL), PTY pool (`portable-pty`), system `git` CLI worktrees/snapshots (`shell: false`), `rmcp` Streamable HTTP (`/mcp`), auth (`Origin`/`Host` checks, token hashing, `X25519` pairing), proxy/env builder, keyring (`keyring` + `chacha20poly1305` `0600` file fallback), push/IM outbound plugins, and `tracing` telemetry |
-| `transport/` | `axum` HTTP/OpenAPI server, multiplexed `tokio-tungstenite` WS server, optional E2EE outbound relay client, and optional `rust-embed` static `--web [path]` mount |
-| `runtime/` | Boot, `runtime.json` (`0600`) write, startup crash reconciliation, power keep-alive, and external-service attach detection (`--parent-stdin-eof`, `--ready-stdout`) |
+| `domains/` | Business domains (`projects`, `threads`, `approvals`, `runs/{mod,launch,mapping}`): single-flight turn execution, dual-phase idempotency, approval lease gates, and canonical event mapping |
+| `storage/` | Dedicated-thread SQLite (`rusqlite` `bundled` + WAL + pre-migration backups) persistence for projects, threads, turns, events, approvals, and managed child process incarnations |
+| `transport/` | `axum` HTTP/OpenAPI v1 server (`http.rs`, `error.rs`, `loopback_http1.rs`), multiplexed `/ws` hub (`ws/{mod,hub,pty_coalescer,session}`), `rmcp` Streamable HTTP (`/mcp`), and host lifecycle (`host/{mod,attach,config}`) |
+| `runtime/` | Boot config, `0600` `runtime.json`, `ESRCH` `maltord.lock`, startup orphan process sweep, constant-time `TokenStore`, `OriginHostPolicy`, 3-tier `WarmConnectionPool`, proxy/`NO_PROXY`, and ordered `ShutdownCoordinator` |
+| `pty/`, `git/`, `secrets/`, `spawner.rs` | Host adapters: `portable-pty` pool, system `git` CLI (`shell: false`) worktrees/snapshots, OS `keyring` + `0600` `chacha20poly1305` file fallback, and `ProcessRegistry`-backed `AgentProcessSpawner` |
+| `apps/daemon` (`maltord`) | Thin CLI entrypoint (`start`, `mcp-bridge` with env-only `MALTOR_MCP_TOKEN`), `--parent-stdin-eof` + Linux `PR_SET_PDEATHSIG` lifecycle wiring, and optional `rust-embed` static `--web` mount |
 
 ---
 

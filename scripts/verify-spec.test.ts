@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   checkArchitectureFitness,
+  checkGateScripts,
   checkLedgerLinks,
   checkLicenses,
   checkWorkflowSecurity,
@@ -92,7 +93,20 @@ const validReleaseYml = [
   "        run: echo signed",
 ].join("\n");
 
+const validRootPackageJson = JSON.stringify({
+  name: "maltor",
+  scripts: {
+    "rust:check":
+      "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    lint: "oxlint --type-aware --type-check",
+    knip: "knip --include-subpath-exports",
+    check:
+      "pnpm rust:check && pnpm contract:check && pnpm build && pnpm build:design && run-p fmt:check lint knip test:unit spec:check",
+  },
+});
+
 const validWorkflowFiles: Record<string, string> = {
+  "package.json": validRootPackageJson,
   "rust-toolchain.toml": validRustToolchain,
   ".github/workflows/ci.yml": validCiYml,
   ".github/workflows/release.yml": validReleaseYml,
@@ -354,6 +368,27 @@ describe("verify-spec governance guard", () => {
   ])("architecture fitness fails closed on $label", ({ files, expected }) => {
     const errors = checkArchitectureFitness(makeRepo(files));
     expect(errors.join("\n")).toMatch(expected);
+  });
+
+  it("enforces anti-tamper root quality-gate scripts", () => {
+    expect(
+      checkGateScripts(makeRepo({ "package.json": validRootPackageJson }))
+    ).toStrictEqual([]);
+
+    const weakened = JSON.stringify({
+      name: "maltor",
+      scripts: {
+        "rust:check": "cargo test --workspace",
+        lint: "oxlint",
+        knip: "knip",
+        check: "pnpm build && pnpm test:unit",
+      },
+    });
+    const errors = checkGateScripts(makeRepo({ "package.json": weakened }));
+    expect(errors.join("\n")).toMatch(/scripts\.check.*rust:check/u);
+    expect(errors.join("\n")).toMatch(/--include-subpath-exports/u);
+    expect(errors.join("\n")).toMatch(/--type-aware/u);
+    expect(errors.join("\n")).toMatch(/clippy -D warnings/u);
   });
 
   it("passes for a valid repository and reports missing ledger", () => {

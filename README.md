@@ -4,7 +4,7 @@
 
 Maltor is a local-first, multi-agent product and engineering orchestrator. It connects a requirements discussion phase to an explicit task graph, then executes tasks in isolated Git worktrees through the Agent Client Protocol (ACP) and a built-in Streamable HTTP MCP server.
 
-Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optional `embed-web` offline UI bundling) with a thin **Electron** desktop shell (`apps/desktop` managing a bundled `maltord` sidecar over `127.0.0.1`, auto-attaching to an external `maltord`, close-to-tray), a **React 19** desktop & wide-screen tablet Web Workbench (`apps/web`), and an **Expo (React Native)** mobile companion (`apps/mobile`). Clients connect over LAN/Tailscale direct links or an opt-in stateless zero-knowledge E2EE WebSocket relay (`X25519` QR pairing, zero user accounts).
+Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optional `embed-web` offline UI bundling) with a thin **Electron** desktop shell (`apps/desktop` managing a bundled `maltord` sidecar over `127.0.0.1`, auto-attaching to an external `maltord`, close-to-tray) and a **React 19** desktop & wide-screen tablet Web Workbench (`apps/web`). Planned mobile architecture reserves an **Expo (React Native)** phone companion (`apps/mobile`, not yet in tree) and an opt-in zero-knowledge E2EE WebSocket relay.
 
 ## Prerequisites
 
@@ -46,7 +46,8 @@ Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optio
 | `pnpm lint` | Type-aware lint and typecheck (`oxlint --type-aware --type-check`) |
 | `pnpm knip` | Detect unused files, exports, and dependencies |
 | `pnpm test` / `pnpm test:watch` | Run unit and integration test suites |
-| `pnpm test:e2e` | Run Playwright Web, compact viewport, and Design System E2E tests |
+| `pnpm test:e2e` | Run all Playwright E2E suites (Web, compact viewport, Design System, and Electron real-window smoke) |
+| `pnpm test:e2e:electron` | Run Playwright real-window Electron + `maltord` sidecar E2E smoke test |
 
 ## Repository Layout
 
@@ -61,8 +62,8 @@ Maltor pairs a single-binary **Rust** runtime (`crates/*` + `maltord` with optio
 | `apps/daemon` | `maltord` standalone single binary wrapping `crates/daemon-core` |
 | `apps/desktop` | Thin Electron desktop shell managing the `maltord` sidecar over `127.0.0.1` |
 | `apps/web` | React 19 desktop & wide-screen tablet Web Workbench (`>= 768px`) with concurrent multi-host connections |
-| `apps/mobile` | Expo (React Native) phone companion connecting to `maltord` over LAN/Tailscale or E2EE WS relay |
 | `apps/design-system` | Standalone internal UI showcase and component workbench consuming `@maltor/ui` |
+| `apps/mobile` _(planned)_ | Reserved `Apache-2.0` path for the future Expo (React Native) phone companion (not yet in tree) |
 
 ## Licensing
 

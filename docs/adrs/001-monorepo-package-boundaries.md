@@ -4,13 +4,13 @@
 
 ## Context
 
-Maltor needs a Rust/Tauri runtime (daemon core, agent drivers, process/PTY supervision) alongside a React web/desktop workbench and an Expo mobile client. Mixing runtimes freely produces dependency leaks and duplicated domain packages; splitting into separate repositories stalls contract evolution across the Rust runtime and TypeScript clients.
+Maltor needs a Rust runtime (daemon core, agent drivers, process/PTY supervision) alongside a React web/desktop workbench, an Electron thin desktop shell ([ADR 006](./006-electron-thin-shell-and-rust-sidecar.md)), and a planned Expo mobile client. Mixing runtimes freely produces dependency leaks and duplicated domain packages; splitting into separate repositories stalls contract evolution across the Rust runtime and TypeScript clients.
 
 ## Decision
 
 1. **Hybrid single-repository workspace**:
-   - **Cargo workspace** (`Cargo.toml`) owns the runtime and desktop shell: capability and core crates `crates/{contract,process,agents,daemon-core}` and apps `apps/{daemon,desktop}`.
-   - **`pnpm` workspace** (`pnpm-workspace.yaml`) owns clients and UI: capability packages `packages/{contract,ui}` and apps `apps/{web,mobile,design-system}`.
+   - **Cargo workspace** (`Cargo.toml`) owns the pure Rust runtime: capability and core crates `crates/{contract,process,agents,daemon-core}` and the `apps/daemon` (`maltord`) binary crate.
+   - **`pnpm` workspace** (`pnpm-workspace.yaml`) owns desktop/web/UI clients: capability packages `packages/{contract,ui}` and apps `apps/{web,desktop,design-system}` (with `apps/mobile` reserved for the planned Expo client).
    - Business domains stay vertical slices inside `apps/*` and never become standalone packages.
 2. **Decoupling invariants**:
    - **Zero cross-app imports**: `apps/*` never import from each other. Client apps depend only on client-safe shared packages (`@maltor/contract`, `@maltor/ui`), never on runtime crates.

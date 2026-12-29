@@ -491,6 +491,75 @@ export const checkArchitectureFitness = (root = ROOT) => [
   ...checkParallelPackageIndependence(root),
 ];
 
+const REQUIRED_CHECK_TOKENS = [
+  "rust:check",
+  "contract:check",
+  "build",
+  "build:design",
+  "fmt:check",
+  "lint",
+  "knip",
+  "test:unit",
+  "spec:check",
+];
+
+/**
+ * Guard root `package.json` quality-gate script composition against silent weakening.
+ * @param {string} [root] Repository root directory.
+ * @returns {string[]} Gate script integrity diagnostics.
+ */
+export const checkGateScripts = (root = ROOT) => {
+  const pkg = readJson(path.join(root, "package.json"));
+  if (pkg === null || !isRec(pkg.scripts)) {
+    return ["Missing or invalid root package.json scripts block."];
+  }
+  const { scripts } = pkg;
+  /** @type {string[]} */
+  const errors = [];
+
+  const checkScript = typeof scripts.check === "string" ? scripts.check : "";
+  for (const token of REQUIRED_CHECK_TOKENS) {
+    if (!checkScript.includes(token)) {
+      errors.push(
+        `package.json scripts.check must include "${token}" (anti-tamper quality gate).`
+      );
+    }
+  }
+
+  const knipScript = typeof scripts.knip === "string" ? scripts.knip : "";
+  if (!knipScript.includes("--include-subpath-exports")) {
+    errors.push(
+      'package.json scripts.knip must retain "--include-subpath-exports".'
+    );
+  }
+
+  const lintScript = typeof scripts.lint === "string" ? scripts.lint : "";
+  if (
+    !lintScript.includes("--type-aware") ||
+    !lintScript.includes("--type-check")
+  ) {
+    errors.push(
+      'package.json scripts.lint must retain "--type-aware" and "--type-check".'
+    );
+  }
+
+  const rustCheck =
+    typeof scripts["rust:check"] === "string" ? scripts["rust:check"] : "";
+  if (
+    !rustCheck.includes("cargo fmt --all -- --check") ||
+    !rustCheck.includes(
+      "cargo clippy --workspace --all-targets -- -D warnings"
+    ) ||
+    !rustCheck.includes("cargo test --workspace")
+  ) {
+    errors.push(
+      'package.json scripts["rust:check"] must retain fmt --check, clippy -D warnings, and cargo test --workspace.'
+    );
+  }
+
+  return errors;
+};
+
 /**
  * Run all high-signal repository governance checks.
  * @param {string} [root] Repository root directory.
@@ -505,6 +574,7 @@ export const runVerifySpec = (root = ROOT) => {
     ...checkLicenses(root),
     ...checkWorkflowSecurity(root),
     ...checkArchitectureFitness(root),
+    ...checkGateScripts(root),
   ];
 };
 

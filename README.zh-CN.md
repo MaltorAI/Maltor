@@ -4,7 +4,7 @@
 
 Maltor 是一个本地优先的多 Agent 产品与工程编排器。它将需求讨论转化为显式任务图，并通过 Agent Client Protocol (ACP) 与内置 Streamable HTTP MCP 服务器在隔离的 Git worktree 中执行任务。
 
-Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可选 `embed-web` 离线 UI 打包）、轻量化 **Electron** 桌面壳（`apps/desktop`，通过 `127.0.0.1` 管理随包附带的 `maltord` sidecar，自动连接外部 `maltord`，关闭至托盘）、**React 19** 桌面与宽屏平板 Web 工作台（`apps/web`）以及 **Expo（React Native）** 移动端伙伴应用（`apps/mobile`）组成。客户端通过局域网/Tailscale 直连，或可选的无状态零知识端到端加密 WebSocket 中继（`X25519` 扫码配对，无需账号）通信。
+Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可选 `embed-web` 离线 UI 打包）、轻量化 **Electron** 桌面壳（`apps/desktop`，通过 `127.0.0.1` 管理随包附带的 `maltord` sidecar，自动连接外部 `maltord`，关闭至托盘）与 **React 19** 桌面与宽屏平板 Web 工作台（`apps/web`）组成；架构上同时为未来的 **Expo（React Native）** 移动端伙伴应用（`apps/mobile`，规划中，尚未入仓）与零知识端到端加密 WebSocket 中继预留了协议与分层授权边界。
 
 ## 环境要求
 
@@ -46,7 +46,8 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 | `pnpm lint` | 类型感知 lint 与类型检查（`oxlint --type-aware --type-check`） |
 | `pnpm knip` | 检测未使用的文件、导出与依赖 |
 | `pnpm test` / `pnpm test:watch` | 运行单元与集成测试套件 |
-| `pnpm test:e2e` | 运行 Playwright Web、紧凑视口与 Design System E2E 测试 |
+| `pnpm test:e2e` | 运行全部 Playwright E2E 套件（Web、紧凑视口、Design System 与 Electron 实窗冒烟） |
+| `pnpm test:e2e:electron` | 单独运行 Electron 实窗 + 真实 `maltord` sidecar 冒烟 E2E |
 
 ## 仓库结构
 
@@ -61,8 +62,8 @@ Maltor 由单二进制 **Rust** 运行时（`crates/*` + `maltord`，支持可�
 | `apps/daemon` | `maltord` 独立单二进制封装 `crates/daemon-core` |
 | `apps/desktop` | 轻量化 Electron 桌面壳，通过 `127.0.0.1` 管理 `maltord` sidecar |
 | `apps/web` | React 19 桌面与宽屏平板 Web 工作台（`>= 768px`），支持多宿主机并发连接 |
-| `apps/mobile` | Expo（React Native）移动端伙伴应用，通过局域网/Tailscale 或端到端加密 WS 中继连接 `maltord` |
 | `apps/design-system` | 独立的内部 UI 展示与组件工作台，仅消费 `@maltor/ui` |
+| `apps/mobile`（规划中） | 预留的 `Apache-2.0` Expo（React Native）移动端伙伴应用路径（尚未入仓） |
 
 ## 开源协议
 
