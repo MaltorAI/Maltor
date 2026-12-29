@@ -115,16 +115,41 @@ describe("release artifact generator", () => {
     }
   });
 
-  it.each(["1.2.3", "0.1.0-rc.1+build.42"])("accepts semver %s", (raw) => {
-    expect(validateSemver(raw)).toBe(raw);
-  });
-
-  it.each(["v1.2.3", "1.2", "../1.2.3", " 1.2.3", ""])(
-    "rejects invalid semver %j",
+  it.each(["1.2.3", "0.1.0-rc.1+build.42", "1.0.0-0a.1+exp.sha.5114f85"])(
+    "accepts semver %s",
     (raw) => {
-      expect(() => validateSemver(raw)).toThrow(/semver/iu);
+      expect(validateSemver(raw)).toBe(raw);
     }
   );
+
+  it.each([
+    "v1.2.3",
+    "1.2",
+    "01.2.3",
+    "1.2.3-01",
+    "1.2.3-",
+    "1.2.3+",
+    "../1.2.3",
+    " 1.2.3",
+    `1.2.3-${"a".repeat(260)}`,
+    "",
+  ])("rejects invalid semver %j", (raw) => {
+    expect(() => validateSemver(raw)).toThrow(/semver/iu);
+  });
+
+  it("imports only node:* built-ins so verify-manifests runs without node_modules", () => {
+    const source = fs.readFileSync(
+      path.resolve(import.meta.dirname, "release.mjs"),
+      "utf-8"
+    );
+    const specifiers = [
+      ...source.matchAll(/^\s*import\s+[^"']*["'](?<spec>[^"']+)["']/gmu),
+    ].map((m) => m.groups?.spec ?? "");
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(
+      specifiers.filter((spec) => !spec.startsWith("node:"))
+    ).toStrictEqual([]);
+  });
 
   it.each([
     "http://releases.example.com/maltor",

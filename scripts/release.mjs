@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import semver from "semver";
+// Keep scripts/release.mjs zero-dependency (node:* built-ins only) because
+// `.github/workflows/release.yml` runs it in `verify-manifests` without `node_modules`.
+const MAX_SEMVER_LENGTH = 256;
+const STRICT_SEMVER_RE =
+  /^(?<major>0|[1-9]\d*)\.(?<minor>0|[1-9]\d*)\.(?<patch>0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
 const EXCLUDED_FILES = new Set(["SHA256SUMS", "release-notes.md"]);
 const LATEST_YML_RE = /^latest(?:-[a-z0-9-]+)?\.ya?ml$/iu;
@@ -103,12 +107,16 @@ const isExcluded = (base) =>
 
 /** @param {string} version @returns {string} */
 export const validateSemver = (version) => {
-  const noLeadingV = !version.startsWith("v") && !version.startsWith("V");
-  if (
-    version.trim() !== version ||
-    !noLeadingV ||
-    semver.parse(version, { loose: false }) === null
-  ) {
+  if (version.length === 0 || version.length > MAX_SEMVER_LENGTH) {
+    throw new Error(`Invalid semver version: ${version}`);
+  }
+  const match = STRICT_SEMVER_RE.exec(version);
+  if (match === null || match.groups === undefined) {
+    throw new Error(`Invalid semver version: ${version}`);
+  }
+  const { major = "", minor = "", patch = "" } = match.groups;
+  const parts = [Number(major), Number(minor), Number(patch)];
+  if (!parts.every((part) => Number.isSafeInteger(part))) {
     throw new Error(`Invalid semver version: ${version}`);
   }
   return version;
