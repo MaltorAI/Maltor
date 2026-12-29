@@ -23,12 +23,10 @@ async fn main() -> ExitCode {
     };
 
     match command {
-        CliCommand::McpBridge { url, token } => {
-            let effective_token = token.or_else(|| {
-                std::env::var("MALTOR_MCP_TOKEN")
-                    .ok()
-                    .filter(|val| !val.trim().is_empty())
-            });
+        CliCommand::McpBridge { url } => {
+            let effective_token = std::env::var("MALTOR_MCP_TOKEN")
+                .ok()
+                .filter(|val| !val.trim().is_empty());
             if let Err(err) = run_mcp_stdio_bridge(&url, effective_token.as_deref()).await {
                 tracing::error!(error = %err, "maltord mcp-bridge failed");
                 return ExitCode::FAILURE;
@@ -56,6 +54,12 @@ async fn main() -> ExitCode {
             );
 
             let stdin_eof_rx = if options.parent_stdin_eof {
+                if let Err(err) = maltor_daemon_core::runtime::install_parent_death_signal() {
+                    tracing::warn!(
+                        error = %err,
+                        "failed to install OS parent-death signal; relying on stdin EOF watcher"
+                    );
+                }
                 match spawn_parent_stdin_eof_watcher() {
                     Ok(rx) => Some(rx),
                     Err(err) => {

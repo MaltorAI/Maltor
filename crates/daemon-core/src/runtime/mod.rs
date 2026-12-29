@@ -22,6 +22,7 @@ pub use lock::{
     DEFAULT_CORRUPT_GRACE, DEFAULT_MAX_LOCK_ATTEMPTS, DEFAULT_RECLAIM_LOCK_STALE_AFTER, DaemonLock,
     DaemonLockOptions, DaemonLockPayload,
 };
+pub use maltor_process::install_parent_death_signal;
 pub use warm_pool::{
     CloseBoxFuture, CloseableConnection, DEFAULT_CLOSE_GRACE, DEFAULT_MAX_IDLE_CONNECTIONS,
     DEFAULT_MAX_LIFETIME, DEFAULT_STANDARD_IDLE_TTL, DEFAULT_STICKY_IDLE_TTL, ReleaseOutcome,

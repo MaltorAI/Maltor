@@ -13,6 +13,7 @@ import {
   classifyNavigationUrl,
   classifyPopupUrl,
   DEEP_LINK_SCHEME,
+  installSessionPermissionGuards,
   isAllowedExternalUrl,
   redactSensitiveText,
   sanitizeChildEnv,
@@ -207,6 +208,72 @@ describe("CSP, secret redaction, child env sanitization, and logger", () => {
     expect(prodCsp).toContain(
       "connect-src 'self' app://maltor http://127.0.0.1:* http://localhost:* http://[::1]:* ws://127.0.0.1:* ws://localhost:* ws://[::1]:* https: wss:"
     );
+  });
+
+  it("scopes production CSP loopback origins to the active daemonOrigin when provided", () => {
+    const scopedCsp = buildDesktopCsp({
+      isDev: false,
+      daemonOrigin: "http://127.0.0.1:4310",
+    });
+    expect(scopedCsp).toContain(
+      "connect-src 'self' app://maltor http://127.0.0.1:4310 ws://127.0.0.1:4310 https: wss:"
+    );
+    expect(scopedCsp).toContain(
+      "img-src 'self' data: blob: https: http://127.0.0.1:4310"
+    );
+    expect(scopedCsp).not.toContain("127.0.0.1:*");
+    expect(scopedCsp).not.toContain("localhost:*");
+    expect(scopedCsp).not.toContain("[::1]:*");
+  });
+
+  it("installs deny-all session permission guards by default", () => {
+    const captured: {
+      request?:
+        | ((
+            wc: unknown,
+            permission: string,
+            respond: (granted: boolean) => void
+          ) => void)
+        | null;
+      check?: ((wc: unknown, permission: string) => boolean) | null;
+      device?: ((details: unknown) => boolean) | null;
+    } = {};
+
+    installSessionPermissionGuards({
+      setPermissionRequestHandler: (handler) => {
+        captured.request = handler;
+      },
+      setPermissionCheckHandler: (handler) => {
+        captured.check = handler;
+      },
+      setDevicePermissionHandler: (handler) => {
+        captured.device = handler;
+      },
+    });
+
+    const decisions: boolean[] = [];
+    for (const perm of [
+      "media",
+      "geolocation",
+      "notifications",
+      "clipboard-read",
+    ]) {
+      captured.request?.({}, perm, (granted: boolean) => {
+        decisions.push(granted);
+      });
+    }
+
+    expect({
+      decisions,
+      checkMedia: captured.check?.({}, "media"),
+      checkGeo: captured.check?.({}, "geolocation"),
+      deviceUsb: captured.device?.({ deviceType: "usb" }),
+    }).toStrictEqual({
+      decisions: [false, false, false, false],
+      checkMedia: false,
+      checkGeo: false,
+      deviceUsb: false,
+    });
   });
 
   it("builds dev-origin-scoped development CSP", () => {

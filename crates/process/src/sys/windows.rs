@@ -23,6 +23,11 @@ use crate::error::ProcessError;
 use crate::incarnation::ProcessIdentity;
 use crate::sys::bounded_force_kill_wait;
 
+pub(crate) fn install_parent_death_signal() -> io::Result<()> {
+    // Windows relies on parent stdin pipe EOF and Win32 Job Object `KILL_ON_JOB_CLOSE`.
+    Ok(())
+}
+
 /// Windows creation flag keeping spawned child processes hidden without console flicker.
 pub(crate) const WINDOWS_CREATION_FLAGS: u32 = CREATE_NO_WINDOW;
 

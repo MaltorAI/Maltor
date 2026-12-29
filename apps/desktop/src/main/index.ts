@@ -9,7 +9,7 @@ import {
   DESKTOP_ZOOM_FACTOR_DEFAULT,
   DESKTOP_ZOOM_STEP,
 } from "@maltor/contract/desktop-bridge";
-import { app, dialog, Menu, nativeTheme, shell } from "electron";
+import { app, dialog, Menu, nativeTheme, session, shell } from "electron";
 import type { BrowserWindow } from "electron";
 
 import type { DesktopMode } from "./daemon-manager";
@@ -33,6 +33,7 @@ import {
   APP_ORIGIN,
   buildDesktopCsp,
   DEEP_LINK_SCHEME,
+  installSessionPermissionGuards,
   isAllowedExternalUrl,
   sanitizeOpenPathTarget,
   sanitizeOpenUrlTarget,
@@ -427,6 +428,7 @@ app.on("second-instance", (_event, argv, workingDirectory) => {
 const bootstrap = async (): Promise<void> => {
   await app.whenReady();
   isAppReady = true;
+  installSessionPermissionGuards(session.defaultSession);
 
   // Register POSIX signal handlers AFTER app.whenReady() so libuv installs its
   // sigaction on top of Electron/Chromium's macOS initialization (otherwise macOS
@@ -476,8 +478,15 @@ const bootstrap = async (): Promise<void> => {
 
   if (mode === "production") {
     await daemonManager.start();
-    const csp = buildDesktopCsp({ isDev: false });
-    installAppProtocolHandler({ webDistDir, csp, logger });
+    installAppProtocolHandler({
+      webDistDir,
+      csp: () =>
+        buildDesktopCsp({
+          isDev: false,
+          daemonOrigin: daemonManager.currentBaseUrl,
+        }),
+      logger,
+    });
   } else {
     try {
       await daemonManager.start();
@@ -491,12 +500,14 @@ const bootstrap = async (): Promise<void> => {
 
   registerDesktopIpcHandlers({
     getCredentials: async () => {
+      if (quitCoordinator.isQuitting()) {
+        throw new Error("Maltor desktop shell is shutting down");
+      }
       try {
         return await daemonManager.getCredentials();
       } catch (error) {
         if (
           mode !== "development" ||
-          quitCoordinator.isQuitting() ||
           !(error instanceof Error) ||
           !error.message.includes("has not started")
         ) {

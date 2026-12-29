@@ -9,6 +9,20 @@ use crate::error::ProcessError;
 use crate::incarnation::ProcessIdentity;
 use crate::sys::{KILL_POLL_INTERVAL, bounded_force_kill_wait};
 
+pub(crate) fn install_parent_death_signal() -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: `prctl(PR_SET_PDEATHSIG, SIGTERM)` instructs the Linux kernel to deliver
+        // `SIGTERM` to the calling process if its parent exits, with no pointer arguments.
+        #[allow(unsafe_code)]
+        let rc = unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) };
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_pid(pid: u32) -> Result<libc::pid_t, ProcessError> {
     // Reject PID 0 (caller's group), PID 1 (init/launchd), and i32-overflowing values so
     // negating a PID for `kill(-pgid, sig)` can never target all processes (`-1`) or wrap.

@@ -25,6 +25,7 @@ import type {
   HostResyncListener,
   HostStateListener,
   PtyOutputListener,
+  RefreshHostCredentialsFn,
   ResyncReason,
   SystemEchoOutput,
   ThreadEventListener,
@@ -119,6 +120,7 @@ export interface HostConnectionOptions {
   webSocketFactory?: WebSocketFactory;
   fetch?: FetchFn;
   clock?: ConnectionClock;
+  refreshCredentials?: RefreshHostCredentialsFn;
   authTimeoutMs?: number;
   pingIntervalMs?: number;
   pongTimeoutMs?: number;
@@ -141,9 +143,11 @@ interface AttachedSocket {
  * WKWebView-safe visibility heartbeat suspension, and bounded exponential reconnect backoff.
  */
 export class HostConnection {
-  private readonly wsUrl: string;
+  private baseUrl: string;
+  private wsUrl: string;
   private readonly webSocketFactory: WebSocketFactory;
   private readonly clock: ConnectionClock;
+  private readonly refreshCredentials: RefreshHostCredentialsFn | undefined;
   private readonly authTimeoutMs: number;
   private readonly pingIntervalMs: number;
   private readonly pongTimeoutMs: number;
@@ -157,6 +161,8 @@ export class HostConnection {
   private isOnline: boolean;
   private authenticated = false;
   private authExpired = false;
+  private authRefreshAttempted = false;
+  private connectEpoch = 0;
   private disposed = false;
 
   private attached: AttachedSocket | null = null;
@@ -177,6 +183,7 @@ export class HostConnection {
 
   constructor(options: HostConnectionOptions) {
     const normalizedBaseUrl = normalizeHttpBaseUrl(options.profile.baseUrl);
+    this.baseUrl = normalizedBaseUrl;
     this.wsUrl = deriveWebSocketUrl(normalizedBaseUrl);
     this.token = options.profile.token;
     this.isVisible = options.isVisible ?? true;
@@ -184,6 +191,7 @@ export class HostConnection {
     this.webSocketFactory =
       options.webSocketFactory ?? createDefaultWebSocketFactory();
     this.clock = options.clock ?? createSystemClock();
+    this.refreshCredentials = options.refreshCredentials;
     this.authTimeoutMs = options.authTimeoutMs ?? DEFAULT_AUTH_TIMEOUT_MS;
     this.pingIntervalMs = options.pingIntervalMs ?? DEFAULT_PING_INTERVAL_MS;
     this.pongTimeoutMs = options.pongTimeoutMs ?? DEFAULT_PONG_TIMEOUT_MS;
@@ -195,7 +203,7 @@ export class HostConnection {
       options.maxReconnectAttempts ?? DEFAULT_MAX_RECONNECT_ATTEMPTS;
 
     this.client = createHostApiClient({
-      baseUrl: normalizedBaseUrl,
+      baseUrl: () => this.baseUrl,
       token: () => this.token,
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
@@ -247,7 +255,9 @@ export class HostConnection {
     if (this.disposed) {
       return;
     }
+    this.connectEpoch += 1;
     this.authExpired = false;
+    this.authRefreshAttempted = false;
     this.clearAllTimers();
     this.detachAndCloseSocket();
     this.authenticated = false;
@@ -407,6 +417,7 @@ export class HostConnection {
       return;
     }
     this.disposed = true;
+    this.connectEpoch += 1;
     this.clearAllTimers();
     this.detachAndCloseSocket(NORMAL_DISPOSE_CLOSE_CODE, "Disposed");
     this.authenticated = false;
@@ -435,6 +446,7 @@ export class HostConnection {
     if (this.disposed || !this.isOnline || this.authExpired) {
       return;
     }
+    this.connectEpoch += 1;
     this.clearReconnectTimer();
     this.clearAuthTimer();
     this.clearHeartbeatTimers();
@@ -699,6 +711,7 @@ export class HostConnection {
     }
     this.clearAuthTimer();
     this.authenticated = true;
+    this.authRefreshAttempted = false;
 
     const instanceChanged =
       this.state.daemonInstanceId !== null &&
@@ -742,9 +755,23 @@ export class HostConnection {
   private handleAuthError(error: DomainErrorEnvelope): void {
     this.clearAllTimers();
     this.authenticated = false;
-    this.authExpired = true;
     this.subscribedSet.clear();
     this.detachAndCloseSocket(AUTH_ERROR_CLOSE_CODE, "Unauthorized");
+    if (
+      this.refreshCredentials !== undefined &&
+      !this.authRefreshAttempted &&
+      this.isOnline
+    ) {
+      this.authRefreshAttempted = true;
+      this.updateState({
+        state: "reconnecting",
+        lastError: error,
+        subscribedChannels: [],
+      });
+      void this.refreshAndOpenSocket(true, error);
+      return;
+    }
+    this.authExpired = true;
     this.updateState({
       state: "auth-expired",
       lastError: error,
@@ -827,18 +854,34 @@ export class HostConnection {
     this.subscribedSet.clear();
 
     if (this.authExpired || event.code === AUTH_ERROR_CLOSE_CODE) {
+      const authError: DomainErrorEnvelope = this.state.lastError ?? {
+        code: "UNAUTHORIZED",
+        message:
+          event.reason !== undefined && event.reason.length > 0
+            ? event.reason
+            : "WebSocket authentication rejected",
+        retryable: false,
+      };
+      if (
+        !this.authExpired &&
+        this.refreshCredentials !== undefined &&
+        !this.authRefreshAttempted &&
+        this.isOnline
+      ) {
+        this.authRefreshAttempted = true;
+        this.updateState({
+          state: "reconnecting",
+          subscribedChannels: [],
+          lastError: authError,
+        });
+        void this.refreshAndOpenSocket(true, authError);
+        return;
+      }
       this.authExpired = true;
       this.updateState({
         state: "auth-expired",
         subscribedChannels: [],
-        lastError: this.state.lastError ?? {
-          code: "UNAUTHORIZED",
-          message:
-            event.reason !== undefined && event.reason.length > 0
-              ? event.reason
-              : "WebSocket authentication rejected",
-          retryable: false,
-        },
+        lastError: authError,
       });
       return;
     }
@@ -849,6 +892,65 @@ export class HostConnection {
     }
 
     this.scheduleReconnect();
+  }
+
+  private applyCredentials(next: { baseUrl: string; token: string }): void {
+    const normalizedBaseUrl = normalizeHttpBaseUrl(next.baseUrl);
+    const changed =
+      normalizedBaseUrl !== this.baseUrl || next.token !== this.token;
+    this.baseUrl = normalizedBaseUrl;
+    this.wsUrl = deriveWebSocketUrl(normalizedBaseUrl);
+    this.token = next.token;
+    if (changed && this.state.baseUrl !== normalizedBaseUrl) {
+      this.updateState({ baseUrl: normalizedBaseUrl });
+    }
+  }
+
+  private async refreshAndOpenSocket(
+    requireFresh: boolean,
+    fallbackAuthError?: DomainErrorEnvelope
+  ): Promise<void> {
+    const refresh = this.refreshCredentials;
+    if (refresh === undefined) {
+      this.openSocket();
+      return;
+    }
+    const myEpoch = this.connectEpoch;
+    let fresh: { baseUrl: string; token: string } | null = null;
+    try {
+      fresh = await refresh(this.state.hostId);
+    } catch {
+      fresh = null;
+    }
+    if (
+      this.disposed ||
+      myEpoch !== this.connectEpoch ||
+      !this.isOnline ||
+      this.authExpired
+    ) {
+      return;
+    }
+    if (fresh !== null) {
+      try {
+        this.applyCredentials(fresh);
+      } catch {
+        fresh = null;
+      }
+    }
+    if (fresh === null && requireFresh) {
+      this.authExpired = true;
+      this.updateState({
+        state: "auth-expired",
+        subscribedChannels: [],
+        lastError: fallbackAuthError ?? {
+          code: "UNAUTHORIZED",
+          message: "WebSocket authentication rejected",
+          retryable: false,
+        },
+      });
+      return;
+    }
+    this.openSocket();
   }
 
   private scheduleReconnect(): void {
@@ -881,7 +983,11 @@ export class HostConnection {
       if (this.disposed || !this.isOnline || this.authExpired) {
         return;
       }
-      this.openSocket();
+      if (this.refreshCredentials === undefined) {
+        this.openSocket();
+      } else {
+        void this.refreshAndOpenSocket(false);
+      }
     }, delayMs);
   }
 

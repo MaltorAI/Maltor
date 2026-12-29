@@ -12,6 +12,7 @@ import type {
   HostResyncListener,
   PoolSnapshotListener,
   PtyOutputListener,
+  RefreshHostCredentialsFn,
   ThreadEventListener,
   WebSocketFactory,
 } from "./types";
@@ -20,6 +21,7 @@ export interface HostConnectionPoolOptions {
   webSocketFactory?: WebSocketFactory;
   fetch?: FetchFn;
   clock?: ConnectionClock;
+  refreshCredentials?: RefreshHostCredentialsFn;
   authTimeoutMs?: number;
   pingIntervalMs?: number;
   pongTimeoutMs?: number;

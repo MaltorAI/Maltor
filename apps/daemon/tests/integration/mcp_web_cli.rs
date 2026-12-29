@@ -587,20 +587,17 @@ fn cli_parses_start_and_mcp_bridge_grammars_and_rejects_invalid_inputs() {
         "mcp-bridge",
         "--url",
         "http://127.0.0.1:4310/mcp",
-        "--token",
-        "secret-1",
     ])
     .unwrap();
     match bridge_cmd {
-        CliCommand::McpBridge { url, token } => {
+        CliCommand::McpBridge { url } => {
             assert_eq!(url, "http://127.0.0.1:4310/mcp");
-            assert_eq!(token.as_deref(), Some("secret-1"));
         }
         other => panic!("expected McpBridge, got {other:?}"),
     }
 
-    // Invalid inputs must fail closed
-    let invalid_argvs: [&[&str]; 4] = [
+    // Invalid inputs (including secret exposure via CLI --token argv) must fail closed
+    let invalid_argvs: [&[&str]; 5] = [
         &["maltord", "--env", "staging"],
         &["maltord", "start", "--port", "99999"],
         &[
@@ -614,6 +611,14 @@ fn cli_parses_start_and_mcp_bridge_grammars_and_rejects_invalid_inputs() {
             "mcp-bridge",
             "--url",
             "https://127.0.0.1:4310/mcp",
+        ],
+        &[
+            "maltord",
+            "mcp-bridge",
+            "--url",
+            "http://127.0.0.1:4310/mcp",
+            "--token",
+            "secret-1",
         ],
     ];
     for argv in invalid_argvs {

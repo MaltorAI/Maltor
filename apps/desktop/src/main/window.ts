@@ -480,6 +480,7 @@ export const createMainWindow = (
       nodeIntegration: false,
       webSecurity: true,
       webviewTag: false,
+      devTools: options.isPackaged !== true,
       preload: options.preloadPath,
       additionalArguments: [
         encodePreloadInitArg({

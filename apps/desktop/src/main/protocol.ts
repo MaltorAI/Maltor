@@ -256,13 +256,17 @@ export const resolveSafeAppAssetPath = (
 
 export const installAppProtocolHandler = (options: {
   webDistDir: string;
-  csp: string;
+  csp: string | (() => string);
   logger?: DesktopLogger;
 }): void => {
+  const resolveCsp = (): string =>
+    typeof options.csp === "function" ? options.csp() : options.csp;
+
   protocol.handle(APP_SCHEME, async (request) => {
+    const csp = resolveCsp();
     const method = request.method.toUpperCase();
     if (method !== "GET" && method !== "HEAD") {
-      return textErrorResponse(405, "Method Not Allowed", options.csp);
+      return textErrorResponse(405, "Method Not Allowed", csp);
     }
 
     const resolved = resolveAssetWithStatus(options.webDistDir, request.url);
@@ -275,13 +279,13 @@ export const installAppProtocolHandler = (options: {
       return textErrorResponse(
         resolved.status,
         ERROR_STATUS_LABELS[resolved.status],
-        options.csp
+        csp
       );
     }
 
     const headers = new Headers({
       "content-type": contentTypeForPath(resolved.filePath),
-      "content-security-policy": options.csp,
+      "content-security-policy": csp,
       "x-content-type-options": "nosniff",
     });
 
@@ -314,7 +318,7 @@ export const installAppProtocolHandler = (options: {
         filePath: resolved.filePath,
         error,
       });
-      return textErrorResponse(404, "Not Found", options.csp);
+      return textErrorResponse(404, "Not Found", csp);
     }
   });
 };

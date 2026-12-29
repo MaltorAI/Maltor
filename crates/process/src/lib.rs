@@ -24,3 +24,9 @@ pub use windows_cmd::{
     FORBIDDEN_CMD_METACHARACTERS, WindowsCmdAllowlist, WindowsCmdInvocation,
     build_windows_cmd_invocation, is_windows_batch_script, validate_windows_cmd_token,
 };
+
+/// Installs OS-level parent-death signal delivery (`PR_SET_PDEATHSIG(SIGTERM)` on Linux;
+/// no-op on macOS/Windows where stdin EOF and Job Objects cover parent termination).
+pub fn install_parent_death_signal() -> std::io::Result<()> {
+    sys::install_parent_death_signal()
+}

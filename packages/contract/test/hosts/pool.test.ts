@@ -280,7 +280,11 @@ const createFakeWebSocket = (url: string): FakeWebSocket => {
   };
 };
 
-const createPoolHarness = () => {
+const createPoolHarness = (
+  extraOptions: Partial<
+    ConstructorParameters<typeof HostConnectionPool>[0]
+  > = {}
+) => {
   const clock = createFakeClock();
   const sockets: FakeWebSocket[] = [];
   const pool = new HostConnectionPool({
@@ -290,6 +294,7 @@ const createPoolHarness = () => {
       sockets.push(socket);
       return socket;
     },
+    ...extraOptions,
   });
   return { clock, sockets, pool };
 };
@@ -1376,6 +1381,76 @@ describe(HostConnectionPool, () => {
     }).toStrictEqual({
       firstPass: ["first", "second"],
       secondPass: ["second", "added-during-dispatch"],
+    });
+
+    pool.dispose();
+  });
+
+  it("refreshes credentials on reconnect and auth-expired without infinite auth loops", async () => {
+    const refreshCalls: string[] = [];
+    let nextCreds: { baseUrl: string; token: string } | null = {
+      baseUrl: "http://127.0.0.1:19999",
+      token: "fresh-sidecar-token",
+    };
+
+    const { clock, sockets, pool } = createPoolHarness({
+      refreshCredentials: async (hostId) => {
+        refreshCalls.push(hostId);
+        return await Promise.resolve(nextCreds);
+      },
+    });
+
+    pool.addHost(makeProfile({ isLocal: true }));
+    const [sock1] = sockets;
+    openAndAuth(sock1, DAEMON_A_1);
+
+    // Sidecar restarts on a new port with a new token: old socket drops with abnormal close.
+    sock1?.emitClose({ code: 1006, reason: "sidecar crashed" });
+    clock.advanceBy(1000);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const [, sock2] = sockets;
+    expect({
+      refreshCount: refreshCalls.length,
+      newWsUrl: sock2?.url,
+      clientBaseUrl: pool.getClient(HOST_A_ID)?.baseUrl,
+      stateBaseUrl: pool.getHostState(HOST_A_ID)?.baseUrl,
+    }).toStrictEqual({
+      refreshCount: 1,
+      newWsUrl: "ws://127.0.0.1:19999/ws",
+      clientBaseUrl: "http://127.0.0.1:19999",
+      stateBaseUrl: "http://127.0.0.1:19999",
+    });
+
+    sock2?.emitOpen();
+    expect(sock2?.sentFrames[0]).toStrictEqual({
+      type: "auth",
+      token: "fresh-sidecar-token",
+    });
+
+    // If the refreshed credentials are ALSO rejected (4001), transition to auth-expired instead of looping.
+    nextCreds = {
+      baseUrl: "http://127.0.0.1:19999",
+      token: "still-bad-token",
+    };
+    sock2?.emitClose({ code: 4001, reason: "unauthorized" });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // One bounded auth-refresh retry allowed, then a second 4001 must terminate in auth-expired.
+    const sock3 = sockets.at(2);
+    sock3?.emitOpen();
+    sock3?.emitClose({ code: 4001, reason: "unauthorized again" });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect({
+      socketCount: sockets.length,
+      state: pool.getHostState(HOST_A_ID)?.state,
+    }).toStrictEqual({
+      socketCount: 3,
+      state: "auth-expired",
     });
 
     pool.dispose();

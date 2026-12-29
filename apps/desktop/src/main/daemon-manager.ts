@@ -41,6 +41,9 @@ export interface DaemonManagerOptions {
   startupTimeoutMs?: number;
   probeTimeoutMs?: number;
   shutdownTimeoutMs?: number;
+  maxRestartsInWindow?: number;
+  restartWindowMs?: number;
+  now?: () => number;
   fetchImpl?: typeof fetch;
   spawnImpl?: DaemonSpawnFn;
   logger?: DesktopLogger;
@@ -49,6 +52,7 @@ export interface DaemonManagerOptions {
 export interface DaemonManager {
   readonly mode: DesktopMode;
   readonly attachmentMode: DaemonAttachmentMode | null;
+  readonly currentBaseUrl: string | null;
   start: () => Promise<LocalDaemonCredentials>;
   getCredentials: () => Promise<LocalDaemonCredentials>;
   stop: () => Promise<void>;
@@ -92,6 +96,8 @@ const DEFAULT_PROD_PORT = "4310";
 const DEFAULT_STARTUP_TIMEOUT_MS = 15_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 2000;
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 12_000;
+const DEFAULT_MAX_RESTARTS_IN_WINDOW = 3;
+const DEFAULT_RESTART_WINDOW_MS = 60_000;
 const FORCE_KILL_GRACE_MS = 2000;
 const STDERR_FLUSH_TIMEOUT_MS = 300;
 const MAX_RUNTIME_JSON_BYTES = 65_536;
@@ -877,7 +883,22 @@ const terminateManagedChild = async (
   }
 
   try {
-    child.kill("SIGKILL");
+    if (process.platform === "win32" && child.pid !== undefined) {
+      const killer = spawn(
+        "taskkill",
+        ["/PID", String(child.pid), "/T", "/F"],
+        {
+          stdio: "ignore",
+          windowsHide: true,
+        }
+      );
+      killer.on("error", () => {
+        // Ignore taskkill spawn failures if process already exited.
+      });
+      await waitForChildExit(killer, FORCE_KILL_GRACE_MS);
+    } else {
+      child.kill("SIGKILL");
+    }
   } catch {
     // Process may have exited concurrently.
   }
@@ -895,10 +916,17 @@ export const createDaemonManager = (
   const probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
   const shutdownTimeoutMs =
     options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
+  const maxRestartsInWindow =
+    options.maxRestartsInWindow ?? DEFAULT_MAX_RESTARTS_IN_WINDOW;
+  const restartWindowMs = options.restartWindowMs ?? DEFAULT_RESTART_WINDOW_MS;
+  const now = options.now ?? Date.now;
   const allowedOrigins = options.allowedOrigins ?? [APP_ORIGIN];
 
   let activeChild: ChildProcess | null = null;
   let childExited = true;
+  let hasStartedManagedSidecar = false;
+  let stoppedByUser = false;
+  let restartTimestamps: number[] = [];
   let currentAttachmentMode: DaemonAttachmentMode | null = null;
   let cachedCredentials: LocalDaemonCredentials | null = null;
   let inFlightStart: Promise<LocalDaemonCredentials> | null = null;
@@ -949,6 +977,8 @@ export const createDaemonManager = (
   };
 
   const stop = async (): Promise<void> => {
+    stoppedByUser = true;
+    hasStartedManagedSidecar = false;
     stopEpoch += 1;
     startAbortController?.abort();
     if (inFlightStop !== null) {
@@ -1148,11 +1178,14 @@ export const createDaemonManager = (
         devConfig
       );
       const dataDirRuntimeFile = path.join(dataDir, "runtime.json");
+      // Gate MALTOR_DEV_RUNTIME_FILE strictly to development so production never attaches to dev runtimes.
       const initialProbeFile =
-        nonEmpty(options.devRuntimeFilePath) ??
-        nonEmpty(env.MALTOR_DEV_RUNTIME_FILE) ??
-        nonEmpty(devConfig?.runtimeFile) ??
-        dataDirRuntimeFile;
+        options.mode === "development"
+          ? (nonEmpty(options.devRuntimeFilePath) ??
+            nonEmpty(env.MALTOR_DEV_RUNTIME_FILE) ??
+            nonEmpty(devConfig?.runtimeFile) ??
+            dataDirRuntimeFile)
+          : dataDirRuntimeFile;
 
       const existingCredentials = await probeRuntimeFile(
         initialProbeFile,
@@ -1185,6 +1218,7 @@ export const createDaemonManager = (
 
       activeChild = child;
       childExited = false;
+      stoppedByUser = false;
 
       let stderrTail = "";
       child.stderr?.on("data", (chunk: Buffer | string) => {
@@ -1192,8 +1226,20 @@ export const createDaemonManager = (
           typeof chunk === "string" ? chunk : chunk.toString("utf-8");
         stderrTail = appendBoundedTail(stderrTail, redactSensitiveText(text));
       });
-      child.once("exit", () => {
+      child.once("exit", (code, signal) => {
+        if (child !== activeChild) {
+          return;
+        }
+        activeChild = null;
         childExited = true;
+        cachedCredentials = null;
+        currentAttachmentMode = null;
+        if (!stoppedByUser) {
+          options.logger?.warn("Managed maltord sidecar exited unexpectedly", {
+            code,
+            signal,
+          });
+        }
       });
 
       if (stopEpoch !== myEpoch) {
@@ -1228,6 +1274,7 @@ export const createDaemonManager = (
 
       cachedCredentials = credentials;
       currentAttachmentMode = "managed-sidecar";
+      hasStartedManagedSidecar = true;
       options.logger?.info("Started managed maltord sidecar", {
         baseUrl: credentials.baseUrl,
         daemonInstanceId: credentials.daemonInstanceId,
@@ -1241,6 +1288,7 @@ export const createDaemonManager = (
   };
 
   const start = async (): Promise<LocalDaemonCredentials> => {
+    stoppedByUser = false;
     if (inFlightStart !== null) {
       return await inFlightStart;
     }
@@ -1252,19 +1300,47 @@ export const createDaemonManager = (
   };
 
   const getCredentials = async (): Promise<LocalDaemonCredentials> => {
-    if (cachedCredentials === null) {
-      throw new Error("Local maltord daemon has not started");
+    if (
+      cachedCredentials !== null &&
+      (currentAttachmentMode !== "managed-sidecar" || !childExited)
+    ) {
+      return await Promise.resolve(cachedCredentials);
     }
-    if (currentAttachmentMode === "managed-sidecar" && childExited) {
-      throw new Error("Managed maltord sidecar is no longer running");
+
+    if (hasStartedManagedSidecar && !stoppedByUser) {
+      if (inFlightStart !== null) {
+        return await inFlightStart;
+      }
+      const currentTime = now();
+      restartTimestamps = restartTimestamps.filter(
+        (ts) => currentTime - ts < restartWindowMs
+      );
+      if (restartTimestamps.length >= maxRestartsInWindow) {
+        throw new Error(
+          `Managed maltord sidecar crashed repeatedly; restart budget exceeded (${maxRestartsInWindow} within ${restartWindowMs}ms)`
+        );
+      }
+      restartTimestamps.push(currentTime);
+      options.logger?.info(
+        "Restarting crashed managed maltord sidecar on demand",
+        {
+          attemptInWindow: restartTimestamps.length,
+          maxRestartsInWindow,
+        }
+      );
+      return await start();
     }
-    return await Promise.resolve(cachedCredentials);
+
+    throw new Error("Local maltord daemon has not started");
   };
 
   return {
     mode: options.mode,
     get attachmentMode() {
       return currentAttachmentMode;
+    },
+    get currentBaseUrl() {
+      return cachedCredentials?.baseUrl ?? null;
     },
     start,
     getCredentials,

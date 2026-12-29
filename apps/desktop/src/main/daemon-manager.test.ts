@@ -877,6 +877,111 @@ describe("daemon-manager (real maltord sidecar integration)", () => {
     await manager.stop();
     expect(manager.attachmentMode).toBeNull();
   });
+
+  it("ignores MALTOR_DEV_RUNTIME_FILE in production mode instead of attaching to dev runtimes", async () => {
+    const devDataDir = createTempDir("maltor-dm-prod-devrt-dev-");
+    const prodDataDir = createTempDir("maltor-dm-prod-devrt-prod-");
+    const external = await spawnExternalMaltord(devDataDir);
+    externals.push(external);
+
+    let spawnedInProd = false;
+    const manager = createDaemonManager({
+      mode: "production",
+      env: {
+        PATH: process.env.PATH ?? "",
+        MALTOR_DEV_RUNTIME_FILE: external.runtimeFile,
+      },
+      userDataPath: prodDataDir,
+      maltordBinaryPath: MALTORD_BIN,
+      spawnImpl: () => {
+        spawnedInProd = true;
+        return spawn(process.execPath, ["-e", "process.exit(1)"], {
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+        });
+      },
+    });
+    managers.push(manager);
+
+    await expect(manager.start()).rejects.toThrow(/maltord/iu);
+    expect({
+      spawnedInProd,
+      attachmentMode: manager.attachmentMode,
+    }).toStrictEqual({
+      spawnedInProd: true,
+      attachmentMode: null,
+    });
+  });
+
+  it("recovers on-demand after managed sidecar crash and trips circuit breaker after restart budget", async () => {
+    const dataDir = createTempDir("maltor-dm-crash-");
+    let nowMs = 1000;
+    let spawnCount = 0;
+    const spawnedChildren: ChildProcess[] = [];
+
+    const manager = createDaemonManager({
+      mode: "production",
+      env: { PATH: process.env.PATH ?? "" },
+      userDataPath: dataDir,
+      maltordBinaryPath: MALTORD_BIN,
+      maxRestartsInWindow: 2,
+      restartWindowMs: 60_000,
+      now: () => nowMs,
+      spawnImpl: (command, args, spawnOptions) => {
+        spawnCount += 1;
+        const child = spawn(command, args, spawnOptions);
+        spawnedChildren.push(child);
+        return child;
+      },
+    });
+    managers.push(manager);
+
+    const creds1 = await manager.start();
+    expect(manager.currentBaseUrl).toBe(creds1.baseUrl);
+
+    const [child0] = spawnedChildren;
+    if (child0 === undefined) {
+      throw new Error("Expected first spawned sidecar");
+    }
+    child0.kill("SIGKILL");
+    await waitUntilChildExits(child0, 5000);
+    await delay(30);
+    expect(manager.currentBaseUrl).toBeNull();
+
+    const creds2 = await manager.getCredentials();
+    expect({
+      spawnCount,
+      differentInstance: creds2.daemonInstanceId !== creds1.daemonInstanceId,
+      currentBaseUrl: manager.currentBaseUrl,
+    }).toStrictEqual({
+      spawnCount: 2,
+      differentInstance: true,
+      currentBaseUrl: creds2.baseUrl,
+    });
+
+    nowMs += 5000;
+    const [, child1] = spawnedChildren;
+    if (child1 === undefined) {
+      throw new Error("Expected second spawned sidecar");
+    }
+    child1.kill("SIGKILL");
+    await waitUntilChildExits(child1, 5000);
+    await delay(30);
+    const creds3 = await manager.getCredentials();
+    expect(creds3.daemonInstanceId).not.toBe(creds2.daemonInstanceId);
+
+    nowMs += 5000;
+    const child2 = spawnedChildren.at(2);
+    if (child2 === undefined) {
+      throw new Error("Expected third spawned sidecar");
+    }
+    child2.kill("SIGKILL");
+    await waitUntilChildExits(child2, 5000);
+    await delay(30);
+    await expect(manager.getCredentials()).rejects.toThrow(
+      /restart budget|crashed repeatedly/iu
+    );
+  });
 });
 
 describe("daemon-manager sidecar host and port resolution", () => {

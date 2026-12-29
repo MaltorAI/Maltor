@@ -127,7 +127,7 @@ export class ContractClientError extends Error {
 }
 
 export interface CreateHostApiClientOptions {
-  baseUrl: string;
+  baseUrl: string | (() => string);
   token: string | (() => string);
   fetch?: FetchFn;
   headers?: Record<string, string>;
@@ -292,7 +292,12 @@ const unwrapValidatedResponse = <TSchema extends z.ZodType>(
 export const createHostApiClient = (
   options: CreateHostApiClientOptions
 ): HostApiClient => {
-  const baseUrl = normalizeHttpBaseUrl(options.baseUrl);
+  const baseUrlSource = options.baseUrl;
+  const resolveBaseUrl = (): string =>
+    normalizeHttpBaseUrl(
+      typeof baseUrlSource === "function" ? baseUrlSource() : baseUrlSource
+    );
+  let activeBaseUrl = resolveBaseUrl();
   const tokenSource = options.token;
   const resolveToken =
     typeof tokenSource === "function" ? tokenSource : (): string => tokenSource;
@@ -300,7 +305,7 @@ export const createHostApiClient = (
     options.generateIdempotencyKey ?? createIdempotencyKey;
 
   const client = createClient({
-    baseUrl,
+    baseUrl: activeBaseUrl,
     auth: () => {
       const token = resolveToken().trim();
       return token.length > 0 ? token : undefined;
@@ -315,11 +320,19 @@ export const createHostApiClient = (
     operation: string,
     schema: TSchema,
     request: (cfg: typeof auth) => Promise<SdkFieldsResult<unknown, unknown>>
-  ): Promise<z.infer<TSchema>> =>
-    unwrapValidatedResponse(operation, schema, await request(auth));
+  ): Promise<z.infer<TSchema>> => {
+    const nextBaseUrl = resolveBaseUrl();
+    if (nextBaseUrl !== activeBaseUrl) {
+      activeBaseUrl = nextBaseUrl;
+      client.setConfig({ baseUrl: activeBaseUrl });
+    }
+    return unwrapValidatedResponse(operation, schema, await request(auth));
+  };
 
   return {
-    baseUrl,
+    get baseUrl() {
+      return resolveBaseUrl();
+    },
     system: {
       health: async () =>
         await invoke(

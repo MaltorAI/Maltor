@@ -103,12 +103,10 @@ impl StartArgs {
 
 #[derive(Debug, Clone, Args)]
 struct McpBridgeArgs {
-    /// Loopback HTTP MCP endpoint URL (e.g. http://127.0.0.1:4310/mcp)
+    /// Loopback HTTP MCP endpoint URL (e.g. http://127.0.0.1:4310/mcp).
+    /// Pass the optional Bearer token strictly via the `MALTOR_MCP_TOKEN` environment variable.
     #[arg(long, value_parser = parse_loopback_mcp_url_arg)]
     url: String,
-    /// Optional Bearer token for authenticating to /mcp
-    #[arg(long)]
-    token: Option<String>,
 }
 
 fn parse_env_mode_arg(raw: &str) -> Result<DaemonEnvMode, String> {
@@ -140,7 +138,7 @@ pub struct StartCliOptions {
 #[derive(Debug)]
 pub enum CliCommand {
     Start(StartCliOptions),
-    McpBridge { url: String, token: Option<String> },
+    McpBridge { url: String },
 }
 
 /// Parses an explicit argument vector (including argv[0]) into a [`CliCommand`].
@@ -154,7 +152,6 @@ where
         Some(CliSubcommand::Start(start_args)) => CliCommand::Start(start_args.into_cli_options()),
         Some(CliSubcommand::McpBridge(bridge_args)) => CliCommand::McpBridge {
             url: bridge_args.url,
-            token: bridge_args.token,
         },
         None => CliCommand::Start(parsed.start.into_cli_options()),
     };

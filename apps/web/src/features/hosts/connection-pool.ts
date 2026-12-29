@@ -87,6 +87,30 @@ export class HostConnectionPool {
 
     this.corePool = new CoreHostConnectionPool({
       ...coreOptions,
+      refreshCredentials: async (hostId) => {
+        const current = this.corePool.getHostState(hostId);
+        if (current?.isLocal !== true) {
+          return null;
+        }
+        const desktopBridge = getDesktopBridge();
+        if (desktopBridge === undefined) {
+          return null;
+        }
+        try {
+          const rawCredentials =
+            await desktopBridge.getLocalDaemonCredentials();
+          const parsed = LocalDaemonCredentialsSchema.safeParse(rawCredentials);
+          if (!parsed.success) {
+            return null;
+          }
+          return {
+            baseUrl: parsed.data.baseUrl,
+            token: parsed.data.token,
+          };
+        } catch {
+          return null;
+        }
+      },
       initialVisible: !this.isDocumentHidden(),
       initialOnline,
     });

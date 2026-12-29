@@ -320,6 +320,7 @@ export const classifyPopupUrl = (
 export const buildDesktopCsp = (options: {
   isDev: boolean;
   devOrigin?: string | null;
+  daemonOrigin?: string | null;
 }): string => {
   const normalizedDevOrigin = options.isDev
     ? normalizeExactOrigin(options.devOrigin)
@@ -333,11 +334,42 @@ export const buildDesktopCsp = (options: {
       ? null
       : devHttpOrigin.replace(/^http:/u, "ws:").replace(/^https:/u, "wss:");
 
+  const normalizedDaemonOrigin = options.isDev
+    ? null
+    : normalizeExactOrigin(options.daemonOrigin);
+  const daemonHttpOrigin =
+    normalizedDaemonOrigin !== null && normalizedDaemonOrigin !== APP_ORIGIN
+      ? normalizedDaemonOrigin
+      : null;
+  const daemonWsOrigin =
+    daemonHttpOrigin === null
+      ? null
+      : daemonHttpOrigin.replace(/^http:/u, "ws:").replace(/^https:/u, "wss:");
+
   const devTokens = devHttpOrigin === null ? [] : [devHttpOrigin];
   const connectDevTokens = [
     ...(devHttpOrigin === null ? [] : [devHttpOrigin]),
     ...(devWsOrigin === null ? [] : [devWsOrigin]),
   ];
+
+  const loopbackImgTokens =
+    daemonHttpOrigin === null
+      ? ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
+      : [daemonHttpOrigin];
+  const loopbackConnectTokens =
+    daemonHttpOrigin === null
+      ? [
+          "http://127.0.0.1:*",
+          "http://localhost:*",
+          "http://[::1]:*",
+          "ws://127.0.0.1:*",
+          "ws://localhost:*",
+          "ws://[::1]:*",
+        ]
+      : [
+          daemonHttpOrigin,
+          ...(daemonWsOrigin === null ? [] : [daemonWsOrigin]),
+        ];
 
   const defaultSrc = ["'self'", APP_ORIGIN, ...devTokens];
   const scriptSrc = options.isDev
@@ -349,9 +381,7 @@ export const buildDesktopCsp = (options: {
     "data:",
     "blob:",
     "https:",
-    "http://127.0.0.1:*",
-    "http://localhost:*",
-    "http://[::1]:*",
+    ...loopbackImgTokens,
     ...devTokens,
   ];
   const fontSrc = ["'self'", "data:", ...devTokens];
@@ -359,12 +389,7 @@ export const buildDesktopCsp = (options: {
   const connectSrc = [
     "'self'",
     APP_ORIGIN,
-    "http://127.0.0.1:*",
-    "http://localhost:*",
-    "http://[::1]:*",
-    "ws://127.0.0.1:*",
-    "ws://localhost:*",
-    "ws://[::1]:*",
+    ...loopbackConnectTokens,
     "https:",
     "wss:",
     ...connectDevTokens,
@@ -383,6 +408,38 @@ export const buildDesktopCsp = (options: {
     `worker-src ${workerSrc.join(" ")}`,
     `connect-src ${connectSrc.join(" ")}`,
   ].join("; ");
+};
+
+export interface SessionPermissionGuardTarget {
+  setPermissionRequestHandler: (
+    handler:
+      | ((
+          webContents: unknown,
+          permission: string,
+          respond: (permissionGranted: boolean) => void
+        ) => void)
+      | null
+  ) => void;
+  setPermissionCheckHandler?: (
+    handler: ((webContents: unknown, permission: string) => boolean) | null
+  ) => void;
+  setDevicePermissionHandler?: (
+    handler: ((details: unknown) => boolean) | null
+  ) => void;
+}
+
+/**
+ * Installs deny-by-default Electron session permission handlers across all Web APIs.
+ * Voice/microphone input will opt in selectively when dictation is wired into `apps/web`.
+ */
+export const installSessionPermissionGuards = (
+  targetSession: SessionPermissionGuardTarget
+): void => {
+  targetSession.setPermissionRequestHandler((_wc, _permission, respond) => {
+    respond(false);
+  });
+  targetSession.setPermissionCheckHandler?.(() => false);
+  targetSession.setDevicePermissionHandler?.(() => false);
 };
 
 export const redactSensitiveText = (input: string): string =>

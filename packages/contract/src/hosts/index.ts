@@ -25,6 +25,8 @@ export type {
   HostStateListener,
   PoolSnapshotListener,
   PtyOutputListener,
+  RefreshedHostCredentials,
+  RefreshHostCredentialsFn,
   ResyncReason,
   SystemEchoOutput,
   ThreadEventListener,

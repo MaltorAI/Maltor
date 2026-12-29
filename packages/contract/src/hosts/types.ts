@@ -97,6 +97,15 @@ export interface ConnectionClock {
   setInterval: (callback: () => void, intervalMs: number) => CancelTimer;
 }
 
+export interface RefreshedHostCredentials {
+  readonly baseUrl: string;
+  readonly token: string;
+}
+
+export type RefreshHostCredentialsFn = (
+  hostId: HostId
+) => Promise<RefreshedHostCredentials | null>;
+
 export type HostStateListener = (state: HostLiveState) => void;
 
 export type PoolSnapshotListener = (snapshot: HostPoolSnapshot) => void;
