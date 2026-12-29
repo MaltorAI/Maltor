@@ -106,12 +106,15 @@ impl IntoResponse for TransportError {
                 retryable: false,
                 details: None,
             },
-            Self::Io(err) => DomainErrorEnvelope {
-                code: ErrorCode::InternalError,
-                message: err.to_string(),
-                retryable: false,
-                details: None,
-            },
+            Self::Io(err) => {
+                tracing::error!(error = %err, "transport I/O error");
+                DomainErrorEnvelope {
+                    code: ErrorCode::InternalError,
+                    message: "Internal transport I/O error".to_owned(),
+                    retryable: false,
+                    details: None,
+                }
+            }
         };
         let status = error_code_status(envelope.code);
         (status, Json(envelope)).into_response()
@@ -143,5 +146,19 @@ mod tests {
         for (code, expected) in cases {
             assert_eq!(error_code_status(code), expected);
         }
+    }
+
+    #[tokio::test]
+    async fn io_error_into_response_sanitizes_raw_os_paths_in_500_envelope() {
+        let resp = TransportError::Io(std::io::Error::other(
+            "/private/var/secret/maltor.sqlite: errno 13",
+        ))
+        .into_response();
+        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = axum::body::to_bytes(resp.into_body(), 4096).await.unwrap();
+        let envelope: DomainErrorEnvelope = serde_json::from_slice(&body).unwrap();
+        assert_eq!(envelope.code, ErrorCode::InternalError);
+        assert!(!envelope.message.contains("/private/var/secret"));
+        assert!(!envelope.message.contains("errno 13"));
     }
 }

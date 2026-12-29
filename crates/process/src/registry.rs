@@ -583,6 +583,18 @@ impl ProcessRegistry {
         })
     }
 
+    /// Spawns a managed child process off Tokio worker threads so blocking path
+    /// canonicalization and OS incarnation probing never stall the async runtime.
+    pub async fn spawn_async(&self, spec: ManagedSpawnSpec) -> Result<ManagedChild, ProcessError> {
+        let registry = self.clone();
+        tokio::task::spawn_blocking(move || registry.spawn(spec))
+            .await
+            .map_err(|err| ProcessError::SpawnFailed {
+                command: "spawn_blocking".to_owned(),
+                source: io::Error::other(err.to_string()),
+            })?
+    }
+
     /// Number of tracked children whose leader process has not yet exited.
     #[must_use]
     pub fn active_count(&self) -> usize {

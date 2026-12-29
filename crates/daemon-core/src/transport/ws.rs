@@ -228,7 +228,7 @@ impl WsHubInner {
         buffer.latest_seq = buffer.latest_seq.saturating_add(1);
         let seq = buffer.latest_seq;
         let event_id =
-            EventId::new(Uuid::new_v4().to_string()).unwrap_or_else(|_| fallback_event_id(seq));
+            EventId::new(Uuid::new_v4().to_string()).unwrap_or_else(|_| EventId::from_seq(seq));
         let envelope = WsServerEventEnvelope {
             daemon_instance_id: self.state.daemon_instance_id.clone(),
             stream: channel,
@@ -913,19 +913,6 @@ async fn send_auth_error_and_close(ws_tx: &mut SplitSink<WebSocket, Message>, me
         .await;
     let _ = ws_tx.flush().await;
     let _ = ws_tx.close().await;
-}
-
-fn fallback_event_id(seq: u64) -> EventId {
-    // Bounded ASCII fallback when constructing a synthetic EventId (unreachable in practice because
-    // UUID v4 strings are always 36 ASCII characters).
-    match EventId::new(format!("evt-{seq}")) {
-        Ok(id) => id,
-        Err(_) => {
-            // `serde_json::from_str` on a static valid literal only runs if `evt-{seq}` failed,
-            // which cannot happen for `u64` (<= 24 chars <= 128).
-            serde_json::from_str("\"evt-fallback\"").unwrap_or_else(|_| unreachable!())
-        }
-    }
 }
 
 #[cfg(test)]

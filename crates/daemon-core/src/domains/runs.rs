@@ -908,9 +908,21 @@ impl RunsCoordinator {
                 }
                 if let Some(mapped) =
                     map_canonical_event(&ev, &drain_tid, &drain_turn_id, &drain_run_id)
-                    && let Ok(persisted) = drain_storage.append_event(mapped).await
                 {
-                    let _ = drain_bus.send(DomainBroadcastEvent::ThreadEvent(persisted));
+                    match drain_storage.append_event(mapped).await {
+                        Ok(persisted) => {
+                            let _ = drain_bus.send(DomainBroadcastEvent::ThreadEvent(persisted));
+                        }
+                        Err(err) => {
+                            tracing::error!(
+                                thread_id = %drain_tid,
+                                turn_id = %drain_turn_id,
+                                run_id = %drain_run_id,
+                                error = %err,
+                                "failed to persist streamed thread event"
+                            );
+                        }
+                    }
                 }
             }
             (accumulated, last_error)
@@ -1006,7 +1018,7 @@ impl RunsCoordinator {
             clamp_chars(stop_reason.trim(), 128)
         };
 
-        let _ = self
+        if let Err(err) = self
             .storage
             .update_assistant_turn(
                 assistant_turn_id,
@@ -1016,18 +1028,35 @@ impl RunsCoordinator {
                     completed_at: Some(Some(completed_at.clone())),
                 },
             )
-            .await;
-        let _ = self
+            .await
+        {
+            tracing::error!(
+                thread_id = %thread_id,
+                turn_id = %assistant_turn_id,
+                run_id = %run_id,
+                error = %err,
+                "failed to persist completed assistant turn"
+            );
+        }
+        if let Err(err) = self
             .storage
             .update_thread_status(thread_id, final_thread_status, &completed_at)
-            .await;
+            .await
+        {
+            tracing::error!(
+                thread_id = %thread_id,
+                run_id = %run_id,
+                error = %err,
+                "failed to persist completed thread status"
+            );
+        }
 
         // Release active slot BEFORE emitting `turn.completed` so subscribers reacting
         // immediately can start the next turn without a false `Conflict`.
         self.release_active_slot(thread_id, run_id);
 
-        if let Ok(event_id) = EventId::new(format!("evt-{}", Uuid::new_v4()))
-            && let Ok(persisted) = self
+        if let Ok(event_id) = EventId::new(format!("evt-{}", Uuid::new_v4())) {
+            match self
                 .storage
                 .append_event(AppendThreadEventInput {
                     id: event_id,
@@ -1041,10 +1070,22 @@ impl RunsCoordinator {
                     }),
                 })
                 .await
-        {
-            let _ = self
-                .event_bus
-                .send(DomainBroadcastEvent::ThreadEvent(persisted));
+            {
+                Ok(persisted) => {
+                    let _ = self
+                        .event_bus
+                        .send(DomainBroadcastEvent::ThreadEvent(persisted));
+                }
+                Err(err) => {
+                    tracing::error!(
+                        thread_id = %thread_id,
+                        turn_id = %assistant_turn_id,
+                        run_id = %run_id,
+                        error = %err,
+                        "failed to persist turn.completed event"
+                    );
+                }
+            }
         }
     }
 
@@ -1085,7 +1126,7 @@ impl RunsCoordinator {
             clamp_chars(&message, 4096)
         };
 
-        let _ = self
+        if let Err(err) = self
             .storage
             .update_assistant_turn(
                 assistant_turn_id,
@@ -1095,16 +1136,33 @@ impl RunsCoordinator {
                     completed_at: Some(Some(failed_at.clone())),
                 },
             )
-            .await;
-        let _ = self
+            .await
+        {
+            tracing::error!(
+                thread_id = %thread_id,
+                turn_id = %assistant_turn_id,
+                run_id = %run_id,
+                error = %err,
+                "failed to persist failed assistant turn"
+            );
+        }
+        if let Err(err) = self
             .storage
             .update_thread_status(thread_id, final_thread_status, &failed_at)
-            .await;
+            .await
+        {
+            tracing::error!(
+                thread_id = %thread_id,
+                run_id = %run_id,
+                error = %err,
+                "failed to persist failed thread status"
+            );
+        }
 
         self.release_active_slot(thread_id, run_id);
 
-        if let Ok(event_id) = EventId::new(format!("evt-{}", Uuid::new_v4()))
-            && let Ok(persisted) = self
+        if let Ok(event_id) = EventId::new(format!("evt-{}", Uuid::new_v4())) {
+            match self
                 .storage
                 .append_event(AppendThreadEventInput {
                     id: event_id,
@@ -1118,10 +1176,22 @@ impl RunsCoordinator {
                     }),
                 })
                 .await
-        {
-            let _ = self
-                .event_bus
-                .send(DomainBroadcastEvent::ThreadEvent(persisted));
+            {
+                Ok(persisted) => {
+                    let _ = self
+                        .event_bus
+                        .send(DomainBroadcastEvent::ThreadEvent(persisted));
+                }
+                Err(err) => {
+                    tracing::error!(
+                        thread_id = %thread_id,
+                        turn_id = %assistant_turn_id,
+                        run_id = %run_id,
+                        error = %err,
+                        "failed to persist turn.failed event"
+                    );
+                }
+            }
         }
     }
 }

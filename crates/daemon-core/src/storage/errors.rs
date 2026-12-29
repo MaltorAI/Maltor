@@ -51,18 +51,24 @@ impl StorageError {
                 retryable: true,
                 details: None,
             }),
-            Self::Migration(msg) => DomainError::new(DomainErrorEnvelope {
-                code: ErrorCode::InternalError,
-                message: format!("Database migration error: {msg}"),
-                retryable: false,
-                details: None,
-            }),
-            Self::Io(err) => DomainError::new(DomainErrorEnvelope {
-                code: ErrorCode::InternalError,
-                message: format!("Database I/O error: {err}"),
-                retryable: false,
-                details: None,
-            }),
+            Self::Migration(msg) => {
+                tracing::error!(error = %msg, "database migration error");
+                DomainError::new(DomainErrorEnvelope {
+                    code: ErrorCode::InternalError,
+                    message: "Database migration error".to_owned(),
+                    retryable: false,
+                    details: None,
+                })
+            }
+            Self::Io(err) => {
+                tracing::error!(error = %err, "database I/O error");
+                DomainError::new(DomainErrorEnvelope {
+                    code: ErrorCode::InternalError,
+                    message: "Database I/O error".to_owned(),
+                    retryable: false,
+                    details: None,
+                })
+            }
         }
     }
 
@@ -195,5 +201,19 @@ mod tests {
             assert_eq!(env.code, ErrorCode::DaemonUnavailable);
             assert!(env.retryable);
         }
+    }
+
+    #[test]
+    fn to_domain_error_sanitizes_internal_io_and_migration_details() {
+        let io_err = StorageError::Io(std::io::Error::other("/Users/secret/db.sqlite: EACCES"));
+        let io_domain = io_err.to_domain_error();
+        assert_eq!(io_domain.envelope.code, ErrorCode::InternalError);
+        assert!(!io_domain.envelope.message.contains("/Users/secret"));
+        assert!(!io_domain.envelope.message.contains("EACCES"));
+
+        let mig_err = StorageError::Migration("SQL syntax near /secret/table".to_owned());
+        let mig_domain = mig_err.to_domain_error();
+        assert_eq!(mig_domain.envelope.code, ErrorCode::InternalError);
+        assert!(!mig_domain.envelope.message.contains("/secret/table"));
     }
 }

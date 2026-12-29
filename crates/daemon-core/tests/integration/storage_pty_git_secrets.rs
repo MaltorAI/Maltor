@@ -446,7 +446,10 @@ async fn class4_migration_backup_wal_reopen_orphan_recovery_and_secret_reopen() 
             .unwrap();
     assert!(v2_report.applied);
     assert_eq!(v2_report.previous_version, 1);
-    assert_eq!(v2_report.current_version, 2);
+    assert_eq!(
+        v2_report.current_version,
+        maltor_daemon_core::storage::LATEST_SCHEMA_VERSION
+    );
     let backup = v2_report.backup_path.expect("pre-migration backup created");
     assert!(backup.exists());
 

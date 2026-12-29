@@ -64,7 +64,7 @@ describe("MSW OpenAPI v1 handlers with HostApiClient", () => {
     }).toStrictEqual({
       healthOk: true,
       runtimeVersion: "v24.15.0",
-      ptyCapability: true,
+      ptyCapability: false,
       echoKey,
       storedEcho: echo1,
       replayMatches: echo1,

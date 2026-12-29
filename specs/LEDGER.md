@@ -10,6 +10,9 @@
 - **WAVE-6** — `apps/mobile` (Expo) 手机原生伴侣（Phase 6A：`X25519` 扫码直连、`exp.host` 脱敏锁屏审批与灵动岛、国行保活与微信/企微/飞书通知；Phase 6B：Cloudflare Workers + Durable Objects 零知识 E2EE 中继；立项前需拆出独立现行规格；背景参考 [archive/RUST-TAURI-MIGRATION.md](./archive/RUST-TAURI-MIGRATION.md)，前置：WAVE-4）
 - **IDEA-01** — 双语 Release Notes 与 App 内变更日志（发版维护中英双语摘要，GitHub Release 展示中英对照，App 内更新弹窗/What's New 按 `i18n.language` 渲染，不向 `main` 反向写回）
 - **IDEA-02** — 主题 CSS 构建生成单真源（从 TS 主题包直接生成 `tokens.generated.css` 供 `globals.css` 导入，顺手移除 `packages/ui/src/theme/contrast.ts` 中 190 行 `parseGlobalsCssTokens` 正则解析器）
+- **FEAT-PTY-HOST** — 集成终端 / PTY 完整闭环（对标 Zed / VS Code：`ptyHost` 多会话控制面 `create`/`write`/`resize`/`destroy`、scrollback 持久重连、OSC 7/133 shell 集成、前端 `terminal.onData` 接线与恢复 `capabilities.pty = true`）
+- **FEAT-VOICE-PERMS** — 语音输入接入权限与 macOS Entitlement（在语音输入正式接入 `apps/web` 的批次，将 Electron Session 权限由全拒止改为按需放行音频 `media`，并补齐 macOS `com.apple.security.device.audio-input` entitlement 与 `NSMicrophoneUsageDescription`）
+- **FEAT-DAEMON-SERVICE** — 可选后台常驻服务模式（`maltord service install/uninstall` 封装 `launchd` / `systemd --user`，服务 WAVE-6 手机随时远程直连；桌面端保持默认极简子进程托管，检测到服务时沿用 `attached-external` 无感附着）
 
 ## 2. Active
 

@@ -596,11 +596,44 @@ async fn finish_startup_with_lock_and_storage(
     storage: StorageClient,
     options: MaltordLaunchOptions,
 ) -> Result<RunningMaltord, MaltordError> {
-    let _recovery =
-        run_startup_recovery(&storage, &[], DEFAULT_KILL_GRACE, &daemon_instance_id).await?;
+    let persisted_orphans = storage.list_managed_processes().await?;
+    let recovery = run_startup_recovery(
+        &storage,
+        &persisted_orphans,
+        DEFAULT_KILL_GRACE,
+        &daemon_instance_id,
+    )
+    .await?;
+    for swept in &recovery.swept_processes {
+        if let Err(err) = storage.delete_managed_process(&swept.spawn_token).await {
+            tracing::warn!(
+                pid = swept.pid,
+                spawn_token = %swept.spawn_token,
+                error = %err,
+                "failed to remove swept managed process record"
+            );
+        }
+        match &swept.outcome {
+            Ok(outcome) => tracing::info!(
+                pid = swept.pid,
+                spawn_token = %swept.spawn_token,
+                outcome = ?outcome,
+                "startup orphan process sweep completed"
+            ),
+            Err(err) => tracing::warn!(
+                pid = swept.pid,
+                spawn_token = %swept.spawn_token,
+                error = %err,
+                "startup orphan process sweep failed"
+            ),
+        }
+    }
 
     let process_registry = ProcessRegistry::new();
-    let spawner = Arc::new(RegistryAgentSpawner::new(process_registry.clone()));
+    let spawner = Arc::new(RegistryAgentSpawner::with_storage(
+        process_registry.clone(),
+        storage.clone(),
+    ));
     let pty_pool = PtyPool::new(PtyPoolOptions::default());
     let token_store = Arc::new(TokenStore::new(config.auth_token.clone())?);
     let launch_resolver = options
@@ -647,7 +680,8 @@ async fn finish_startup_with_lock_and_storage(
     let capabilities = SystemCapabilities {
         acp_v1: true,
         mcp_streamable_http: true,
-        pty: true,
+        // Keep `pty: false` until the full Zed/VS Code-grade PTY control plane lands (specs/LEDGER.md Inbox).
+        pty: false,
         web_static: options.fallback_router.is_some(),
     };
 
@@ -1321,5 +1355,55 @@ mod tests {
         );
         assert!(!non_loopback_dir.path().join("maltord.lock").exists());
         assert!(!non_loopback_dir.path().join("runtime.json").exists());
+    }
+
+    #[tokio::test]
+    async fn startup_sweeps_persisted_managed_processes_and_reports_honest_pty_capability() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("maltor.sqlite");
+        let (seed_storage, _) = StorageClient::open(StorageOpenOptions::file(&db_path))
+            .await
+            .unwrap();
+        seed_storage
+            .record_managed_process(
+                maltor_process::ProcessIncarnation {
+                    pid: 999_999_999,
+                    pgid: Some(999_999_999),
+                    executable: PathBuf::from("/nonexistent/orphan-agent"),
+                    started_at_unix_ms: 1_700_000_000_000,
+                    spawn_token: "stale-orphan-token".to_owned(),
+                },
+                "2026-12-28T00:00:00Z",
+            )
+            .await
+            .unwrap();
+        seed_storage.close().await.unwrap();
+
+        let daemon = start_maltord(MaltordLaunchOptions {
+            mode: Some(DaemonEnvMode::Test),
+            host: Some("127.0.0.1".to_owned()),
+            port: Some(0),
+            data_dir: Some(dir.path().to_path_buf()),
+            ..Default::default()
+        })
+        .await
+        .expect("start_maltord sweeps stale managed_processes rows");
+
+        assert!(!daemon.state().capabilities.pty);
+        let report = daemon.stop().await;
+        assert!(report.all_succeeded(), "shutdown errors: {report:?}");
+
+        let (check_storage, _) = StorageClient::open(StorageOpenOptions::file(&db_path))
+            .await
+            .unwrap();
+        assert!(
+            check_storage
+                .list_managed_processes()
+                .await
+                .unwrap()
+                .is_empty(),
+            "swept managed_processes row must be cleared during startup recovery"
+        );
+        check_storage.close().await.unwrap();
     }
 }

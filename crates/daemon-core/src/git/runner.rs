@@ -181,9 +181,10 @@ impl GitCommandRunner for ManagedProcessGitRunner {
                     stderr: StdioStream::Piped,
                 });
 
-            let mut child = self
-                .spawner
-                .spawn(spawn_spec)
+            let spawner = Arc::clone(&self.spawner);
+            let mut child = tokio::task::spawn_blocking(move || spawner.spawn(spawn_spec))
+                .await
+                .map_err(|err| GitError::Io(std::io::Error::other(err.to_string())))?
                 .map_err(|err| GitError::Io(std::io::Error::other(err.to_string())))?;
 
             let (stdout_task, stdout_buf) =

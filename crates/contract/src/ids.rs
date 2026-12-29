@@ -91,6 +91,15 @@ define_bounded_id!(DaemonInstanceId, "DaemonInstanceId");
 define_bounded_id!(SessionId, "SessionId");
 define_bounded_id!(RunId, "RunId");
 define_bounded_id!(EventId, "EventId");
+
+impl EventId {
+    /// Constructs a deterministic, infallible fallback `EventId` from a numeric sequence.
+    /// `"evt-{u64}"` is always 5..=24 ASCII non-whitespace characters, strictly within `1..=128`.
+    #[must_use]
+    pub fn from_seq(seq: u64) -> Self {
+        Self(format!("evt-{seq}"))
+    }
+}
 define_bounded_id!(IdempotencyKey, "IdempotencyKey");
 define_bounded_id!(ProjectId, "ProjectId");
 define_bounded_id!(ThreadId, "ThreadId");

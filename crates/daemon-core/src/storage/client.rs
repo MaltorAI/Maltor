@@ -257,6 +257,17 @@ impl StorageClient {
         pub async fn recover_orphaned_state(&self, recovered_at: &str, denial_reason: &str) -> Result<OrphanRecoveryReport, StorageError>
             where let recovered_at = recovered_at.to_owned(); let denial_reason = denial_reason.to_owned();
             => |conn| records::recover_orphaned_state(conn, &recovered_at, &denial_reason);
+
+        pub async fn record_managed_process(&self, incarnation: maltor_process::ProcessIncarnation, created_at: &str) -> Result<(), StorageError>
+            where let created_at = created_at.to_owned();
+            => |conn| records::record_managed_process(conn, &incarnation, &created_at);
+
+        pub async fn list_managed_processes(&self) -> Result<Vec<maltor_process::ProcessIncarnation>, StorageError>
+            => |conn| records::list_managed_processes(conn);
+
+        pub async fn delete_managed_process(&self, spawn_token: &str) -> Result<bool, StorageError>
+            where let spawn_token = spawn_token.to_owned();
+            => |conn| records::delete_managed_process(conn, &spawn_token);
     }
 
     async fn run<T, F>(&self, op: F) -> Result<T, StorageError>
@@ -365,7 +376,10 @@ mod tests {
                 .expect("v2 upgrade succeeds");
         assert!(v2_report.applied);
         assert_eq!(v2_report.previous_version, 1);
-        assert_eq!(v2_report.current_version, 2);
+        assert_eq!(
+            v2_report.current_version,
+            crate::storage::LATEST_SCHEMA_VERSION
+        );
 
         let backup_path = v2_report
             .backup_path
@@ -584,5 +598,27 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[tokio::test]
+    async fn persists_and_clears_managed_process_incarnations_in_schema_v3() {
+        let client = StorageClient::open_in_memory().await.unwrap();
+        let inc = maltor_process::ProcessIncarnation {
+            pid: 4242,
+            pgid: Some(4242),
+            executable: PathBuf::from("/usr/bin/env"),
+            started_at_unix_ms: 1_700_000_000_123,
+            spawn_token: "tok-orphan-1".to_owned(),
+        };
+
+        client
+            .record_managed_process(inc.clone(), "2026-12-28T00:00:00Z")
+            .await
+            .unwrap();
+        let listed = client.list_managed_processes().await.unwrap();
+        assert_eq!(listed, vec![inc]);
+
+        assert!(client.delete_managed_process("tok-orphan-1").await.unwrap());
+        assert!(client.list_managed_processes().await.unwrap().is_empty());
     }
 }

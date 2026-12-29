@@ -359,9 +359,14 @@ async fn serve_from_directory(
         Ok(DirectoryLookup::Missing) => {
             TransportError::not_found("Asset not found").into_response()
         }
-        Ok(DirectoryLookup::IoError(msg)) => TransportError::internal_error(msg).into_response(),
-        Err(err) => TransportError::internal_error(format!("static file worker failed: {err}"))
-            .into_response(),
+        Ok(DirectoryLookup::IoError(msg)) => {
+            tracing::error!(error = %msg, "failed to read static web asset");
+            TransportError::internal_error("Failed to serve static asset").into_response()
+        }
+        Err(err) => {
+            tracing::error!(error = %err, "static file worker join failed");
+            TransportError::internal_error("Failed to serve static asset").into_response()
+        }
     }
 }
 

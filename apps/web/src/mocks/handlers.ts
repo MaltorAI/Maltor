@@ -461,7 +461,7 @@ const createHostHandlers = (host: MockHostConfig) => {
           capabilities: {
             acpV1: true,
             mcpStreamableHttp: true,
-            pty: true,
+            pty: false,
             webStatic: true,
           },
         })

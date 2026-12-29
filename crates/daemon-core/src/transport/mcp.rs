@@ -119,9 +119,10 @@ struct McpRouteState {
 /// `OriginHostPolicy` + primary/per-session Bearer authentication.
 pub fn build_mcp_router(state: MaltordState) -> Router {
     let instance_id = state.daemon_instance_id.clone();
-    // Stateless JSON-first Streamable HTTP allows both full `initialize -> notifications/initialized
-    // -> tools/call` sessions and single-POST `tools/call` calls, while `OriginHostPolicy` acts as
-    // the single authoritative Host/Origin guard ahead of `rmcp`.
+    // SECURITY INVARIANT: `rmcp`'s built-in host/origin checks are disabled ONLY because
+    // `handle_mcp_request` unconditionally executes `validate_host_origin` before delegating
+    // to `mcp.service`, and `build_transport_router_with_ws_hub` also wraps `/mcp` in
+    // `apply_security_layer`. Never mount `StreamableHttpService` directly without that guard.
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)

@@ -11,17 +11,42 @@ use maltor_agents::{
 };
 use maltor_process::{ManagedSpawnSpec, ProcessRegistry, StdioConfig};
 
+use crate::storage::StorageClient;
+use crate::time::now_utc_iso8601;
+
 /// Adapts a [`ProcessRegistry`] into a [`maltor_agents::ProcessSpawner`] so agent CLI
-/// subprocesses inherit detached POSIX process-group / Win32 Job-Object reaping.
-#[derive(Debug, Clone, Default)]
+/// subprocesses inherit detached POSIX process-group / Win32 Job-Object reaping and
+/// persist their PID incarnation across daemon crashes when storage is attached.
+#[derive(Clone, Default)]
 pub struct RegistryAgentSpawner {
     registry: ProcessRegistry,
+    storage: Option<StorageClient>,
+}
+
+impl std::fmt::Debug for RegistryAgentSpawner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RegistryAgentSpawner")
+            .field("registry", &self.registry)
+            .field("has_storage", &self.storage.is_some())
+            .finish()
+    }
 }
 
 impl RegistryAgentSpawner {
     #[must_use]
     pub const fn new(registry: ProcessRegistry) -> Self {
-        Self { registry }
+        Self {
+            registry,
+            storage: None,
+        }
+    }
+
+    #[must_use]
+    pub const fn with_storage(registry: ProcessRegistry, storage: StorageClient) -> Self {
+        Self {
+            registry,
+            storage: Some(storage),
+        }
     }
 
     #[must_use]
@@ -33,6 +58,23 @@ impl RegistryAgentSpawner {
 struct ManagedAgentProcess {
     registry: ProcessRegistry,
     child: maltor_process::ManagedChild,
+    storage: Option<StorageClient>,
+    spawn_token: String,
+}
+
+impl ManagedAgentProcess {
+    async fn clear_persisted_incarnation(&self) {
+        if let Some(storage) = &self.storage
+            && let Err(err) = storage.delete_managed_process(&self.spawn_token).await
+        {
+            tracing::warn!(
+                pid = self.child.pid(),
+                spawn_token = %self.spawn_token,
+                error = %err,
+                "failed to remove exited agent process incarnation from storage"
+            );
+        }
+    }
 }
 
 impl SpawnedProcess for ManagedAgentProcess {
@@ -49,6 +91,7 @@ impl SpawnedProcess for ManagedAgentProcess {
                 .wait()
                 .await
                 .map_err(|err| AgentError::Io(std::io::Error::other(err.to_string())))?;
+            self.clear_persisted_incarnation().await;
             Ok(ProcessExitStatus {
                 code: status.code(),
                 success: status.success(),
@@ -63,10 +106,13 @@ impl SpawnedProcess for ManagedAgentProcess {
         Box::pin(async move {
             // Use handle-based `registry.kill(&self.child, ...)` rather than numeric `kill_by_pid`
             // so `spawn_token` prevents signaling a recycled PID after natural exit.
-            self.registry
+            let res = self
+                .registry
                 .kill(&self.child, Some(grace))
                 .await
-                .map_err(|err| AgentError::Io(std::io::Error::other(err.to_string())))
+                .map_err(|err| AgentError::Io(std::io::Error::other(err.to_string())));
+            self.clear_persisted_incarnation().await;
+            res
         })
     }
 }
@@ -90,8 +136,24 @@ impl AgentProcessSpawner for RegistryAgentSpawner {
 
             let mut child = self
                 .registry
-                .spawn(spec)
+                .spawn_async(spec)
+                .await
                 .map_err(|err| AgentError::ProcessSpawnFailed(err.to_string()))?;
+
+            let incarnation = child.incarnation().clone();
+            let spawn_token = incarnation.spawn_token.clone();
+            if let Some(storage) = &self.storage
+                && let Err(err) = storage
+                    .record_managed_process(incarnation, &now_utc_iso8601())
+                    .await
+            {
+                tracing::warn!(
+                    pid = child.pid(),
+                    spawn_token = %spawn_token,
+                    error = %err,
+                    "failed to persist agent process incarnation for crash-orphan recovery"
+                );
+            }
 
             let stdin = child.take_stdin().ok_or_else(|| {
                 AgentError::ProcessSpawnFailed("missing piped child stdin".to_owned())
@@ -106,6 +168,8 @@ impl AgentProcessSpawner for RegistryAgentSpawner {
             let handle = Arc::new(ManagedAgentProcess {
                 registry: self.registry.clone(),
                 child,
+                storage: self.storage.clone(),
+                spawn_token,
             });
 
             Ok(SpawnedChild {

@@ -814,6 +814,83 @@ pub(crate) fn recover_orphaned_state(
     })
 }
 
+pub(crate) fn record_managed_process(
+    conn: &Connection,
+    incarnation: &maltor_process::ProcessIncarnation,
+    created_at: &str,
+) -> Result<(), StorageError> {
+    let pid = i64::from(incarnation.pid);
+    let pgid = incarnation.pgid.map(i64::from);
+    let executable = incarnation.executable.to_string_lossy().into_owned();
+    let started_at_unix_ms = i64::try_from(incarnation.started_at_unix_ms).unwrap_or(i64::MAX);
+    conn.execute(
+        "INSERT INTO managed_processes (spawn_token, pid, pgid, executable, started_at_unix_ms, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(spawn_token) DO UPDATE SET
+            pid = excluded.pid,
+            pgid = excluded.pgid,
+            executable = excluded.executable,
+            started_at_unix_ms = excluded.started_at_unix_ms,
+            created_at = excluded.created_at",
+        params![
+            incarnation.spawn_token,
+            pid,
+            pgid,
+            executable,
+            started_at_unix_ms,
+            created_at,
+        ],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn list_managed_processes(
+    conn: &Connection,
+) -> Result<Vec<maltor_process::ProcessIncarnation>, StorageError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT spawn_token, pid, pgid, executable, started_at_unix_ms
+         FROM managed_processes
+         ORDER BY created_at ASC, spawn_token ASC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        let spawn_token: String = row.get(0)?;
+        let pid_raw: i64 = row.get(1)?;
+        let pgid_raw: Option<i64> = row.get(2)?;
+        let executable_raw: String = row.get(3)?;
+        let started_raw: i64 = row.get(4)?;
+        Ok((spawn_token, pid_raw, pgid_raw, executable_raw, started_raw))
+    })?;
+
+    let mut out = Vec::new();
+    for row in rows {
+        let (spawn_token, pid_raw, pgid_raw, executable_raw, started_raw) = row?;
+        let Ok(pid) = u32::try_from(pid_raw) else {
+            continue;
+        };
+        let pgid = pgid_raw.and_then(|v| u32::try_from(v).ok());
+        let started_at_unix_ms = u64::try_from(started_raw).unwrap_or(0);
+        out.push(maltor_process::ProcessIncarnation {
+            pid,
+            pgid,
+            executable: std::path::PathBuf::from(executable_raw),
+            started_at_unix_ms,
+            spawn_token,
+        });
+    }
+    Ok(out)
+}
+
+pub(crate) fn delete_managed_process(
+    conn: &Connection,
+    spawn_token: &str,
+) -> Result<bool, StorageError> {
+    let affected = conn.execute(
+        "DELETE FROM managed_processes WHERE spawn_token = ?1",
+        params![spawn_token],
+    )?;
+    Ok(affected > 0)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

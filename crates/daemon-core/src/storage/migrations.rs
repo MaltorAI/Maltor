@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::runtime::config::ensure_dir_0700;
 use crate::storage::errors::StorageError;
 
-pub const LATEST_SCHEMA_VERSION: usize = 2;
+pub const LATEST_SCHEMA_VERSION: usize = 3;
 
 static MIGRATIONS_DIR: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/migrations");
 
