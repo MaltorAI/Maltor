@@ -938,4 +938,36 @@ describe("Theme store lifecycle and persistence", () => {
       listenerCalls: 3,
     });
   });
+
+  it("synchronizes persisted theme changes across browser tabs via storage events", () => {
+    const backing = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        backing.set(key, value);
+      },
+    };
+    const storageListeners: ((event: {
+      readonly key: string | null;
+    }) => void)[] = [];
+    const store = createThemeStore({
+      storage,
+      matchMedia: null,
+      rootElement: null,
+      window: {
+        addEventListener: (_type, listener) => {
+          storageListeners.push(listener);
+        },
+      },
+    });
+
+    expect(store.getSnapshot().theme).toBe("system");
+
+    backing.set("maltor.web.theme", "dark");
+    for (const listener of storageListeners) {
+      listener({ key: "maltor.web.theme" });
+    }
+    expect(store.getSnapshot().theme).toBe("dark");
+    expect(store.getSnapshot().resolvedTheme).toBe("dark");
+  });
 });

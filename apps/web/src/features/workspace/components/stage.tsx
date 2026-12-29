@@ -1,4 +1,5 @@
 import type { HostId, PtyOutputPayload } from "@maltor/contract";
+import type { ResyncReason } from "@maltor/contract/hosts";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Kbd } from "@maltor/ui/components/ui/kbd";
 import {
@@ -20,8 +21,10 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { lazy, Suspense, useState } from "react";
+import { ErrorBoundary } from "react-error-boundary";
 import { useTranslation } from "react-i18next";
 
+import { webLogger } from "@/lib/logger";
 import { formatAppShortcut } from "@/lib/shortcuts";
 
 import { useWorkspaceLayoutStore } from "../store";
@@ -204,6 +207,9 @@ export interface WorkspaceStageProps {
   readonly subscribePtyOutput:
     | ((listener: (payload: PtyOutputPayload) => void) => () => void)
     | null;
+  readonly subscribeResync?:
+    | ((listener: (reason: ResyncReason) => void) => () => void)
+    | null;
 }
 
 /** Unified responsive 4-pane workspace stage (center main + inspect pane/sheet + bottom terminal). */
@@ -211,6 +217,7 @@ export const WorkspaceStage = ({
   title,
   activeHostId,
   subscribePtyOutput,
+  subscribeResync = null,
 }: WorkspaceStageProps) => {
   const { t } = useTranslation();
   const { isCompact } = useWorkspaceShellControls();
@@ -250,7 +257,7 @@ export const WorkspaceStage = ({
 
   const bottomPane =
     terminalMounted && activeHostId !== null && subscribePtyOutput !== null ? (
-      <Suspense
+      <ErrorBoundary
         fallback={
           <DockedBottomSkeleton
             onClose={() => {
@@ -258,16 +265,31 @@ export const WorkspaceStage = ({
             }}
           />
         }
+        onError={(error) => {
+          webLogger.error("Docked terminal pane crashed", { error });
+        }}
+        resetKeys={[activeHostId]}
       >
-        <LazyDockedWorkspaceTerminal
-          hostId={activeHostId}
-          onClose={() => {
-            setTerminalOpen(false);
-          }}
-          open={terminalOpen}
-          subscribePtyOutput={subscribePtyOutput}
-        />
-      </Suspense>
+        <Suspense
+          fallback={
+            <DockedBottomSkeleton
+              onClose={() => {
+                setTerminalOpen(false);
+              }}
+            />
+          }
+        >
+          <LazyDockedWorkspaceTerminal
+            hostId={activeHostId}
+            onClose={() => {
+              setTerminalOpen(false);
+            }}
+            open={terminalOpen}
+            subscribePtyOutput={subscribePtyOutput}
+            {...(subscribeResync === null ? {} : { subscribeResync })}
+          />
+        </Suspense>
+      </ErrorBoundary>
     ) : (
       <DockedBottomSkeleton
         onClose={() => {

@@ -11,6 +11,7 @@ import type {
 import { HostConnectionPool as CoreHostConnectionPool } from "@maltor/contract/hosts";
 import type { QueryClient } from "@tanstack/react-query";
 
+import { webLogger } from "@/lib/logger";
 import { getDesktopBridge } from "@/lib/platform";
 
 import { hostQueryKeys } from "./query-keys";
@@ -267,6 +268,13 @@ export class HostConnectionPool {
     return this.corePool.onPtyOutput(filterByHost(hostId, listener));
   }
 
+  onResync(
+    hostId: HostId,
+    listener: (reason: ResyncReason) => void
+  ): () => void {
+    return this.corePool.onResync(filterByHost(hostId, listener));
+  }
+
   onThreadEvent(hostId: HostId, listener: ThreadEventListener): () => void {
     return this.corePool.onThreadEvent(filterByHost(hostId, listener));
   }
@@ -310,8 +318,10 @@ export const bootstrapInitialHosts = async (
           { activate: true }
         );
       }
-    } catch {
-      // Desktop credentials may not be ready yet; user can add manually.
+    } catch (error: unknown) {
+      webLogger.warn("Local desktop daemon credentials unavailable at boot", {
+        error,
+      });
     }
   }
 };

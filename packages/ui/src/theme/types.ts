@@ -165,10 +165,22 @@ export interface ThemeInitializeOptions {
   syncDesktopThemeSource?: (theme: ThemePreference) => Promise<void>;
 }
 
+export interface StorageEventLike {
+  readonly key: string | null;
+}
+
+export interface StorageWindowLike {
+  addEventListener: (
+    type: "storage",
+    listener: (event: StorageEventLike) => void
+  ) => void;
+}
+
 export interface ThemeEnvironment {
   storage?: StorageLike | null;
   matchMedia?: ((query: string) => MediaQueryLike) | null;
   rootElement?: RootElementLike | null;
+  window?: StorageWindowLike | null;
   syncDesktopThemeSource?: (theme: ThemePreference) => Promise<void>;
   /** Optional frame scheduler used to clear `data-theme-switching` after paint (injectable for deterministic unit tests). */
   scheduleFrame?: (onFrame: () => void) => () => void;

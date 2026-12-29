@@ -764,15 +764,12 @@ export const useStreamdownViewConfig = ({
 };
 
 const SCROLLABLE_STREAMDOWN_SELECTOR =
-  '.maltor-prose [data-streamdown="code-block-body"] > pre, .maltor-prose [data-streamdown="table-wrapper"] > div';
+  '[data-streamdown="code-block-body"] > pre, [data-streamdown="table-wrapper"] > div';
 const INTERACTIVE_DESCENDANT_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-const syncKeyboardScrollableRegions = (): void => {
-  if (typeof document === "undefined") {
-    return;
-  }
-  for (const element of document.querySelectorAll<HTMLElement>(
+const syncKeyboardScrollableRegions = (root: HTMLElement): void => {
+  for (const element of root.querySelectorAll<HTMLElement>(
     SCROLLABLE_STREAMDOWN_SELECTOR
   )) {
     const hasInteractiveChild =
@@ -786,35 +783,6 @@ const syncKeyboardScrollableRegions = (): void => {
       element.tabIndex = 0;
     }
   }
-};
-
-let activeStreamdownMounts = 0;
-let sharedScrollableObserver: MutationObserver | null = null;
-
-const acquireScrollableRegionSync = (): (() => void) => {
-  syncKeyboardScrollableRegions();
-  activeStreamdownMounts += 1;
-  if (
-    activeStreamdownMounts === 1 &&
-    typeof MutationObserver !== "undefined" &&
-    typeof document !== "undefined" &&
-    document.body !== null
-  ) {
-    sharedScrollableObserver = new MutationObserver(() => {
-      syncKeyboardScrollableRegions();
-    });
-    sharedScrollableObserver.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-  }
-  return () => {
-    activeStreamdownMounts = Math.max(0, activeStreamdownMounts - 1);
-    if (activeStreamdownMounts === 0 && sharedScrollableObserver !== null) {
-      sharedScrollableObserver.disconnect();
-      sharedScrollableObserver = null;
-    }
-  };
 };
 
 /**
@@ -837,6 +805,11 @@ export const StreamdownView = ({
   onFileOpen,
   className,
 }: StreamdownViewProps) => {
+  const rawScopeId = useId();
+  const scopeClass = useMemo(
+    () => `maltor-sd-${rawScopeId.replaceAll(/[^a-zA-Z0-9_-]/gu, "")}`,
+    [rawScopeId]
+  );
   const { resolvedLabels, streamdownProps } = useStreamdownViewConfig({
     content,
     mode,
@@ -852,14 +825,66 @@ export const StreamdownView = ({
     onFileOpen,
   });
 
-  useEffect(() => acquireScrollableRegionSync(), []);
+  // Scope MutationObserver strictly to this Streamdown root (coalesced per frame)
+  // rather than document.body so streaming tokens never trigger document-wide DOM scans,
+  // without introducing an extra wrapper element around Streamdown's root.
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return () => {
+        // Non-DOM environment.
+      };
+    }
+    const root = document.querySelector<HTMLElement>(`.${scopeClass}`);
+    if (root === null) {
+      return () => {
+        // Streamdown root not mounted in document.
+      };
+    }
+    syncKeyboardScrollableRegions(root);
+    if (typeof MutationObserver === "undefined") {
+      return () => {
+        // MutationObserver unavailable in non-DOM test environments.
+      };
+    }
+
+    let scheduled = false;
+    let rafId: number | null = null;
+    const flush = (): void => {
+      scheduled = false;
+      rafId = null;
+      syncKeyboardScrollableRegions(root);
+    };
+
+    const observer = new MutationObserver(() => {
+      if (scheduled) {
+        return;
+      }
+      scheduled = true;
+      if (typeof globalThis.requestAnimationFrame === "function") {
+        rafId = globalThis.requestAnimationFrame(flush);
+      } else {
+        queueMicrotask(flush);
+      }
+    });
+    observer.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      observer.disconnect();
+      if (
+        rafId !== null &&
+        typeof globalThis.cancelAnimationFrame === "function"
+      ) {
+        globalThis.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [scopeClass]);
 
   return (
     <MarkdownLabelsContext value={resolvedLabels}>
       <FileOpenHandlerContext value={onFileOpen}>
         <Streamdown
           {...streamdownProps}
-          className={cn("maltor-prose min-w-0", className)}
+          className={cn("maltor-prose min-w-0", scopeClass, className)}
         >
           {content}
         </Streamdown>

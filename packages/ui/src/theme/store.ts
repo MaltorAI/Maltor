@@ -8,6 +8,7 @@ import type {
   MediaQueryLike,
   RootElementLike,
   StorageLike,
+  StorageWindowLike,
   ThemeEnvironment,
   ThemeInitializeOptions,
   ThemePackParseResult,
@@ -187,6 +188,38 @@ const isTransientEmpty = (state: ResolvedTransientState | null): boolean =>
     state.previewPack === undefined &&
     state.codeThemeId === undefined);
 
+const THEME_STORAGE_KEYS = new Set<string>([
+  THEME_STORAGE_KEY,
+  ACTIVE_PACK_STORAGE_KEY,
+  CUSTOM_PACKS_STORAGE_KEY,
+  CODE_THEME_STORAGE_KEY,
+]);
+
+const getDefaultStorageWindow = (): StorageWindowLike | null => {
+  if (
+    globalThis.window === undefined ||
+    typeof globalThis.window.addEventListener !== "function"
+  ) {
+    return null;
+  }
+  return {
+    addEventListener: (_type, listener) => {
+      globalThis.window.addEventListener("storage", (event) => {
+        listener({ key: event.key });
+      });
+    },
+  };
+};
+
+const resolveStorageWindow = (
+  environment: ThemeEnvironment
+): StorageWindowLike | null => {
+  if (environment.window !== undefined) {
+    return environment.window;
+  }
+  return environment.storage === undefined ? getDefaultStorageWindow() : null;
+};
+
 /**
  * Creates an isolated theme store managing persisted appearance, declarative ThemePacks,
  * and Shiki code/terminal themes alongside a non-persistent transient override layer
@@ -207,6 +240,7 @@ export const createThemeStore = (
     environment.rootElement === undefined
       ? getDefaultRootElement()
       : environment.rootElement;
+  const storageWindow = resolveStorageWindow(environment);
   let syncDesktop =
     environment.syncDesktopThemeSource ?? noopSyncDesktopThemeSource;
   const scheduleFrame = environment.scheduleFrame ?? defaultScheduleFrame;
@@ -255,6 +289,7 @@ export const createThemeStore = (
     const nextCodeThemeId = normalizeCodeThemeId(
       readStorageValue(storage, CODE_THEME_STORAGE_KEY)
     );
+
     return {
       theme: nextTheme,
       customPacks: nextCustomPacks,
@@ -405,6 +440,19 @@ export const createThemeStore = (
       listener();
     }
   };
+
+  const reloadFromStorage = (): void => {
+    persisted = readPersistedState();
+    commit(false);
+  };
+
+  if (storageWindow !== null) {
+    storageWindow.addEventListener("storage", (event) => {
+      if (event.key === null || THEME_STORAGE_KEYS.has(event.key)) {
+        reloadFromStorage();
+      }
+    });
+  }
 
   return {
     /**
@@ -586,10 +634,7 @@ export const createThemeStore = (
       commit(false);
     },
     /** Reloads persisted keys from storage (e.g., cross-tab `storage` event) without writing back. */
-    reloadFromStorage: (): void => {
-      persisted = readPersistedState();
-      commit(false);
-    },
+    reloadFromStorage,
   };
 };
 

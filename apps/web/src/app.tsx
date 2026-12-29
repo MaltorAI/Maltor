@@ -14,6 +14,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import type { HostConnectionPool } from "@/features/hosts";
 import { HostPoolProvider } from "@/features/hosts";
 import { i18n } from "@/i18n";
+import { webLogger } from "@/lib/logger";
 import { resolveHotkeyPlatform } from "@/lib/shortcuts";
 import { bindViewportHeight } from "@/lib/viewport";
 import { createWebRouter } from "@/pages/router";
@@ -57,7 +58,18 @@ export const App = ({ pool, queryClient }: AppProps) => {
 
   return (
     <I18nextProvider i18n={i18n}>
-      <ErrorBoundary FallbackComponent={ShellErrorFallback}>
+      <ErrorBoundary
+        FallbackComponent={ShellErrorFallback}
+        onError={(error, info) => {
+          webLogger.error("Shell ErrorBoundary caught render error", {
+            error,
+            componentStack: info.componentStack,
+          });
+        }}
+        onReset={() => {
+          queryClient.clear();
+        }}
+      >
         <QueryClientProvider client={queryClient}>
           <MotionProvider>
             <HotkeysProvider defaultOptions={hotkeysDefaultOptions}>

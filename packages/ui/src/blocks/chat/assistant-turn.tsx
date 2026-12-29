@@ -34,7 +34,7 @@ import {
 import type { TablerIcon } from "@tabler/icons-react";
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import { useId, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 
 import type { CodeThemeId } from "../../theme/code-themes";
 import { CodeBlock } from "../code/code-block";
@@ -860,47 +860,50 @@ interface TurnMarkdownSectionProps {
   readonly onLinkOpen?: ((url: string) => void) | undefined;
 }
 
-const TurnMarkdownSection = ({
-  content,
-  isStreaming,
-  streamingStatus,
-  appearance,
-  codeThemeId,
-  defaultStreamingLabel,
-  markdownLabels,
-  onFileOpen,
-  onLinkOpen,
-}: TurnMarkdownSectionProps) => {
-  if (content !== undefined && content.length > 0) {
+const TurnMarkdownSection = memo(
+  ({
+    content,
+    isStreaming,
+    streamingStatus,
+    appearance,
+    codeThemeId,
+    defaultStreamingLabel,
+    markdownLabels,
+    onFileOpen,
+    onLinkOpen,
+  }: TurnMarkdownSectionProps) => {
+    if (content !== undefined && content.length > 0) {
+      return (
+        <Markdown
+          animated={isStreaming ? "fade" : "none"}
+          appearance={appearance}
+          caret={isStreaming ? "circle" : "none"}
+          codeThemeId={codeThemeId}
+          content={content}
+          isAnimating={isStreaming}
+          labels={markdownLabels}
+          mode={isStreaming ? "streaming" : "static"}
+          onFileOpen={onFileOpen}
+          onLinkOpen={onLinkOpen}
+        />
+      );
+    }
+    if (!isStreaming) {
+      return null;
+    }
     return (
-      <Markdown
-        animated={isStreaming ? "fade" : "none"}
-        appearance={appearance}
-        caret={isStreaming ? "circle" : "none"}
-        codeThemeId={codeThemeId}
-        content={content}
-        isAnimating={isStreaming}
-        labels={markdownLabels}
-        mode={isStreaming ? "streaming" : "static"}
-        onFileOpen={onFileOpen}
-        onLinkOpen={onLinkOpen}
-      />
+      <p
+        className="text-shimmer text-sm font-medium"
+        data-slot="turn-streaming-placeholder"
+      >
+        {streamingStatus !== undefined && streamingStatus.length > 0
+          ? streamingStatus
+          : defaultStreamingLabel}
+      </p>
     );
   }
-  if (!isStreaming) {
-    return null;
-  }
-  return (
-    <p
-      className="text-shimmer text-sm font-medium"
-      data-slot="turn-streaming-placeholder"
-    >
-      {streamingStatus !== undefined && streamingStatus.length > 0
-        ? streamingStatus
-        : defaultStreamingLabel}
-    </p>
-  );
-};
+);
+TurnMarkdownSection.displayName = "TurnMarkdownSection";
 
 interface TurnArtifactsRowProps {
   readonly artifacts: readonly ChatFileArtifact[];
@@ -1162,7 +1165,7 @@ const TurnDetailsSection = ({
  * execution plan checklist, subagent cards, approval & clarification gates,
  * lifecycle/error timeline rows, streaming `Markdown`, and file artifact badges.
  */
-export const AssistantTurn = ({
+const AssistantTurnComponent = ({
   turn,
   detailLevel = "balanced",
   appearance = "light",
@@ -1188,10 +1191,13 @@ export const AssistantTurn = ({
   markdownLabels,
   className,
 }: AssistantTurnProps) => {
-  const labels: AssistantTurnLabels = {
-    ...DEFAULT_ASSISTANT_TURN_LABELS,
-    ...customLabels,
-  };
+  const labels = useMemo<AssistantTurnLabels>(
+    () => ({
+      ...DEFAULT_ASSISTANT_TURN_LABELS,
+      ...customLabels,
+    }),
+    [customLabels]
+  );
   const [compactOverride, setCompactOverride] =
     useState<ScopedOpenOverride | null>(null);
 
@@ -1307,3 +1313,6 @@ export const AssistantTurn = ({
     </Message>
   );
 };
+
+export const AssistantTurn = memo(AssistantTurnComponent);
+AssistantTurn.displayName = "AssistantTurn";

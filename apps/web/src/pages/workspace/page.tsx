@@ -1,4 +1,5 @@
 import type { PtyOutputPayload } from "@maltor/contract";
+import type { ResyncReason } from "@maltor/contract/hosts";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -24,6 +25,18 @@ export const WorkspacePage = () => {
     [activeHostId, pool]
   );
 
+  const subscribeResync = useCallback(
+    (listener: (reason: ResyncReason) => void) => {
+      if (activeHostId === null) {
+        return () => {
+          // No active host attached.
+        };
+      }
+      return pool.onResync(activeHostId, listener);
+    },
+    [activeHostId, pool]
+  );
+
   return (
     <div
       className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -32,6 +45,7 @@ export const WorkspacePage = () => {
       <WorkspaceStage
         activeHostId={activeHostId}
         subscribePtyOutput={activeHostId === null ? null : subscribePtyOutput}
+        subscribeResync={activeHostId === null ? null : subscribeResync}
         title={activeHostLabel ?? t("workspace.title")}
       />
     </div>

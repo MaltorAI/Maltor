@@ -1,4 +1,5 @@
 import type { HostId, PtyOutputPayload } from "@maltor/contract";
+import type { ResyncReason } from "@maltor/contract/hosts";
 import { Button } from "@maltor/ui/components/ui/button";
 import { Kbd } from "@maltor/ui/components/ui/kbd";
 import {
@@ -26,6 +27,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { focusScopeManager } from "@/lib/focus-scope";
+import { webLogger } from "@/lib/logger";
 import { openExternalUrl } from "@/lib/platform";
 import { formatAppShortcut } from "@/lib/shortcuts";
 
@@ -57,21 +59,28 @@ const readTerminalFontFamily = (): string => {
 
 export interface DockedWorkspaceTerminalProps {
   readonly hostId: HostId;
+  readonly ptyId?: string | null;
   readonly open?: boolean;
   readonly subscribePtyOutput: (
     listener: (payload: PtyOutputPayload) => void
+  ) => () => void;
+  readonly subscribeResync?: (
+    listener: (reason: ResyncReason) => void
   ) => () => void;
   readonly onClose: () => void;
 }
 
 /**
  * Lazy-loaded docked bottom Terminal A inside the primary workspace column.
- * Pipes `pty.output` chunks directly via ref to `@xterm/xterm` with zero React state buffering.
+ * Pipes `pty.output` chunks directly via ref to `@xterm/xterm` with zero React state buffering,
+ * isolating output per `ptyId` and resetting on daemon epoch/replay discontinuity.
  */
 export const DockedWorkspaceTerminal = ({
   hostId,
+  ptyId = null,
   open = true,
   subscribePtyOutput,
+  subscribeResync,
   onClose,
 }: DockedWorkspaceTerminalProps) => {
   const { t } = useTranslation();
@@ -79,7 +88,12 @@ export const DockedWorkspaceTerminal = ({
   const terminalRef = useRef<Terminal | null>(null);
   const scopeTokenRef = useRef<number | null>(null);
   const openRef = useRef(open);
+  const boundPtyIdRef = useRef<string | null>(ptyId);
   const scheduleFitRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    boundPtyIdRef.current = ptyId;
+  }, [ptyId]);
 
   useEffect(() => {
     const wasOpen = openRef.current;
@@ -203,16 +217,32 @@ export const DockedWorkspaceTerminal = ({
             codeThemeId: snapshot.codeThemeId,
             shikiTheme: loaded,
           });
-        } catch {
-          // Fallback terminal theme is already applied.
+        } catch (error: unknown) {
+          webLogger.warn("Failed to apply Shiki terminal theme", { error });
         }
       };
       void applyShikiTheme();
     };
 
-    const unsubscribePty = subscribePtyOutput(({ chunk }) => {
-      terminal.write(chunk);
-    });
+    const unsubscribePty = subscribePtyOutput(
+      ({ ptyId: chunkPtyId, chunk }) => {
+        // Isolate this pane to a single PTY session so concurrent daemon PTYs never interleave.
+        if (boundPtyIdRef.current === null) {
+          boundPtyIdRef.current = chunkPtyId;
+        } else if (boundPtyIdRef.current !== chunkPtyId) {
+          return;
+        }
+        terminal.write(chunk);
+      }
+    );
+    const unsubscribeResync =
+      subscribeResync?.(() => {
+        boundPtyIdRef.current = ptyId;
+        terminal.reset();
+      }) ??
+      (() => {
+        // No resync subscription attached.
+      });
     syncTerminalTheme();
     const unsubscribeTheme = themeStore.subscribe(syncTerminalTheme);
     const unsubscribeFont = fontStore.subscribe(syncTerminalFont);
@@ -277,11 +307,12 @@ export const DockedWorkspaceTerminal = ({
       resizeObserver?.disconnect();
       unsubscribeFont();
       unsubscribeTheme();
+      unsubscribeResync();
       unsubscribePty();
       terminal.dispose();
       terminalRef.current = null;
     };
-  }, [hostId, subscribePtyOutput]);
+  }, [hostId, ptyId, subscribePtyOutput, subscribeResync]);
 
   return (
     <div
