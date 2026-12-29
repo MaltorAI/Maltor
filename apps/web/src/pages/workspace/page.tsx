@@ -2,19 +2,15 @@ import type { PtyOutputPayload } from "@maltor/contract";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  useHostLiveState,
-  useHostPool,
-  useHostPoolSnapshot,
-} from "@/features/hosts";
+import { useActiveHostId, useHostLabel, useHostPool } from "@/features/hosts";
 import { WorkspaceStage } from "@/features/workspace";
 
 /** Primary Maltor Workspace route (`/`). */
 export const WorkspacePage = () => {
   const { t } = useTranslation();
   const pool = useHostPool();
-  const { activeHostId } = useHostPoolSnapshot();
-  const activeLive = useHostLiveState(activeHostId);
+  const activeHostId = useActiveHostId();
+  const activeHostLabel = useHostLabel(activeHostId);
 
   const subscribePtyOutput = useCallback(
     (listener: (payload: PtyOutputPayload) => void) => {
@@ -36,7 +32,7 @@ export const WorkspacePage = () => {
       <WorkspaceStage
         activeHostId={activeHostId}
         subscribePtyOutput={activeHostId === null ? null : subscribePtyOutput}
-        title={activeLive?.label ?? t("workspace.title")}
+        title={activeHostLabel ?? t("workspace.title")}
       />
     </div>
   );

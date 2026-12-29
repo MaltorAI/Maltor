@@ -219,6 +219,17 @@ export const HostTelemetryPanel = ({ hostId }: HostTelemetryPanelProps) => {
               [{live.lastError.code}] {live.lastError.message}
             </p>
           )}
+          {infoQuery.error === null ? null : (
+            <p
+              className="text-destructive text-xs"
+              data-selectable="true"
+              data-testid="system-info-error"
+            >
+              {infoQuery.error instanceof Error
+                ? infoQuery.error.message
+                : String(infoQuery.error)}
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button

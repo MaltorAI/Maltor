@@ -256,6 +256,27 @@ impl WsHubInner {
         envelope
     }
 
+    fn record_channel_lag(&self, channel: WsChannel, skipped: u64) {
+        let idx = channel_index(channel);
+        let mut guard = self
+            .hub_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let buffer = &mut guard.channels[idx];
+        buffer.latest_seq = buffer.latest_seq.saturating_add(skipped.max(1));
+        buffer.events.clear();
+        let frame = WsServerControlFrame::ReplayTooOld {
+            channel,
+            oldest_available_seq: buffer.latest_seq.saturating_add(1),
+            latest_seq: buffer.latest_seq,
+        };
+        for client in guard.clients.values() {
+            if client.subscriptions[idx] {
+                let _ = client.tx.try_send(frame.clone());
+            }
+        }
+    }
+
     fn register_client(
         &self,
     ) -> (
@@ -452,7 +473,11 @@ fn spawn_domain_event_bridge(
                     );
                 }
                 Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                    tracing::warn!(skipped, "ws hub domain event subscriber lagged");
+                    tracing::warn!(
+                        skipped,
+                        "ws hub domain event subscriber lagged; notifying clients to resync"
+                    );
+                    inner.record_channel_lag(WsChannel::HostStatus, skipped);
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
             }
@@ -1060,6 +1085,84 @@ mod tests {
             "heartbeat task must stop publishing after WsHub::shutdown()"
         );
 
+        storage.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn record_channel_lag_emits_replay_too_old_and_clears_stale_ring_entries() {
+        let storage = crate::storage::StorageClient::open_in_memory()
+            .await
+            .unwrap();
+        let process_registry = maltor_process::ProcessRegistry::new();
+        let spawner = Arc::new(crate::spawner::RegistryAgentSpawner::new(
+            process_registry.clone(),
+        ));
+        let daemon_id = maltor_contract::ids::DaemonInstanceId::new("daemon-lag-test").unwrap();
+        let domains =
+            crate::domains::DomainServices::new(crate::domains::DomainServicesConfig::new(
+                daemon_id.clone(),
+                storage.clone(),
+                spawner,
+                Arc::new(crate::transport::host::EnvAgentLaunchResolver),
+            ));
+        let state = MaltordState::new(
+            daemon_id,
+            domains,
+            crate::pty::PtyPool::new(crate::pty::PtyPoolOptions::default()),
+            process_registry,
+            Arc::new(crate::runtime::TokenStore::new(Some("tok-lag-test".to_owned())).unwrap()),
+            Arc::new(
+                crate::runtime::OriginHostPolicy::for_bind(
+                    "127.0.0.1",
+                    14310,
+                    crate::runtime::DaemonEnvMode::Test,
+                    Vec::new(),
+                )
+                .unwrap(),
+            ),
+            maltor_contract::rpc::system::SystemCapabilities {
+                acp_v1: true,
+                mcp_streamable_http: true,
+                pty: false,
+                web_static: false,
+            },
+        );
+        let (_router, hub) = build_ws_router_with_hub(state);
+        let (client_id, _tx, mut rx) = hub.inner.register_client();
+        hub.inner
+            .subscribe(client_id, WsChannel::HostStatus, None, None);
+        // Drain initial ReplayComplete frame before testing lag discontinuity.
+        let _ = rx.try_recv();
+
+        let _ = hub.inner.publish(
+            WsChannel::HostStatus,
+            "host.status".to_owned(),
+            json!({"activeRuns": 0, "pendingApprovals": 0, "uptimeMs": 1}),
+        );
+        let _ = rx.try_recv();
+
+        hub.inner.record_channel_lag(WsChannel::HostStatus, 5);
+
+        let frame = rx.try_recv().expect("expected ReplayTooOld control frame");
+        assert!(
+            matches!(
+                frame,
+                WsServerControlFrame::ReplayTooOld {
+                    channel: WsChannel::HostStatus,
+                    oldest_available_seq: 7,
+                    latest_seq: 6
+                }
+            ),
+            "unexpected frame: {frame:?}"
+        );
+        {
+            let guard = hub.inner.hub_state.lock().unwrap();
+            assert!(
+                guard.channels[channel_index(WsChannel::HostStatus)]
+                    .events
+                    .is_empty()
+            );
+        }
         storage.close().await.unwrap();
     }
 }

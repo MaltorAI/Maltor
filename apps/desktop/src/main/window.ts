@@ -1,10 +1,12 @@
 import type {
   DesktopOpenTarget,
   DesktopShellCommand,
+  PreloadInitPayload,
 } from "@maltor/contract/desktop-bridge";
 import {
   clampDesktopZoomFactor,
   DESKTOP_ZOOM_STEP,
+  PreloadInitPayloadSchema,
 } from "@maltor/contract/desktop-bridge";
 import type {
   ContextMenuParams,
@@ -121,19 +123,17 @@ const encodePreloadInitArg = (payload: {
   readonly initialWindowFocused: boolean;
   readonly platform: NodeJS.Platform;
 }): string => {
-  const encoded = Buffer.from(
-    JSON.stringify({
-      isPackaged: payload.isPackaged,
-      titlebarInset: getTitlebarInset(payload.platform),
-      draggableTitlebar: isDraggableTitlebar(payload.platform),
-      initialFullscreen: payload.initialFullscreen,
-      initialWindowFocused: payload.initialWindowFocused,
-      menuOwnsWorkspaceShortcuts: getMenuOwnsWorkspaceShortcuts(
-        payload.platform
-      ),
-    }),
-    "utf-8"
-  ).toString("base64url");
+  const validated: PreloadInitPayload = PreloadInitPayloadSchema.parse({
+    isPackaged: payload.isPackaged,
+    titlebarInset: getTitlebarInset(payload.platform),
+    draggableTitlebar: isDraggableTitlebar(payload.platform),
+    initialFullscreen: payload.initialFullscreen,
+    initialWindowFocused: payload.initialWindowFocused,
+    menuOwnsWorkspaceShortcuts: getMenuOwnsWorkspaceShortcuts(payload.platform),
+  });
+  const encoded = Buffer.from(JSON.stringify(validated), "utf-8").toString(
+    "base64url"
+  );
   return `${INIT_ARG_PREFIX}${encoded}`;
 };
 

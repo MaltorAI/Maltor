@@ -172,6 +172,7 @@ export class HostConnection {
   private cancelReconnectTimer: CancelTimer | null = null;
 
   private readonly subscribedSet = new Set<WsChannel>();
+  private channelCursors: Partial<Record<WsChannel, number>> = {};
   private state: HostLiveState;
 
   private readonly stateListeners = new Set<HostStateListener>();
@@ -216,7 +217,7 @@ export class HostConnection {
       state: this.isOnline ? "connecting" : "offline",
       isFocused: options.isFocused ?? false,
       daemonInstanceId: null,
-      lastSeqByChannel: {},
+      lastSeqByChannel: this.channelCursors,
       subscribedChannels: [],
       heartbeatCount: 0,
       lastHeartbeat: null,
@@ -625,17 +626,18 @@ export class HostConnection {
         break;
       }
       case "replay_complete": {
-        const previous = this.state.lastSeqByChannel[frame.channel];
+        const previous = this.channelCursors[frame.channel];
         const nextSeq =
           previous === undefined
             ? frame.latestSeq
             : Math.max(previous, frame.latestSeq);
-        const nextCursors = {
-          ...this.state.lastSeqByChannel,
+        const nextCursors: Partial<Record<WsChannel, number>> = {
+          ...this.channelCursors,
           ...(nextSeq > 0 || previous !== undefined
             ? { [frame.channel]: nextSeq }
             : {}),
         };
+        this.channelCursors = nextCursors;
         this.updateState({
           lastSeqByChannel: nextCursors,
           ...(this.state.state === "replay-too-old"
@@ -650,6 +652,7 @@ export class HostConnection {
       }
       case "instance_mismatch": {
         const actualInstanceId = frame.actualDaemonInstanceId;
+        this.channelCursors = {};
         this.subscribedSet.clear();
         for (const channel of this.desiredChannels()) {
           this.subscribeChannel(channel, {
@@ -659,7 +662,7 @@ export class HostConnection {
         }
         this.updateState({
           daemonInstanceId: actualInstanceId,
-          lastSeqByChannel: {},
+          lastSeqByChannel: this.channelCursors,
           lastResyncReason: "instance_mismatch",
           subscribedChannels: [...this.subscribedSet],
         });
@@ -678,7 +681,8 @@ export class HostConnection {
 
   private handleReplayTooOld(channel: WsChannel): void {
     const currentSocket = this.attached?.socket;
-    const nextCursors = omitChannelCursor(this.state.lastSeqByChannel, channel);
+    const nextCursors = omitChannelCursor(this.channelCursors, channel);
+    this.channelCursors = nextCursors;
     this.subscribedSet.delete(channel);
     this.updateState({
       lastSeqByChannel: nextCursors,
@@ -718,7 +722,8 @@ export class HostConnection {
       this.state.daemonInstanceId !== nextInstanceId;
     const nextCursors: Partial<Record<WsChannel, number>> = instanceChanged
       ? {}
-      : { ...this.state.lastSeqByChannel };
+      : { ...this.channelCursors };
+    this.channelCursors = nextCursors;
 
     this.subscribedSet.clear();
     // Subscribe and arm heartbeats before emitting "connected" so re-entrant listeners
@@ -780,70 +785,84 @@ export class HostConnection {
   }
 
   private handleServerEvent(envelope: WsServerEventEnvelope): void {
-    const prevSeq = this.state.lastSeqByChannel[envelope.stream];
-    const nextSeq =
-      prevSeq === undefined ? envelope.seq : Math.max(prevSeq, envelope.seq);
-    const nextCursors: Partial<Record<WsChannel, number>> =
-      prevSeq === nextSeq
-        ? this.state.lastSeqByChannel
-        : { ...this.state.lastSeqByChannel, [envelope.stream]: nextSeq };
+    const prevSeq = this.channelCursors[envelope.stream];
+    if (prevSeq !== undefined && envelope.seq <= prevSeq) {
+      return;
+    }
 
     if (envelope.type === "host.status") {
       const parsedStatus = zHostStatusPayload.safeParse(envelope.payload);
-      if (parsedStatus.success) {
-        this.updateState({
-          lastSeqByChannel: nextCursors,
-          heartbeatCount: this.state.heartbeatCount + 1,
-          lastHeartbeat: parsedStatus.data,
-          lastHeartbeatAt: envelope.occurredAt,
-        });
+      if (!parsedStatus.success) {
+        this.recordMalformedFrame("Invalid host.status event payload");
         return;
       }
-    }
-
-    if (nextCursors !== this.state.lastSeqByChannel) {
-      this.updateState({ lastSeqByChannel: nextCursors });
+      const nextCursors: Partial<Record<WsChannel, number>> = {
+        ...this.channelCursors,
+        [envelope.stream]: envelope.seq,
+      };
+      this.channelCursors = nextCursors;
+      this.updateState({
+        lastSeqByChannel: nextCursors,
+        heartbeatCount: this.state.heartbeatCount + 1,
+        lastHeartbeat: parsedStatus.data,
+        lastHeartbeatAt: envelope.occurredAt,
+      });
+      return;
     }
 
     if (envelope.type === "approval.updated") {
       const parsedApproval = zWsApprovalUpdatedPayload.safeParse(
         envelope.payload
       );
-      if (parsedApproval.success) {
-        dispatchListeners(
-          this.approvalUpdatedListeners,
-          this.state.hostId,
-          parsedApproval.data,
-          envelope
-        );
+      if (!parsedApproval.success) {
+        this.recordMalformedFrame("Invalid approval.updated event payload");
+        return;
       }
+      this.channelCursors[envelope.stream] = envelope.seq;
+      dispatchListeners(
+        this.approvalUpdatedListeners,
+        this.state.hostId,
+        parsedApproval.data,
+        envelope
+      );
       return;
     }
 
     if (THREAD_EVENT_TYPE_SET.has(envelope.type)) {
       const parsedThread = zThreadEvent.safeParse(envelope.payload);
-      if (parsedThread.success) {
-        dispatchListeners(
-          this.threadEventListeners,
-          this.state.hostId,
-          parsedThread.data,
-          envelope
-        );
+      if (!parsedThread.success) {
+        this.recordMalformedFrame(`Invalid ${envelope.type} event payload`);
+        return;
       }
+      this.channelCursors[envelope.stream] = envelope.seq;
+      dispatchListeners(
+        this.threadEventListeners,
+        this.state.hostId,
+        parsedThread.data,
+        envelope
+      );
       return;
     }
 
-    if (envelope.stream === "pty.output" || envelope.type === "pty.output") {
+    if (envelope.stream === "pty.output" && envelope.type === "pty.output") {
       const parsedPty = zPtyOutputPayload.safeParse(envelope.payload);
-      if (parsedPty.success) {
-        dispatchListeners(
-          this.ptyOutputListeners,
-          this.state.hostId,
-          parsedPty.data,
-          envelope
-        );
+      if (!parsedPty.success) {
+        this.recordMalformedFrame("Invalid pty.output event payload");
+        return;
       }
+      this.channelCursors[envelope.stream] = envelope.seq;
+      dispatchListeners(
+        this.ptyOutputListeners,
+        this.state.hostId,
+        parsedPty.data,
+        envelope
+      );
+      return;
     }
+
+    this.recordMalformedFrame(
+      `Unsupported WebSocket event type "${envelope.type}" on stream "${envelope.stream}"`
+    );
   }
 
   private handleClose(event: WebSocketCloseEventLike): void {

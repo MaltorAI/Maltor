@@ -125,6 +125,11 @@ pub struct WsApprovalUpdatedEnvelope {
     pub payload: WsApprovalUpdatedPayload,
 }
 
+/// Per-channel WebSocket event envelope.
+///
+/// NOTE: `seq` is the per-channel in-memory WebSocket ring cursor used exclusively for
+/// `/ws` reconnect replay (`WsClientFrame::Subscribe.last_seq`). It is distinct from
+/// SQLite's global `ThreadEvent.seq` used by `GET /api/v1/threads/{thread_id}/events`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WsServerEventEnvelope {

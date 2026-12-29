@@ -17,9 +17,11 @@ import {
   AddHostDialog,
   HostList,
   HostTelemetryPanel,
-  useHostLiveState,
+  useActiveHostId,
+  useHostConnectionState,
+  useHostIds,
+  useHostLabel,
   useHostPool,
-  useHostPoolSnapshot,
 } from "@/features/hosts";
 import type { SettingsTab } from "@/features/settings";
 import { SettingsDialog } from "@/features/settings";
@@ -149,10 +151,10 @@ export const AppLayout = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const pool = useHostPool();
-  const snapshot = useHostPoolSnapshot();
-  const { activeHostId } = snapshot;
-  const hostIds = snapshot.hosts.map((entry) => entry.hostId);
-  const activeLive = useHostLiveState(activeHostId);
+  const activeHostId = useActiveHostId();
+  const hostIds = useHostIds();
+  const activeHostLabel = useHostLabel(activeHostId);
+  const activeHostState = useHostConnectionState(activeHostId);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
@@ -247,7 +249,6 @@ export const AppLayout = () => {
     [handleOpenTarget]
   );
 
-  const activeHostLabel = activeLive?.label ?? null;
   const documentEdited = false;
 
   useEffect(() => {
@@ -268,8 +269,8 @@ export const AppLayout = () => {
 
   const sidebarContent = (
     <WorkspaceSidebarSkeleton
-      hostLabel={activeLive?.label ?? null}
-      hostState={activeLive?.state ?? "offline"}
+      hostLabel={activeHostLabel}
+      hostState={activeHostState}
       onOpenHosts={() => {
         openSettings("hosts");
       }}

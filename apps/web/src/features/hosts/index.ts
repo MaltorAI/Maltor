@@ -4,9 +4,11 @@ export { HostTelemetryPanel } from "./components/telemetry";
 export { bootstrapInitialHosts, HostConnectionPool } from "./connection-pool";
 export {
   HostPoolProvider,
-  useHostLiveState,
+  useActiveHostId,
+  useHostConnectionState,
+  useHostIds,
+  useHostLabel,
   useHostPool,
-  useHostPoolSnapshot,
 } from "./pool-context";
 export { hostQueryKeys } from "./query-keys";
 export type {

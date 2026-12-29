@@ -22,24 +22,37 @@ import {
 import type { Auth } from "../generated/client";
 import { createClient } from "../generated/client";
 import type {
+  ApprovalListPendingQuery,
   ApprovalResolveInput,
   ProjectCreateInput,
   ProjectUpdateInput,
   ThreadCreateInput,
+  ThreadListEventsQuery,
+  ThreadListQuery,
+  ThreadSendMessageInput,
 } from "../generated/types.gen";
 import {
+  zApprovalListPendingQuery,
+  zApprovalResolveInput,
   zApprovalsListPendingResponse,
   zApprovalsResolveResponse,
   zDomainErrorEnvelope,
+  zProjectCreateInput,
   zProjectsCreateResponse,
   zProjectsDeleteResponse,
   zProjectsGetResponse,
   zProjectsListResponse,
   zProjectsUpdateResponse,
+  zProjectUpdateInput,
+  zSystemEchoInput,
   zSystemEchoResponse,
   zSystemHealthResponse,
   zSystemInfoResponse,
+  zThreadCreateInput,
+  zThreadListEventsQuery,
+  zThreadListQuery,
   zThreadsCreateResponse,
+  zThreadSendMessageInput,
   zThreadsGetResponse,
   zThreadsInterruptResponse,
   zThreadsListEventsResponse,
@@ -161,29 +174,32 @@ export interface HostApiClient {
     ) => Promise<z.infer<typeof zProjectsDeleteResponse>>;
   };
   readonly threads: {
-    list: (query?: {
-      projectId?: ProjectId;
-    }) => Promise<z.infer<typeof zThreadsListResponse>>;
+    list: (
+      query?: ThreadListQuery
+    ) => Promise<z.infer<typeof zThreadsListResponse>>;
     create: (
       input: ThreadCreateInput
     ) => Promise<z.infer<typeof zThreadsCreateResponse>>;
     get: (threadId: ThreadId) => Promise<z.infer<typeof zThreadsGetResponse>>;
     sendMessage: (
       threadId: ThreadId,
-      input: { content: string; idempotencyKey?: IdempotencyKey }
+      input: Omit<ThreadSendMessageInput, "idempotencyKey"> & {
+        idempotencyKey?: IdempotencyKey;
+      }
     ) => Promise<z.infer<typeof zThreadsSendMessageResponse>>;
     interrupt: (
       threadId: ThreadId
     ) => Promise<z.infer<typeof zThreadsInterruptResponse>>;
+    /** Lists thread events after SQLite global `ThreadEvent.seq` (do NOT pass WS `lastSeqByChannel`). */
     listEvents: (
       threadId: ThreadId,
-      query?: { lastSeq?: number; limit?: number }
+      query?: ThreadListEventsQuery
     ) => Promise<z.infer<typeof zThreadsListEventsResponse>>;
   };
   readonly approvals: {
-    listPending: (query?: {
-      threadId?: ThreadId;
-    }) => Promise<z.infer<typeof zApprovalsListPendingResponse>>;
+    listPending: (
+      query?: ApprovalListPendingQuery
+    ) => Promise<z.infer<typeof zApprovalsListPendingResponse>>;
     resolve: (
       approvalId: ApprovalId,
       input: ApprovalResolveInput
@@ -285,6 +301,26 @@ const unwrapValidatedResponse = <TSchema extends z.ZodType>(
   return parsed.data;
 };
 
+const validateInput = <TInput>(
+  operation: string,
+  schema: z.ZodType,
+  input: TInput
+): TInput => {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    throw new ContractClientError(
+      400,
+      {
+        code: "INVALID_INPUT",
+        message: `Request failed contract validation for ${operation}`,
+        retryable: false,
+      },
+      parsed.error
+    );
+  }
+  return input;
+};
+
 /**
  * Creates a typed OpenAPI v1 host client backed by `@maltor/contract`'s generated fetch SDK,
  * Zod v4 runtime validation, dynamic Bearer auth, and automatic `IdempotencyKey` injection.
@@ -342,29 +378,33 @@ export const createHostApiClient = (
         ),
       info: async () =>
         await invoke("system.info", zSystemInfoResponse, systemInfo),
-      echo: async (input) =>
-        await invoke(
+      echo: async (input) => {
+        const body = validateInput("system.echo", zSystemEchoInput, {
+          idempotencyKey: input.idempotencyKey ?? nextIdempotencyKey(),
+          message: input.message,
+        });
+        return await invoke(
           "system.echo",
           zSystemEchoResponse,
-          async (cfg) =>
-            await systemEcho({
-              ...cfg,
-              body: {
-                idempotencyKey: input.idempotencyKey ?? nextIdempotencyKey(),
-                message: input.message,
-              },
-            })
-        ),
+          async (cfg) => await systemEcho({ ...cfg, body })
+        );
+      },
     },
     projects: {
       list: async () =>
         await invoke("projects.list", zProjectsListResponse, projectsList),
-      create: async (input) =>
-        await invoke(
+      create: async (input) => {
+        const body = validateInput(
+          "projects.create",
+          zProjectCreateInput,
+          input
+        );
+        return await invoke(
           "projects.create",
           zProjectsCreateResponse,
-          async (cfg) => await projectsCreate({ ...cfg, body: input })
-        ),
+          async (cfg) => await projectsCreate({ ...cfg, body })
+        );
+      },
       get: async (projectId) =>
         await invoke(
           "projects.get",
@@ -372,17 +412,23 @@ export const createHostApiClient = (
           async (cfg) =>
             await projectsGet({ ...cfg, path: { project_id: projectId } })
         ),
-      update: async (projectId, input) =>
-        await invoke(
+      update: async (projectId, input) => {
+        const body = validateInput(
+          "projects.update",
+          zProjectUpdateInput,
+          input
+        );
+        return await invoke(
           "projects.update",
           zProjectsUpdateResponse,
           async (cfg) =>
             await projectsUpdate({
               ...cfg,
               path: { project_id: projectId },
-              body: input,
+              body,
             })
-        ),
+        );
+      },
       delete: async (projectId) =>
         await invoke(
           "projects.delete",
@@ -392,24 +438,32 @@ export const createHostApiClient = (
         ),
     },
     threads: {
-      list: async (query) =>
-        await invoke(
+      list: async (query) => {
+        const validatedQuery =
+          query === undefined
+            ? undefined
+            : validateInput("threads.list", zThreadListQuery, query);
+        return await invoke(
           "threads.list",
           zThreadsListResponse,
           async (cfg) =>
             await threadsList({
               ...cfg,
-              ...(query?.projectId === undefined
+              ...(validatedQuery?.projectId === undefined ||
+              validatedQuery.projectId === null
                 ? {}
-                : { query: { projectId: query.projectId } }),
+                : { query: { projectId: validatedQuery.projectId } }),
             })
-        ),
-      create: async (input) =>
-        await invoke(
+        );
+      },
+      create: async (input) => {
+        const body = validateInput("threads.create", zThreadCreateInput, input);
+        return await invoke(
           "threads.create",
           zThreadsCreateResponse,
-          async (cfg) => await threadsCreate({ ...cfg, body: input })
-        ),
+          async (cfg) => await threadsCreate({ ...cfg, body })
+        );
+      },
       get: async (threadId) =>
         await invoke(
           "threads.get",
@@ -417,20 +471,26 @@ export const createHostApiClient = (
           async (cfg) =>
             await threadsGet({ ...cfg, path: { thread_id: threadId } })
         ),
-      sendMessage: async (threadId, input) =>
-        await invoke(
+      sendMessage: async (threadId, input) => {
+        const body = validateInput(
+          "threads.sendMessage",
+          zThreadSendMessageInput,
+          {
+            idempotencyKey: input.idempotencyKey ?? nextIdempotencyKey(),
+            content: input.content,
+          }
+        );
+        return await invoke(
           "threads.sendMessage",
           zThreadsSendMessageResponse,
           async (cfg) =>
             await threadsSendMessage({
               ...cfg,
               path: { thread_id: threadId },
-              body: {
-                idempotencyKey: input.idempotencyKey ?? nextIdempotencyKey(),
-                content: input.content,
-              },
+              body,
             })
-        ),
+        );
+      },
       interrupt: async (threadId) =>
         await invoke(
           "threads.interrupt",
@@ -439,9 +499,23 @@ export const createHostApiClient = (
             await threadsInterrupt({ ...cfg, path: { thread_id: threadId } })
         ),
       listEvents: async (threadId, query) => {
+        const validatedQuery =
+          query === undefined
+            ? undefined
+            : validateInput(
+                "threads.listEvents",
+                zThreadListEventsQuery,
+                query
+              );
         const queryParams = {
-          ...(query?.lastSeq === undefined ? {} : { lastSeq: query.lastSeq }),
-          ...(query?.limit === undefined ? {} : { limit: query.limit }),
+          ...(validatedQuery?.lastSeq === undefined ||
+          validatedQuery.lastSeq === null
+            ? {}
+            : { lastSeq: validatedQuery.lastSeq }),
+          ...(validatedQuery?.limit === undefined ||
+          validatedQuery.limit === null
+            ? {}
+            : { limit: validatedQuery.limit }),
         };
         return await invoke(
           "threads.listEvents",
@@ -458,29 +532,45 @@ export const createHostApiClient = (
       },
     },
     approvals: {
-      listPending: async (query) =>
-        await invoke(
+      listPending: async (query) => {
+        const validatedQuery =
+          query === undefined
+            ? undefined
+            : validateInput(
+                "approvals.listPending",
+                zApprovalListPendingQuery,
+                query
+              );
+        return await invoke(
           "approvals.listPending",
           zApprovalsListPendingResponse,
           async (cfg) =>
             await approvalsListPending({
               ...cfg,
-              ...(query?.threadId === undefined
+              ...(validatedQuery?.threadId === undefined ||
+              validatedQuery.threadId === null
                 ? {}
-                : { query: { threadId: query.threadId } }),
+                : { query: { threadId: validatedQuery.threadId } }),
             })
-        ),
-      resolve: async (approvalId, input) =>
-        await invoke(
+        );
+      },
+      resolve: async (approvalId, input) => {
+        const body = validateInput(
+          "approvals.resolve",
+          zApprovalResolveInput,
+          input
+        );
+        return await invoke(
           "approvals.resolve",
           zApprovalsResolveResponse,
           async (cfg) =>
             await approvalsResolve({
               ...cfg,
               path: { approval_id: approvalId },
-              body: input,
+              body,
             })
-        ),
+        );
+      },
     },
   };
 };

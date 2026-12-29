@@ -93,6 +93,50 @@ export const DesktopOpenTargetSchema = z.discriminatedUnion("kind", [
 
 export type DesktopOpenTarget = z.infer<typeof DesktopOpenTargetSchema>;
 
+export const DesktopZoomFactorSchema = z.number();
+
+export const PreloadInitPayloadSchema = z.object({
+  isPackaged: z.boolean(),
+  titlebarInset: DesktopTitlebarInsetSchema,
+  draggableTitlebar: z.boolean(),
+  initialFullscreen: z.boolean(),
+  initialWindowFocused: z.boolean(),
+  menuOwnsWorkspaceShortcuts: z.boolean(),
+});
+
+export type PreloadInitPayload = z.infer<typeof PreloadInitPayloadSchema>;
+
+/**
+ * Single declarative IPC channel registry shared by `main`, `preload`, and bridge contract tests.
+ * Pure string constants with zero Node/Electron imports so `sandbox: true` preload bundles cleanly.
+ */
+export const DESKTOP_IPC_CHANNELS = {
+  invoke: {
+    getLocalDaemonCredentials: "shell:get-local-daemon-credentials",
+    openExternal: "shell:open-external",
+    setThemeSource: "shell:set-theme-source",
+    getNativeThemeShouldUseDark: "shell:get-native-theme-should-use-dark",
+    getFullscreenState: "shell:get-fullscreen-state",
+    getWindowFocusState: "shell:get-window-focus-state",
+    getLoginItemSettings: "shell:get-login-item-settings",
+    setLoginItemSettings: "shell:set-login-item-settings",
+    setDocumentState: "shell:set-document-state",
+  },
+  send: {
+    syncZoomFactor: "shell:sync-zoom-factor",
+    reportBeforeQuitStatus: "shell:report-before-quit-status",
+    windowReady: "shell:window-ready",
+  },
+  event: {
+    nativeThemeChange: "shell:native-theme-change",
+    fullscreenChange: "shell:fullscreen-change",
+    windowFocusChange: "shell:window-focus-change",
+    shellCommand: "shell:command",
+    zoomChange: "shell:zoom-change",
+    openTarget: "shell:open-target",
+  },
+} as const;
+
 export interface MaltorDesktopBridge {
   readonly platform: DesktopPlatform;
   /** True only when running inside a packaged desktop release (`!cfg!(debug_assertions)`). */

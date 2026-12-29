@@ -483,6 +483,13 @@ export const zWsClientFrame = z.union([
     })
 ]);
 
+/**
+ * Per-channel WebSocket event envelope.
+ *
+ * NOTE: `seq` is the per-channel in-memory WebSocket ring cursor used exclusively for
+ * `/ws` reconnect replay (`WsClientFrame::Subscribe.last_seq`). It is distinct from
+ * SQLite's global `ThreadEvent.seq` used by `GET /api/v1/threads/{thread_id}/events`.
+ */
 export const zWsServerEventEnvelope = z.object({
     daemonInstanceId: zDaemonInstanceId,
     stream: zWsChannel,

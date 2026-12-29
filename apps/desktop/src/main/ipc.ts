@@ -12,6 +12,7 @@ import {
   DesktopDocumentStateSchema,
   DesktopHexColorSchema,
   DesktopThemeSourceSchema,
+  DesktopZoomFactorSchema,
 } from "@maltor/contract/desktop-bridge";
 import type {
   IpcMainEvent,
@@ -301,11 +302,12 @@ export const registerDesktopIpcHandlers = (
   });
 
   onChecked(send.syncZoomFactor, (_event, rawFactor: unknown) => {
-    if (typeof rawFactor !== "number" || !Number.isFinite(rawFactor)) {
+    const parsed = DesktopZoomFactorSchema.safeParse(rawFactor);
+    if (!parsed.success) {
       options.logger.warn("Blocked invalid zoom factor IPC message");
       return;
     }
-    options.onSyncZoomFactor(rawFactor);
+    options.onSyncZoomFactor(parsed.data);
   });
 
   onChecked(send.reportBeforeQuitStatus, (_event, rawStatus: unknown) => {

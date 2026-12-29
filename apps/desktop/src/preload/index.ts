@@ -6,17 +6,17 @@ import type {
   DesktopPlatform,
   DesktopShellCommand,
   DesktopThemeSource,
-  DesktopTitlebarInset,
   LocalDaemonCredentials,
   MaltorDesktopBridge,
+  PreloadInitPayload,
 } from "@maltor/contract/desktop-bridge";
 import {
   clampDesktopZoomFactor,
   DesktopLoginItemStateSchema,
   DesktopOpenTargetSchema,
   DesktopShellCommandSchema,
-  DesktopTitlebarInsetSchema,
   LocalDaemonCredentialsSchema,
+  PreloadInitPayloadSchema,
 } from "@maltor/contract/desktop-bridge";
 import type { IpcRendererEvent } from "electron";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
@@ -31,15 +31,6 @@ const {
 
 const INIT_ARG_PREFIX = "--maltor-init=";
 const MAX_BUFFERED_OPEN_TARGETS = 32;
-
-interface PreloadInitPayload {
-  readonly isPackaged: boolean;
-  readonly titlebarInset: DesktopTitlebarInset;
-  readonly draggableTitlebar: boolean;
-  readonly initialFullscreen: boolean;
-  readonly initialWindowFocused: boolean;
-  readonly menuOwnsWorkspaceShortcuts: boolean;
-}
 
 // Disable trackpad two-finger pinch browser zoom while preserving deliberate Route A UI zoom.
 try {
@@ -109,36 +100,29 @@ const parseInitPayload = (): PreloadInitPayload => {
   } catch {
     return fallback;
   }
+  const parsed = PreloadInitPayloadSchema.safeParse(parsedJson);
+  if (parsed.success) {
+    return parsed.data;
+  }
   if (!isRecord(parsedJson)) {
     return fallback;
   }
-  const parsedInset = DesktopTitlebarInsetSchema.safeParse(
-    parsedJson.titlebarInset
-  );
+  const partial = PreloadInitPayloadSchema.partial().safeParse(parsedJson);
+  if (!partial.success) {
+    return fallback;
+  }
   return {
-    isPackaged:
-      typeof parsedJson.isPackaged === "boolean"
-        ? parsedJson.isPackaged
-        : fallback.isPackaged,
-    titlebarInset: parsedInset.success
-      ? parsedInset.data
-      : fallback.titlebarInset,
+    isPackaged: partial.data.isPackaged ?? fallback.isPackaged,
+    titlebarInset: partial.data.titlebarInset ?? fallback.titlebarInset,
     draggableTitlebar:
-      typeof parsedJson.draggableTitlebar === "boolean"
-        ? parsedJson.draggableTitlebar
-        : fallback.draggableTitlebar,
+      partial.data.draggableTitlebar ?? fallback.draggableTitlebar,
     initialFullscreen:
-      typeof parsedJson.initialFullscreen === "boolean"
-        ? parsedJson.initialFullscreen
-        : fallback.initialFullscreen,
+      partial.data.initialFullscreen ?? fallback.initialFullscreen,
     initialWindowFocused:
-      typeof parsedJson.initialWindowFocused === "boolean"
-        ? parsedJson.initialWindowFocused
-        : fallback.initialWindowFocused,
+      partial.data.initialWindowFocused ?? fallback.initialWindowFocused,
     menuOwnsWorkspaceShortcuts:
-      typeof parsedJson.menuOwnsWorkspaceShortcuts === "boolean"
-        ? parsedJson.menuOwnsWorkspaceShortcuts
-        : fallback.menuOwnsWorkspaceShortcuts,
+      partial.data.menuOwnsWorkspaceShortcuts ??
+      fallback.menuOwnsWorkspaceShortcuts,
   };
 };
 

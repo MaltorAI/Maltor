@@ -443,6 +443,13 @@ export type WsServerControlFrame = {
     type: 'event';
 };
 
+/**
+ * Per-channel WebSocket event envelope.
+ *
+ * NOTE: `seq` is the per-channel in-memory WebSocket ring cursor used exclusively for
+ * `/ws` reconnect replay (`WsClientFrame::Subscribe.last_seq`). It is distinct from
+ * SQLite's global `ThreadEvent.seq` used by `GET /api/v1/threads/{thread_id}/events`.
+ */
 export type WsServerEventEnvelope = {
     daemonInstanceId: DaemonInstanceId;
     stream: WsChannel;
