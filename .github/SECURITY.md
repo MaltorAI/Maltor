@@ -24,8 +24,9 @@ Include as much of the following as possible:
 - Clear reproduction steps or proof of concept
 - Potential impact (e.g., loopback `Origin`/`Host` bypass, IPC sandbox escape, secret leakage, path traversal, process-tree escape)
 
-## Response Expectations
+## Disclosure Process
 
-- Acknowledgement: within 72 hours.
-- Triage and remediation plan: shared privately on the advisory thread.
-- Coordinated disclosure: a fix and advisory will be published together once validated.
+Maltor is maintained as an individual open-source project on a best-effort basis, so there is no guaranteed response SLA.
+
+- Reports are reviewed and triaged privately on the GitHub Security Advisory thread as time permits.
+- Once validated and fixed, a release and security advisory will be published together through coordinated disclosure.
