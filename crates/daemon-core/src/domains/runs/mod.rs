@@ -1,6 +1,14 @@
 //! Agent run coordinator and canonical event mapper backed by [`crate::runtime::warm_pool`].
 
-use std::collections::{BTreeMap, HashMap};
+mod launch;
+mod mapping;
+
+pub use launch::{
+    AgentLaunchResolver, AgentLaunchSpec, FnLaunchResolver, StaticCommandLaunchResolver,
+};
+pub use mapping::map_canonical_event;
+
+use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -14,9 +22,8 @@ use maltor_agents::{
 };
 use maltor_contract::errors::DomainError;
 use maltor_contract::events::thread::{
-    ApprovalDecision, TextDeltaEventPayload, ThinkingDeltaEventPayload, ThreadStatus,
-    ToolCallEventPayload, ToolResultEventPayload, TurnCompletedEventPayload,
-    TurnFailedEventPayload, TurnRole, TurnStartedEventPayload, TurnStatus,
+    ApprovalDecision, ThreadStatus, TurnCompletedEventPayload, TurnFailedEventPayload, TurnRole,
+    TurnStartedEventPayload, TurnStatus,
 };
 use maltor_contract::ids::{EventId, RunId, ThreadId, TurnId};
 use maltor_contract::rpc::projects::Project;
@@ -34,237 +41,11 @@ use crate::storage::{
 };
 use crate::time::{now_unix_ms, now_utc_iso8601};
 
+use mapping::clamp_chars;
+
 const CONNECTION_CLOSE_GRACE: Duration = Duration::from_secs(2);
 const FORCE_CLOSE_GRACE: Duration = Duration::from_millis(200);
 const INTERRUPT_WAIT_GRACE: Duration = Duration::from_secs(5);
-
-/// Resolved subprocess launch parameters for starting an agent turn.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AgentLaunchSpec {
-    pub driver: String,
-    pub command: String,
-    pub args: Vec<String>,
-    pub cwd: Option<PathBuf>,
-    pub env: BTreeMap<String, String>,
-}
-
-/// Resolves the agent executable, arguments, working directory, and environment for a thread.
-pub trait AgentLaunchResolver: Send + Sync {
-    fn resolve(
-        &self,
-        thread: &Thread,
-        project: Option<&Project>,
-    ) -> Result<AgentLaunchSpec, DomainError>;
-}
-
-/// Fixed-command launch resolver useful for deterministic tests and single-agent host setups.
-#[derive(Debug, Clone)]
-pub struct StaticCommandLaunchResolver {
-    pub driver: Option<String>,
-    pub command: String,
-    pub args: Vec<String>,
-    pub cwd: Option<PathBuf>,
-    pub env: BTreeMap<String, String>,
-}
-
-impl StaticCommandLaunchResolver {
-    #[must_use]
-    pub fn new(command: impl Into<String>, args: Vec<String>) -> Self {
-        Self {
-            driver: None,
-            command: command.into(),
-            args,
-            cwd: None,
-            env: BTreeMap::new(),
-        }
-    }
-
-    #[must_use]
-    pub fn with_driver(mut self, driver: impl Into<String>) -> Self {
-        self.driver = Some(driver.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_cwd(mut self, cwd: impl Into<PathBuf>) -> Self {
-        self.cwd = Some(cwd.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_env(mut self, env: BTreeMap<String, String>) -> Self {
-        self.env = env;
-        self
-    }
-}
-
-impl AgentLaunchResolver for StaticCommandLaunchResolver {
-    fn resolve(
-        &self,
-        thread: &Thread,
-        project: Option<&Project>,
-    ) -> Result<AgentLaunchSpec, DomainError> {
-        let cwd = self.cwd.clone().or_else(|| {
-            project
-                .and_then(|p| p.directories.first())
-                .map(PathBuf::from)
-        });
-        Ok(AgentLaunchSpec {
-            driver: self
-                .driver
-                .clone()
-                .unwrap_or_else(|| thread.agent_driver.clone()),
-            command: self.command.clone(),
-            args: self.args.clone(),
-            cwd,
-            env: self.env.clone(),
-        })
-    }
-}
-
-/// Closure-backed [`AgentLaunchResolver`] adapter.
-pub struct FnLaunchResolver<F>(F);
-
-impl<F> FnLaunchResolver<F>
-where
-    F: Fn(&Thread, Option<&Project>) -> Result<AgentLaunchSpec, DomainError> + Send + Sync,
-{
-    #[must_use]
-    pub const fn new(f: F) -> Self {
-        Self(f)
-    }
-}
-
-impl<F> AgentLaunchResolver for FnLaunchResolver<F>
-where
-    F: Fn(&Thread, Option<&Project>) -> Result<AgentLaunchSpec, DomainError> + Send + Sync,
-{
-    fn resolve(
-        &self,
-        thread: &Thread,
-        project: Option<&Project>,
-    ) -> Result<AgentLaunchSpec, DomainError> {
-        (self.0)(thread, project)
-    }
-}
-
-fn clamp_chars(raw: &str, max_chars: usize) -> String {
-    if raw.chars().count() <= max_chars {
-        raw.to_owned()
-    } else {
-        raw.chars().take(max_chars).collect()
-    }
-}
-
-fn clamp_non_empty_opt(raw: Option<&str>, max_chars: usize) -> Option<String> {
-    raw.map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| clamp_chars(s, max_chars))
-}
-
-fn is_terminal_tool_status(status: &str) -> bool {
-    matches!(
-        status,
-        "completed" | "failed" | "error" | "cancelled" | "canceled"
-    )
-}
-
-fn is_error_tool_status(status: &str) -> bool {
-    matches!(status, "failed" | "error")
-}
-
-/// Anti-corruption mapper translating a [`CanonicalAgentEvent`] into a SQLite [`AppendThreadEventInput`].
-/// Returns `None` for terminal/internal events owned by the run coordinator or approval gate.
-#[must_use]
-pub fn map_canonical_event(
-    event: &CanonicalAgentEvent,
-    thread_id: &ThreadId,
-    turn_id: &TurnId,
-    run_id: &RunId,
-) -> Option<AppendThreadEventInput> {
-    let payload = match &event.payload {
-        CanonicalAgentEventPayload::TextDelta { text, message_id } => {
-            ThreadEventPayload::TextDelta(TextDeltaEventPayload {
-                delta: text.clone(),
-                message_id: clamp_non_empty_opt(message_id.as_deref(), 256),
-            })
-        }
-        CanonicalAgentEventPayload::ThoughtDelta { text, message_id } => {
-            ThreadEventPayload::ThinkingDelta(ThinkingDeltaEventPayload {
-                delta: text.clone(),
-                message_id: clamp_non_empty_opt(message_id.as_deref(), 256),
-            })
-        }
-        CanonicalAgentEventPayload::ToolUpdate {
-            tool_call_id,
-            title,
-            status,
-            raw_input,
-            raw_output,
-            ..
-        } => {
-            let safe_call_id = clamp_non_empty_opt(Some(tool_call_id.as_str()), 256)
-                .unwrap_or_else(|| "tool-call".to_owned());
-            let normalized_status = status
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_ascii_lowercase);
-            let is_result = raw_output.is_some()
-                || normalized_status
-                    .as_deref()
-                    .is_some_and(is_terminal_tool_status);
-
-            if is_result {
-                let is_error = normalized_status
-                    .as_deref()
-                    .is_some_and(is_error_tool_status);
-                ThreadEventPayload::ToolResult(ToolResultEventPayload {
-                    tool_call_id: safe_call_id,
-                    tool_name: clamp_non_empty_opt(title.as_deref(), 256),
-                    status: clamp_non_empty_opt(status.as_deref(), 128)
-                        .unwrap_or_else(|| "completed".to_owned()),
-                    output: raw_output.clone(),
-                    is_error: Some(is_error),
-                })
-            } else {
-                let tool_name = clamp_non_empty_opt(title.as_deref(), 256)
-                    .unwrap_or_else(|| safe_call_id.clone());
-                ThreadEventPayload::ToolCall(ToolCallEventPayload {
-                    tool_call_id: safe_call_id,
-                    tool_name,
-                    status: clamp_non_empty_opt(status.as_deref(), 128)
-                        .unwrap_or_else(|| "in_progress".to_owned()),
-                    input: raw_input.clone(),
-                })
-            }
-        }
-        CanonicalAgentEventPayload::TurnFinished { .. }
-        | CanonicalAgentEventPayload::ReplayComplete { .. }
-        | CanonicalAgentEventPayload::PermissionRequest { .. }
-        | CanonicalAgentEventPayload::UsagePatch { .. }
-        | CanonicalAgentEventPayload::TerminalOutput { .. }
-        | CanonicalAgentEventPayload::Error { .. } => return None,
-    };
-
-    let id = EventId::new(&event.event_id)
-        .or_else(|_| EventId::new(format!("evt-{}", Uuid::new_v4())))
-        .ok()?;
-    let occurred_at = if event.occurred_at.trim().is_empty() {
-        now_utc_iso8601()
-    } else {
-        event.occurred_at.clone()
-    };
-
-    Some(AppendThreadEventInput {
-        id,
-        thread_id: thread_id.clone(),
-        turn_id: turn_id.clone(),
-        run_id: Some(run_id.clone()),
-        occurred_at,
-        payload,
-    })
-}
 
 /// Configuration for [`RunsCoordinator`].
 pub struct RunsCoordinatorConfig {

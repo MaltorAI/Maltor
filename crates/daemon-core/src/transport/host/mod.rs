@@ -1,52 +1,52 @@
 //! Headless daemon lifecycle runner (`start_maltord`) and attach-or-embed host coordinator.
 
-use std::collections::BTreeMap;
+mod attach;
+mod config;
+
+pub use attach::{
+    DEFAULT_EXTERNAL_PROBE_TIMEOUT, LocalDaemonAttachOptions, ManagedDaemonOwnership,
+    ManagedLocalDaemon, attach_or_start_local_daemon, probe_external_daemon,
+};
+pub use config::{EnvAgentLaunchResolver, resolve_default_data_dir};
+
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
-use maltor_contract::desktop::LocalDaemonCredentials;
-use maltor_contract::errors::{DomainError, DomainErrorEnvelope, ErrorCode};
 use maltor_contract::ids::DaemonInstanceId;
-use maltor_contract::rpc::projects::Project;
-use maltor_contract::rpc::system::{SystemCapabilities, SystemInfoOutput};
-use maltor_contract::rpc::threads::Thread;
+use maltor_contract::rpc::system::SystemCapabilities;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
 use crate::ProcessRegistry;
-use crate::domains::{AgentLaunchResolver, AgentLaunchSpec, DomainServices, DomainServicesConfig};
+use crate::domains::{AgentLaunchResolver, DomainServices, DomainServicesConfig};
 use crate::pty::{PtyPool, PtyPoolOptions};
 use crate::runtime::{
     DaemonEnvMode, DaemonLock, DaemonRuntimeConfig, OriginHostPolicy, RuntimeError,
-    RuntimeMetadata, ShutdownCoordinator, ShutdownReport, TokenStore,
-    remove_runtime_metadata_if_owned, run_startup_recovery, write_runtime_metadata_0600,
+    ShutdownCoordinator, ShutdownReport, TokenStore, remove_runtime_metadata_if_owned,
+    run_startup_recovery, write_runtime_metadata_0600,
 };
 use crate::spawner::RegistryAgentSpawner;
 use crate::storage::{StorageClient, StorageError, StorageOpenOptions};
 use crate::time::now_utc_iso8601;
 use crate::transport::build_transport_router_with_ws_hub;
 use crate::transport::error::TransportError;
-use crate::transport::loopback_http1::{
-    LoopbackHttp1Request, is_loopback_host, normalize_loopback_target, send_loopback_http1,
-};
+use crate::transport::loopback_http1::is_loopback_host;
 use crate::transport::mcp::numeric_loopback_mcp_url;
 use crate::transport::state::{MaltordState, WebServeOption};
 use crate::transport::ws::{DEFAULT_HOST_STATUS_HEARTBEAT_INTERVAL, WsHub};
 
+#[cfg(test)]
+use config::resolve_runtime_config_with_env;
+use config::{resolve_runtime_config, should_fallback_to_ephemeral_port};
+
 const DEFAULT_KILL_GRACE: Duration = Duration::from_millis(2_000);
 const HTTP_SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 const DOMAIN_SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
-const MAX_PROBE_RUNTIME_JSON_BYTES: usize = 64 * 1024;
-const MAX_PROBE_RESPONSE_BYTES: usize = 64 * 1024;
-const MAX_PROBE_TOKEN_BYTES: usize = 4_096;
-
-/// Default timeout for probing an existing loopback `maltord` instance before booting in-process.
-pub const DEFAULT_EXTERNAL_PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
 
 /// Programmatic launch options for [`start_maltord`].
 #[derive(Clone, Default)]
@@ -99,84 +99,6 @@ pub enum MaltordError {
     InvalidConfig(String),
     #[error("daemon shutdown completed with errors: {0}")]
     Shutdown(String),
-}
-
-/// Default environment-driven agent launch resolver supporting `MALTOR_ACP_AGENT_CMD` /
-/// `MALTOR_ACP_COMMAND` and driver-specific env overrides (`MALTOR_AGY_CMD`, `MALTOR_ACP_CMD`).
-#[derive(Debug, Clone, Default)]
-pub struct EnvAgentLaunchResolver;
-
-impl AgentLaunchResolver for EnvAgentLaunchResolver {
-    fn resolve(
-        &self,
-        thread: &Thread,
-        project: Option<&Project>,
-    ) -> Result<AgentLaunchSpec, DomainError> {
-        let driver = thread.agent_driver.trim();
-        let command = resolve_env_agent_command(driver).ok_or_else(|| {
-            DomainError::new(DomainErrorEnvelope {
-                code: ErrorCode::DaemonUnavailable,
-                message: format!(
-                    "No ACP agent command configured for driver '{driver}'. Set MALTOR_ACP_AGENT_CMD or inject a custom AgentLaunchResolver."
-                ),
-                retryable: false,
-                details: None,
-            })
-        })?;
-
-        let args = resolve_env_agent_args();
-        let cwd = project
-            .and_then(|p| p.directories.first())
-            .map(PathBuf::from);
-
-        Ok(AgentLaunchSpec {
-            driver: thread.agent_driver.clone(),
-            command,
-            args,
-            cwd,
-            env: BTreeMap::new(),
-        })
-    }
-}
-
-fn resolve_env_agent_command(driver: &str) -> Option<String> {
-    let mut candidates = vec!["MALTOR_ACP_AGENT_CMD", "MALTOR_ACP_COMMAND"];
-    match driver.to_ascii_lowercase().as_str() {
-        "agy" => candidates.insert(0, "MALTOR_AGY_CMD"),
-        "acp" | "acp-v1" => candidates.push("MALTOR_ACP_CMD"),
-        _ => {}
-    }
-    for key in candidates {
-        if let Ok(val) = std::env::var(key) {
-            let trimmed = val.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_owned());
-            }
-        }
-    }
-    None
-}
-
-fn resolve_env_agent_args() -> Vec<String> {
-    let raw = std::env::var("MALTOR_ACP_AGENT_ARGS")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .or_else(|| {
-            std::env::var("MALTOR_ACP_ARGS")
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-        });
-
-    let Some(raw) = raw else {
-        return Vec::new();
-    };
-    let trimmed = raw.trim();
-    if trimmed.starts_with('[')
-        && let Ok(parsed) = serde_json::from_str::<Vec<String>>(trimmed)
-    {
-        return parsed;
-    }
-    trimmed.split_whitespace().map(ToOwned::to_owned).collect()
 }
 
 /// Live handle to a running headless `maltord` daemon instance.
@@ -267,283 +189,6 @@ impl RunningMaltord {
     pub async fn stop(&self) -> ShutdownReport {
         self.shutdown.shutdown().await
     }
-}
-
-/// Options for [`attach_or_start_local_daemon`].
-#[derive(Debug, Clone)]
-pub struct LocalDaemonAttachOptions {
-    pub runtime_file_override: Option<PathBuf>,
-    pub launch: MaltordLaunchOptions,
-    pub probe_timeout: Duration,
-    pub allow_ephemeral_port_fallback: bool,
-}
-
-impl Default for LocalDaemonAttachOptions {
-    fn default() -> Self {
-        Self {
-            runtime_file_override: None,
-            launch: MaltordLaunchOptions::default(),
-            probe_timeout: DEFAULT_EXTERNAL_PROBE_TIMEOUT,
-            allow_ephemeral_port_fallback: true,
-        }
-    }
-}
-
-/// Ownership mode of a [`ManagedLocalDaemon`] handle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ManagedDaemonOwnership {
-    AttachedExternal,
-    EmbeddedInProcess,
-}
-
-/// Handle to either an externally running `maltord` (attached read-only) or an in-process
-/// embedded `daemon-core` server owned by this host.
-pub struct ManagedLocalDaemon {
-    ownership: ManagedDaemonOwnership,
-    credentials: LocalDaemonCredentials,
-    embedded: Option<RunningMaltord>,
-}
-
-impl fmt::Debug for ManagedLocalDaemon {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ManagedLocalDaemon")
-            .field("ownership", &self.ownership)
-            .field("base_url", &self.credentials.base_url)
-            .field("token", &"[REDACTED]")
-            .field("daemon_instance_id", &self.credentials.daemon_instance_id)
-            .field("has_embedded", &self.embedded.is_some())
-            .finish()
-    }
-}
-
-impl ManagedLocalDaemon {
-    fn from_attached(credentials: LocalDaemonCredentials) -> Self {
-        Self {
-            ownership: ManagedDaemonOwnership::AttachedExternal,
-            credentials,
-            embedded: None,
-        }
-    }
-
-    fn from_embedded(running: RunningMaltord) -> Self {
-        let base_url = normalize_loopback_target(running.host(), running.port())
-            .map_or_else(|| running.base_url().to_owned(), |(_, _, url)| url);
-        let credentials = LocalDaemonCredentials {
-            base_url,
-            token: running.token().to_owned(),
-            daemon_instance_id: Some(running.daemon_instance_id().clone()),
-        };
-        Self {
-            ownership: ManagedDaemonOwnership::EmbeddedInProcess,
-            credentials,
-            embedded: Some(running),
-        }
-    }
-
-    #[must_use]
-    pub fn ownership(&self) -> ManagedDaemonOwnership {
-        self.ownership
-    }
-
-    #[must_use]
-    pub fn credentials(&self) -> &LocalDaemonCredentials {
-        &self.credentials
-    }
-
-    #[must_use]
-    pub fn embedded(&self) -> Option<&RunningMaltord> {
-        self.embedded.as_ref()
-    }
-
-    /// Stops an in-process embedded daemon; idempotent no-op when attached to an external daemon.
-    pub async fn stop(&self) -> Result<(), MaltordError> {
-        let Some(embedded) = &self.embedded else {
-            return Ok(());
-        };
-        let report = embedded.stop().await;
-        if report.all_succeeded() {
-            Ok(())
-        } else {
-            let summary = report
-                .steps
-                .into_iter()
-                .filter_map(|step| step.error.map(|err| format!("{}: {err}", step.name)))
-                .collect::<Vec<_>>()
-                .join("; ");
-            Err(MaltordError::Shutdown(summary))
-        }
-    }
-}
-
-/// Probes an existing `runtime.json` on loopback (`GET /api/v1/system/info`) and verifies both
-/// Bearer auth and `daemonInstanceId` parity before returning normalized loopback credentials.
-pub async fn probe_external_daemon(
-    runtime_json_path: &Path,
-    probe_timeout: Duration,
-) -> Option<LocalDaemonCredentials> {
-    let path = runtime_json_path.to_path_buf();
-    let metadata = tokio::task::spawn_blocking(move || read_bounded_runtime_metadata(&path))
-        .await
-        .ok()??;
-
-    if metadata.port == 0 {
-        return None;
-    }
-    if metadata.token.trim().is_empty()
-        || metadata.token.len() > MAX_PROBE_TOKEN_BYTES
-        || metadata
-            .token
-            .bytes()
-            .any(|b| b == b'\r' || b == b'\n' || b == 0)
-    {
-        return None;
-    }
-
-    let (connect_host, host_header, base_url) =
-        normalize_loopback_target(&metadata.host, metadata.port)?;
-
-    let info = probe_system_info_http1(
-        connect_host,
-        metadata.port,
-        &host_header,
-        &metadata.token,
-        probe_timeout,
-    )
-    .await?;
-
-    if info.daemon_instance_id != metadata.daemon_instance_id {
-        return None;
-    }
-
-    Some(LocalDaemonCredentials {
-        base_url,
-        token: metadata.token,
-        daemon_instance_id: Some(info.daemon_instance_id),
-    })
-}
-
-async fn try_start_or_reprobe(
-    launch: MaltordLaunchOptions,
-    data_dir_runtime_json: &Path,
-    probe_timeout: Duration,
-) -> Result<ManagedLocalDaemon, MaltordError> {
-    match start_maltord(launch).await {
-        Ok(running) => Ok(ManagedLocalDaemon::from_embedded(running)),
-        Err(MaltordError::Runtime(RuntimeError::AlreadyRunning {
-            pid,
-            daemon_instance_id,
-        })) => {
-            if let Some(credentials) =
-                probe_external_daemon(data_dir_runtime_json, probe_timeout).await
-            {
-                return Ok(ManagedLocalDaemon::from_attached(credentials));
-            }
-            Err(MaltordError::Runtime(RuntimeError::AlreadyRunning {
-                pid,
-                daemon_instance_id,
-            }))
-        }
-        Err(err) => Err(err),
-    }
-}
-
-/// Attaches to an already-running loopback `maltord` if verified alive, otherwise boots an
-/// in-process `daemon-core` instance with race re-probe and optional ephemeral port fallback.
-pub async fn attach_or_start_local_daemon(
-    options: LocalDaemonAttachOptions,
-) -> Result<ManagedLocalDaemon, MaltordError> {
-    let resolved_data_dir = options
-        .launch
-        .data_dir
-        .clone()
-        .unwrap_or_else(resolve_default_data_dir);
-    let data_dir_runtime_json = resolved_data_dir.join("runtime.json");
-
-    let initial_probe_path = options
-        .runtime_file_override
-        .clone()
-        .or_else(|| non_empty_env("MALTOR_DEV_RUNTIME_FILE").map(PathBuf::from))
-        .unwrap_or_else(|| data_dir_runtime_json.clone());
-
-    if let Some(credentials) =
-        probe_external_daemon(&initial_probe_path, options.probe_timeout).await
-    {
-        return Ok(ManagedLocalDaemon::from_attached(credentials));
-    }
-
-    match try_start_or_reprobe(
-        options.launch.clone(),
-        &data_dir_runtime_json,
-        options.probe_timeout,
-    )
-    .await
-    {
-        Err(MaltordError::Io(io_err))
-            if io_err.kind() == std::io::ErrorKind::AddrInUse
-                && options.allow_ephemeral_port_fallback
-                && options.launch.port != Some(0) =>
-        {
-            let mut fallback_launch = options.launch;
-            fallback_launch.port = Some(0);
-            try_start_or_reprobe(
-                fallback_launch,
-                &data_dir_runtime_json,
-                options.probe_timeout,
-            )
-            .await
-        }
-        result => result,
-    }
-}
-
-fn non_empty_env(key: &str) -> Option<String> {
-    std::env::var(key)
-        .ok()
-        .map(|val| val.trim().to_owned())
-        .filter(|val| !val.is_empty())
-}
-
-fn read_bounded_runtime_metadata(path: &Path) -> Option<RuntimeMetadata> {
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_PROBE_RUNTIME_JSON_BYTES as u64 {
-        return None;
-    }
-    let bytes = std::fs::read(path).ok()?;
-    if bytes.len() > MAX_PROBE_RUNTIME_JSON_BYTES {
-        return None;
-    }
-    serde_json::from_slice::<RuntimeMetadata>(&bytes).ok()
-}
-
-async fn probe_system_info_http1(
-    connect_host: &str,
-    port: u16,
-    host_header: &str,
-    token: &str,
-    timeout: Duration,
-) -> Option<SystemInfoOutput> {
-    let auth_header = format!("Bearer {token}");
-    let headers = [
-        ("Authorization", auth_header.as_str()),
-        ("Accept", "application/json"),
-    ];
-    let req = LoopbackHttp1Request {
-        connect_host,
-        port,
-        method: "GET",
-        target: "/api/v1/system/info",
-        host_header,
-        headers: &headers,
-        body: &[],
-        max_header_bytes: MAX_PROBE_RESPONSE_BYTES,
-        max_body_bytes: MAX_PROBE_RESPONSE_BYTES,
-        timeout,
-    };
-    let resp = send_loopback_http1(&req).await.ok()?;
-    if resp.status != 200 {
-        return None;
-    }
-    serde_json::from_slice::<SystemInfoOutput>(&resp.body).ok()
 }
 
 /// Starts a full `maltord` instance (lock -> SQLite + startup recovery -> domains/PTY/auth ->
@@ -849,161 +494,12 @@ fn build_shutdown_coordinator(
     coordinator
 }
 
-fn resolve_runtime_config(
-    options: &MaltordLaunchOptions,
-) -> Result<DaemonRuntimeConfig, MaltordError> {
-    resolve_runtime_config_with_env(options, |key| std::env::var(key).ok())
-}
-
-fn resolve_runtime_config_with_env<F>(
-    options: &MaltordLaunchOptions,
-    get_env: F,
-) -> Result<DaemonRuntimeConfig, MaltordError>
-where
-    F: Fn(&str) -> Option<String>,
-{
-    let mode = match options.mode {
-        Some(mode) => mode,
-        None => resolve_env_mode_from_lookup(&get_env)?,
-    };
-    let data_dir = match &options.data_dir {
-        Some(dir) => dir.clone(),
-        None => resolve_default_data_dir_with_env(&get_env),
-    };
-
-    let mut cfg = DaemonRuntimeConfig::from_data_dir(mode, data_dir);
-    let host = options
-        .host
-        .clone()
-        .or_else(|| non_empty_env_with(&get_env, "MALTOR_HOST"))
-        .unwrap_or_else(|| mode.default_host().to_owned());
-    let port = match options.port {
-        Some(port) => port,
-        None => match non_empty_env_with(&get_env, "MALTOR_PORT") {
-            Some(raw) => parse_port_env(&raw)?,
-            None => mode.default_port(),
-        },
-    };
-    cfg = cfg.with_bind(host, port);
-
-    if let Some(token) = &options.auth_token {
-        cfg = cfg.with_auth_token(token.clone());
-    } else if let Some(env_token) = get_env("MALTOR_AUTH_TOKEN").filter(|t| !t.trim().is_empty()) {
-        cfg = cfg.with_auth_token(env_token);
-    }
-
-    let env_origins = get_env("MALTOR_ALLOWED_ORIGINS");
-    let merged_origins =
-        merge_allowed_origins(&options.extra_allowed_origins, env_origins.as_deref());
-    if !merged_origins.is_empty() {
-        cfg = cfg.with_extra_allowed_origins(merged_origins);
-    }
-
-    // Validate bind host and extra allowed origins up front so malformed inputs fail closed
-    // before acquiring maltord.lock, opening SQLite, or binding a listening socket.
-    let _ = OriginHostPolicy::for_bind(
-        &cfg.host,
-        cfg.port,
-        cfg.mode,
-        cfg.extra_allowed_origins.clone(),
-    )?;
-
-    Ok(cfg)
-}
-
-fn parse_port_env(raw: &str) -> Result<u16, MaltordError> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(MaltordError::InvalidConfig(format!(
-            "invalid MALTOR_PORT '{trimmed}' (expected integer in 0..=65535)"
-        )));
-    }
-    trimmed.parse::<u16>().map_err(|_| {
-        MaltordError::InvalidConfig(format!(
-            "invalid MALTOR_PORT '{trimmed}' (expected integer in 0..=65535)"
-        ))
-    })
-}
-
-fn merge_allowed_origins(explicit: &[String], env_raw: Option<&str>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut merged = Vec::new();
-    let mut push_unique = |raw: &str| {
-        let trimmed = raw.trim();
-        if !trimmed.is_empty() && seen.insert(trimmed.to_owned()) {
-            merged.push(trimmed.to_owned());
-        }
-    };
-    for origin in explicit {
-        push_unique(origin);
-    }
-    if let Some(raw_list) = env_raw {
-        for segment in raw_list.split(',') {
-            push_unique(segment);
-        }
-    }
-    merged
-}
-
-fn non_empty_env_with<F>(get_env: &F, key: &str) -> Option<String>
-where
-    F: Fn(&str) -> Option<String>,
-{
-    get_env(key)
-        .map(|val| val.trim().to_owned())
-        .filter(|val| !val.is_empty())
-}
-
-fn resolve_env_mode_from_lookup<F>(get_env: &F) -> Result<DaemonEnvMode, MaltordError>
-where
-    F: Fn(&str) -> Option<String>,
-{
-    if let Some(raw) = non_empty_env_with(get_env, "MALTOR_ENV") {
-        return DaemonEnvMode::from_env_str(&raw).map_err(MaltordError::Runtime);
-    }
-    Ok(DaemonEnvMode::Development)
-}
-
-fn resolve_default_data_dir_with_env<F>(get_env: &F) -> PathBuf
-where
-    F: Fn(&str) -> Option<String>,
-{
-    if let Some(raw) = non_empty_env_with(get_env, "MALTOR_DATA_DIR") {
-        return PathBuf::from(raw);
-    }
-    #[cfg(windows)]
-    if let Some(local_app_data) = non_empty_env_with(get_env, "LOCALAPPDATA") {
-        return PathBuf::from(local_app_data).join("maltor");
-    }
-    #[cfg(not(windows))]
-    if let Some(home) = non_empty_env_with(get_env, "HOME") {
-        return PathBuf::from(home).join(".maltor");
-    }
-    PathBuf::from(".maltor-data")
-}
-
-/// Resolves the default daemon state directory (`MALTOR_DATA_DIR`, platform home, or local fallback).
-#[must_use]
-pub fn resolve_default_data_dir() -> PathBuf {
-    resolve_default_data_dir_with_env(&|key| std::env::var(key).ok())
-}
-
-fn should_fallback_to_ephemeral_port(
-    err: &std::io::Error,
-    fallback_enabled: bool,
-    host: &str,
-    requested_port: u16,
-) -> bool {
-    err.kind() == std::io::ErrorKind::AddrInUse
-        && fallback_enabled
-        && is_loopback_host(host)
-        && requested_port != 0
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use std::collections::HashMap;
+
+    use crate::runtime::RuntimeMetadata;
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;

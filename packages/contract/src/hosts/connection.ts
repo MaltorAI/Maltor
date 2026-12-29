@@ -4,17 +4,18 @@ import type {
   WsClientFrame,
   WsServerEventEnvelope,
 } from "../events/ws";
-import { THREAD_EVENT_TYPES } from "../events/ws";
-import {
-  zHostStatusPayload,
-  zPtyOutputPayload,
-  zThreadEvent,
-  zWsApprovalUpdatedPayload,
-  zWsServerControlFrame,
-} from "../generated/zod.gen";
 import type { DaemonInstanceId, IdempotencyKey } from "../ids";
 import type { HostApiClient } from "./client";
 import { createHostApiClient, normalizeHttpBaseUrl } from "./client";
+import {
+  addListener,
+  decodeServerEventPayload,
+  deriveWebSocketUrl,
+  dispatchListeners,
+  invokeAndClear,
+  omitChannelCursor,
+  parseServerControlFrame,
+} from "./frame-codec";
 import type {
   ApprovalUpdatedListener,
   CancelTimer,
@@ -40,6 +41,8 @@ import {
   WS_READY_STATE_OPEN,
 } from "./types";
 
+export { deriveWebSocketUrl } from "./frame-codec";
+
 const AUTH_ERROR_CLOSE_CODE = 4001;
 const HEARTBEAT_TIMEOUT_CLOSE_CODE = 4000;
 const NORMAL_DISPOSE_CLOSE_CODE = 1000;
@@ -54,62 +57,9 @@ const DEFAULT_MAX_RECONNECT_ATTEMPTS = 6;
 const ALWAYS_ON_CHANNELS: readonly WsChannel[] = ["host.status"];
 const FOCUS_CHANNEL: WsChannel = "pty.output";
 
-const THREAD_EVENT_TYPE_SET: ReadonlySet<string> = new Set<string>(
-  THREAD_EVENT_TYPES
-);
-
 // Transport errors precede close; state transition occurs on close to avoid duplicate scheduling.
 const handleSocketErrorNoop = (): void => {
   // Intentionally empty: handled on subsequent close event.
-};
-
-/** Derives the daemon `/ws` endpoint URL cleanly from an HTTP(S) base URL. */
-export const deriveWebSocketUrl = (baseUrl: string): string => {
-  const normalized = normalizeHttpBaseUrl(baseUrl);
-  const parsed = new URL(normalized);
-  const protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
-  const basePath = parsed.pathname.replace(/\/+$/u, "");
-  return `${protocol}//${parsed.host}${basePath}/ws`;
-};
-
-const addListener = <T>(set: Set<T>, listener: T): (() => void) => {
-  set.add(listener);
-  return () => {
-    set.delete(listener);
-  };
-};
-
-const dispatchListeners = <TArgs extends unknown[]>(
-  set: ReadonlySet<(...args: TArgs) => void>,
-  ...args: TArgs
-): void => {
-  // Snapshot before invoking so re-entrant subscribe/unsubscribe cannot loop or skip listeners.
-  const listeners = [...set];
-  for (const listener of listeners) {
-    listener(...args);
-  }
-};
-
-const invokeAndClear = (cancel: CancelTimer | null): null => {
-  cancel?.();
-  return null;
-};
-
-const omitChannelCursor = (
-  cursors: Partial<Record<WsChannel, number>>,
-  channel: WsChannel
-): Partial<Record<WsChannel, number>> => {
-  const next: Partial<Record<WsChannel, number>> = {};
-  for (const [key, value] of Object.entries(cursors)) {
-    if (
-      key !== channel &&
-      value !== undefined &&
-      (key === "host.status" || key === "pty.output")
-    ) {
-      next[key] = value;
-    }
-  }
-  return next;
 };
 
 export interface HostConnectionOptions {
@@ -589,26 +539,13 @@ export class HostConnection {
   }
 
   private handleMessage(rawData: unknown): void {
-    if (typeof rawData !== "string") {
-      this.recordMalformedFrame("Expected UTF-8 JSON WebSocket text frame");
+    const parsed = parseServerControlFrame(rawData);
+    if (!parsed.ok) {
+      this.recordMalformedFrame(parsed.message);
       return;
     }
 
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawData);
-    } catch {
-      this.recordMalformedFrame("Malformed WebSocket JSON frame");
-      return;
-    }
-
-    const parsed = zWsServerControlFrame.safeParse(parsedJson);
-    if (!parsed.success) {
-      this.recordMalformedFrame("Invalid WebSocket control frame");
-      return;
-    }
-
-    const frame = parsed.data;
+    const { frame } = parsed;
     switch (frame.type) {
       case "auth_ok": {
         this.handleAuthOk(frame.daemonInstanceId);
@@ -790,79 +727,61 @@ export class HostConnection {
       return;
     }
 
-    if (envelope.type === "host.status") {
-      const parsedStatus = zHostStatusPayload.safeParse(envelope.payload);
-      if (!parsedStatus.success) {
-        this.recordMalformedFrame("Invalid host.status event payload");
-        return;
-      }
-      const nextCursors: Partial<Record<WsChannel, number>> = {
-        ...this.channelCursors,
-        [envelope.stream]: envelope.seq,
-      };
-      this.channelCursors = nextCursors;
-      this.updateState({
-        lastSeqByChannel: nextCursors,
-        heartbeatCount: this.state.heartbeatCount + 1,
-        lastHeartbeat: parsedStatus.data,
-        lastHeartbeatAt: envelope.occurredAt,
-      });
+    const decoded = decodeServerEventPayload(envelope);
+    if (!decoded.ok) {
+      this.recordMalformedFrame(decoded.message);
       return;
     }
 
-    if (envelope.type === "approval.updated") {
-      const parsedApproval = zWsApprovalUpdatedPayload.safeParse(
-        envelope.payload
-      );
-      if (!parsedApproval.success) {
-        this.recordMalformedFrame("Invalid approval.updated event payload");
-        return;
+    switch (decoded.kind) {
+      case "host.status": {
+        const nextCursors: Partial<Record<WsChannel, number>> = {
+          ...this.channelCursors,
+          [envelope.stream]: envelope.seq,
+        };
+        this.channelCursors = nextCursors;
+        this.updateState({
+          lastSeqByChannel: nextCursors,
+          heartbeatCount: this.state.heartbeatCount + 1,
+          lastHeartbeat: decoded.data,
+          lastHeartbeatAt: envelope.occurredAt,
+        });
+        break;
       }
-      this.channelCursors[envelope.stream] = envelope.seq;
-      dispatchListeners(
-        this.approvalUpdatedListeners,
-        this.state.hostId,
-        parsedApproval.data,
-        envelope
-      );
-      return;
-    }
-
-    if (THREAD_EVENT_TYPE_SET.has(envelope.type)) {
-      const parsedThread = zThreadEvent.safeParse(envelope.payload);
-      if (!parsedThread.success) {
-        this.recordMalformedFrame(`Invalid ${envelope.type} event payload`);
-        return;
+      case "approval.updated": {
+        this.channelCursors[envelope.stream] = envelope.seq;
+        dispatchListeners(
+          this.approvalUpdatedListeners,
+          this.state.hostId,
+          decoded.data,
+          envelope
+        );
+        break;
       }
-      this.channelCursors[envelope.stream] = envelope.seq;
-      dispatchListeners(
-        this.threadEventListeners,
-        this.state.hostId,
-        parsedThread.data,
-        envelope
-      );
-      return;
-    }
-
-    if (envelope.stream === "pty.output" && envelope.type === "pty.output") {
-      const parsedPty = zPtyOutputPayload.safeParse(envelope.payload);
-      if (!parsedPty.success) {
-        this.recordMalformedFrame("Invalid pty.output event payload");
-        return;
+      case "thread": {
+        this.channelCursors[envelope.stream] = envelope.seq;
+        dispatchListeners(
+          this.threadEventListeners,
+          this.state.hostId,
+          decoded.data,
+          envelope
+        );
+        break;
       }
-      this.channelCursors[envelope.stream] = envelope.seq;
-      dispatchListeners(
-        this.ptyOutputListeners,
-        this.state.hostId,
-        parsedPty.data,
-        envelope
-      );
-      return;
+      case "pty.output": {
+        this.channelCursors[envelope.stream] = envelope.seq;
+        dispatchListeners(
+          this.ptyOutputListeners,
+          this.state.hostId,
+          decoded.data,
+          envelope
+        );
+        break;
+      }
+      default: {
+        break;
+      }
     }
-
-    this.recordMalformedFrame(
-      `Unsupported WebSocket event type "${envelope.type}" on stream "${envelope.stream}"`
-    );
   }
 
   private handleClose(event: WebSocketCloseEventLike): void {

@@ -11,7 +11,7 @@ Maltor uses a restrained, interruptible desktop motion system aligned with `emil
   - `--ease-drawer` (`cubic-bezier(0.32, 0.72, 0, 1)`) for sliding surfaces (`Sheet`, docked `WorkspaceShell` sidebar, docked `WorkspacePanes` inspect/terminal, and synchronized titlebar inset).
   - Zero bounce (`bounce: 0`) on `motion/react` springs; calm desktop buttons use color/opacity feedback only (no `:active` press scale).
 - **Single clear motion vector**: Trigger-anchored popovers scale cleanly from `var(--transform-origin)` without competing directional `translate`; centered modals scale from center without vertical float; sliding panels/sheets clip or slide solidly without fading to `opacity: 0`.
-- **Blur discipline**: Never animate full-surface `backdrop-filter` blur. Short per-character `filter: blur(2px)` text-morph transitions are confined to `FlowText` in `packages/ui/src/blocks/composer/composer-controls.tsx` and short-circuit under `prefers-reduced-motion`.
+- **Blur discipline**: Never animate full-surface `backdrop-filter` blur. Short per-character `filter: blur(2px)` text-morph transitions are confined to `FlowText` in `packages/ui/src/blocks/composer/effort.tsx` and short-circuit under `prefers-reduced-motion`.
 
 ## 2. Asymmetric Motion Budget
 
