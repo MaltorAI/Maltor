@@ -1,0 +1,41 @@
+{
+  "name": "@maltor/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Maltor local-first multi-agent product and engineering orchestrator desktop shell",
+  "homepage": "https://github.com/MaltorAI/Maltor",
+  "license": "AGPL-3.0-only",
+  "author": {
+    "name": "MaltorAI",
+    "email": "opensource@maltorai.com"
+  },
+  "type": "module",
+  "main": "./out/main/index.mjs",
+  "scripts": {
+    "build": "electron-vite build",
+    "dev": "electron-vite dev",
+    "test": "vitest run",
+    "stage:prod": "node scripts/stage-prod.mjs",
+    "smoke:packaged": "node scripts/smoke-packaged.mjs",
+    "package:dir": "pnpm stage:prod && electron-builder --dir"
+  },
+  "dependencies": {
+    "@maltor/contract": "workspace:*",
+    "electron-log": "^5.4.4",
+    "electron-updater": "^6.8.11",
+    "semver": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@electron/fuses": "catalog:",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "electron": "catalog:",
+    "electron-builder": "catalog:",
+    "electron-vite": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

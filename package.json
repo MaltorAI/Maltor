@@ -1,0 +1,134 @@
+{
+  "name": "maltor",
+  "private": true,
+  "description": "Local-first multi-agent product and engineering orchestrator",
+  "homepage": "https://github.com/MaltorAI/Maltor",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MaltorAI/Maltor.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs web",
+    "dev:desktop": "node scripts/dev.mjs desktop",
+    "dev:daemon": "cargo run -p maltord",
+    "dev:web": "pnpm --filter @maltor/web dev",
+    "dev:web:mock": "pnpm --filter @maltor/web dev:mock",
+    "dev:design": "pnpm --filter @maltor/design-system dev",
+    "fmt": "cargo fmt --all && oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint --type-aware --type-check",
+    "knip": "knip --include-subpath-exports",
+    "build": "pnpm --filter \"!@maltor/design-system\" -r --if-present build",
+    "build:design": "pnpm --filter @maltor/design-system build",
+    "test": "pnpm --filter @maltor/contract build && pnpm test:unit",
+    "test:unit": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node scripts/e2e.mjs all",
+    "test:e2e:web": "node scripts/e2e.mjs web",
+    "test:e2e:electron": "node scripts/e2e.mjs electron",
+    "test:e2e:design": "node scripts/e2e.mjs design",
+    "test:mutate:rust": "cargo mutants --in-diff --package maltor-contract --package maltor-daemon-core",
+    "contract:gen": "cargo run --quiet -p maltor-contract --bin export_contract -- target/contract && openapi-ts && pnpm --filter @maltor/contract build",
+    "contract:check": "cargo run --quiet -p maltor-contract --bin export_contract -- target/contract && openapi-ts -s -o target/contract/generated && git diff --no-index --exit-code target/contract/generated packages/contract/src/generated",
+    "rust:check": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "spec:check": "node scripts/verify-spec.mjs",
+    "version:bump": "node scripts/version-bump.mjs",
+    "check:agent": "node scripts/agent-check.mjs",
+    "check:full": "pnpm check && node scripts/e2e.mjs all",
+    "check": "pnpm rust:check && pnpm contract:check && pnpm build && pnpm build:design && run-p fmt:check lint knip test:unit spec:check"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@commitlint/cli": "catalog:",
+    "@commitlint/config-conventional": "catalog:",
+    "@hey-api/openapi-ts": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "knip": "catalog:",
+    "lefthook": "catalog:",
+    "npm-run-all2": "catalog:",
+    "outtrue": "catalog:",
+    "oxfmt": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tailwindcss": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "semver": "catalog:",
+    "typescript": "catalog:",
+    "ultracite": "catalog:",
+    "vitest": "catalog:",
+    "yaml": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.15.0",
+    "pnpm": ">=12.0.0"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "knip": {
+    "ignoreExportsUsedInFile": true,
+    "workspaces": {
+      ".": {
+        "entry": [
+          "scripts/*.mjs",
+          "*.config.ts",
+          "e2e/**/*.ts"
+        ],
+        "project": [
+          "scripts/*.mjs",
+          "scripts/**/*.test.ts",
+          "*.config.ts",
+          "e2e/**/*.ts"
+        ]
+      },
+      "packages/contract": {
+        "ignore": [
+          "src/generated/**"
+        ],
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts"
+        ]
+      },
+      "packages/ui": {
+        "entry": [
+          "src/components/ui/*.tsx",
+          "src/blocks/**/*.tsx",
+          "src/layouts/*.tsx"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx,css}",
+          "src/**/*.test.{ts,tsx}"
+        ]
+      },
+      "apps/desktop": {
+        "project": [
+          "src/**/*.ts",
+          "scripts/**/*.mjs",
+          "scripts/**/*.test.ts",
+          "*.config.ts"
+        ]
+      },
+      "apps/web": {
+        "entry": [
+          "src/main.tsx"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx,css}",
+          "src/**/*.test.{ts,tsx}",
+          "test/**/*.{ts,tsx}"
+        ]
+      },
+      "apps/design-system": {
+        "entry": [
+          "src/main.tsx",
+          "src/fixtures/**/*.fixture.tsx"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx,css}",
+          "src/**/*.test.{ts,tsx}"
+        ]
+      }
+    }
+  }
+}

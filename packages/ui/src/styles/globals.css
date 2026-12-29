@@ -1,0 +1,1424 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./prose.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--app-font-sans);
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+
+  /* Native desktop 2-tier type scale: 13px body/controls (--text-sm) + 12px metadata (--text-xs), tight 1.35-1.38 line-height. */
+  --text-xs: var(--ui-text-xs);
+  --text-xs--line-height: 1.35;
+  --text-sm: var(--ui-text-sm);
+  --text-sm--line-height: 1.38;
+  --text-base: var(--ui-text-base);
+  --text-base--line-height: 1.45;
+  --text-lg: var(--ui-text-lg);
+  --text-lg--line-height: 1.4;
+  --font-weight-book: 520;
+
+  /* Global Retina subpixel hairline border width (0.5px @ 2x, 1px @ 1x fallback) */
+  --default-border-width: var(--hairline);
+
+  /* Semantic color tokens (29 ThemePack keys + 3 internal derived vars; zero redundant sidebar aliases) */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-text: var(--primary-text);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-solid: var(--destructive-solid);
+  --color-destructive-solid-foreground: var(--destructive-solid-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-scrim: var(--scrim);
+  --color-scrim-surface: var(--scrim-surface);
+  --color-scrim-surface-hover: var(--scrim-surface-hover);
+  --color-scrim-foreground: var(--scrim-foreground);
+  --color-scrim-border: var(--scrim-border);
+  --color-scrim-border-hover: var(--scrim-border-hover);
+
+  /* Crisp desktop radius ramp (--radius: 6px -> rounded-sm: 4px, rounded-md: 5px, rounded-lg: 6px, rounded-xl: 10px) */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.3125rem;
+  --radius-lg: var(--radius);
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.625rem;
+
+  /* Physics easing curves & restrained micro-motion animations */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: linear(
+    0,
+    0.012 1.8%,
+    0.048 3.9%,
+    0.19 8.8%,
+    0.44 16%,
+    0.65 23.5%,
+    0.8 31.2%,
+    0.9 39.5%,
+    0.955 48.5%,
+    0.984 58.5%,
+    0.996 71%,
+    1
+  );
+  --animate-menu-blink: menu-blink 200ms var(--ease-out-quint) 1;
+  --animate-text-shimmer: text-shimmer 2.2s linear infinite;
+  --animate-message-in: message-in 160ms var(--ease-out-quint) both;
+}
+
+/* Global Retina hairline border width (0.5px on >=2x Retina, 0.667px on 1.5x, 1px fallback on 1x). */
+:root {
+  --hairline: 1px;
+}
+
+@media (min-resolution: 1.5dppx) {
+  :root {
+    --hairline: calc(1px / 1.5);
+  }
+}
+
+@media (min-resolution: 2dppx) {
+  :root {
+    --hairline: 0.5px;
+  }
+}
+
+:root {
+  color-scheme: light;
+
+  /* macOS / default desktop UI type scale (13px body/controls, 12px metadata) */
+  --ui-text-xs: 0.75rem;
+  --ui-text-sm: 0.8125rem;
+  --ui-text-base: 0.875rem;
+  --ui-text-lg: 1rem;
+
+  --font-system-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text",
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Noto Sans CJK SC", "Noto Sans", Ubuntu, Cantarell, sans-serif;
+  --font-cjk-sans-fallback: var(--font-system-sans);
+  --font-code-mono-fallback:
+    ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, Menlo,
+    "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono CJK SC", monospace;
+  --app-font-sans: var(--font-system-sans);
+  --app-font-mono: var(--font-code-mono-fallback);
+  --app-prose-size: 0.8125rem;
+  --app-code-size: 0.75rem;
+  /* Inherited across @pierre/diffs Shadow DOM so code blocks and diffs follow Maltor font & size channels. */
+  --diffs-font-family: var(--app-font-mono);
+  --diffs-header-font-family: var(--app-font-sans);
+  --diffs-font-size: var(--app-code-size);
+  --diffs-font-features: "liga" 0, "calt" 0;
+
+  /* Pure Neutral light seeds (#1874DA primary + #FFFFFF primary-foreground, 0% tint) */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.18 0 0);
+  --primary: oklch(0.565 0.176 255.4);
+  --primary-foreground: oklch(1 0 0);
+  --muted-foreground: color-mix(
+    in oklab,
+    var(--foreground) 64%,
+    var(--background)
+  );
+
+  /* Ecosystem-standard 8 status tokens: vivid graphic base + >= 4.5:1 legible text foreground */
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.47 0.18 25);
+  --info: oklch(0.58 0.175 255);
+  --info-foreground: oklch(0.45 0.135 255);
+  --success: oklch(0.59 0.155 150);
+  --success-foreground: oklch(0.43 0.115 150);
+  --warning: oklch(0.72 0.145 72);
+  --warning-foreground: oklch(0.46 0.095 68);
+
+  /* Distinct legible chart palette (static defaults outside the 29-token ThemePack whitelist) */
+  --chart-1: oklch(0.56 0.18 256);
+  --chart-2: oklch(0.58 0.14 155);
+  --chart-3: oklch(0.68 0.14 72);
+  --chart-4: oklch(0.55 0.19 295);
+  --chart-5: oklch(0.58 0.19 15);
+
+  /* Theme-invariant dark cinema scrim tokens (intentionally not overridden in .dark). */
+  --scrim: oklch(0.11 0.004 285 / 92%);
+  --scrim-surface: oklch(0.2 0.005 285 / 82%);
+  --scrim-surface-hover: oklch(0.32 0.006 285 / 94%);
+  --scrim-foreground: oklch(0.96 0 0);
+  --scrim-border: oklch(1 0 0 / 14%);
+  --scrim-border-hover: oklch(1 0 0 / 28%);
+
+  /* Shared @pierre/trees file-icon base palette (light) */
+  --file-icon-gray: oklch(0.6153 0.0089 286.1);
+  --file-icon-red: oklch(0.5702 0.2034 24);
+  --file-icon-vermilion: oklch(0.7563 0.1535 43.1);
+  --file-icon-orange: oklch(0.6588 0.1459 55.2);
+  --file-icon-yellow: oklch(0.7537 0.1514 89.4);
+  --file-icon-green: oklch(0.6155 0.1705 147.9);
+  --file-icon-teal: oklch(0.6591 0.1086 202.7);
+  --file-icon-cyan: oklch(0.6599 0.118 223.6);
+  --file-icon-blue: oklch(0.6 0.1499 247.4);
+  --file-icon-indigo: oklch(0.4963 0.2138 290.9);
+  --file-icon-purple: oklch(0.5483 0.2206 320.1);
+  --file-icon-pink: oklch(0.5734 0.2041 8.1);
+  --file-icon-mauve: oklch(0.435 0.0294 321.8);
+
+  /* Derived surface, ink, hairline, sidebar & focus-ring tokens (1:1 mirror of Pure Neutral resolveThemeTokens) */
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --secondary: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  --secondary-foreground: var(--foreground);
+  --muted: color-mix(in oklab, var(--foreground) 4%, var(--background));
+  --accent: color-mix(in oklab, var(--foreground) 7%, var(--background));
+  --accent-foreground: var(--foreground);
+  --border: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --input: color-mix(in oklab, var(--foreground) 11%, transparent);
+  /* Keep --ring un-tinted so Tailwind `ring-ring/50` and `:focus-visible` share one single source of alpha. */
+  --ring: var(--primary);
+  --sidebar: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: color-mix(
+    in oklab,
+    var(--sidebar-foreground) 5.5%,
+    var(--sidebar)
+  );
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+
+  /* Internal derived variables (not part of the 29-token ThemePack whitelist) */
+  --sidebar-hover: color-mix(
+    in oklab,
+    var(--sidebar-accent) 50%,
+    var(--sidebar)
+  );
+  --sidebar-accent-unfocused: oklch(0.9239 0 0);
+  --primary-text: var(--primary);
+  /* Light --destructive (oklch(0.577 0.245 27.325)) already hits 4.76:1 against pure white. */
+  --destructive-solid: var(--destructive);
+  --destructive-solid-foreground: oklch(1 0 0);
+
+  --radius: 0.375rem;
+
+  /* Asymmetric desktop motion durations (emil-design-eng aligned: faster exit than enter) */
+  --motion-instant-in: 120ms;
+  --motion-instant-out: 100ms;
+  --motion-tooltip-in: 125ms;
+  --motion-tooltip-out: 100ms;
+  --motion-popover-in: 200ms;
+  --motion-popover-out: 150ms;
+  --motion-dialog-in: 250ms;
+  --motion-dialog-out: 190ms;
+  --motion-panel-in: 240ms;
+  --motion-panel-out: 210ms;
+  --motion-sheet-in: 360ms;
+  --motion-sheet-out: 260ms;
+
+  /* Active shell layout variables read by layouts/* */
+  --desktop-zoom: 1;
+  --shell-titlebar-inset-left: 0px;
+  --shell-titlebar-inset-right: 0px;
+  /* Route A physical chrome lock: locks titlebar to 44pt physical height (22pt midline = macOS traffic lights) across all zoom levels. */
+  --shell-titlebar-height: calc(44px / var(--desktop-zoom, 1));
+  --shell-sidebar-footer-height: 2.25rem;
+  --shell-branch-elbow-radius: 0.3125rem;
+  --shell-keyboard-inset: 0px;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.184 0.005 285);
+  --foreground: oklch(0.955 0.005 285);
+  --primary: oklch(0.565 0.176 255.4);
+  --primary-foreground: oklch(1 0 0);
+  --muted-foreground: color-mix(
+    in oklab,
+    var(--foreground) 70%,
+    var(--background)
+  );
+
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.8 0.11 23);
+  --info: oklch(0.68 0.15 255);
+  --info-foreground: oklch(0.8 0.095 255);
+  --success: oklch(0.7 0.155 150);
+  --success-foreground: oklch(0.81 0.115 150);
+  --warning: oklch(0.78 0.145 75);
+  --warning-foreground: oklch(0.85 0.115 75);
+
+  --chart-1: oklch(0.68 0.155 256);
+  --chart-2: oklch(0.7 0.15 155);
+  --chart-3: oklch(0.78 0.145 74);
+  --chart-4: oklch(0.71 0.165 295);
+  --chart-5: oklch(0.7 0.165 15);
+
+  /* Shared @pierre/trees file-icon base palette (dark) */
+  --file-icon-gray: oklch(0.7488 0.0057 286.3);
+  --file-icon-red: oklch(0.705 0.1866 25);
+  --file-icon-vermilion: oklch(0.6062 0.1734 35.4);
+  --file-icon-orange: oklch(0.7942 0.1411 57.5);
+  --file-icon-yellow: oklch(0.8842 0.1513 90.4);
+  --file-icon-green: oklch(0.7588 0.1633 147.3);
+  --file-icon-teal: oklch(0.8006 0.1006 203.4);
+  --file-icon-cyan: oklch(0.8015 0.1076 224.6);
+  --file-icon-blue: oklch(0.746 0.1348 251.8);
+  --file-icon-indigo: oklch(0.6467 0.2075 296.3);
+  --file-icon-purple: oklch(0.6953 0.2091 320.9);
+  --file-icon-pink: oklch(0.7142 0.1869 7.7);
+  --file-icon-mauve: oklch(0.5421 0.0337 322.5);
+
+  /* Dark-mode elevated surface & mix overrides (all other aliases inherit from `:root` dynamically) */
+  --card: color-mix(in oklab, var(--foreground) 4.5%, var(--background));
+  --popover: color-mix(in oklab, var(--foreground) 6.5%, var(--background));
+  --secondary: color-mix(in oklab, var(--foreground) 11%, var(--background));
+  --muted: color-mix(in oklab, var(--foreground) 6%, var(--background));
+  --accent: color-mix(in oklab, var(--foreground) 11%, var(--background));
+  --input: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --sidebar-accent: color-mix(
+    in oklab,
+    var(--sidebar-foreground) 9%,
+    var(--sidebar)
+  );
+  --sidebar-accent-unfocused: oklch(0.2665 0 0);
+  --primary-text: oklch(0.725 0.1448 255.4);
+  /* Lock lightness to 0.56 while preserving custom ThemePack hue/chroma (>= 5.1:1 vs white on red hues). */
+  --destructive-solid: oklch(from var(--destructive) 0.56 c h);
+  --destructive-solid-foreground: oklch(1 0 0);
+}
+
+/* Windows & Linux native UI baseline uses 14px body/controls while keeping 12px secondary metadata. */
+html[data-platform="win32"],
+html[data-platform="linux"] {
+  --ui-text-xs: 0.75rem;
+  --ui-text-sm: 0.875rem;
+  --ui-text-base: 0.9375rem;
+  --ui-text-lg: 1.0625rem;
+}
+
+/* Electron/Chromium frameless titlebar drag regions driven by semantic `data-window-drag`. */
+[data-window-drag="true"] {
+  -webkit-app-region: drag;
+}
+
+[data-window-drag="false"],
+[data-window-drag="true"]
+  :is(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    label,
+    summary,
+    [role="button"],
+    [role="tab"],
+    [role="combobox"],
+    [role="radio"],
+    [role="switch"],
+    [role="menuitem"],
+    [contenteditable="true"]
+  ) {
+  -webkit-app-region: no-drag;
+}
+
+/* Reset sidebar active accent back to neutral 0%-tint gray when the desktop window loses focus (DN-18).
+ * `!important` ensures unfocused desaturation overrides inline `--sidebar-accent` written by tinted ThemePacks. */
+html[data-window-focused="false"] {
+  --sidebar-accent: var(--sidebar-accent-unfocused) !important;
+}
+
+@keyframes menu-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes text-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    overscroll-behavior: none;
+  }
+  body {
+    @apply bg-background text-foreground text-sm;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+}
+
+/* Desktop density calibration for pure upstream base-nova controls (28px default h-7, 14px icons). */
+[data-slot="input"],
+[data-slot="select-trigger"]:not([data-size="sm"]) {
+  height: 1.75rem;
+}
+
+/* Desktop Native selection, cursor, and drag-ghost rules (DN-01..05). */
+:where(
+  input,
+  textarea,
+  [contenteditable="true"],
+  pre,
+  code,
+  .maltor-prose,
+  [data-slot="message-content"],
+  [data-slot="bubble"],
+  [data-slot="code-block-content"],
+  [data-slot="field-error"],
+  [data-slot="toast-title"],
+  [data-slot="toast-description"],
+  [data-selectable="true"]
+) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+:where(
+  button,
+  [role="button"],
+  [data-slot="button"],
+  [data-button=""],
+  [role="tab"],
+  [role="menuitem"],
+  summary,
+  label
+) {
+  cursor: default;
+}
+
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+      [type="color"]
+    ):not([type="button"]):not([type="submit"]),
+  textarea,
+  [contenteditable="true"]
+) {
+  cursor: text;
+}
+
+a[href]:not([data-slot="button"]):not([data-button=""]):not([role="button"]),
+[data-nav-link="true"],
+[data-slot="markdown-file-link"],
+.maltor-prose a[href] {
+  cursor: pointer;
+}
+
+img,
+svg,
+a[href] {
+  -webkit-user-drag: none;
+}
+
+:where([data-slot="badge"], [data-slot="kbd"], time, .tabular-nums) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Prevent iOS Safari tap auto-zoom on coarse-pointer touch devices without inflating inputs in desktop windows (DD-06). */
+@media (pointer: coarse) {
+  html:not([data-host="desktop"])
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      textarea,
+      select,
+      [data-slot="input"]
+    ) {
+    font-size: 1rem;
+  }
+
+  html:not([data-host="desktop"])
+    :is(
+      [data-slot="input"],
+      [data-slot="select-trigger"]:not([data-size="sm"])
+    ) {
+    min-height: 2.25rem;
+  }
+}
+
+/* Unified Scheme A zero-overflow desktop focus policy (DN-12).
+ * Single focus color token (`--focus-ring` = 75% `--ring`) and single 1.5px stroke across
+ * lists, controls, forms, and pane splitters; unlayered rules override upstream utilities. */
+html {
+  --focus-ring: color-mix(in oklab, var(--ring) 75%, transparent);
+  --focus-ring-destructive: color-mix(
+    in oklab,
+    var(--destructive) 75%,
+    transparent
+  );
+}
+
+/* Unified 1.5px inset focus ring for borderless/transparent-border controls, lists, menus, and viewports.
+ * Use inset box-shadow instead of outline so Chromium renders exact 1.5px (3 dev px @2x) instead of flooring to 1px. */
+:where(
+  button,
+  [role="button"],
+  [data-slot="button"],
+  [data-button=""],
+  [data-slot="toggle"],
+  [data-slot="badge"],
+  summary,
+  [data-slot="code-block-content"],
+  [role="slider"],
+  [data-slot="sidebar-item-trigger"],
+  [data-slot="sidebar-group-toggle"],
+  [data-slot="segmented-control"] [data-slot="toggle-group-item"],
+  [data-slot="scroll-area-viewport"][tabindex="0"]:not(
+      [data-focus-tier="ambient"] *
+    ),
+  [role="tab"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"]
+):focus-visible {
+  outline: none;
+  outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--focus-ring),
+    var(--tw-shadow, 0 0 #0000);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Inline text links and small checkboxes/radios use 1px outward offset so glyphs/checkmarks stay clear. */
+:where(
+  a[href]:not([data-slot="button"]):not([data-button=""]):not([role="tab"]):not(
+      [role="menuitem"]
+    ):not([role="menuitemcheckbox"]):not([role="menuitemradio"]):not(
+      [role="option"]
+    ):not([data-slot="sidebar-item-trigger"]),
+  [role="checkbox"],
+  [role="radio"],
+  input[type="checkbox"],
+  input[type="radio"]
+):focus-visible {
+  outline: 1.5px solid var(--focus-ring);
+  outline-offset: 1px;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* ProseMirror/Tiptap surface inside Composer: zero paragraph margin, wrapping, token placeholder, subtle chip selection. */
+[data-slot="composer-editor"] .ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+[data-slot="composer-editor"] .ProseMirror p {
+  margin: 0;
+}
+
+[data-slot="composer-editor"]
+  .ProseMirror
+  p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+[data-slot="composer-editor"]
+  .ProseMirror-selectednode
+  [data-slot="composer-mention-chip"],
+[data-slot="composer-editor"]
+  .ProseMirror-selectednode[data-slot="composer-mention-chip"] {
+  box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--primary) 65%, transparent);
+}
+
+/* Subtle dark checkerboard backdrop for transparent images inside the dark scrim. */
+[data-slot="image-lightbox-canvas"] {
+  background-color: oklch(0.24 0.004 285);
+  background-image:
+    linear-gradient(45deg, oklch(0.3 0.004 285) 25%, transparent 25%),
+    linear-gradient(-45deg, oklch(0.3 0.004 285) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, oklch(0.3 0.004 285) 75%),
+    linear-gradient(-45deg, transparent 75%, oklch(0.3 0.004 285) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+/* Shared @pierre/trees file-icon color bindings (`data-icon-color="current"` inherits `currentColor`). */
+[data-slot="file-icon"][data-icon-color="gray"] {
+  color: var(--file-icon-gray);
+}
+[data-slot="file-icon"][data-icon-color="red"] {
+  color: var(--file-icon-red);
+}
+[data-slot="file-icon"][data-icon-color="vermilion"] {
+  color: var(--file-icon-vermilion);
+}
+[data-slot="file-icon"][data-icon-color="orange"] {
+  color: var(--file-icon-orange);
+}
+[data-slot="file-icon"][data-icon-color="yellow"] {
+  color: var(--file-icon-yellow);
+}
+[data-slot="file-icon"][data-icon-color="green"] {
+  color: var(--file-icon-green);
+}
+[data-slot="file-icon"][data-icon-color="teal"] {
+  color: var(--file-icon-teal);
+}
+[data-slot="file-icon"][data-icon-color="cyan"] {
+  color: var(--file-icon-cyan);
+}
+[data-slot="file-icon"][data-icon-color="blue"] {
+  color: var(--file-icon-blue);
+}
+[data-slot="file-icon"][data-icon-color="indigo"] {
+  color: var(--file-icon-indigo);
+}
+[data-slot="file-icon"][data-icon-color="purple"] {
+  color: var(--file-icon-purple);
+}
+[data-slot="file-icon"][data-icon-color="pink"] {
+  color: var(--file-icon-pink);
+}
+[data-slot="file-icon"][data-icon-color="mauve"] {
+  color: var(--file-icon-mauve);
+}
+
+/* Strip inner border-color flash from upstream `focus-visible:border-ring` while preserving resting borders. */
+:where(.border-transparent:not([aria-invalid="true"])):focus-visible {
+  border-color: transparent;
+}
+:where(.border-border:not([aria-invalid="true"])):focus-visible {
+  border-color: var(--border);
+}
+:where(.border-input:not([aria-invalid="true"])):focus-visible,
+.dark :where(.dark\:border-input:not([aria-invalid="true"])):focus-visible {
+  border-color: var(--input);
+}
+[data-slot="code-block"]:has(> [data-slot="code-block-content"]:focus-visible) {
+  --tw-ring-shadow: 0 0 #0000;
+}
+[data-slot="code-block"]:not([data-variant="destructive"]):has(
+    > [data-slot="code-block-content"]:focus-visible
+  ) {
+  border-color: var(--input);
+}
+[data-slot="field-label"]:has(> [data-slot="field"]):has(:focus-visible) {
+  --tw-ring-shadow: 0 0 #0000;
+  border-color: var(--border);
+}
+
+/* Bordered 1px controls (outline buttons, tabs, toasts) merge their 1px border with a 0.5px inset shadow
+ * to achieve an exact 1.5px (3 dev px @2x) flush stroke with zero resting-border ghosting or outward overflow. */
+[data-button=""][data-variant="outline"]:focus-visible,
+[data-slot="tabs-trigger"]:focus-visible,
+[data-slot="toast"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  border-color: var(--focus-ring);
+  box-shadow:
+    inset 0 0 0 0.5px var(--focus-ring),
+    var(--tw-shadow, 0 0 #0000);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Filled buttons keep 0px outward overflow by pairing the 1.5px ring with a 1px inner background separator.
+ * Match `data-button` (not `data-slot`) so consumers overriding `data-slot` retain legibility on solid fills. */
+[data-button=""][data-variant="default"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--focus-ring),
+    inset 0 0 0 2.5px var(--background);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+[data-button=""][data-variant="destructive"]:focus-visible,
+[data-button=""][data-variant="destructive-solid"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  box-shadow:
+    inset 0 0 0 1.5px var(--focus-ring-destructive),
+    inset 0 0 0 2.5px var(--background);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Switches use their 1px border as the background separator (with padding-box clip to stop track bleed)
+ * and paint a flush 1.5px outer ring so the white thumb is never clipped. */
+[data-slot="switch"]:focus-visible,
+[role="switch"]:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  border-color: var(--background);
+  background-clip: padding-box;
+  box-shadow: 0 0 0 1.5px var(--focus-ring);
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Calm desktop buttons: strip webby press translate/scale bounce and restrict transitions to color/opacity. */
+:where(
+  button,
+  [data-slot="button"],
+  [data-button=""],
+  [data-slot="tooltip-trigger"]
+) {
+  translate: none !important;
+  transition-property: color, background-color, border-color, opacity;
+  transition-duration: var(--motion-instant-out);
+  transition-timing-function: var(--ease-out-quint);
+}
+
+/* Short-lived form/search inputs & select triggers share the same 1.5px flush inset focus
+ * language (1px border + 0.5px inset = exact 1.5px, 0px outward overflow) on pointer and keyboard focus. */
+:where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="button"]):not([type="submit"]),
+    textarea,
+    select
+  ):not([data-focus-tier="ambient"]):not([data-focus-tier="ambient"] *) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--motion-instant-in);
+  transition-timing-function: var(--ease-out-quint);
+}
+
+:where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="button"]):not([type="submit"]),
+    textarea,
+    select
+  ):not([data-focus-tier="ambient"]):not([data-focus-tier="ambient"] *):is(
+    :focus,
+    :focus-visible
+  ) {
+  border-color: var(--focus-ring);
+  box-shadow: inset 0 0 0 0.5px var(--focus-ring);
+  outline: none;
+  outline-offset: 0;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+:where(
+    [data-slot="input"],
+    [data-slot="select-trigger"],
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ):not([type="button"]):not([type="submit"]),
+    textarea,
+    select
+  ):not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  )[aria-invalid="true"]:is(:focus, :focus-visible) {
+  border-color: var(--focus-ring-destructive);
+  box-shadow: inset 0 0 0 0.5px var(--focus-ring-destructive);
+  outline: none;
+  outline-offset: 0;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Tier 1 ambient primary work surfaces (Composer, xterm terminal, code editor):
+ * zero colored focus ring — rely on blinking caret and restrained neutral border lift. */
+[data-focus-tier="ambient"]:is(:focus, :focus-visible),
+[data-focus-tier="ambient"]
+  :is(textarea, input, select, [contenteditable="true"], [role="textbox"]):is(
+    :focus,
+    :focus-visible
+  ) {
+  outline: none;
+  outline-offset: 0;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+/* Pane splitters render an invariant 1.5px (3 dev px @2x) centered `--focus-ring` divider.
+ * Use integer 3px layout geometry scaled by 0.5 on the compositor so Blink's LayoutUnit rounding
+ * (`round(x + 3) - round(x) === 3`) never splits 1.5px into 1px vs 2px across subpixel seams. */
+:where(
+  [data-slot="workspace-shell-resizer"],
+  [data-slot="workspace-panes-inspect-resizer"],
+  [data-slot="workspace-panes-terminal-resizer"],
+  [data-slot="resizable-handle"]
+):focus-visible {
+  outline: none;
+  outline-offset: 0;
+  background-color: transparent;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+}
+
+:where(
+    [data-slot="workspace-shell-resizer"],
+    [data-slot="workspace-panes-inspect-resizer"],
+    [data-slot="workspace-panes-terminal-resizer"]
+  ):focus-visible
+  > span {
+  background-color: transparent;
+}
+
+:where(
+    [data-slot="workspace-shell-resizer"],
+    [data-slot="workspace-panes-inspect-resizer"],
+    [data-slot="workspace-panes-terminal-resizer"],
+    [data-slot="resizable-handle"]
+  ):focus-visible::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  transform-origin: center;
+  background-color: var(--focus-ring);
+}
+
+:where(
+    [data-slot="workspace-shell-resizer"],
+    [data-slot="workspace-panes-inspect-resizer"],
+    [data-slot="resizable-handle"]:not([aria-orientation="horizontal"])
+  ):focus-visible::before {
+  inset-block: 0;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%) scaleX(0.5);
+}
+
+:where(
+    [data-slot="workspace-panes-terminal-resizer"],
+    [data-slot="resizable-handle"][aria-orientation="horizontal"]
+  ):focus-visible::before {
+  inset-inline: 0;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%) scaleY(0.5);
+}
+
+/* Neutralize Chromium autofill wash so inputs retain semantic surface and ink colors (DN-19). */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+select:-webkit-autofill,
+select:-webkit-autofill:hover {
+  box-shadow: 0 0 0 1000px var(--background) inset;
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  transition: background-color 9999s ease-out 0s;
+}
+
+input:-webkit-autofill:not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  ):is(:focus, :focus-visible),
+textarea:-webkit-autofill:not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  ):is(:focus, :focus-visible),
+select:-webkit-autofill:not([data-focus-tier="ambient"]):not(
+    [data-focus-tier="ambient"] *
+  ):is(:focus, :focus-visible) {
+  border-color: var(--focus-ring);
+  box-shadow:
+    inset 0 0 0 0.5px var(--focus-ring),
+    0 0 0 1000px var(--background) inset;
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+}
+
+/* Style Chromium scrollbars on Windows/Linux to avoid thick classic bars while keeping macOS overlay scrollbars native (DN-20). */
+html[data-platform="win32"] ::-webkit-scrollbar,
+html[data-platform="linux"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html[data-platform="win32"] ::-webkit-scrollbar-track,
+html[data-platform="linux"] ::-webkit-scrollbar-track,
+html[data-platform="win32"] ::-webkit-scrollbar-corner,
+html[data-platform="linux"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+html[data-platform="win32"] ::-webkit-scrollbar-thumb,
+html[data-platform="linux"] ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+  background-color: color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+
+html[data-platform="win32"] ::-webkit-scrollbar-thumb:hover,
+html[data-platform="linux"] ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+}
+
+/* Modal scrim contrast across light and dark themes without backdrop blur. */
+:where(
+  [data-slot="dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="alert-dialog-overlay"]
+) {
+  background-color: oklch(0 0 0 / 16%);
+}
+
+.dark
+  :where(
+    [data-slot="dialog-overlay"],
+    [data-slot="sheet-overlay"],
+    [data-slot="alert-dialog-overlay"]
+  ) {
+  background-color: oklch(0 0 0 / 50%);
+}
+
+/* Global 0.5px hairline mapping across border, ring-1, inset-ring-1, separators, and upstream popup rings. */
+[data-slot="separator"][data-orientation="horizontal"],
+[data-slot$="-separator"] {
+  height: var(--hairline);
+}
+
+[data-slot="separator"][data-orientation="vertical"] {
+  width: var(--hairline);
+}
+
+.ring-1,
+:where(
+  [data-slot="card"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="toast"]
+) {
+  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0
+    calc(var(--hairline) + var(--tw-ring-offset-width, 0px))
+    var(--tw-ring-color, var(--border));
+}
+
+.inset-ring-1 {
+  --tw-inset-ring-shadow: inset 0 0 0 var(--hairline)
+    var(--tw-inset-ring-color, var(--border));
+}
+
+/* Semantic Toast status accents driven directly by @base-ui/react Toast.Root `data-type` (zero primitive edits). */
+[data-slot="toast"][data-type="info"] [data-slot="toast-icon"] {
+  color: var(--info);
+}
+
+[data-slot="toast"][data-type="success"] [data-slot="toast-icon"] {
+  color: var(--success);
+}
+
+[data-slot="toast"][data-type="warning"] [data-slot="toast-icon"] {
+  color: var(--warning);
+}
+
+[data-slot="toast"][data-type="error"] [data-slot="toast-icon"] {
+  color: var(--destructive);
+}
+
+/* Desktop auto-hiding ScrollArea thumbs + data-driven vertical edge fade (zero primitive edits). */
+[data-slot="scroll-area-scrollbar"] {
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out-quint);
+}
+
+[data-slot="scroll-area-scrollbar"][data-hovering],
+[data-slot="scroll-area-scrollbar"][data-scrolling] {
+  opacity: 1;
+}
+
+[data-slot="scroll-area"][data-edge-fade="vertical"]
+  > [data-slot="scroll-area-viewport"] {
+  --scroll-fade-top-size: min(
+    0.875rem,
+    var(--scroll-area-overflow-y-start, 0px)
+  );
+  --scroll-fade-bottom-size: min(
+    0.875rem,
+    var(--scroll-area-overflow-y-end, 0px)
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    oklch(0 0 0 / 0) 0,
+    oklch(0 0 0 / 1) var(--scroll-fade-top-size),
+    oklch(0 0 0 / 1) calc(100% - var(--scroll-fade-bottom-size)),
+    oklch(0 0 0 / 0) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    oklch(0 0 0 / 0) 0,
+    oklch(0 0 0 / 1) var(--scroll-fade-top-size),
+    oklch(0 0 0 / 1) calc(100% - var(--scroll-fade-bottom-size)),
+    oklch(0 0 0 / 0) 100%
+  );
+}
+
+/* Shiki dual-theme token binding & subtle hairline CodeBlock surface (zero primitive edits). */
+[data-slot="code-block"]:not([data-appearance]) [data-slot="code-block-token"],
+[data-slot="code-block"][data-appearance="light"]
+  [data-slot="code-block-token"] {
+  color: var(--shiki-light);
+}
+
+.dark
+  [data-slot="code-block"]:not([data-appearance])
+  [data-slot="code-block-token"],
+[data-slot="code-block"][data-appearance="dark"]
+  [data-slot="code-block-token"] {
+  color: var(--shiki-dark);
+}
+
+[data-slot="code-block"][data-surface="recessed"] {
+  border-color: var(--border);
+  background-color: color-mix(in oklab, var(--muted) 45%, var(--background));
+}
+
+/* Windows native dialog convention places primary action left of Cancel on the right (PC-01). */
+@media (min-width: 640px) {
+  html[data-platform="win32"] [data-slot="dialog-footer"],
+  html[data-platform="win32"] [data-slot="alert-dialog-footer"] {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+}
+
+/* Dim window chrome slightly when the desktop window loses OS focus (DN-18). */
+html[data-window-focused="false"]
+  :where(
+    [data-slot="workspace-shell-header"],
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-pinned-controls"],
+    [data-slot="workspace-titlebar"],
+    [data-slot="workspace-panes-main-header"],
+    [data-slot="workspace-panes-inspect-header"]
+  ) {
+  opacity: 0.78;
+}
+
+/* True 0.5px hairline border width utility. */
+@utility border-hairline {
+  border-width: var(--hairline);
+}
+
+/* Subtle shimmering gradient text for active AI thinking / status indicators. */
+@utility text-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 35%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 65%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: var(--animate-text-shimmer);
+}
+
+html[data-font-sans="system"] {
+  --app-font-sans: var(--font-system-sans);
+}
+
+html[data-font-sans="inter"] {
+  --app-font-sans: "Inter Variable", "Inter", var(--font-cjk-sans-fallback);
+  font-optical-sizing: auto;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+html[data-font-sans="geist"] {
+  --app-font-sans: "Geist Variable", "Geist", var(--font-cjk-sans-fallback);
+}
+
+html[data-font-sans="ibm-plex-sans"] {
+  --app-font-sans:
+    "IBM Plex Sans Variable", "IBM Plex Sans", var(--font-cjk-sans-fallback);
+}
+
+html[data-font-mono="system"] {
+  --app-font-mono: var(--font-code-mono-fallback);
+}
+
+html[data-font-mono="jetbrains-mono"] {
+  --app-font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", var(--font-code-mono-fallback);
+}
+
+html[data-font-mono="geist-mono"] {
+  --app-font-mono:
+    "Geist Mono Variable", "Geist Mono", var(--font-code-mono-fallback);
+}
+
+html[data-font-mono="ibm-plex-mono"] {
+  --app-font-mono: "IBM Plex Mono", var(--font-code-mono-fallback);
+}
+
+html[data-prose-size="13"] {
+  --app-prose-size: 0.8125rem;
+}
+
+html[data-prose-size="14"] {
+  --app-prose-size: 0.875rem;
+}
+
+html[data-prose-size="15"] {
+  --app-prose-size: 0.9375rem;
+}
+
+html[data-prose-size="16"] {
+  --app-prose-size: 1rem;
+}
+
+html[data-code-size="12"] {
+  --app-code-size: 0.75rem;
+}
+
+html[data-code-size="13"] {
+  --app-code-size: 0.8125rem;
+}
+
+html[data-code-size="14"] {
+  --app-code-size: 0.875rem;
+}
+
+html[data-code-size="15"] {
+  --app-code-size: 0.9375rem;
+}
+
+html[data-code-size="16"] {
+  --app-code-size: 1rem;
+}
+
+/* Keep monospace surfaces isolated from sans character variants and default ligatures off. */
+code,
+pre,
+kbd,
+samp,
+.font-mono {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-variant-ligatures: none;
+}
+
+html[data-code-ligatures="off"] code,
+html[data-code-ligatures="off"] pre,
+html[data-code-ligatures="off"] .font-mono,
+html:not([data-code-ligatures]) code,
+html:not([data-code-ligatures]) pre,
+html:not([data-code-ligatures]) .font-mono {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-variant-ligatures: none;
+}
+
+html[data-code-ligatures="on"] {
+  --diffs-font-features: "liga" 1, "calt" 1;
+}
+
+html[data-code-ligatures="on"] code,
+html[data-code-ligatures="on"] pre,
+html[data-code-ligatures="on"] .font-mono {
+  font-feature-settings:
+    "liga" 1,
+    "calt" 1;
+  font-variant-ligatures: common-ligatures contextual;
+}
+
+/* Terminal surfaces always disable ligatures even when code ligatures are enabled. */
+[data-terminal-surface="true"],
+html[data-code-ligatures="on"] [data-terminal-surface="true"],
+html[data-code-ligatures="on"] [data-terminal-surface="true"] code,
+html[data-code-ligatures="on"] [data-terminal-surface="true"] pre,
+html[data-code-ligatures="on"] [data-terminal-surface="true"] .font-mono {
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-variant-ligatures: none;
+}
+
+/* Reset native browser color-input chrome so ColorChip renders its live hexValue directly as a crisp circle. */
+[data-slot="color-chip-swatch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+[data-slot="color-chip-swatch"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+[data-slot="color-chip-swatch"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 9999px;
+}
+
+[data-slot="color-chip-swatch"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 9999px;
+}
+
+/* Suppress transitions for a single frame on theme swaps so color transitions never smear. */
+html[data-theme-switching="true"],
+html[data-theme-switching="true"] *,
+html[data-theme-switching="true"] *::before,
+html[data-theme-switching="true"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
+/* Gentler, not zero: drop spatial movement under reduced motion while preserving subtle opacity fades. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+
+  :where(
+    [data-slot="workspace-shell-sidebar"],
+    [data-slot="workspace-shell-drawer"],
+    [data-slot="workspace-shell-drawer-backdrop"],
+    [data-slot="workspace-panes"],
+    [data-slot="workspace-panes-primary"],
+    [data-slot="workspace-panes-inspect"],
+    [data-slot="workspace-panes-terminal"],
+    [data-slot="workspace-shell-header"],
+    [data-slot="workspace-titlebar"]
+  ) {
+    transition-duration: 0.01ms !important;
+  }
+
+  :where(
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="tooltip-content"]
+  ):is([data-starting-style], [data-ending-style]) {
+    scale: 1 !important;
+  }
+
+  :where(
+    [data-slot="sheet-content"],
+    [data-slot="workspace-panes-inspect-sheet"]
+  ):is([data-starting-style], [data-ending-style]) {
+    translate: 0 0 !important;
+    opacity: 0 !important;
+  }
+}
+
+/* Semantic titlebar insets driven by `data-titlebar-inset` tokens (zero OS names in layout JSX). */
+html[data-titlebar-inset="leading"],
+[data-titlebar-inset="leading"] {
+  --shell-titlebar-inset-left: calc(78px / var(--desktop-zoom, 1));
+  --shell-titlebar-inset-right: 0px;
+}
+
+html[data-titlebar-inset="trailing"],
+[data-titlebar-inset="trailing"] {
+  --shell-titlebar-inset-left: 0px;
+  --shell-titlebar-inset-right: calc(138px / var(--desktop-zoom, 1));
+}
+
+html[data-titlebar-inset="none"],
+[data-titlebar-inset="none"],
+html[data-fullscreen="true"],
+[data-fullscreen="true"] {
+  --shell-titlebar-inset-left: 0px;
+  --shell-titlebar-inset-right: 0px;
+}
+
+.shell-titlebar-inset-left {
+  padding-left: max(
+    calc(1rem / var(--desktop-zoom, 1)),
+    var(--shell-titlebar-inset-left)
+  );
+}
+
+.shell-titlebar-inset-right {
+  padding-right: max(
+    calc(0.75rem / var(--desktop-zoom, 1)),
+    var(--shell-titlebar-inset-right)
+  );
+}
+
+/* Lock desktop titlebar chrome (typography, icon buttons, gaps) to physical desktop sizes so zooming
+ * scales workspace content without swelling toolbars or drifting macOS traffic lights (DN-07, WC-04). */
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-titlebar"]
+  ) {
+  gap: calc(0.5rem / var(--desktop-zoom, 1));
+  font-size: calc(var(--ui-text-sm) / var(--desktop-zoom, 1));
+}
+
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-drawer-header"]
+  ) {
+  padding-right: calc(0.5rem / var(--desktop-zoom, 1));
+}
+
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-titlebar"]
+  )
+  :where(h1, h2, h3, span, [data-slot="workspace-shell-header-title"]) {
+  font-size: calc(var(--ui-text-sm) / var(--desktop-zoom, 1));
+}
+
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header-actions"],
+    [data-slot="workspace-shell-drawer-header-actions"],
+    [data-slot="workspace-shell-collapsed-controls"],
+    [data-slot="workspace-shell-header-leading"],
+    [data-slot="workspace-shell-header-actions"]
+  ) {
+  gap: calc(0.25rem / var(--desktop-zoom, 1));
+}
+
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-shell-pinned-controls"],
+    [data-slot="workspace-titlebar"]
+  )
+  [data-slot="button"] {
+  height: calc(28px / var(--desktop-zoom, 1));
+  border-radius: calc(var(--radius-md) / var(--desktop-zoom, 1));
+}
+
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-shell-pinned-controls"],
+    [data-slot="workspace-titlebar"]
+  )
+  [data-slot="button"][data-size^="icon"] {
+  width: calc(28px / var(--desktop-zoom, 1));
+}
+
+html[data-host="desktop"]
+  :where(
+    [data-slot="workspace-shell-sidebar-header"],
+    [data-slot="workspace-shell-drawer-header"],
+    [data-slot="workspace-shell-pinned-controls"],
+    [data-slot="workspace-titlebar"]
+  )
+  [data-slot="button"]
+  svg {
+  width: calc(16px / var(--desktop-zoom, 1));
+  height: calc(16px / var(--desktop-zoom, 1));
+}
+
+.shell-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.shell-safe-bottom {
+  padding-bottom: max(
+    env(safe-area-inset-bottom, 0px),
+    var(--keyboard-inset, var(--shell-keyboard-inset, 0px))
+  );
+}
+
+/* Smooth col-resize cursor lock while dragging a sidebar/pane resizer. */
+html[data-resizing="true"],
+html[data-resizing="true"] * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* Suppress layout transitions while actively dragging a sidebar/pane resizer so panes track the pointer 1:1. */
+html[data-resizing="true"]
+  :is(
+    [data-slot="workspace-shell-sidebar"],
+    [data-slot="workspace-panes"],
+    [data-slot="workspace-panes-primary"],
+    [data-slot="workspace-panes-inspect"],
+    [data-slot="workspace-panes-terminal"],
+    [data-slot="workspace-shell-header"],
+    [data-slot="workspace-titlebar"]
+  ) {
+  transition-duration: 0ms !important;
+}
+
+/* Snap WorkspacePanes column swaps instantaneously at 0ms without interpolating grid tracks. */
+[data-slot="workspace-panes"][data-swapping="true"],
+[data-slot="workspace-panes"][data-swapping="true"]
+  :is([data-slot="workspace-panes-inspect"], [data-slot="workspace-titlebar"]) {
+  transition-duration: 0ms !important;
+}

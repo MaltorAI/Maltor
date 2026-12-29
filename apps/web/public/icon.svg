@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Maltor</title>
+  <rect width="512" height="512" rx="112" fill="#0a0a0a" />
+  <path
+    d="M128 368V144h52l76 116 76-116h52v224h-52V224l-76 112-76-112v144z"
+    fill="#ffffff"
+  />
+</svg>

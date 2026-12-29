@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "scripts/**/*.mjs",
+    "scripts/**/*.test.ts",
+    "electron.vite.config.ts",
+    "vitest.config.ts"
+  ]
+}

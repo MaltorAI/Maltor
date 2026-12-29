@@ -1,0 +1,108 @@
+name: Prepare Release Build
+description: >-
+  Shared unsigned release preparation steps (toolchains, deps, desktop main/preload build, web-dist download, and standalone embed-web maltord archives). Never accepts signing secrets.
+
+inputs:
+  matrix_name:
+    description: Release matrix target name (used for Cargo registry cache key)
+    required: true
+  targets:
+    description: Comma-separated Rust target triples to compile
+    required: true
+  version:
+    description: SemVer release version without leading 'v'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: ".nvmrc"
+        cache: "pnpm"
+
+    - name: Setup Rust pinned toolchain
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+      with:
+        toolchain: "1.101.0"
+        targets: ${{ inputs.targets }}
+
+    - name: Install Linux packaging and smoke-test dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          libfuse2t64 \
+          rpm \
+          mold \
+          xvfb
+
+    - name: Cache Cargo registry (no target/ to protect 10 GB cache budget)
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: "v5-release-registry-${{ inputs.matrix_name }}"
+        cache-targets: "false"
+
+    - name: Install JS dependencies and build desktop main/preload
+      shell: bash
+      run: |
+        pnpm install --frozen-lockfile
+        pnpm --filter @maltor/contract build
+        pnpm --filter @maltor/desktop build
+
+    - name: Install Linux Chromium/Electron runtime dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: pnpm exec playwright install-deps chromium
+
+    - name: Download built web-dist
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+      with:
+        name: web-dist
+        path: apps/web/dist
+
+    - name: Build and smoke-test standalone maltord with embed-web
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        TARGETS: ${{ inputs.targets }}
+        RUNNER_OS_NAME: ${{ runner.os }}
+      run: |
+        set -euo pipefail
+        mkdir -p release-out
+        IFS=',' read -r -a targets <<< "${TARGETS}"
+        for target in "${targets[@]}"; do
+          target="${target//[[:space:]]/}"
+          [ -n "${target}" ] || continue
+          cargo build --release -p maltord --features embed-web --target "${target}"
+          bin="target/${target}/release/maltord"
+          if [ "${RUNNER_OS_NAME}" = "Windows" ]; then
+            bin="${bin}.exe"
+          fi
+          if [ "${target}" != "x86_64-apple-darwin" ]; then
+            "${bin}" --version
+          fi
+          if [ "${RUNNER_OS_NAME}" != "Windows" ]; then
+            tar -C "target/${target}/release" -czf "release-out/maltord-${VERSION}-${target}.tar.gz" maltord
+          fi
+        done
+
+    - name: Archive standalone maltord (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        $ErrorActionPreference = "Stop"
+        New-Item -ItemType Directory -Force -Path release-out | Out-Null
+        foreach ($raw in $env:TARGETS.Split(',')) {
+          $target = $raw.Trim()
+          if (-not $target) { continue }
+          Compress-Archive -Path "target/$target/release/maltord.exe" -DestinationPath "release-out/maltord-$env:VERSION-$target.zip" -Force
+        }

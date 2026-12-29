@@ -1,0 +1,768 @@
+import { SegmentedControl } from "@maltor/ui/components/segmented-control";
+import { Badge } from "@maltor/ui/components/ui/badge";
+import { Button } from "@maltor/ui/components/ui/button";
+import {
+  Message,
+  MessageContent,
+  MessageHeader,
+} from "@maltor/ui/components/ui/message";
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconClock,
+  IconFile,
+  IconSparkles,
+} from "@tabler/icons-react";
+import { cn } from "cn";
+import type { ReactNode } from "react";
+import { memo, useId, useMemo, useState } from "react";
+
+import type { CodeThemeId } from "../../theme/code-themes";
+import type {
+  MarkdownFileLinkTarget,
+  MarkdownLabels,
+} from "../markdown/markdown";
+import { Markdown } from "../markdown/markdown";
+import type { ApprovalCardLabels } from "./approval-card";
+import { ApprovalCard } from "./approval-card";
+import { formatChatDurationMs } from "./format";
+import type { QuestionCardLabels } from "./question-card";
+import { QuestionCard } from "./question-card";
+import type { SubagentCardLabels } from "./subagent-card";
+import { SubagentCard } from "./subagent-card";
+import type { TaskPlanLabels } from "./task-plan";
+import type { TimelineEventLabels } from "./timeline-event";
+import { TimelineEvent } from "./timeline-event";
+import type { ScopedOpenOverride, TurnTraceLabels } from "./turn-traces";
+import {
+  TaskPlanSection,
+  ThinkingTraceSection,
+  ToolTraceSection,
+} from "./turn-traces";
+import type {
+  AssistantTurnData,
+  ChatApprovalDecision,
+  ChatApprovalItem,
+  ChatDetailLevel,
+  ChatFileArtifact,
+  ChatQuestionAnswer,
+  ChatQuestionItem,
+} from "./types";
+
+export type {
+  AssistantTurnData,
+  ChatDetailLevel,
+  ChatFileArtifact,
+  ChatThinkingBlock,
+  ChatToolStep,
+  ChatToolStepStatus,
+} from "./types";
+
+/** Localized labels for `ChatDetailLevelControl`. */
+export interface ChatDetailLevelLabels {
+  readonly compact: string;
+  readonly balanced: string;
+  readonly verbose: string;
+  readonly ariaLabel: string;
+}
+
+const DEFAULT_DETAIL_LEVEL_LABELS: ChatDetailLevelLabels = {
+  compact: "Compact",
+  balanced: "Balanced",
+  verbose: "Verbose",
+  ariaLabel: "Chat detail density",
+};
+
+/** Props for the 3-level detail density segmented switcher. */
+export interface ChatDetailLevelControlProps {
+  readonly value: ChatDetailLevel;
+  readonly onValueChange: (value: ChatDetailLevel) => void;
+  readonly layoutId?: string | undefined;
+  readonly size?: "sm" | "default" | undefined;
+  readonly labels?: Partial<ChatDetailLevelLabels> | undefined;
+  readonly className?: string | undefined;
+  readonly testId?: string | undefined;
+}
+
+/**
+ * Three-level detail density selector (`Compact` / `Balanced` / `Verbose`)
+ * composed on Maltor's `SegmentedControl` with zero-bounce spring motion.
+ */
+export const ChatDetailLevelControl = ({
+  value,
+  onValueChange,
+  layoutId,
+  size = "sm",
+  labels: customLabels,
+  className,
+  testId,
+}: ChatDetailLevelControlProps) => {
+  const generatedId = useId();
+  const labels: ChatDetailLevelLabels = {
+    ...DEFAULT_DETAIL_LEVEL_LABELS,
+    ...customLabels,
+  };
+  const prefix = testId ?? "chat-detail-level";
+
+  return (
+    <SegmentedControl<ChatDetailLevel>
+      ariaLabel={labels.ariaLabel}
+      layoutId={layoutId ?? `chat-detail-${generatedId}`}
+      onValueChange={onValueChange}
+      options={[
+        {
+          value: "compact",
+          label: labels.compact,
+          testId: `${prefix}-compact`,
+        },
+        {
+          value: "balanced",
+          label: labels.balanced,
+          testId: `${prefix}-balanced`,
+        },
+        {
+          value: "verbose",
+          label: labels.verbose,
+          testId: `${prefix}-verbose`,
+        },
+      ]}
+      size={size}
+      value={value}
+      {...(className === undefined ? {} : { className })}
+      {...(testId === undefined ? {} : { testId })}
+    />
+  );
+};
+
+/** Localized copy for `AssistantTurn` (all fields have clean English defaults). */
+export interface AssistantTurnLabels extends TurnTraceLabels {
+  readonly streaming: string;
+  readonly stepsSingular: string;
+  readonly stepsPlural: string;
+  readonly hideDetails: string;
+}
+
+const DEFAULT_ASSISTANT_TURN_LABELS: AssistantTurnLabels = {
+  streaming: "Responding…",
+  thinkingActive: "Thinking…",
+  thoughtForPrefix: "Thought for",
+  thoughtTitle: "Thought",
+  runningPrefix: "Running",
+  ranSingular: "Ran 1 tool",
+  ranPlural: "Ran {count} tools",
+  toolInput: "Input",
+  toolOutput: "Output",
+  toolErrorOutput: "Error output",
+  statusPending: "Pending",
+  statusRunning: "Running",
+  statusCompleted: "Done",
+  statusError: "Failed",
+  stepsSingular: "1 step",
+  stepsPlural: "{count} steps",
+  hideDetails: "Hide details",
+  copyPayload: "Copy",
+  copiedPayload: "Copied",
+};
+
+/** Pure-UI props for `AssistantTurn`. */
+export interface AssistantTurnProps {
+  readonly turn: AssistantTurnData;
+  readonly detailLevel?: ChatDetailLevel | undefined;
+  readonly appearance?: "light" | "dark" | undefined;
+  readonly codeThemeId?: CodeThemeId | undefined;
+  readonly agentIcon?: ReactNode | undefined;
+  readonly hideHeader?: boolean | undefined;
+  readonly submittingApprovalId?: string | undefined;
+  readonly submittingApprovalDecision?: ChatApprovalDecision | undefined;
+  readonly submittingQuestionId?: string | undefined;
+  readonly onApprovalDecision?:
+    | ((decision: ChatApprovalDecision, approvalId: string) => void)
+    | undefined;
+  readonly onQuestionSubmit?:
+    | ((answer: ChatQuestionAnswer, questionId: string) => void)
+    | undefined;
+  readonly onSubagentOpen?: ((subagentId: string) => void) | undefined;
+  readonly onTimelineRetry?: ((eventId: string) => void) | undefined;
+  readonly onArtifactOpen?: ((artifact: ChatFileArtifact) => void) | undefined;
+  readonly onFileOpen?: ((target: MarkdownFileLinkTarget) => void) | undefined;
+  readonly onLinkOpen?: ((url: string) => void) | undefined;
+  readonly labels?: Partial<AssistantTurnLabels> | undefined;
+  readonly approvalLabels?: Partial<ApprovalCardLabels> | undefined;
+  readonly questionLabels?: Partial<QuestionCardLabels> | undefined;
+  readonly subagentLabels?: Partial<SubagentCardLabels> | undefined;
+  readonly timelineLabels?: Partial<TimelineEventLabels> | undefined;
+  readonly taskPlanLabels?: Partial<TaskPlanLabels> | undefined;
+  readonly markdownLabels?: MarkdownLabels | undefined;
+  readonly className?: string | undefined;
+}
+
+const formatCompactPillLabel = (
+  isCompactExpanded: boolean,
+  hiddenDetailCount: number,
+  labels: AssistantTurnLabels
+): string => {
+  if (isCompactExpanded) {
+    return labels.hideDetails;
+  }
+  if (hiddenDetailCount === 1) {
+    return labels.stepsSingular;
+  }
+  return labels.stepsPlural.replace("{count}", String(hiddenDetailCount));
+};
+
+const formatArtifactLineSuffix = (artifact: ChatFileArtifact): string => {
+  if (artifact.line === undefined) {
+    return "";
+  }
+  if (artifact.endLine !== undefined && artifact.endLine > artifact.line) {
+    return `:${artifact.line}-${artifact.endLine}`;
+  }
+  return `:${artifact.line}`;
+};
+
+interface TurnHeaderProps {
+  readonly turn: AssistantTurnData;
+  readonly agentIcon?: ReactNode | undefined;
+  readonly labels: AssistantTurnLabels;
+}
+
+const TurnHeader = ({ turn, agentIcon, labels }: TurnHeaderProps) => {
+  const isStreaming = turn.isStreaming === true;
+  const hasAgent = turn.agentName !== undefined && turn.agentName.length > 0;
+  const hasModel = turn.modelLabel !== undefined && turn.modelLabel.length > 0;
+  const hasTimestamp =
+    turn.timestamp !== undefined && turn.timestamp.length > 0;
+  const hasDuration = turn.durationMs !== undefined;
+
+  if (!hasAgent && !hasModel && !isStreaming && !hasTimestamp && !hasDuration) {
+    return null;
+  }
+
+  return (
+    <MessageHeader className="min-w-0 flex-wrap gap-x-2 gap-y-1 px-0">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {agentIcon === undefined ? (
+          <IconSparkles
+            aria-hidden="true"
+            className="text-muted-foreground size-3.5 shrink-0"
+            stroke={1.75}
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="inline-flex shrink-0 items-center"
+          >
+            {agentIcon}
+          </span>
+        )}
+        {hasAgent ? (
+          <span className="text-foreground truncate text-xs font-medium">
+            {turn.agentName}
+          </span>
+        ) : null}
+      </span>
+
+      {hasModel ? (
+        <Badge className="font-mono" variant="outline">
+          {turn.modelLabel}
+        </Badge>
+      ) : null}
+
+      {isStreaming ? (
+        <span
+          className="text-shimmer text-xs font-medium"
+          data-slot="turn-streaming-status"
+        >
+          {turn.streamingStatus !== undefined && turn.streamingStatus.length > 0
+            ? turn.streamingStatus
+            : labels.streaming}
+        </span>
+      ) : null}
+
+      {hasTimestamp || hasDuration ? (
+        <span className="text-muted-foreground/80 ms-auto flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
+          {hasDuration ? (
+            <span className="inline-flex items-center gap-1">
+              <IconClock
+                aria-hidden="true"
+                className="size-3 shrink-0"
+                stroke={1.75}
+              />
+              {formatChatDurationMs(turn.durationMs ?? 0)}
+            </span>
+          ) : null}
+          {hasTimestamp ? <span>{turn.timestamp}</span> : null}
+        </span>
+      ) : null}
+    </MessageHeader>
+  );
+};
+
+interface TurnMarkdownSectionProps {
+  readonly content?: string | undefined;
+  readonly isStreaming: boolean;
+  readonly streamingStatus?: string | undefined;
+  readonly appearance: "light" | "dark";
+  readonly codeThemeId?: CodeThemeId | undefined;
+  readonly defaultStreamingLabel: string;
+  readonly markdownLabels?: MarkdownLabels | undefined;
+  readonly onFileOpen?: ((target: MarkdownFileLinkTarget) => void) | undefined;
+  readonly onLinkOpen?: ((url: string) => void) | undefined;
+}
+
+const TurnMarkdownSection = memo(
+  ({
+    content,
+    isStreaming,
+    streamingStatus,
+    appearance,
+    codeThemeId,
+    defaultStreamingLabel,
+    markdownLabels,
+    onFileOpen,
+    onLinkOpen,
+  }: TurnMarkdownSectionProps) => {
+    if (content !== undefined && content.length > 0) {
+      return (
+        <Markdown
+          animated={isStreaming ? "fade" : "none"}
+          appearance={appearance}
+          caret={isStreaming ? "circle" : "none"}
+          codeThemeId={codeThemeId}
+          content={content}
+          isAnimating={isStreaming}
+          labels={markdownLabels}
+          mode={isStreaming ? "streaming" : "static"}
+          onFileOpen={onFileOpen}
+          onLinkOpen={onLinkOpen}
+        />
+      );
+    }
+    if (!isStreaming) {
+      return null;
+    }
+    return (
+      <p
+        className="text-shimmer text-sm font-medium"
+        data-slot="turn-streaming-placeholder"
+      >
+        {streamingStatus !== undefined && streamingStatus.length > 0
+          ? streamingStatus
+          : defaultStreamingLabel}
+      </p>
+    );
+  }
+);
+TurnMarkdownSection.displayName = "TurnMarkdownSection";
+
+interface TurnArtifactsRowProps {
+  readonly artifacts: readonly ChatFileArtifact[];
+  readonly onArtifactOpen?: ((artifact: ChatFileArtifact) => void) | undefined;
+}
+
+const TurnArtifactsRow = ({
+  artifacts,
+  onArtifactOpen,
+}: TurnArtifactsRowProps) => {
+  if (artifacts.length === 0) {
+    return null;
+  }
+  return (
+    <div
+      className="flex min-w-0 flex-wrap items-center gap-1.5"
+      data-slot="turn-artifacts"
+    >
+      {artifacts.map((artifact) => {
+        const lineSuffix = formatArtifactLineSuffix(artifact);
+        return (
+          <Button
+            className="max-w-full rounded-md px-1.5 text-xs font-normal"
+            data-artifact-id={artifact.id}
+            data-slot="turn-artifact-badge"
+            key={artifact.id}
+            onClick={() => {
+              onArtifactOpen?.(artifact);
+            }}
+            size="xs"
+            type="button"
+            variant="secondary"
+          >
+            <IconFile
+              aria-hidden="true"
+              className="text-muted-foreground size-3.5 shrink-0"
+              stroke={1.75}
+            />
+            <span className="min-w-0 truncate">{artifact.name}</span>
+            {lineSuffix.length > 0 ? (
+              <span className="text-muted-foreground shrink-0 font-mono tabular-nums">
+                {lineSuffix}
+              </span>
+            ) : null}
+            {artifact.meta !== undefined && artifact.meta.length > 0 ? (
+              <span className="text-muted-foreground shrink-0 font-mono tabular-nums">
+                {artifact.meta}
+              </span>
+            ) : null}
+          </Button>
+        );
+      })}
+    </div>
+  );
+};
+
+interface TurnGatesSectionProps {
+  readonly approvals: readonly ChatApprovalItem[];
+  readonly questions: readonly ChatQuestionItem[];
+  readonly appearance: "light" | "dark";
+  readonly codeThemeId?: CodeThemeId | undefined;
+  readonly submittingApprovalId?: string | undefined;
+  readonly submittingApprovalDecision?: ChatApprovalDecision | undefined;
+  readonly submittingQuestionId?: string | undefined;
+  readonly onApprovalDecision?:
+    | ((decision: ChatApprovalDecision, approvalId: string) => void)
+    | undefined;
+  readonly onQuestionSubmit?:
+    | ((answer: ChatQuestionAnswer, questionId: string) => void)
+    | undefined;
+  readonly approvalLabels?: Partial<ApprovalCardLabels> | undefined;
+  readonly questionLabels?: Partial<QuestionCardLabels> | undefined;
+}
+
+const TurnGatesSection = ({
+  approvals,
+  questions,
+  appearance,
+  codeThemeId,
+  submittingApprovalId,
+  submittingApprovalDecision,
+  submittingQuestionId,
+  onApprovalDecision,
+  onQuestionSubmit,
+  approvalLabels,
+  questionLabels,
+}: TurnGatesSectionProps) => (
+  <>
+    {approvals.length > 0 ? (
+      <div className="flex min-w-0 flex-col gap-2.5" data-slot="turn-approvals">
+        {approvals.map((approval) => (
+          <ApprovalCard
+            appearance={appearance}
+            codeThemeId={codeThemeId}
+            isSubmitting={submittingApprovalId === approval.id}
+            item={approval}
+            key={approval.id}
+            labels={approvalLabels}
+            onDecision={onApprovalDecision}
+            submittingDecision={
+              submittingApprovalId === approval.id
+                ? submittingApprovalDecision
+                : undefined
+            }
+          />
+        ))}
+      </div>
+    ) : null}
+
+    {questions.length > 0 ? (
+      <div className="flex min-w-0 flex-col gap-2.5" data-slot="turn-questions">
+        {questions.map((question) => (
+          <QuestionCard
+            isSubmitting={submittingQuestionId === question.id}
+            item={question}
+            key={question.id}
+            labels={questionLabels}
+            onSubmit={onQuestionSubmit}
+          />
+        ))}
+      </div>
+    ) : null}
+  </>
+);
+
+const countHiddenDetails = (turn: AssistantTurnData): number => {
+  const hasThinking =
+    turn.thinking !== undefined &&
+    (turn.thinking.content.length > 0 || turn.thinking.isStreaming === true);
+  const hasTaskPlan =
+    turn.taskPlan !== undefined && turn.taskPlan.steps.length > 0;
+  const resolvedApprovals = (turn.approvals ?? []).filter(
+    (item) => item.status !== "pending"
+  ).length;
+  const answeredQuestions = (turn.questions ?? []).filter(
+    (item) => item.status !== "pending"
+  ).length;
+  const routineEvents = (turn.timelineEvents ?? []).filter(
+    (item) => item.kind !== "error"
+  ).length;
+
+  return (
+    (hasThinking ? 1 : 0) +
+    (turn.toolSteps?.length ?? 0) +
+    (turn.subagents?.length ?? 0) +
+    (hasTaskPlan ? 1 : 0) +
+    resolvedApprovals +
+    answeredQuestions +
+    routineEvents
+  );
+};
+
+interface TurnDetailsSectionProps {
+  readonly turn: AssistantTurnData;
+  readonly detailLevel: ChatDetailLevel;
+  readonly showDetailSections: boolean;
+  readonly appearance: "light" | "dark";
+  readonly codeThemeId?: CodeThemeId | undefined;
+  readonly labels: AssistantTurnLabels;
+  readonly subagentLabels?: Partial<SubagentCardLabels> | undefined;
+  readonly timelineLabels?: Partial<TimelineEventLabels> | undefined;
+  readonly taskPlanLabels?: Partial<TaskPlanLabels> | undefined;
+  readonly onSubagentOpen?: ((subagentId: string) => void) | undefined;
+  readonly onTimelineRetry?: ((eventId: string) => void) | undefined;
+}
+
+const TurnDetailsSection = ({
+  turn,
+  detailLevel,
+  showDetailSections,
+  appearance,
+  codeThemeId,
+  labels,
+  subagentLabels,
+  timelineLabels,
+  taskPlanLabels,
+  onSubagentOpen,
+  onTimelineRetry,
+}: TurnDetailsSectionProps) => {
+  const toolSteps = turn.toolSteps ?? [];
+  const subagents = turn.subagents ?? [];
+  const timelineEvents = turn.timelineEvents ?? [];
+  const visibleTimelineEvents = showDetailSections
+    ? timelineEvents
+    : timelineEvents.filter((item) => item.kind === "error");
+
+  const showThinking =
+    showDetailSections &&
+    turn.thinking !== undefined &&
+    (turn.thinking.content.length > 0 || turn.thinking.isStreaming === true);
+  const showPlan =
+    showDetailSections &&
+    turn.taskPlan !== undefined &&
+    turn.taskPlan.steps.length > 0;
+
+  return (
+    <>
+      {showThinking && turn.thinking !== undefined ? (
+        <ThinkingTraceSection
+          detailLevel={detailLevel}
+          labels={labels}
+          thinking={turn.thinking}
+        />
+      ) : null}
+
+      {showPlan && turn.taskPlan !== undefined ? (
+        <TaskPlanSection
+          detailLevel={detailLevel}
+          labels={taskPlanLabels}
+          plan={turn.taskPlan}
+        />
+      ) : null}
+
+      {showDetailSections && toolSteps.length > 0 ? (
+        <ToolTraceSection
+          appearance={appearance}
+          codeThemeId={codeThemeId}
+          detailLevel={detailLevel}
+          labels={labels}
+          steps={toolSteps}
+        />
+      ) : null}
+
+      {showDetailSections && subagents.length > 0 ? (
+        <div className="flex min-w-0 flex-col gap-2" data-slot="turn-subagents">
+          {subagents.map((subagent) => (
+            <SubagentCard
+              item={subagent}
+              key={subagent.id}
+              labels={subagentLabels}
+              onOpen={onSubagentOpen}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {visibleTimelineEvents.length > 0 ? (
+        <div
+          className="flex min-w-0 flex-col gap-2"
+          data-slot="turn-timeline-events"
+        >
+          {visibleTimelineEvents.map((event) => (
+            <TimelineEvent
+              item={event}
+              key={event.id}
+              labels={timelineLabels}
+              onRetry={onTimelineRetry}
+            />
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+};
+
+/**
+ * Pure-UI assistant turn orchestrating header metadata, 3-level detail density
+ * (`compact` / `balanced` / `verbose`), collapsible thinking & tool call traces,
+ * execution plan checklist, subagent cards, approval & clarification gates,
+ * lifecycle/error timeline rows, streaming `Markdown`, and file artifact badges.
+ */
+const AssistantTurnComponent = ({
+  turn,
+  detailLevel = "balanced",
+  appearance = "light",
+  codeThemeId,
+  agentIcon,
+  hideHeader = false,
+  submittingApprovalId,
+  submittingApprovalDecision,
+  submittingQuestionId,
+  onApprovalDecision,
+  onQuestionSubmit,
+  onSubagentOpen,
+  onTimelineRetry,
+  onArtifactOpen,
+  onFileOpen,
+  onLinkOpen,
+  labels: customLabels,
+  approvalLabels,
+  questionLabels,
+  subagentLabels,
+  timelineLabels,
+  taskPlanLabels,
+  markdownLabels,
+  className,
+}: AssistantTurnProps) => {
+  const labels = useMemo<AssistantTurnLabels>(
+    () => ({
+      ...DEFAULT_ASSISTANT_TURN_LABELS,
+      ...customLabels,
+    }),
+    [customLabels]
+  );
+  const [compactOverride, setCompactOverride] =
+    useState<ScopedOpenOverride | null>(null);
+
+  const isCompactMode = detailLevel === "compact";
+  const isCompactExpanded =
+    isCompactMode &&
+    compactOverride !== null &&
+    compactOverride.scope === "compact" &&
+    compactOverride.open;
+  const showDetailSections = !isCompactMode || isCompactExpanded;
+  const CompactToggleIcon = isCompactExpanded
+    ? IconChevronDown
+    : IconChevronRight;
+
+  const approvals = turn.approvals ?? [];
+  const questions = turn.questions ?? [];
+  const visibleApprovals = showDetailSections
+    ? approvals
+    : approvals.filter((item) => item.status === "pending");
+  const visibleQuestions = showDetailSections
+    ? questions
+    : questions.filter((item) => item.status === "pending");
+  const hiddenDetailCount = countHiddenDetails(turn);
+
+  return (
+    <Message
+      align="start"
+      className={cn("min-w-0", className)}
+      data-detail-level={detailLevel}
+      data-slot="assistant-turn"
+      data-turn-id={turn.id}
+    >
+      <MessageContent className="min-w-0 gap-3">
+        {hideHeader ? null : (
+          <TurnHeader agentIcon={agentIcon} labels={labels} turn={turn} />
+        )}
+
+        {isCompactMode && hiddenDetailCount > 0 ? (
+          <div className="flex min-w-0 items-center">
+            <Button
+              aria-expanded={isCompactExpanded}
+              className="text-muted-foreground font-normal tabular-nums"
+              data-slot="compact-steps-toggle"
+              onClick={() => {
+                setCompactOverride({
+                  scope: "compact",
+                  open: !isCompactExpanded,
+                });
+              }}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              <CompactToggleIcon
+                aria-hidden="true"
+                className="size-3"
+                stroke={2}
+              />
+              {formatCompactPillLabel(
+                isCompactExpanded,
+                hiddenDetailCount,
+                labels
+              )}
+            </Button>
+          </div>
+        ) : null}
+
+        <TurnDetailsSection
+          appearance={appearance}
+          codeThemeId={codeThemeId}
+          detailLevel={detailLevel}
+          labels={labels}
+          onSubagentOpen={onSubagentOpen}
+          onTimelineRetry={onTimelineRetry}
+          showDetailSections={showDetailSections}
+          subagentLabels={subagentLabels}
+          taskPlanLabels={taskPlanLabels}
+          timelineLabels={timelineLabels}
+          turn={turn}
+        />
+
+        <TurnMarkdownSection
+          appearance={appearance}
+          codeThemeId={codeThemeId}
+          content={turn.content}
+          defaultStreamingLabel={labels.streaming}
+          isStreaming={turn.isStreaming === true}
+          markdownLabels={markdownLabels}
+          onFileOpen={onFileOpen}
+          onLinkOpen={onLinkOpen}
+          streamingStatus={turn.streamingStatus}
+        />
+
+        <TurnArtifactsRow
+          artifacts={turn.artifacts ?? []}
+          onArtifactOpen={onArtifactOpen}
+        />
+
+        <TurnGatesSection
+          appearance={appearance}
+          approvalLabels={approvalLabels}
+          approvals={visibleApprovals}
+          codeThemeId={codeThemeId}
+          onApprovalDecision={onApprovalDecision}
+          onQuestionSubmit={onQuestionSubmit}
+          questionLabels={questionLabels}
+          questions={visibleQuestions}
+          submittingApprovalDecision={submittingApprovalDecision}
+          submittingApprovalId={submittingApprovalId}
+          submittingQuestionId={submittingQuestionId}
+        />
+      </MessageContent>
+    </Message>
+  );
+};
+
+export const AssistantTurn = memo(AssistantTurnComponent);
+AssistantTurn.displayName = "AssistantTurn";

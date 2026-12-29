@@ -1,0 +1,19 @@
+# Cargo nextest profiles for Maltor Rust workspace.
+# See HARNESS-3A: https://nexte.st/docs/configuration/
+
+[profile.default]
+fail-fast = false
+retries = 0
+slow-timeout = { period = "15s", terminate-after = 4 }
+
+# Ultra-dense low-token feedback loop for agent runs (used by `scripts/agent-check.mjs`).
+[profile.agent]
+fail-fast = true
+status-level = "fail"
+final-status-level = "fail"
+slow-timeout = { period = "15s", terminate-after = 2 }
+
+[profile.ci]
+fail-fast = false
+retries = { backoff = "fixed", count = 1, delay = "1s" }
+slow-timeout = { period = "20s", terminate-after = 4 }

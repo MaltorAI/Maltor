@@ -1,0 +1,45 @@
+version: 2
+updates:
+  # Keep 40-char SHA-pinned GitHub Actions current with a single weekly grouped PR.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Group minor/patch Rust crate updates into one weekly PR to avoid solo-maintainer PR noise.
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      rust-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Group minor/patch JS/TS workspace updates into one weekly PR (aligned with pnpm catalog).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      js-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"

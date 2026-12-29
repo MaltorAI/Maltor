@@ -1,0 +1,4 @@
+# Prevent Windows git autocrlf=true from converting LF to CRLF and breaking oxfmt.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

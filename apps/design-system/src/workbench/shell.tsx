@@ -1,0 +1,496 @@
+import { SegmentedControl } from "@maltor/ui/components/segmented-control";
+import { Button } from "@maltor/ui/components/ui/button";
+import { Input } from "@maltor/ui/components/ui/input";
+import { ScrollArea } from "@maltor/ui/components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@maltor/ui/components/ui/tooltip";
+import {
+  SidebarGroup,
+  SidebarItem,
+  SidebarRail,
+} from "@maltor/ui/layouts/sidebar-rail";
+import type { ShellLayoutMode } from "@maltor/ui/layouts/workspace-shell";
+import { WorkspaceShell } from "@maltor/ui/layouts/workspace-shell";
+import { themeStore } from "@maltor/ui/theme";
+import {
+  IconArrowUpRight,
+  IconDeviceDesktop,
+  IconDeviceMobile,
+  IconDeviceTablet,
+  IconLayoutGrid,
+  IconMaximize,
+  IconMoon,
+  IconSquare,
+  IconSun,
+} from "@tabler/icons-react";
+import { cn } from "cn";
+import { useState, useSyncExternalStore } from "react";
+
+import type { DiscoveredFixture } from "./fixtures";
+import { FIXTURE_GROUPS, resolveFixture, resolveFixtureCase } from "./fixtures";
+import { FocusStage } from "./focus-stage";
+import type {
+  WorkbenchRoute,
+  WorkbenchViewMode,
+  WorkbenchViewport,
+} from "./routing";
+import { buildPreviewHref, buildWorkbenchHref, navigateTo } from "./routing";
+
+const COMPACT_VIEWPORT_QUERY = "(max-width: 767px)";
+const DRAWER_VIEWPORT_QUERY = "(max-width: 1023px)";
+
+const matchesViewportQuery = (query: string): boolean =>
+  globalThis.window !== undefined &&
+  typeof globalThis.window.matchMedia === "function" &&
+  globalThis.window.matchMedia(query).matches;
+
+/** Mirrors `WorkspaceShell` breakpoints so controlled drawer state starts closed on overlay viewports. */
+const resolveInitialLayoutMode = (): ShellLayoutMode => {
+  if (matchesViewportQuery(COMPACT_VIEWPORT_QUERY)) {
+    return "compact";
+  }
+  if (matchesViewportQuery(DRAWER_VIEWPORT_QUERY)) {
+    return "drawer";
+  }
+  return "docked";
+};
+
+interface GridStageProps {
+  readonly fixture: DiscoveredFixture;
+  readonly onFocusCase: (caseName: string) => void;
+}
+
+/** Open, decluttered grid stage using airy whitespace and crisp Retina hairline dividers instead of nested cards. */
+const GridStage = ({ fixture, onFocusCase }: GridStageProps) => {
+  const isFullscreen = fixture.layout === "fullscreen";
+
+  return (
+    <ScrollArea
+      className="min-h-0 flex-1"
+      data-edge-fade="vertical"
+      data-testid="grid-stage"
+    >
+      <div className="divide-border mx-auto flex w-full max-w-6xl flex-col divide-y px-6 py-6 md:px-10 md:py-8">
+        {fixture.cases.map((item, index) => {
+          const standaloneHref = buildPreviewHref(fixture.id, item.name);
+          return (
+            <section
+              className={cn(
+                "min-w-0",
+                index === 0 ? "pb-9" : "py-9",
+                index === fixture.cases.length - 1 && index > 0 && "pb-4"
+              )}
+              data-case-card={item.name}
+              key={item.name}
+            >
+              <header className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-foreground min-w-0 truncate text-sm font-semibold tracking-tight">
+                  {item.name}
+                </h2>
+
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          aria-label={`Focus: ${item.name}`}
+                          onClick={() => {
+                            onFocusCase(item.name);
+                          }}
+                          size="icon-xs"
+                          type="button"
+                          variant="ghost"
+                        >
+                          <IconMaximize aria-hidden="true" stroke={1.75} />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{`Focus: ${item.name}`}</TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          nativeButton={false}
+                          render={
+                            <a
+                              aria-label={`Open standalone: ${item.name}`}
+                              href={standaloneHref}
+                              rel="noreferrer"
+                              target="_blank"
+                            />
+                          }
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <IconArrowUpRight aria-hidden="true" stroke={1.75} />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{`Open standalone: ${item.name}`}</TooltipContent>
+                  </Tooltip>
+                </div>
+              </header>
+
+              <div className="min-w-0">
+                {isFullscreen ? (
+                  <div className="border-border relative h-135 overflow-hidden rounded-xl border">
+                    {item.render({ isolated: false })}
+                  </div>
+                ) : (
+                  item.render({ isolated: false })
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </ScrollArea>
+  );
+};
+
+interface WorkbenchShellProps {
+  readonly route: Extract<WorkbenchRoute, { readonly kind: "workbench" }>;
+}
+
+/**
+ * Lightweight Maltor Fixture Workbench built on the unified `WorkspaceShell`
+ * (`docked` / `drawer` / `compact`). Left sidebar auto-discovers
+ * `src/fixtures/<group>/<name>.fixture.tsx`; right workspace defaults to
+ * decluttered open Grid view and switches to isolated Focus iframe on demand.
+ */
+export const WorkbenchShell = ({ route }: WorkbenchShellProps) => {
+  const [filter, setFilter] = useState("");
+  const [layoutMode, setLayoutMode] = useState<ShellLayoutMode>(
+    resolveInitialLayoutMode
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(() => layoutMode === "docked");
+
+  const themeSnapshot = useSyncExternalStore(
+    themeStore.subscribe,
+    themeStore.getSnapshot
+  );
+
+  const activeFixture = resolveFixture(route.fixtureId);
+  if (activeFixture === null) {
+    return (
+      <div className="bg-background text-foreground flex min-h-dvh items-center justify-center p-6 text-sm">
+        No fixtures found.
+      </div>
+    );
+  }
+
+  const activeCase = resolveFixtureCase(activeFixture, route.query.caseName);
+  const viewMode: WorkbenchViewMode = route.query.mode;
+  const viewport: WorkbenchViewport = route.query.viewport;
+
+  const normalizedFilter = filter.trim().toLowerCase();
+  const visibleGroups = FIXTURE_GROUPS.map((group) => ({
+    ...group,
+    fixtures: group.fixtures.filter(
+      (item) =>
+        normalizedFilter.length === 0 ||
+        item.name.toLowerCase().includes(normalizedFilter) ||
+        item.label.toLowerCase().includes(normalizedFilter) ||
+        item.group.toLowerCase().includes(normalizedFilter)
+    ),
+  })).filter((group) => group.fixtures.length > 0);
+
+  const handleLayoutModeChange = (nextMode: ShellLayoutMode) => {
+    setLayoutMode(nextMode);
+    setSidebarOpen(nextMode === "docked");
+  };
+
+  const handleSelectFixture = (fixtureId: string) => {
+    navigateTo(buildWorkbenchHref(fixtureId));
+    if (layoutMode !== "docked") {
+      setSidebarOpen(false);
+    }
+  };
+
+  const handleViewModeChange = (nextMode: WorkbenchViewMode) => {
+    if (nextMode === "grid") {
+      navigateTo(buildWorkbenchHref(activeFixture.id), { replace: true });
+      return;
+    }
+    navigateTo(
+      buildWorkbenchHref(activeFixture.id, {
+        mode: "focus",
+        caseName: activeCase?.name ?? null,
+        viewport,
+      }),
+      { replace: true }
+    );
+  };
+
+  const handleViewportChange = (nextViewport: WorkbenchViewport) => {
+    navigateTo(
+      buildWorkbenchHref(activeFixture.id, {
+        mode: nextViewport === "desktop" ? viewMode : "focus",
+        caseName: activeCase?.name ?? null,
+        viewport: nextViewport,
+      }),
+      { replace: true }
+    );
+  };
+
+  const handleFocusCase = (caseName: string) => {
+    navigateTo(
+      buildWorkbenchHref(activeFixture.id, {
+        mode: "focus",
+        caseName,
+        viewport: "desktop",
+      })
+    );
+  };
+
+  const handleSelectFocusCase = (caseName: string) => {
+    navigateTo(
+      buildWorkbenchHref(activeFixture.id, {
+        mode: "focus",
+        caseName,
+        viewport,
+      }),
+      { replace: true }
+    );
+  };
+
+  const FixtureToolbar = activeFixture.toolbar;
+
+  const sidebarContent = (
+    <SidebarRail
+      top={
+        <div className="px-4">
+          <Input
+            aria-label="Filter fixtures"
+            onChange={(event) => {
+              setFilter(event.target.value);
+            }}
+            placeholder="Filter..."
+            type="search"
+            value={filter}
+          />
+        </div>
+      }
+    >
+      {visibleGroups.map((group) => (
+        <SidebarGroup
+          key={group.id}
+          label={<span className="font-normal">{group.label}</span>}
+        >
+          {group.fixtures.map((item) => (
+            <SidebarItem
+              active={item.id === activeFixture.id}
+              key={item.id}
+              onClick={() => {
+                handleSelectFixture(item.id);
+              }}
+              trailing={
+                <span className="font-mono tabular-nums">
+                  {item.cases.length}
+                </span>
+              }
+            >
+              <span className="font-medium">{item.label}</span>
+            </SidebarItem>
+          ))}
+        </SidebarGroup>
+      ))}
+    </SidebarRail>
+  );
+
+  const headerTitle = (
+    <div className="flex min-w-0 items-center gap-1.5 text-xs">
+      <span className="text-muted-foreground hidden font-mono sm:inline">
+        {activeFixture.group}
+      </span>
+      <span
+        aria-hidden="true"
+        className="text-muted-foreground/50 hidden sm:inline"
+      >
+        /
+      </span>
+      <span className="text-foreground truncate font-medium">
+        {activeFixture.name}
+      </span>
+    </div>
+  );
+
+  const headerActions = (
+    <>
+      <SegmentedControl<WorkbenchViewMode>
+        ariaLabel="View mode"
+        iconOnly
+        layoutId="workbench-view-mode"
+        onValueChange={handleViewModeChange}
+        options={[
+          {
+            value: "grid",
+            label: "Grid",
+            testId: "mode-grid",
+            icon: (
+              <IconLayoutGrid
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
+            ),
+          },
+          {
+            value: "focus",
+            label: "Focus",
+            testId: "mode-focus",
+            icon: (
+              <IconSquare
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
+            ),
+          },
+        ]}
+        size="sm"
+        testId="view-mode-toggle"
+        value={viewMode}
+      />
+
+      <SegmentedControl<WorkbenchViewport>
+        ariaLabel="Viewport"
+        iconOnly
+        layoutId="workbench-viewport"
+        onValueChange={handleViewportChange}
+        options={[
+          {
+            value: "desktop",
+            label: "Desktop (100%)",
+            testId: "viewport-desktop",
+            icon: (
+              <IconDeviceDesktop
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
+            ),
+          },
+          {
+            value: "tablet",
+            label: "Tablet (768px)",
+            testId: "viewport-tablet",
+            icon: (
+              <IconDeviceTablet
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
+            ),
+          },
+          {
+            value: "mobile",
+            label: "Mobile (390px)",
+            testId: "viewport-mobile",
+            icon: (
+              <IconDeviceMobile
+                aria-hidden="true"
+                className="size-3.5"
+                stroke={1.75}
+              />
+            ),
+          },
+        ]}
+        size="sm"
+        testId="viewport-toggle"
+        value={viewport}
+      />
+
+      <SegmentedControl<"light" | "dark">
+        ariaLabel="Appearance"
+        iconOnly
+        layoutId="workbench-appearance"
+        onValueChange={(picked) => {
+          themeStore.setTheme(picked);
+        }}
+        options={[
+          {
+            value: "light",
+            label: "Light",
+            testId: "appearance-light",
+            icon: (
+              <IconSun aria-hidden="true" className="size-3.5" stroke={1.75} />
+            ),
+          },
+          {
+            value: "dark",
+            label: "Dark",
+            testId: "appearance-dark",
+            icon: (
+              <IconMoon aria-hidden="true" className="size-3.5" stroke={1.75} />
+            ),
+          },
+        ]}
+        size="sm"
+        testId="appearance-toggle"
+        value={themeSnapshot.resolvedTheme}
+      />
+    </>
+  );
+
+  const stageContent = (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {FixtureToolbar === undefined ? null : (
+        <div
+          className="border-border bg-muted/25 flex shrink-0 flex-wrap items-center justify-end gap-2 border-b px-4 py-2"
+          data-testid="fixture-toolbar"
+        >
+          <FixtureToolbar />
+        </div>
+      )}
+
+      {viewMode === "focus" && activeCase !== null ? (
+        <FocusStage
+          activeCase={activeCase}
+          fixture={activeFixture}
+          key={activeFixture.id}
+          onSelectCase={handleSelectFocusCase}
+          viewport={viewport}
+        />
+      ) : (
+        <GridStage fixture={activeFixture} onFocusCase={handleFocusCase} />
+      )}
+    </div>
+  );
+
+  return (
+    <WorkspaceShell
+      allowCompact
+      defaultSidebarWidth={228}
+      headerActions={headerActions}
+      headerTitle={headerTitle}
+      onLayoutModeChange={handleLayoutModeChange}
+      onSidebarOpenChange={setSidebarOpen}
+      sidebar={sidebarContent}
+      sidebarHeader={
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="bg-primary text-primary-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-md text-xs font-semibold select-none"
+          >
+            M
+          </span>
+          <span className="text-foreground truncate text-sm font-semibold">
+            Maltor
+          </span>
+        </div>
+      }
+      sidebarLabel="Fixtures"
+      sidebarOpen={sidebarOpen}
+      toggleSidebarLabel="Toggle sidebar"
+      toggleSidebarShortcut="⌘B"
+    >
+      {stageContent}
+    </WorkspaceShell>
+  );
+};

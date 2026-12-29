@@ -1,0 +1,71 @@
+appId: com.maltorai.desktop
+productName: Maltor
+npmRebuild: false
+asar: true
+
+directories:
+  output: packaged
+  buildResources: build
+
+files:
+  - out/**
+  - package.json
+  - node_modules/**
+
+extraResources:
+  - from: staged/renderer
+    to: renderer
+    filter:
+      - "**/*"
+  - from: staged/bin
+    to: bin
+    filter:
+      - "**/*"
+
+protocols:
+  - name: Maltor
+    schemes:
+      - maltor
+
+publish:
+  - provider: generic
+    url: https://releases.maltorai.com
+
+afterPack: ./scripts/after-pack.mjs
+afterSign: ./scripts/after-sign.mjs
+
+mac:
+  icon: icons/icon.icns
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Sign the bundled Rust sidecar deepest-first before sealing Maltor.app and notarizing.
+  binaries:
+    - Contents/Resources/bin/maltord
+  # electron-updater MacUpdater matches Apple Silicon bundles via literal "arm64" in filenames.
+  artifactName: "Maltor_${version}_${arch}.${ext}"
+  # Arch is passed explicitly per staged sidecar (--arm64 / --x64) so CI never cross-bundles mismatched maltord binaries.
+  target:
+    - dmg
+    - zip
+
+win:
+  icon: icons/icon.ico
+  artifactName: "Maltor_${version}_${arch}-setup.${ext}"
+  target:
+    - nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  icon: icons/icon.png
+  category: Development
+  executableName: maltor
+  artifactName: "Maltor_${version}_${arch}.${ext}"
+  target:
+    - AppImage
+    - deb

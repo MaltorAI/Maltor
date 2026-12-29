@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build & bundle outputs
+dist/
+out/
+/release/
+/release-out/
+/release-staging/
+/release-manifests-*/
+packaged/
+*.tsbuildinfo
+/target/
+apps/desktop/staged/
+
+# Environment overrides
+.env
+.env.*
+!.env.example
+
+# Test & coverage artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.zed/
+
+# Local personal archives / translations (untracked)
+.local/
+docs/research/local/

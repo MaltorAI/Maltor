@@ -1,0 +1,556 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect Changed Paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runtime_native: ${{ steps.filter.outputs.runtime_native }}
+      desktop_relevant: ${{ steps.filter.outputs.desktop_relevant }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Evaluate path filters
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          runtime_native="false"
+          desktop_relevant="false"
+          if [ "${EVENT_NAME}" != "pull_request" ]; then
+            runtime_native="true"
+            desktop_relevant="true"
+          else
+            changed_files="$(git diff --name-only "${BASE_SHA}...HEAD")"
+            printf 'Changed files:\n%s\n' "${changed_files}"
+            while IFS= read -r file; do
+              case "${file}" in
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-spec.mjs|scripts/rust-binary-freshness.mjs|LICENSING.md|LICENSE-*|package.json|pnpm-lock.yaml|.nvmrc|oxlint.config.ts|vitest.config.ts|playwright.config.ts|.github/workflows/ci.yml)
+                  runtime_native="true"
+                  ;;
+              esac
+              case "${file}" in
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|apps/daemon/*|apps/desktop/*|apps/web/*|packages/contract/*|packages/ui/*|e2e/electron-smoke.spec.ts|e2e/helpers/*|scripts/e2e.mjs|scripts/rust-binary-freshness.mjs|package.json|pnpm-lock.yaml|.nvmrc|playwright.config.ts|.github/workflows/ci.yml)
+                  desktop_relevant="true"
+                  ;;
+              esac
+            done <<< "${changed_files}"
+          fi
+          echo "runtime_native=${runtime_native}" >> "${GITHUB_OUTPUT}"
+          echo "desktop_relevant=${desktop_relevant}" >> "${GITHUB_OUTPUT}"
+
+  build-js:
+    name: Build JS, Static Checks & Embed-Web Guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install mold fast linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold
+
+      - name: Setup Rust pinned toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.101.0"
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "v2-ci-build-js"
+          cache-on-failure: "true"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check OpenAPI 3.1 contract codegen drift
+        run: pnpm contract:check
+
+      - name: Format check
+        run: pnpm fmt:check
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Verify maltord embed-web dist guard & Clippy against real apps/web/dist
+        env:
+          MALTOR_VERIFY_EMBED_WEB: "1"
+        run: cargo clippy -p maltord --features embed-web --all-targets -- -D warnings
+
+      - name: Build design system workbench
+        run: pnpm build:design
+
+      - name: Type-aware lint and typecheck
+        run: pnpm lint
+
+      - name: Check spec, license, workflow, and package governance invariants
+        run: pnpm spec:check
+
+      - name: Check dead code and unused dependencies
+        run: pnpm knip
+
+      - name: Upload built JS workspace artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-js-dist
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            packages/contract/dist
+            apps/web/dist
+            apps/desktop/out
+            apps/design-system/dist
+
+  rust-ubuntu:
+    name: Rust Clippy, Tests & Binaries (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js (for Fake-ACP conformance tests)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Setup Rust pinned toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.101.0"
+          components: rustfmt, clippy
+
+      - name: Install mold fast linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "v2-ci-rust-ubuntu-24.04"
+          cache-on-failure: "true"
+
+      - name: Lint Rust workspace with Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace unit & OS integration tests
+        run: cargo test --workspace -- --nocapture
+
+      - name: Build Rust parity & daemon binaries for downstream jobs
+        run: cargo build -p maltor-contract --bin export_contract -p maltord --bin maltord
+
+      - name: Upload Ubuntu Rust binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-rust-bins-ubuntu-24.04
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            target/debug/export_contract
+            target/debug/maltord
+
+  rust-cross-os:
+    name: Rust Clippy, Tests & Binaries (${{ matrix.os }})
+    needs: [changes]
+    if: needs.changes.outputs.runtime_native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js (for Fake-ACP conformance tests)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Setup Rust pinned toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.101.0"
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "v2-ci-rust-${{ matrix.os }}"
+          cache-on-failure: "true"
+
+      - name: Lint Rust workspace with Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace unit & OS integration tests
+        run: cargo test --workspace -- --nocapture
+
+      - name: Build Rust daemon binary for downstream desktop E2E
+        run: cargo build -p maltord --bin maltord
+
+      - name: Upload OS Rust daemon binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-rust-bins-${{ matrix.os }}
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            target/debug/maltord
+            target/debug/maltord.exe
+
+  unit-integration:
+    name: TS Unit & Integration
+    needs: [build-js, rust-ubuntu]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download built JS workspace artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-js-dist
+          path: .
+
+      - name: Download prebuilt Ubuntu Rust binaries
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-rust-bins-ubuntu-24.04
+          path: target/debug
+
+      - name: Restore executable bit on prebuilt Rust binaries
+        run: |
+          chmod +x target/debug/export_contract target/debug/maltord
+          test -x target/debug/export_contract
+          test -x target/debug/maltord
+
+      - name: Run unit and cross-language integration tests
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
+        run: pnpm test:unit
+
+  e2e-web:
+    name: E2E Web & Design System (Chromium)
+    needs: [build-js, rust-ubuntu]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download built JS workspace artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-js-dist
+          path: .
+
+      - name: Download prebuilt Ubuntu Rust binaries
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-rust-bins-ubuntu-24.04
+          path: target/debug
+
+      - name: Restore executable bit on prebuilt Rust daemon binary
+        run: |
+          chmod +x target/debug/maltord
+          test -x target/debug/maltord
+          test -f apps/web/dist/index.html
+          test -f apps/design-system/dist/index.html
+
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: |
+          version="$(node -p "require('./node_modules/@playwright/test/package.json').version")"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Cache Playwright Chromium binaries
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright Chromium & system dependencies
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Playwright Chromium system dependencies only
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+
+      - name: Run Web & Mobile E2E tests
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
+        run: pnpm test:e2e:web
+
+      - name: Run Design System Mechanical Audit E2E
+        run: pnpm test:e2e:design
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-web
+          path: playwright-report/
+          if-no-files-found: ignore
+
+  e2e-electron-ubuntu:
+    name: E2E Desktop (Electron + Rust maltord, ubuntu-24.04)
+    needs: [changes, build-js, rust-ubuntu]
+    if: needs.changes.outputs.desktop_relevant == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium/Electron runtime dependencies
+        run: pnpm exec playwright install-deps chromium
+
+      - name: Download built JS workspace artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-js-dist
+          path: .
+
+      - name: Download prebuilt Ubuntu Rust binaries
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-rust-bins-ubuntu-24.04
+          path: target/debug
+
+      - name: Restore executable bit on prebuilt Rust daemon binary
+        run: |
+          chmod +x target/debug/maltord
+          test -x target/debug/maltord
+          test -f apps/desktop/out/main/index.mjs
+
+      - name: Run Electron Desktop E2E tests under Xvfb
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" pnpm test:e2e:electron
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-electron-ubuntu-24.04
+          path: playwright-report/
+          if-no-files-found: ignore
+
+  e2e-electron-cross-os:
+    name: E2E Desktop (Electron + Rust maltord, ${{ matrix.os }})
+    needs: [changes, build-js, rust-cross-os]
+    if: needs.changes.outputs.desktop_relevant == 'true' && needs.changes.outputs.runtime_native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download built JS workspace artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-js-dist
+          path: .
+
+      - name: Download prebuilt OS Rust daemon binary
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: ci-rust-bins-${{ matrix.os }}
+          path: target/debug
+
+      - name: Restore executable bit on prebuilt Rust daemon binary (macOS)
+        if: runner.os != 'Windows'
+        run: |
+          chmod +x target/debug/maltord
+          test -x target/debug/maltord
+
+      - name: Verify prebuilt Rust daemon binary (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: test -f target/debug/maltord.exe
+
+      - name: Run Electron Desktop E2E tests
+        env:
+          MALTOR_SKIP_CARGO_BUILD: "1"
+          MALTOR_CI_PREBUILT: "1"
+        run: pnpm test:e2e:electron
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-electron-${{ matrix.os }}
+          path: playwright-report/
+          if-no-files-found: ignore
+
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs:
+      - changes
+      - build-js
+      - rust-ubuntu
+      - rust-cross-os
+      - unit-integration
+      - e2e-web
+      - e2e-electron-ubuntu
+      - e2e-electron-cross-os
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate required and conditional CI job outcomes
+        shell: bash
+        env:
+          RUNTIME_NATIVE: ${{ needs.changes.outputs.runtime_native }}
+          DESKTOP_RELEVANT: ${{ needs.changes.outputs.desktop_relevant }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BUILD_JS_RESULT: ${{ needs.build-js.result }}
+          RUST_UBUNTU_RESULT: ${{ needs.rust-ubuntu.result }}
+          RUST_CROSS_OS_RESULT: ${{ needs.rust-cross-os.result }}
+          UNIT_RESULT: ${{ needs.unit-integration.result }}
+          E2E_WEB_RESULT: ${{ needs.e2e-web.result }}
+          E2E_ELECTRON_UBUNTU_RESULT: ${{ needs.e2e-electron-ubuntu.result }}
+          E2E_ELECTRON_CROSS_OS_RESULT: ${{ needs.e2e-electron-cross-os.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for pair in \
+            "changes:${CHANGES_RESULT}:required" \
+            "build-js:${BUILD_JS_RESULT}:required" \
+            "rust-ubuntu:${RUST_UBUNTU_RESULT}:required" \
+            "unit-integration:${UNIT_RESULT}:required" \
+            "e2e-web:${E2E_WEB_RESULT}:required" \
+            "rust-cross-os:${RUST_CROSS_OS_RESULT}:conditional" \
+            "e2e-electron-ubuntu:${E2E_ELECTRON_UBUNTU_RESULT}:conditional" \
+            "e2e-electron-cross-os:${E2E_ELECTRON_CROSS_OS_RESULT}:conditional"
+          do
+            IFS=: read -r job result mode <<< "${pair}"
+            echo "  ${job}: ${result} (${mode})"
+            if [ "${mode}" = "required" ] && [ "${result}" != "success" ]; then
+              echo "::error::Required CI job '${job}' ended with status '${result}'"
+              failed=1
+            elif [ "${mode}" = "conditional" ] && [ "${result}" != "success" ] && [ "${result}" != "skipped" ]; then
+              echo "::error::Conditional CI job '${job}' ended with status '${result}'"
+              failed=1
+            fi
+          done
+          if [ "${RUNTIME_NATIVE}" = "true" ] && [ "${RUST_CROSS_OS_RESULT}" != "success" ]; then
+            echo "::error::runtime_native=true requires rust-cross-os=success (got ${RUST_CROSS_OS_RESULT})"
+            failed=1
+          fi
+          if [ "${DESKTOP_RELEVANT}" = "true" ] && [ "${E2E_ELECTRON_UBUNTU_RESULT}" != "success" ]; then
+            echo "::error::desktop_relevant=true requires e2e-electron-ubuntu=success (got ${E2E_ELECTRON_UBUNTU_RESULT})"
+            failed=1
+          fi
+          if [ "${DESKTOP_RELEVANT}" = "true" ] && [ "${RUNTIME_NATIVE}" = "true" ] && [ "${E2E_ELECTRON_CROSS_OS_RESULT}" != "success" ]; then
+            echo "::error::desktop_relevant=true && runtime_native=true requires e2e-electron-cross-os=success (got ${E2E_ELECTRON_CROSS_OS_RESULT})"
+            failed=1
+          fi
+          exit "${failed}"

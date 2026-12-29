@@ -1,0 +1,509 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/release.yml"
+      - ".github/actions/prepare-release-build/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/release.mjs"
+      - "scripts/ci-package-release.sh"
+      - "apps/daemon/build.rs"
+      - "apps/daemon/src/**"
+      - "apps/desktop/electron-builder.yml"
+      - "apps/desktop/scripts/**"
+      - "apps/desktop/src/main/updater.ts"
+      - "apps/desktop/package.json"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "SemVer release version without leading 'v' (defaults to Cargo.toml workspace version)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and generate manifests without publishing to external targets"
+        required: false
+        type: boolean
+        default: true
+      primary_base_url:
+        description: "Optional HTTPS base URL override for R2/release-notes manifests"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  preflight-web:
+    name: Preflight & Build Web Workbench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      dry_run: ${{ steps.meta.outputs.dry_run }}
+      pub_date: ${{ steps.meta.outputs.pub_date }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve and verify release metadata
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          cargo_version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          if [ -z "${cargo_version}" ]; then
+            echo "::error::Failed to read [workspace.package].version from Cargo.toml"
+            exit 1
+          fi
+          desktop_version="$(node -p "require('./apps/desktop/package.json').version")"
+          if [ -z "${desktop_version}" ]; then
+            echo "::error::Failed to read version from apps/desktop/package.json"
+            exit 1
+          fi
+
+          if [ "${EVENT_NAME}" = "push" ] && [ "${REF_TYPE}" = "tag" ]; then
+            version="${REF_NAME#v}"
+            dry_run="false"
+          elif [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            version="${INPUT_VERSION:-${cargo_version}}"
+            version="${version#v}"
+            if [ "${INPUT_DRY_RUN}" = "false" ]; then
+              dry_run="false"
+            else
+              dry_run="true"
+            fi
+          else
+            version="${cargo_version}"
+            dry_run="true"
+          fi
+
+          if [ "${dry_run}" = "false" ]; then
+            if [ "${REF}" != "refs/heads/main" ] && ! { [ "${REF_TYPE}" = "tag" ] && [[ "${REF_NAME}" == v* ]]; }; then
+              echo "::error::Non-dry-run releases are only allowed from refs/heads/main or a v* tag (got ${REF})."
+              exit 1
+            fi
+            if [ "${version}" != "${cargo_version}" ]; then
+              echo "::error::Release version (${version}) does not match Cargo.toml workspace version (${cargo_version})"
+              exit 1
+            fi
+            if [ "${version}" != "${desktop_version}" ]; then
+              echo "::error::Release version (${version}) does not match apps/desktop/package.json version (${desktop_version})"
+              exit 1
+            fi
+          fi
+
+          if [[ ! "${version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer release version: ${version}"
+            exit 1
+          fi
+
+          pub_date="$(git show -s --format=%cI HEAD)"
+          {
+            echo "version=${version}"
+            echo "tag=v${version}"
+            echo "dry_run=${dry_run}"
+            echo "pub_date=${pub_date}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check spec, license, workflow, and package governance invariants
+        run: pnpm spec:check
+
+      - name: Build @maltor/contract and @maltor/web
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --filter @maltor/contract build
+          pnpm --filter @maltor/web build
+          node apps/desktop/scripts/stage-prod.mjs --verify-web --web-dist apps/web/dist
+
+      - name: Upload built web-dist artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: apps/web/dist
+          if-no-files-found: error
+
+  build-artifacts-pr:
+    name: Build Unsigned Dry-Run (${{ matrix.name }})
+    needs: [preflight-web]
+    if: github.event_name == 'pull_request' || needs.preflight-web.outputs.dry_run == 'true'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            targets: x86_64-unknown-linux-gnu
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            targets: aarch64-unknown-linux-gnu
+          - name: macos-arm64-x64
+            os: macos-15
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: windows-x86_64
+            os: windows-2025
+            targets: x86_64-pc-windows-msvc
+          - name: windows-aarch64
+            os: windows-11-arm
+            targets: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare toolchains, desktop build, and standalone maltord
+        uses: ./.github/actions/prepare-release-build
+        with:
+          matrix_name: ${{ matrix.name }}
+          targets: ${{ matrix.targets }}
+          version: ${{ needs.preflight-web.outputs.version }}
+
+      - name: Build sidecar maltord and package unsigned Electron installers
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGETS: ${{ matrix.targets }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+          RUNNER_ARCH_NAME: ${{ runner.arch }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: bash scripts/ci-package-release.sh
+
+      - name: Upload platform release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifact-${{ matrix.name }}
+          path: release-out/*
+          if-no-files-found: error
+
+  build-artifacts-release:
+    name: Build Signed Release (${{ matrix.name }})
+    needs: [preflight-web]
+    if: github.event_name != 'pull_request' && needs.preflight-web.outputs.dry_run != 'true'
+    environment: release
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            targets: x86_64-unknown-linux-gnu
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            targets: aarch64-unknown-linux-gnu
+          - name: macos-arm64-x64
+            os: macos-15
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: windows-x86_64
+            os: windows-2025
+            targets: x86_64-pc-windows-msvc
+          - name: windows-aarch64
+            os: windows-11-arm
+            targets: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare toolchains, desktop build, and standalone maltord
+        uses: ./.github/actions/prepare-release-build
+        with:
+          matrix_name: ${{ matrix.name }}
+          targets: ${{ matrix.targets }}
+          version: ${{ needs.preflight-web.outputs.version }}
+
+      - name: Build sidecar maltord and package signed Electron installers
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TARGETS: ${{ matrix.targets }}
+          RUNNER_OS_NAME: ${{ runner.os }}
+          RUNNER_ARCH_NAME: ${{ runner.arch }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: bash scripts/ci-package-release.sh
+
+      - name: Upload platform release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifact-${{ matrix.name }}
+          path: release-out/*
+          if-no-files-found: error
+
+  verify-manifests:
+    name: Generate & Verify SHA256SUMS + Updater Feeds
+    needs: [preflight-web, build-artifacts-pr, build-artifacts-release]
+    if: ${{ !failure() && !cancelled() && (needs.build-artifacts-pr.result == 'success' || needs.build-artifacts-release.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Download all platform release artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-artifact-*
+          path: release-staging
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS and electron-updater YAML feeds
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight-web.outputs.version }}
+          TAG: ${{ needs.preflight-web.outputs.tag }}
+          PUB_DATE: ${{ needs.preflight-web.outputs.pub_date }}
+          REPO: ${{ github.repository }}
+          INPUT_PRIMARY_BASE_URL: ${{ inputs.primary_base_url }}
+          VAR_R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+        run: |
+          set -euo pipefail
+          expect_platforms="darwin-arm64,darwin-x64,linux-arm64,linux-x64,windows-arm64,windows-x64"
+          gh_download_base="https://github.com/${REPO}/releases/download/${TAG}"
+          if [ -n "${INPUT_PRIMARY_BASE_URL}" ]; then
+            r2_version_base="${INPUT_PRIMARY_BASE_URL%/}"
+          elif [ -n "${VAR_R2_PUBLIC_BASE_URL}" ]; then
+            r2_version_base="${VAR_R2_PUBLIC_BASE_URL%/}/${TAG}"
+          else
+            r2_version_base="${gh_download_base}"
+          fi
+
+          # GitHub Releases serves assets flat under /releases/latest/download/<filename>.
+          node scripts/release.mjs \
+            --version "${VERSION}" \
+            --artifacts-dir release-staging \
+            --out-dir release-manifests-gh \
+            --primary-base-url "${gh_download_base}" \
+            --pub-date "${PUB_DATE}" \
+            --expect-platforms "${expect_platforms}" \
+            --expect-daemons "${expect_platforms}"
+
+          # Cloudflare R2 serves root latest*.yml pointing at versioned <tag>/<filename> objects.
+          node scripts/release.mjs \
+            --version "${VERSION}" \
+            --artifacts-dir release-staging \
+            --out-dir release-manifests-r2 \
+            --primary-base-url "${r2_version_base}" \
+            --feed-url-prefix "${TAG}/" \
+            --pub-date "${PUB_DATE}" \
+            --expect-platforms "${expect_platforms}" \
+            --expect-daemons "${expect_platforms}"
+
+          for manifest in SHA256SUMS latest-mac.yml latest.yml latest-linux.yml latest-linux-arm64.yml; do
+            test -f "release-manifests-gh/${manifest}"
+            test -f "release-manifests-r2/${manifest}"
+          done
+          cmp -s release-manifests-gh/SHA256SUMS release-manifests-r2/SHA256SUMS
+          (cd release-staging && sha256sum -c ../release-manifests-gh/SHA256SUMS)
+
+          echo "=== Release Notes Preview ==="
+          cat release-manifests-gh/release-notes.md
+          echo "=== Publishable Assets ==="
+          ls -la release-staging
+
+      - name: Upload generated release manifests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifests
+          path: |
+            release-manifests-gh/*
+            release-manifests-r2/*
+          if-no-files-found: error
+
+  publish:
+    name: Attest & Publish ($0 Delivery Pipeline)
+    needs: [preflight-web, verify-manifests]
+    if: github.event_name != 'pull_request' && needs.preflight-web.outputs.dry_run != 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+
+      - name: Download built web-dist
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: web-dist
+          path: apps/web/dist
+
+      - name: Download all platform release artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-artifact-*
+          path: release-staging
+          merge-multiple: true
+
+      - name: Download verified release manifests
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-manifests
+          path: .
+
+      - name: Attest release artifact build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-staging/*
+
+      - name: Upload release artifacts and manifests to Cloudflare R2
+        shell: bash
+        env:
+          TAG: ${{ needs.preflight-web.outputs.tag }}
+          RELEASE_SKIP_R2: ${{ vars.RELEASE_SKIP_R2 }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT || secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          if [ "${RELEASE_SKIP_R2:-}" = "true" ]; then
+            msg="Skipping Cloudflare R2 upload (explicitly opted out via vars.RELEASE_SKIP_R2=true)."
+            echo "${msg}"
+            echo "- ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          if [ -z "${R2_BUCKET}" ] || [ -z "${R2_ENDPOINT}" ] || [ -z "${AWS_ACCESS_KEY_ID}" ] || [ -z "${AWS_SECRET_ACCESS_KEY}" ]; then
+            echo "::error::Cloudflare R2 credentials (R2_BUCKET, R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) are missing in the 'release' environment. Configure them or explicitly set vars.RELEASE_SKIP_R2=true for GitHub-only releases."
+            exit 1
+          fi
+          for artifact in release-staging/*; do
+            [ -f "${artifact}" ] || continue
+            name="$(basename "${artifact}")"
+            aws s3 cp "${artifact}" "s3://${R2_BUCKET}/${TAG}/${name}" \
+              --endpoint-url "${R2_ENDPOINT}" \
+              --cache-control "public, max-age=31536000, immutable"
+          done
+          aws s3 cp "release-manifests-r2/SHA256SUMS" "s3://${R2_BUCKET}/${TAG}/SHA256SUMS" \
+            --endpoint-url "${R2_ENDPOINT}" \
+            --cache-control "public, max-age=31536000, immutable"
+          for manifest in SHA256SUMS latest-mac.yml latest.yml latest-linux.yml latest-linux-arm64.yml; do
+            aws s3 cp "release-manifests-r2/${manifest}" "s3://${R2_BUCKET}/${manifest}" \
+              --endpoint-url "${R2_ENDPOINT}" \
+              --cache-control "public, max-age=60, must-revalidate"
+          done
+
+      - name: Deploy static web workbench to Cloudflare Pages
+        shell: bash
+        env:
+          RELEASE_SKIP_PAGES: ${{ vars.RELEASE_SKIP_PAGES }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || secrets.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          set -euo pipefail
+          if [ "${RELEASE_SKIP_PAGES:-}" = "true" ]; then
+            msg="Skipping Cloudflare Pages deploy (explicitly opted out via vars.RELEASE_SKIP_PAGES=true)."
+            echo "${msg}"
+            echo "- ${msg}" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID}" ] || [ -z "${CLOUDFLARE_PAGES_PROJECT}" ]; then
+            echo "::error::Cloudflare Pages credentials (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_PAGES_PROJECT) are missing in the 'release' environment. Configure them or explicitly set vars.RELEASE_SKIP_PAGES=true."
+            exit 1
+          fi
+          test -f apps/web/dist/index.html
+          pnpm dlx wrangler@4.177.0 pages deploy apps/web/dist \
+            --project-name "${CLOUDFLARE_PAGES_PROJECT}" \
+            --branch main
+
+      - name: Publish authoritative release assets atomically to GitHub Releases
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.preflight-web.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cp release-manifests-gh/release-notes.md release-manifests-gh/release-body.md
+          auto_notes="$(gh api "repos/${REPO}/releases/generate-notes" -f tag_name="${TAG}" --jq .body 2>/dev/null || true)"
+          if [ -n "${auto_notes}" ]; then
+            printf '\n---\n\n%s\n' "${auto_notes}" >> release-manifests-gh/release-body.md
+          fi
+          gh_assets=(
+            release-staging/*
+            release-manifests-gh/SHA256SUMS
+            release-manifests-gh/latest-mac.yml
+            release-manifests-gh/latest.yml
+            release-manifests-gh/latest-linux.yml
+            release-manifests-gh/latest-linux-arm64.yml
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${gh_assets[@]}" --clobber
+            gh release edit "${TAG}" --notes-file release-manifests-gh/release-body.md
+          else
+            gh release create "${TAG}" "${gh_assets[@]}" \
+              --draft \
+              --title "Maltor ${TAG}" \
+              --notes-file release-manifests-gh/release-body.md
+          fi
+          uploaded_count="$(gh release view "${TAG}" --json assets --jq '.assets | length')"
+          expected_count="${#gh_assets[@]}"
+          if [ "${uploaded_count}" -lt "${expected_count}" ]; then
+            echo "::error::Uploaded GitHub Release asset count (${uploaded_count}) is less than expected (${expected_count}). Refusing to publish."
+            exit 1
+          fi
+          gh release edit "${TAG}" --draft=false

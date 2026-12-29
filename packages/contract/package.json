@@ -1,0 +1,43 @@
+{
+  "name": "@maltor/contract",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./desktop-bridge": {
+      "types": "./dist/desktop-bridge.d.mts",
+      "import": "./dist/desktop-bridge.mjs"
+    },
+    "./hosts": {
+      "types": "./dist/hosts/index.d.mts",
+      "import": "./dist/hosts/index.mjs"
+    },
+    "./generated": {
+      "types": "./dist/generated/index.d.mts",
+      "import": "./dist/generated/index.mjs"
+    },
+    "./generated/zod": {
+      "types": "./dist/generated/zod.gen.d.mts",
+      "import": "./dist/generated/zod.gen.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch --no-clean",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "fast-check": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
