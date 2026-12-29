@@ -74,5 +74,7 @@ Maltor uses a layered licensing model ([LICENSING.md](./LICENSING.md), [ADR 005]
 
 ## Documentation
 
-- [Documentation Index](./docs/README.md) — architecture overview, tech stack baseline, ACP guide, engineering notes, and ADRs.
-- [Agent Instructions](./AGENTS.md) — progressive-disclosure guide for coding agents working in this repository.
+- [Architecture Overview](./docs/architecture/overview.md) — process topology, Sidecar lifecycle sequence, monorepo DAG, and security boundaries.
+- [Documentation Index](./docs/README.md) — tech stack baseline, ACP guide, engineering notes, and ADRs.
+- [Contributing Guide](./CONTRIBUTING.md) & [Security Policy](./.github/SECURITY.md) — layered licensing, CLA, verification workflow, and private vulnerability reporting.
+- [Agent Instructions](./AGENTS.md) — anti-decay engineering charter and progressive-disclosure guide for coding agents.

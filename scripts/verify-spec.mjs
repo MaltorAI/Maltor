@@ -560,6 +560,54 @@ export const checkGateScripts = (root = ROOT) => {
   return errors;
 };
 
+const FORBIDDEN_ROOT_SCRATCH_DOCS = [
+  "PLAN.md",
+  "SUMMARY.md",
+  "FIX_NOTES.md",
+  "TODO_AGENT.md",
+];
+const MAX_ROOT_AGENTS_BYTES = 4608;
+const MAX_PACKAGE_AGENTS_BYTES = 1536;
+
+/**
+ * Guard repository root against stray agent scratch docs and `AGENTS.md` size bloat.
+ * @param {string} [root] Repository root directory.
+ * @returns {string[]} Repository hygiene violations.
+ */
+export const checkRepoHygiene = (root = ROOT) => {
+  /** @type {string[]} */
+  const errors = [];
+  for (const name of FORBIDDEN_ROOT_SCRATCH_DOCS) {
+    if (fs.existsSync(path.join(root, name))) {
+      errors.push(
+        `Forbidden root scratch document detected: ${name} (keep plans in specs/ or ADRs in docs/adrs/).`
+      );
+    }
+  }
+  const rootAgents = path.join(root, "AGENTS.md");
+  if (fs.existsSync(rootAgents)) {
+    const { size } = fs.statSync(rootAgents);
+    if (size > MAX_ROOT_AGENTS_BYTES) {
+      errors.push(
+        `Root AGENTS.md (${size} B) exceeds ${MAX_ROOT_AGENTS_BYTES} B budget.`
+      );
+    }
+  }
+  for (const rel of glob(root, [
+    "crates/*/AGENTS.md",
+    "packages/*/AGENTS.md",
+    "apps/*/AGENTS.md",
+  ])) {
+    const { size } = fs.statSync(path.join(root, rel));
+    if (size > MAX_PACKAGE_AGENTS_BYTES) {
+      errors.push(
+        `${rel} (${size} B) exceeds ${MAX_PACKAGE_AGENTS_BYTES} B package budget.`
+      );
+    }
+  }
+  return errors;
+};
+
 /**
  * Run all high-signal repository governance checks.
  * @param {string} [root] Repository root directory.
@@ -575,6 +623,7 @@ export const runVerifySpec = (root = ROOT) => {
     ...checkWorkflowSecurity(root),
     ...checkArchitectureFitness(root),
     ...checkGateScripts(root),
+    ...checkRepoHygiene(root),
   ];
 };
 

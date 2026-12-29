@@ -9,6 +9,7 @@ import {
   checkGateScripts,
   checkLedgerLinks,
   checkLicenses,
+  checkRepoHygiene,
   checkWorkflowSecurity,
   runVerifySpec,
 } from "./verify-spec.mjs";
@@ -389,6 +390,28 @@ describe("verify-spec governance guard", () => {
     expect(errors.join("\n")).toMatch(/--include-subpath-exports/u);
     expect(errors.join("\n")).toMatch(/--type-aware/u);
     expect(errors.join("\n")).toMatch(/clippy -D warnings/u);
+  });
+
+  it("blocks forbidden root scratch documents and oversized AGENTS.md files", () => {
+    expect(
+      checkRepoHygiene(
+        makeRepo({
+          "AGENTS.md": "# Root\n",
+          "packages/ui/AGENTS.md": "# UI\n",
+        })
+      )
+    ).toStrictEqual([]);
+
+    const errors = checkRepoHygiene(
+      makeRepo({
+        "PLAN.md": "# stray plan\n",
+        "AGENTS.md": "x".repeat(5000),
+        "packages/ui/AGENTS.md": "y".repeat(2000),
+      })
+    );
+    expect(errors.join("\n")).toMatch(/PLAN\.md/u);
+    expect(errors.join("\n")).toMatch(/Root AGENTS\.md/u);
+    expect(errors.join("\n")).toMatch(/packages\/ui\/AGENTS\.md/u);
   });
 
   it("passes for a valid repository and reports missing ledger", () => {

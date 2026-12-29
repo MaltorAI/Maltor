@@ -74,5 +74,7 @@ Maltor 采用分层授权模型（详见 [LICENSING.md](./LICENSING.md) 与 [ADR
 
 ## 文档导航
 
-- [文档索引（英文）](./docs/README.md) — 架构概览、技术栈基线、ACP 指南、工程备忘与架构决策记录（ADR）。
-- [Agent 指引](./AGENTS.md) — 面向编码 Agent 的渐进式披露入口（英文）。
+- [架构概览（英文）](./docs/architecture/overview.md) — 进程拓扑、Sidecar 生命周期与按需恢复时序图、Monorepo DAG 与安全边界。
+- [文档索引（英文）](./docs/README.md) — 技术栈基线、ACP 指南、工程备忘与架构决策记录（ADR）。
+- [贡献指南](./CONTRIBUTING.md) 与 [安全策略](./.github/SECURITY.md) — 分层授权、CLA、验证流程与私密漏洞上报通道。
+- [Agent 指引](./AGENTS.md) — 防腐架构宪章与面向编码 Agent 的渐进式披露入口（英文）。

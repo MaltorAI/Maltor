@@ -47,7 +47,7 @@ jobs:
             printf 'Changed files:\n%s\n' "${changed_files}"
             while IFS= read -r file; do
               case "${file}" in
-                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-spec.mjs|scripts/rust-binary-freshness.mjs|LICENSING.md|LICENSE-*|package.json|pnpm-lock.yaml|.nvmrc|oxlint.config.ts|vitest.config.ts|playwright.config.ts|.github/workflows/ci.yml)
+                crates/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|rustfmt.toml|clippy.toml|openapi-ts.config.ts|apps/daemon/*|apps/desktop/*|packages/contract/*|scripts/verify-spec.mjs|scripts/rust-binary-freshness.mjs|LICENSING.md|LICENSE-*|package.json|pnpm-lock.yaml|.nvmrc|oxlint.config.ts|vitest.config.ts|playwright.config.ts|.github/workflows/ci.yml)
                   runtime_native="true"
                   ;;
               esac
