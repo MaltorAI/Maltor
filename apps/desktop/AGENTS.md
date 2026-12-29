@@ -4,7 +4,7 @@ Thin Electron desktop shell managing a local Rust `maltord` sidecar over `127.0.
 
 ## Hard Guardrails
 
-1. **Zero business IPC**: expose only the thin shell contract (`window.__MALTOR_DESKTOP__` from `@maltor/contract/desktop-bridge`); business traffic uses `127.0.0.1` HTTP/WS directly.
+1. **Zero business IPC**: expose only the thin shell contract (`window.__MALTOR_DESKTOP__`, `@maltor/contract/desktop-bridge`); business traffic uses `127.0.0.1` HTTP/WS.
 2. **Zero native Node addons**: never add `node-pty`, `better-sqlite3`, `keytar`, or `node-gyp`; PTY/SQLite/Git/Keyring/agents stay in Rust `maltord`.
 3. **Security boundary**: enforce `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, privileged `app://maltor` static protocol, strict navigation/popup allowlist, and release Fuses.
 4. **Sidecar lifecycle**: attach non-destructively to verified local `maltord` before spawning (`--fallback-ephemeral-port --parent-stdin-eof --ready-stdout`); never pass tokens in argv/stdout; stop via `stdin.end()`.

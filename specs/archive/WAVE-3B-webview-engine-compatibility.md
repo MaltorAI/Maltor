@@ -1,5 +1,8 @@
 # WAVE-3B: 三大 WebView 引擎（`WKWebView` / `WebKitGTK` / `WebView2`）兼容打磨
 
+> [!NOTE]
+> **已归档（Superseded by [ADR 006](../../docs/adrs/006-electron-thin-shell-and-rust-sidecar.md) / `WAVE-E1`–`E2`）**：仅保留为历史验收留档。
+
 - Status: Verified <!-- Spec Ready | In Progress | In Audit | Verified -->
 - Tier: T2 <!-- T2 | T3 -->
 - Packages: `apps/desktop-tauri, packages/ui, apps/web`

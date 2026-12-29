@@ -1,5 +1,8 @@
 # WAVE-3A: Tauri v2 桌面薄壳与同进程 `daemon-core` 回环嵌入
 
+> [!NOTE]
+> **已归档（Superseded by [ADR 006](../../docs/adrs/006-electron-thin-shell-and-rust-sidecar.md) / `WAVE-E2`）**：仅保留为历史验收留档。
+
 - Status: Verified <!-- Spec Ready | In Progress | In Audit | Verified -->
 - Tier: T3 <!-- T2 | T3 -->
 - Packages: `crates/daemon-core, apps/daemon, apps/desktop-tauri, .github/workflows/ci.yml`

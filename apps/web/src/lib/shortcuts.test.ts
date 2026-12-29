@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type { DesktopPlatform } from "@maltor/contract";
 import type { HotkeyPlatform } from "@tanstack/react-hotkeys";
 import { HotkeyManager, HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { ReactElement } from "react";
@@ -9,7 +10,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { focusScopeManager } from "@/lib/focus-scope";
-import type { AnyDesktopPlatform } from "@/lib/platform";
 import type { AppShortcutId } from "@/lib/shortcuts";
 import {
   formatAppShortcut,
@@ -19,7 +19,7 @@ import {
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
-const setDesktopPlatform = (platform: AnyDesktopPlatform | undefined): void => {
+const setDesktopPlatform = (platform: DesktopPlatform | undefined): void => {
   if (platform === undefined) {
     Reflect.deleteProperty(window, "__MALTOR_DESKTOP__");
     return;
@@ -113,12 +113,6 @@ describe("platform shortcuts (@tanstack/react-hotkeys)", () => {
       swapPanes: formatAppShortcut("swapPanes"),
     };
 
-    setDesktopPlatform("macos");
-    const macosAliasPlatform = resolveHotkeyPlatform();
-
-    setDesktopPlatform("windows");
-    const windowsAliasPlatform = resolveHotkeyPlatform();
-
     setDesktopPlatform("linux");
     const linuxResult = {
       platform: resolveHotkeyPlatform(),
@@ -127,9 +121,7 @@ describe("platform shortcuts (@tanstack/react-hotkeys)", () => {
 
     expect({
       macResult,
-      macosAliasPlatform,
       winResult,
-      windowsAliasPlatform,
       linuxResult,
     }).toStrictEqual({
       macResult: {
@@ -140,7 +132,6 @@ describe("platform shortcuts (@tanstack/react-hotkeys)", () => {
         toggleInspect: "⌥⌘B",
         swapPanes: "⇧⌘S",
       },
-      macosAliasPlatform: "mac",
       winResult: {
         platform: "windows",
         openSettings: "Ctrl+,",
@@ -148,7 +139,6 @@ describe("platform shortcuts (@tanstack/react-hotkeys)", () => {
         toggleInspect: "Ctrl+Alt+B",
         swapPanes: "Ctrl+Shift+S",
       },
-      windowsAliasPlatform: "windows",
       linuxResult: {
         platform: "linux",
         toggleTerminal: "Ctrl+J",

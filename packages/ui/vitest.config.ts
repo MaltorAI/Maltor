@@ -12,6 +12,6 @@ export default defineConfig({
   test: {
     name: "@maltor/ui",
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}", "test/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

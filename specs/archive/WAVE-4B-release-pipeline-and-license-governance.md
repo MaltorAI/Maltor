@@ -1,5 +1,8 @@
 # WAVE-4B: Tauri/maltord 三端打包签名、`$0` 发布流水线与开源协议门禁
 
+> [!NOTE]
+> **已归档（Superseded by [ADR 006](../../docs/adrs/006-electron-thin-shell-and-rust-sidecar.md) / `WAVE-E4`）**：仅保留为历史验收留档。
+
 - Status: Verified <!-- Spec Ready | In Progress | In Audit | Verified -->
 - Tier: T3 <!-- T2 | T3 -->
 - Packages: `apps/desktop, scripts/release, scripts, .github/workflows, Cargo.toml`

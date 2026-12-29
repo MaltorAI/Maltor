@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     name: "@maltor/desktop",
     environment: "node",
-    include: ["src/**/*.test.ts", "scripts/**/*.test.ts", "test/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
   },
 });

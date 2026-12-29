@@ -3,13 +3,9 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: [
     "src/index.ts",
-    "src/ids.ts",
-    "src/errors.ts",
-    "src/events/ws.ts",
     "src/desktop-bridge.ts",
     "src/hosts/index.ts",
     "src/generated/index.ts",
-    "src/generated/client.gen.ts",
     "src/generated/zod.gen.ts",
   ],
   format: ["esm"],

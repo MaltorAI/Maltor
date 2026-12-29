@@ -9,22 +9,6 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
-    "./ids": {
-      "types": "./dist/ids.d.mts",
-      "import": "./dist/ids.mjs"
-    },
-    "./errors": {
-      "types": "./dist/errors.d.mts",
-      "import": "./dist/errors.mjs"
-    },
-    "./events": {
-      "types": "./dist/events/ws.d.mts",
-      "import": "./dist/events/ws.mjs"
-    },
-    "./events/ws": {
-      "types": "./dist/events/ws.d.mts",
-      "import": "./dist/events/ws.mjs"
-    },
     "./desktop-bridge": {
       "types": "./dist/desktop-bridge.d.mts",
       "import": "./dist/desktop-bridge.mjs"
@@ -36,10 +20,6 @@
     "./generated": {
       "types": "./dist/generated/index.d.mts",
       "import": "./dist/generated/index.mjs"
-    },
-    "./generated/client": {
-      "types": "./dist/generated/client.gen.d.mts",
-      "import": "./dist/generated/client.gen.mjs"
     },
     "./generated/zod": {
       "types": "./dist/generated/zod.gen.d.mts",

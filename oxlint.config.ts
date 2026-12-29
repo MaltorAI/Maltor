@@ -111,7 +111,6 @@ const BAN_CROSS_APPS = ban(
   "Cross-app imports are forbidden."
 );
 
-// Preserve literal `name: "@maltor/ui"` and `name: "@maltor/contract"` for scripts/verify-spec.mjs.
 const BAN_UI_PACKAGE: Spec = {
   paths: [
     { name: "@maltor/ui", message: "Only UI apps may import @maltor/ui." },

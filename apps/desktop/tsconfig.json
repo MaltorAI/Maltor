@@ -9,7 +9,6 @@
     "src/**/*.ts",
     "scripts/**/*.mjs",
     "scripts/**/*.test.ts",
-    "test/**/*.ts",
     "electron.vite.config.ts",
     "vitest.config.ts"
   ]

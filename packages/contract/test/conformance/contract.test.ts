@@ -167,7 +167,7 @@ describe("WebSocket frames and connection states", () => {
       seq: 0,
       eventId: "evt-0",
       occurredAt: "2026-12-15T00:00:00.000Z",
-      type: "pty.chunk",
+      type: "pty.output",
       payload: { ptyId: "pty-1", chunk: "hello\r\n" },
     } as const;
     expect(WsServerEventEnvelopeSchema.parse(envelope)).toStrictEqual(envelope);
@@ -207,6 +207,12 @@ describe("Desktop bridge schemas", () => {
       LocalDaemonCredentialsSchema.safeParse({
         baseUrl: "not-a-url",
         token: "dev-session-token",
+      }).success
+    ).toBeFalsy();
+    expect(
+      LocalDaemonCredentialsSchema.safeParse({
+        baseUrl: "http://127.0.0.1:14310",
+        token: "t".repeat(4097),
       }).success
     ).toBeFalsy();
   });

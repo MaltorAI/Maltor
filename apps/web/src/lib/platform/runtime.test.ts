@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
+import type { DesktopPlatform } from "@maltor/contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AnyDesktopPlatform, DesktopShellGuardBridge } from "./index";
+import type { DesktopShellGuardBridge } from "./index";
 import {
   guardUnhandledFileDrop,
   installDesktopShellGuards,
@@ -61,7 +62,7 @@ const dispatchClick = (el: HTMLElement, button = 0): boolean => {
 
 const createMockBridge = (
   overrides: Partial<DesktopShellGuardBridge> & {
-    readonly platform: AnyDesktopPlatform;
+    readonly platform: DesktopPlatform;
   }
 ) => {
   const focusListeners = new Set<(focused: boolean) => void>();
@@ -138,15 +139,13 @@ describe("platform runtime helpers", () => {
     isLinux: boolean;
   }>([
     { input: "darwin", isMac: true, isWindows: false, isLinux: false },
-    { input: "macos", isMac: true, isWindows: false, isLinux: false },
     { input: "win32", isMac: false, isWindows: true, isLinux: false },
-    { input: "windows", isMac: false, isWindows: true, isLinux: false },
     { input: "linux", isMac: false, isWindows: false, isLinux: true },
     { input: undefined, isMac: false, isWindows: false, isLinux: false },
     { input: null, isMac: false, isWindows: false, isLinux: false },
     { input: "freebsd", isMac: false, isWindows: false, isLinux: false },
   ])(
-    "classifies dual platform identifiers ($input)",
+    "classifies canonical platform identifiers ($input)",
     ({ input, isMac, isWindows, isLinux }) => {
       expect({
         isMac: isMacPlatform(input),
@@ -162,9 +161,7 @@ describe("platform runtime helpers", () => {
     expected: string;
   }>([
     { platform: "darwin", userAgent: "Windows NT", expected: "darwin" },
-    { platform: "macos", userAgent: "Linux", expected: "darwin" },
     { platform: "win32", userAgent: "Macintosh", expected: "win32" },
-    { platform: "windows", userAgent: "Macintosh", expected: "win32" },
     { platform: "linux", userAgent: "Macintosh", expected: "linux" },
     {
       platform: undefined,
@@ -192,9 +189,7 @@ describe("platform runtime helpers", () => {
   it("resolves titlebar inset from explicit bridge field or platform fallback", () => {
     expect({
       web: resolveHostTitlebarInset(undefined),
-      macFallback: resolveHostTitlebarInset({ platform: "macos" }),
       darwinFallback: resolveHostTitlebarInset({ platform: "darwin" }),
-      winFallback: resolveHostTitlebarInset({ platform: "windows" }),
       win32Fallback: resolveHostTitlebarInset({ platform: "win32" }),
       linuxFallback: resolveHostTitlebarInset({ platform: "linux" }),
       explicitLeading: resolveHostTitlebarInset({
@@ -211,9 +206,7 @@ describe("platform runtime helpers", () => {
       }),
     }).toStrictEqual({
       web: "none",
-      macFallback: "leading",
       darwinFallback: "leading",
-      winFallback: "trailing",
       win32Fallback: "trailing",
       linuxFallback: "trailing",
       explicitLeading: "leading",
@@ -298,7 +291,7 @@ describe("platform runtime helpers", () => {
 
   it("stamps desktop attributes, syncs fullscreen titlebar inset, and guards packaged DN-08 shortcuts", async () => {
     const mac = createMockBridge({
-      platform: "macos",
+      platform: "darwin",
       isPackaged: true,
       titlebarInset: "leading",
       initialFullscreen: false,
@@ -353,7 +346,7 @@ describe("platform runtime helpers", () => {
     disposeMac();
 
     const win = createMockBridge({
-      platform: "windows",
+      platform: "win32",
       isPackaged: true,
       isWindowFocused: vi
         .fn<() => Promise<boolean>>()
@@ -438,7 +431,7 @@ describe("platform runtime helpers", () => {
     editable.setAttribute("contenteditable", "true");
     document.body.append(plain, input, textarea, editable);
 
-    const packaged = createMockBridge({ platform: "macos", isPackaged: true });
+    const packaged = createMockBridge({ platform: "darwin", isPackaged: true });
     const disposePackaged = installDesktopShellGuards({
       bridge: packaged.bridge,
       document,
@@ -460,7 +453,7 @@ describe("platform runtime helpers", () => {
     disposePackaged();
 
     const unpackaged = createMockBridge({
-      platform: "macos",
+      platform: "darwin",
       isPackaged: false,
     });
     const disposeUnpackaged = installDesktopShellGuards({
@@ -490,7 +483,7 @@ describe("platform runtime helpers", () => {
 
   it("routes external http(s) and mailto anchor clicks via bridge.openExternal without intercepting tel: or leaking rejections (DN-14)", async () => {
     const mock = createMockBridge({
-      platform: "macos",
+      platform: "darwin",
       isPackaged: false,
     });
     mock.openExternal.mockRejectedValueOnce(new Error("blocked by validator"));
@@ -553,7 +546,7 @@ describe("platform runtime helpers", () => {
     const focusDeferred = Promise.withResolvers<boolean>();
     const fullscreenDeferred = Promise.withResolvers<boolean>();
     const mock = createMockBridge({
-      platform: "macos",
+      platform: "darwin",
       isPackaged: true,
       titlebarInset: "leading",
       initialFullscreen: false,

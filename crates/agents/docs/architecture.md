@@ -5,7 +5,7 @@
 
 ## 1. Parallel Package Topology
 
-Maltor isolates low-level runtime mechanics into stateless capability crates (`crates/process` and `crates/agents`) parallel to `crates/contract`, with `crates/daemon-core` acting as the single stateful composition root embedded by `apps/daemon` (`maltord`) and `apps/desktop`. See [ADR 001](../../../docs/adrs/001-monorepo-package-boundaries.md) for the monorepo boundary rules.
+Maltor isolates low-level runtime mechanics into stateless capability crates (`crates/process` and `crates/agents`) parallel to `crates/contract`, with `crates/daemon-core` acting as the single stateful composition root hosted by `apps/daemon` (`maltord`). See [ADR 001](../../../docs/adrs/001-monorepo-package-boundaries.md) and [ADR 006](../../../docs/adrs/006-electron-thin-shell-and-rust-sidecar.md) for the monorepo boundary rules.
 
 ```mermaid
 flowchart TD
@@ -15,7 +15,7 @@ flowchart TD
     Daemon["crates/daemon-core (Stateful host: SQLite, locks, PTY pool, ACL mapping, domains)"]
     PkgContract["packages/contract (Generated TS SDK + Zod v4 + HostConnectionPool)"]
     Web["apps/web (React 19 Web Workbench)"]
-    Desktop["apps/desktop (Thin Tauri v2 Shell)"]
+    Desktop["apps/desktop (Thin Electron Shell)"]
 
     Daemon --> Process
     Daemon --> Agents

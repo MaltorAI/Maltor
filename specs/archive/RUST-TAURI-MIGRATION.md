@@ -1,8 +1,11 @@
 # Maltor Rust + Tauri v2 分阶段迁移蓝图
 
+> [!NOTE]
+> **已归档（Superseded）**：桌面壳已按 [ADR 006](../../docs/adrs/006-electron-thin-shell-and-rust-sidecar.md) 与 [ELECTRON-SIDECAR-MIGRATION.md](../ELECTRON-SIDECAR-MIGRATION.md) 切换为 Electron 薄壳 + Rust `maltord` Sidecar。本文件保留为历史架构脉络与 WAVE-5/WAVE-6 背景参考。
+
 > **文档定位**：本文件是 Maltor 从当前 Node.js/TypeScript 运行时底座迁往 **Rust (`crates/*`) + Tauri v2** 的总纲领、架构目标图与可并行执行切片清单。面向 0 基础人类创始人与多 Agent 并行编排协作设计——**每一步都有明确边界、零破坏性并跑原则与自动化验收命令**。
 >
-> **状态与关联**：总进度索引见 [LEDGER.md](./LEDGER.md)；现有 Agent 底座路线图见 [`crates/agents/docs/roadmap.md`](../crates/agents/docs/roadmap.md)；外部 CLI 与 46 款 ACP 实测依据见 [`docs/research/2026-12-cli-protocol-probes.md`](../docs/research/2026-12-cli-protocol-probes.md)。
+> **状态与关联**：总进度索引见 [LEDGER.md](../LEDGER.md)；现有 Agent 底座路线图见 [`crates/agents/docs/roadmap.md`](../../crates/agents/docs/roadmap.md)；外部 CLI 与 46 款 ACP 实测依据见 [`docs/research/2026-12-cli-protocol-probes.md`](../../docs/research/2026-12-cli-protocol-probes.md)。
 
 ---
 
@@ -36,8 +39,8 @@
    - **切片与显式 Push 技能注入**：一次只派发一个「拥有明确文件边界 + 自带验证命令」的切片；主会话派单必须在 `Read first:` 栏**显式填入必读技能路径**（新建模块必带 `semantic-paths` + `codebase-design`；状态机/协议/契约必带 `tdd` + `rust-async`；桌面壳必带 `tauri-shell` + `webview-quirks`；修 Bug 必带 `diagnosing-bugs`），绝不指望子代理自觉翻列表。
    - **契约代码先行 + 5 类失败边界必填**：所有跨 crate / 跨端类型必须先在 **Wave 0**（`crates/contract`）写成代码锁死再并行派单；每个派单 Brief 的 `Contract` 栏必须显式列出适用的 **5 类异常边界**（① 畸形/超长输入；② 超时/崩溃 Fail-closed；③ 并发重入；④ 重启/断线恢复；⑤ 进程/句柄零泄漏），逼子代理从第一轮测试开始覆盖非 Happy Path。
    - **真实证据回执验收**：验收只看**真实退出码、测试日志与 3 行 `[TDD Receipt]`（含改代码前观察到的 Red 报错名）**，高危状态机可采用「先只授权改测试看红灯、再授权改源码」的两步拆单。
-   - **异构只读对抗审计（卡点 1 — 吹哨人）**：核心切片完成后必须另开全新空白上下文运行 [verifier-checklist.md](../.agents/skills/feat-ledger/references/verifier-checklist.md) 只读审查，专门抓测试假绿、漏掉的失败分支、**同一接缝下复制粘贴的雷同测试（打回要求归并为表驱动用例）**，以及**性能、门禁耗时与体积膨胀回归（拦截热路径 `O(N^2)` / 无界缓冲、单测内重复拉起完整编译拖慢 `pnpm check`、冗余重型依赖与包/二进制体积膨胀）**。
-   - **波次收官专项重构与测试修剪（卡点 2 — Simplify & Prune Pass）**：把“写功能”和“重构修剪”彻底解耦——在 **Wave 1、Wave 2、Wave 3 每个波次全部切片合入绿灯后**，固定追加一次 20–30 分钟的**纯减法收口切片**（严禁改外部行为：① 按 [`codebase-design/DEEPENING.md`](../.agents/skills/codebase-design/DEEPENING.md) 删除测试法合并浅模块、抽公共 `TestHarness`；② 按 Kill-Switch 原则修剪已被同层表驱动或上层契约覆盖的冗余测试，每删一处跑绿测试）。
+   - **异构只读对抗审计（卡点 1 — 吹哨人）**：核心切片完成后必须另开全新空白上下文运行 [verifier-checklist.md](../../.agents/skills/feat-ledger/references/verifier-checklist.md) 只读审查，专门抓测试假绿、漏掉的失败分支、**同一接缝下复制粘贴的雷同测试（打回要求归并为表驱动用例）**，以及**性能、门禁耗时与体积膨胀回归（拦截热路径 `O(N^2)` / 无界缓冲、单测内重复拉起完整编译拖慢 `pnpm check`、冗余重型依赖与包/二进制体积膨胀）**。
+   - **波次收官专项重构与测试修剪（卡点 2 — Simplify & Prune Pass）**：把“写功能”和“重构修剪”彻底解耦——在 **Wave 1、Wave 2、Wave 3 每个波次全部切片合入绿灯后**，固定追加一次 20–30 分钟的**纯减法收口切片**（严禁改外部行为：① 按 [`codebase-design/DEEPENING.md`](../../.agents/skills/codebase-design/DEEPENING.md) 删除测试法合并浅模块、抽公共 `TestHarness`；② 按 Kill-Switch 原则修剪已被同层表驱动或上层契约覆盖的冗余测试，每删一处跑绿测试）。
    - **止损熔断**：任意切片卡住超过 2 轮自修立即停下汇报，优先拆分或回滚，绝不硬打补丁破坏主干。
 
 ---
@@ -98,7 +101,7 @@ flowchart TB
 | `apps/web` / `apps/mobile` | Web/平板工作台与 Expo 手机伴侣 | `@maltor/contract`（Web 另依赖 `@maltor/ui`） | 禁止直接导入 Rust crate 或跨 app 引用 |
 
 > [!NOTE]
-> `crates/process`、`crates/agents`、`crates/contract` 之间保持**完全并行解耦**（零相互依赖），由 `crates/daemon-core` 统一装配，延续现行 [ADR 001](../docs/adrs/001-monorepo-package-boundaries.md) 的核心边界哲学。
+> `crates/process`、`crates/agents`、`crates/contract` 之间保持**完全并行解耦**（零相互依赖），由 `crates/daemon-core` 统一装配，延续现行 [ADR 001](../../docs/adrs/001-monorepo-package-boundaries.md) 的核心边界哲学。
 
 ### 2.3 分层开源协议映射与商业边界
 
@@ -186,7 +189,7 @@ flowchart TB
 
 - **Owned files**：`crates/daemon-core/src/{storage,pty,git,secrets,proxy}/**`（暂不含业务编排与 HTTP）
 - **关键实现**：
-  - **SQLite 存储层**：`rusqlite`（开启 `bundled` feature，零系统依赖）+ WAL 模式 + 外键约束 + `rusqlite_migration`；完整迁移现有 6 张 Drizzle 表及索引（`system_meta`、`projects`、`threads`、`turns`、`events`、`approvals`，对齐 [`crates/daemon-core/src/storage/migrations.rs`](../crates/daemon-core/src/storage/migrations.rs)）。
+  - **SQLite 存储层**：`rusqlite`（开启 `bundled` feature，零系统依赖）+ WAL 模式 + 外键约束 + `rusqlite_migration`；完整迁移现有 6 张 Drizzle 表及索引（`system_meta`、`projects`、`threads`、`turns`、`events`、`approvals`，对齐 [`crates/daemon-core/src/storage/migrations.rs`](../../crates/daemon-core/src/storage/migrations.rs)）。
   - **PTY 终端池**：基于 `portable-pty` 封装多会话终端创建、尺寸调整、流式读写与退出回收，替代旧 `node-pty`。
   - **Git Worktree 适配器**：受控 `git` CLI 子进程（禁用交互提示，走注入的 `ProcessSpawner` 兜底进程组回收），覆盖 worktree 创建、状态查询、清理与延迟合流（`git merge-tree --write-tree`）。
   - **凭据安全存储**：系统 Keyring（macOS Keychain / Windows Credential Manager / Linux Secret Service）为主；无头 Linux 或设置 **`MALTOR_FORCE_FILE_SECRETS=1`** 时自动回退至 `0600` 权限加密文件存储。
@@ -227,7 +230,7 @@ flowchart TB
   - **Slice 3A — Tauri v2 桌面薄壳**（Owned：`apps/desktop-tauri/**`，Wave 4 再原子更名为 `apps/desktop`）：
     - 同进程 `tokio::spawn` 内嵌 `daemon-core`（零跨进程子进程孤儿风险），同时支持启动时检测并复用已在运行的系统级 `maltord`；
     - 关闭主窗口驻留系统托盘（按平台惯例保留真实退出入口）；
-    - **零业务 IPC 铁律**：仅暴露与 [`packages/contract/src/desktop-bridge.ts`](../packages/contract/src/desktop-bridge.ts) 等价的 `window.__MALTOR_DESKTOP__` 薄壳能力（凭据读取、目录选择器、外部链接、主题同步、原生通知、角标、进度条、确认弹窗、登录启动项、缩放系数等）。
+    - **零业务 IPC 铁律**：仅暴露与 [`packages/contract/src/desktop-bridge.ts`](../../packages/contract/src/desktop-bridge.ts) 等价的 `window.__MALTOR_DESKTOP__` 薄壳能力（凭据读取、目录选择器、外部链接、主题同步、原生通知、角标、进度条、确认弹窗、登录启动项、缩放系数等）。
   - **Slice 3B — 三大 WebView 引擎兼容打磨**（Owned：`apps/desktop-tauri/src/platform/**`、`packages/ui/src/styles/**`、`apps/web/src/lib/platform/**`）：
     - **macOS `WKWebView`**：后台窗口定时器节流 → 所有心跳、轮次监控、重连计时与状态推进 **100% 下沉至 Rust `daemon-core`**，前端切回前台通过 `lastSeq` 增量补齐事件；
     - **Linux `WebKitGTK`**：注入 `data-platform="linux"`，禁用昂贵的 `backdrop-filter` 模糊（退化为纯色/半透明实底）；提供 `WEBKIT_DISABLE_DMABUF_RENDERER=1` 环境变量降级开关规避黑屏/崩溃；显式同步 `color-scheme` 跟随桌面亮暗主题；
@@ -274,7 +277,7 @@ flowchart TB
 ### Wave 5：满血原生 Agent 驱动与自动化协议漂移巡检流水线
 
 - **前置依赖**：Wave 4 切换稳定（基于干净的 `crates/agents` 单一底座推进）。
-- **参考实测陷阱**：所有协议细节必须对照 [`docs/research/2026-12-cli-protocol-probes.md`](../docs/research/2026-12-cli-protocol-probes.md) 执行。
+- **参考实测陷阱**：所有协议细节必须对照 [`docs/research/2026-12-cli-protocol-probes.md`](../../docs/research/2026-12-cli-protocol-probes.md) 执行。
 - **并行子代理切片**：
   - **Slice 5A — `native-codex` 驱动**（Owned：`crates/agents/src/drivers/codex/**`）：
     - 用 `codex app-server generate-json-schema` 固化/生成类型；

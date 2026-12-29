@@ -1,6 +1,6 @@
 # `apps/web` (`@maltor/web`)
 
-React 19 desktop & wide-screen tablet Web Workbench (`>= 768px`, `AGPL-3.0`) running in browsers and inside `apps/desktop`. (`CompactShell` is a `< 768px` narrow-window fallback only — [ADR 004](../../docs/adrs/004-client-surface-separation.md).)
+React 19 desktop & wide-screen tablet Web Workbench (`>= 768px`, `AGPL-3.0`) running in browsers and inside `apps/desktop`. (`WorkspaceShell` compact layout is a `< 768px` narrow-window fallback only — [ADR 004](../../docs/adrs/004-client-surface-separation.md).)
 
 ## Hard Rules
 

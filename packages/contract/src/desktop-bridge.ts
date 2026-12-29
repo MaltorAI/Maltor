@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DaemonInstanceIdSchema } from "./ids";
+import type { zLocalDaemonCredentials } from "./generated/zod.gen";
 
 /** Canonical titlebar height in CSS pixels shared by desktop chrome and the web shell. */
 export const DESKTOP_TITLEBAR_HEIGHT = 44;
@@ -40,15 +40,9 @@ export const clampDesktopZoomFactor = (factor: number): number => {
   return Math.round(clamped * 100) / 100;
 };
 
-export const LocalDaemonCredentialsSchema = z.object({
-  baseUrl: z.url(),
-  token: z.string().min(1),
-  daemonInstanceId: DaemonInstanceIdSchema.optional(),
-});
+export { zLocalDaemonCredentials as LocalDaemonCredentialsSchema } from "./generated/zod.gen";
 
-export type LocalDaemonCredentials = z.infer<
-  typeof LocalDaemonCredentialsSchema
->;
+export type LocalDaemonCredentials = z.infer<typeof zLocalDaemonCredentials>;
 
 export const DesktopThemeSourceSchema = z.enum(["system", "light", "dark"]);
 

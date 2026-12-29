@@ -356,7 +356,7 @@ export interface SidebarRailProps {
 }
 
 /**
- * Pure-slot three-zone left navigation rail reusable across desktop `WorkspaceShell` and mobile `CompactShell` drawers.
+ * Pure-slot three-zone left navigation rail reusable across desktop and compact `WorkspaceShell` drawers.
  *
  * Implements Zone 1 (`top`, short-window compactable), Zone 2 (`children`, scroll-tracked
  * edge fades), and Zone 3 (`bottom`, borderless 48px footer).

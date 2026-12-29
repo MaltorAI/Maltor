@@ -18,7 +18,7 @@
     "fmt": "cargo fmt --all && oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --type-check",
-    "knip": "knip",
+    "knip": "knip --include-subpath-exports",
     "build": "pnpm --filter \"!@maltor/design-system\" -r --if-present build",
     "build:design": "pnpm --filter @maltor/design-system build",
     "test": "pnpm --filter @maltor/contract build && pnpm test:unit",
@@ -67,9 +67,6 @@
   "packageManager": "pnpm@12.29.0",
   "knip": {
     "ignoreExportsUsedInFile": true,
-    "rules": {
-      "subpaths": "off"
-    },
     "workspaces": {
       ".": {
         "entry": [

@@ -12,7 +12,7 @@ export {
   syncHostDocumentTitle,
   useHostFullscreen,
 } from "./host";
-export type { AnyDesktopPlatform, DesktopShellGuardBridge } from "./runtime";
+export type { DesktopShellGuardBridge } from "./runtime";
 export {
   guardUnhandledFileDrop,
   installDesktopShellGuards,

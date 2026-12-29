@@ -1,24 +1,25 @@
-import type { DesktopPlatform, DesktopTitlebarInset } from "@maltor/contract";
+import type {
+  DesktopPlatform,
+  DesktopTitlebarInset,
+  MaltorDesktopBridge,
+} from "@maltor/contract";
 
-/** Accepts both canonical (`darwin`/`win32`) and alternate (`macos`/`windows`) identifiers. */
-export type AnyDesktopPlatform = DesktopPlatform | "macos" | "windows";
-
-export interface DesktopShellGuardBridge {
-  readonly platform: AnyDesktopPlatform;
-  readonly isPackaged?: boolean;
-  readonly titlebarInset?: DesktopTitlebarInset;
-  readonly initialFullscreen?: boolean;
-  readonly initialWindowFocused?: boolean;
-  readonly openExternal?: (url: string) => Promise<void>;
-  readonly getFullscreenState?: () => Promise<boolean>;
-  readonly onFullscreenChange?: (
-    listener: (isFullscreen: boolean) => void
-  ) => () => void;
-  readonly isWindowFocused: () => Promise<boolean>;
-  readonly onWindowFocusChange: (
-    listener: (focused: boolean) => void
-  ) => () => void;
-}
+export type DesktopShellGuardBridge = Pick<
+  MaltorDesktopBridge,
+  "platform" | "isWindowFocused" | "onWindowFocusChange"
+> &
+  Partial<
+    Pick<
+      MaltorDesktopBridge,
+      | "isPackaged"
+      | "titlebarInset"
+      | "initialFullscreen"
+      | "initialWindowFocused"
+      | "openExternal"
+      | "getFullscreenState"
+      | "onFullscreenChange"
+    >
+  >;
 
 export interface InstallDesktopShellGuardsOptions {
   readonly window?: Window | undefined;
@@ -26,14 +27,14 @@ export interface InstallDesktopShellGuardsOptions {
   readonly bridge?: DesktopShellGuardBridge | undefined;
 }
 
-/** Returns true for both `"darwin"` and `"macos"` identifiers. */
+/** Returns true for canonical `"darwin"` identifiers. */
 export const isMacPlatform = (platform: string | null | undefined): boolean =>
-  platform === "darwin" || platform === "macos";
+  platform === "darwin";
 
-/** Returns true for both `"win32"` and `"windows"` identifiers. */
+/** Returns true for canonical `"win32"` identifiers. */
 export const isWindowsPlatform = (
   platform: string | null | undefined
-): boolean => platform === "win32" || platform === "windows";
+): boolean => platform === "win32";
 
 /** Returns true for Linux desktop identifiers. */
 export const isLinuxPlatform = (platform: string | null | undefined): boolean =>
@@ -51,8 +52,8 @@ export const resolveHostTitlebarInset = (
       (isMacPlatform(bridge.platform) ? "leading" : "trailing"));
 
 /**
- * Normalizes `"darwin"`/`"win32"`/`"linux"`, `"macos"`/`"windows"`/`"linux"`,
- * or browser user-agent strings to Maltor's canonical DOM `data-platform` values.
+ * Normalizes `"darwin"`/`"win32"`/`"linux"` or browser user-agent strings
+ * to Maltor's canonical DOM `data-platform` values.
  */
 export const normalizeHostPlatform = (
   platform?: string | null,
@@ -185,7 +186,7 @@ const attachExternalLinkGuard = (
 const attachPackagedGuards = (
   targetWindow: Window,
   targetDocument: Document,
-  platform: AnyDesktopPlatform
+  platform: DesktopPlatform
 ): (() => void) => {
   // Allow context menu only for editable controls or active text selections in packaged builds (DN-06).
   const handleContextMenu = (event: MouseEvent): void => {

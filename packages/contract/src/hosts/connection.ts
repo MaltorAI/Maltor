@@ -806,11 +806,7 @@ export class HostConnection {
       return;
     }
 
-    if (
-      envelope.stream === "pty.output" ||
-      envelope.type === "pty.output" ||
-      envelope.type === "pty.chunk"
-    ) {
+    if (envelope.stream === "pty.output" || envelope.type === "pty.output") {
       const parsedPty = zPtyOutputPayload.safeParse(envelope.payload);
       if (parsedPty.success) {
         dispatchListeners(

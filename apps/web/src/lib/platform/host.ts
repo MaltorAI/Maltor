@@ -1,13 +1,13 @@
 import type {
   DesktopLoginItemState,
   DesktopOpenTarget,
+  DesktopPlatform,
   DesktopShellCommand,
   DesktopTitlebarInset,
   MaltorDesktopBridge,
 } from "@maltor/contract";
 import { useEffect, useState } from "react";
 
-import type { AnyDesktopPlatform } from "./runtime";
 import { isMacPlatform, resolveHostTitlebarInset } from "./runtime";
 
 const MAX_DOCUMENT_FILENAME_LENGTH = 4096;
@@ -47,7 +47,7 @@ export const getDesktopBridge = (): MaltorDesktopBridge | undefined =>
   globalThis.window?.__MALTOR_DESKTOP__;
 
 /** Returns the raw desktop platform identifier when running inside the native shell. */
-export const getHostPlatform = (): AnyDesktopPlatform | undefined =>
+export const getHostPlatform = (): DesktopPlatform | undefined =>
   getDesktopBridge()?.platform;
 
 /** Computes semantic shell capabilities so pages and features never inspect OS names or the bridge directly. */

@@ -10,11 +10,5 @@
       "@maltor/ui/*": ["./src/*"]
     }
   },
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "test/**/*.ts",
-    "scripts/**/*.mjs",
-    "vitest.config.ts"
-  ]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vitest.config.ts"]
 }

@@ -15,7 +15,7 @@ Serving both from one responsive codebase forces compromises in desktop density 
 
 ## Decision
 
-1. **`apps/web` targets Desktop and Wide-Screen Tablets (`>= 768px`)**: bundled inside `apps/desktop`, served via `maltord start --web`, or hosted as static assets. Tablet browsers receive touch adaptations via `@media (pointer: coarse)` hit targets and virtual-keyboard viewport handling. `CompactShell` remains a `< 768px` narrow-window fallback only and is not a phone product surface.
+1. **`apps/web` targets Desktop and Wide-Screen Tablets (`>= 768px`)**: bundled inside `apps/desktop`, served via `maltord start --web`, or hosted as static assets. Tablet browsers receive touch adaptations via `@media (pointer: coarse)` hit targets and virtual-keyboard viewport handling. `WorkspaceShell` compact mode remains a `< 768px` narrow-window fallback only and is not a phone product surface.
 2. **`apps/mobile` uses Expo (React Native)**: dedicated phone workflows including camera QR pairing, biometric/SecureStore auth, one-tap approvals, Live Activities, and voice/quick follow-ups. It shares generated protocol schemas and `HostConnectionPool` semantics via `packages/contract` and shares zero UI code with `apps/web`.
 3. **Dual-region lock-screen push**:
    - Redacted, zero-plaintext wake alerts dispatch directly from `maltord` to Expo Push (`exp.host`) for iOS (global and China Mainland via APNs) and global Android (FCM). Direct dispatch preserves push on pure LAN/Tailscale hosts without central account login.
