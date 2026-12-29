@@ -428,17 +428,26 @@ export interface SessionPermissionGuardTarget {
   ) => void;
 }
 
+// Allow sanitized clipboard writes (`navigator.clipboard.writeText` for Copy buttons)
+// while keeping clipboard-read, media, geolocation, notifications, and device APIs denied.
+const ALLOWED_SESSION_PERMISSIONS = new Set<string>([
+  "clipboard-sanitized-write",
+]);
+
 /**
- * Installs deny-by-default Electron session permission handlers across all Web APIs.
+ * Installs deny-by-default Electron session permission handlers across Web APIs,
+ * allowing only `clipboard-sanitized-write` for user-initiated copy actions.
  * Voice/microphone input will opt in selectively when dictation is wired into `apps/web`.
  */
 export const installSessionPermissionGuards = (
   targetSession: SessionPermissionGuardTarget
 ): void => {
-  targetSession.setPermissionRequestHandler((_wc, _permission, respond) => {
-    respond(false);
+  targetSession.setPermissionRequestHandler((_wc, permission, respond) => {
+    respond(ALLOWED_SESSION_PERMISSIONS.has(permission));
   });
-  targetSession.setPermissionCheckHandler?.(() => false);
+  targetSession.setPermissionCheckHandler?.((_wc, permission) =>
+    ALLOWED_SESSION_PERMISSIONS.has(permission)
+  );
   targetSession.setDevicePermissionHandler?.(() => false);
 };
 

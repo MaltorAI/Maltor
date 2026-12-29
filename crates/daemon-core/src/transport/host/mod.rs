@@ -250,26 +250,29 @@ async fn finish_startup_with_lock_and_storage(
     )
     .await?;
     for swept in &recovery.swept_processes {
-        if let Err(err) = storage.delete_managed_process(&swept.spawn_token).await {
-            tracing::warn!(
-                pid = swept.pid,
-                spawn_token = %swept.spawn_token,
-                error = %err,
-                "failed to remove swept managed process record"
-            );
-        }
         match &swept.outcome {
-            Ok(outcome) => tracing::info!(
-                pid = swept.pid,
-                spawn_token = %swept.spawn_token,
-                outcome = ?outcome,
-                "startup orphan process sweep completed"
-            ),
+            Ok(outcome) => {
+                if let Err(err) = storage.delete_managed_process(&swept.spawn_token).await {
+                    tracing::warn!(
+                        pid = swept.pid,
+                        spawn_token = %swept.spawn_token,
+                        error = %err,
+                        "failed to remove swept managed process record"
+                    );
+                }
+                tracing::info!(
+                    pid = swept.pid,
+                    spawn_token = %swept.spawn_token,
+                    outcome = ?outcome,
+                    "startup orphan process sweep completed"
+                );
+            }
+            // Keep failed sweep records so a subsequent startup retries reaping the orphan.
             Err(err) => tracing::warn!(
                 pid = swept.pid,
                 spawn_token = %swept.spawn_token,
                 error = %err,
-                "startup orphan process sweep failed"
+                "startup orphan process sweep failed; retaining record for next boot"
             ),
         }
     }

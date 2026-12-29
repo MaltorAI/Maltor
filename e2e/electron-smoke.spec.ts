@@ -702,9 +702,10 @@ test.describe("Electron Desktop Real Smoke E2E", () => {
         await expect(
           page.getByTestId("capability-mcpStreamableHttp")
         ).toHaveAttribute("data-enabled", "true");
+        // `capabilities.pty` stays false until FEAT-PTY-HOST lands the full PTY control plane.
         await expect(page.getByTestId("capability-pty")).toHaveAttribute(
           "data-enabled",
-          "true"
+          "false"
         );
 
         await page.getByTestId("echo-input").fill("electron-smoke-echo");

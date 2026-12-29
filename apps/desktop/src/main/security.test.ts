@@ -257,6 +257,7 @@ describe("CSP, secret redaction, child env sanitization, and logger", () => {
       "geolocation",
       "notifications",
       "clipboard-read",
+      "clipboard-sanitized-write",
     ]) {
       captured.request?.({}, perm, (granted: boolean) => {
         decisions.push(granted);
@@ -267,11 +268,15 @@ describe("CSP, secret redaction, child env sanitization, and logger", () => {
       decisions,
       checkMedia: captured.check?.({}, "media"),
       checkGeo: captured.check?.({}, "geolocation"),
+      checkClipboardRead: captured.check?.({}, "clipboard-read"),
+      checkClipboardWrite: captured.check?.({}, "clipboard-sanitized-write"),
       deviceUsb: captured.device?.({ deviceType: "usb" }),
     }).toStrictEqual({
-      decisions: [false, false, false, false],
+      decisions: [false, false, false, false, true],
       checkMedia: false,
       checkGeo: false,
+      checkClipboardRead: false,
+      checkClipboardWrite: true,
       deviceUsb: false,
     });
   });
